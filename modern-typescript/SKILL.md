@@ -1,6 +1,6 @@
 ---
 name: modern-typescript
-description: Boas práticas e patterns de TypeScript moderno (TS 7.x, ES2026, Node 24/26, ESM puro). Use esta skill SEMPRE que for escrever, revisar, refatorar ou configurar código TypeScript — tsconfig, tipos, modelagem de domínio, tratamento de erros, async, validação de dados, estrutura de módulos, libs utilitárias ou tooling (lint, testes, build). Também use quando o usuário pedir "código limpo", "padrões", "patterns", "boas práticas", "modernizar", "migrar para ESM", "atualizar TypeScript", ou "TypeScript best practices", "modern TS", ou quando você notar código TS com padrões legados (enum, namespace, require, any, moment, lodash, ts-node, jest com babel). Não traga padrões antigos de 2018–2022 só porque são comuns no treinamento.
+description: Boas práticas e patterns de TypeScript moderno (TS 7.x, ES2026, Node 26, ESM puro). Use esta skill SEMPRE que for escrever, revisar, refatorar ou configurar código TypeScript — tsconfig, tipos, modelagem de domínio, tratamento de erros, async, validação de dados, estrutura de módulos, libs utilitárias ou tooling (lint, testes, build). Também use quando o usuário pedir "código limpo", "padrões", "patterns", "boas práticas", "modernizar", "migrar para ESM", "atualizar TypeScript", ou "TypeScript best practices", "modern TS", ou quando você notar código TS com padrões legados (enum, namespace, require, any, moment, lodash, ts-node, jest com babel). Não traga padrões antigos de 2018–2022 só porque são comuns no treinamento.
 ---
 
 # TypeScript Moderno (final de 2026)
