@@ -44,3 +44,7 @@ ln -s "$PWD/NelcotaSkills/modern-typescript" ~/.claude/skills/modern-typescript
 - Uma pasta por skill, com `SKILL.md` na raiz dela.
 - A `description` do frontmatter é o que decide quando a skill é acionada: seja específico.
 - Exemplos de código devem compilar. A `modern-typescript` é validada com `tsc` 7.1.
+
+## Licença
+
+[MIT](LICENSE) © Nelcota
