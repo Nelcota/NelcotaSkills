@@ -1,6 +1,6 @@
 # Nelcota Skills
 
-Skills para agentes de código (Claude Code, Cursor, Codex e outros), mantidas pela Nelcota.
+Skills para agentes de código, mantidas pela Nelcota.
 
 ## Skills
 
@@ -13,22 +13,21 @@ Skills para agentes de código (Claude Code, Cursor, Codex e outros), mantidas p
 Com a CLI [`skills`](https://skills.sh):
 
 ```bash
-# todas as skills, global, para o Claude Code
-npx skills add Nelcota/NelcotaSkills -g -a claude-code
+# todas as skills, global
+npx skills add Nelcota/NelcotaSkills -g
 
 # só uma skill
-npx skills add Nelcota/NelcotaSkills --skill modern-typescript -g -a claude-code
+npx skills add Nelcota/NelcotaSkills --skill modern-typescript -g
 ```
 
-Sem `-g`, instala apenas no projeto atual. Troque `-a claude-code` pelo seu agente, ou omita para escolher interativamente.
+Sem `-g`, instala apenas no projeto atual. A CLI pergunta para quais agentes instalar; use `-a <agente>` para escolher direto.
 
 ### Manual
 
-Copie (ou crie um symlink de) a pasta da skill para `~/.claude/skills/`:
+Clone o repositório e copie (ou crie um symlink de) a pasta da skill para a pasta de skills do seu agente:
 
 ```bash
 git clone https://github.com/Nelcota/NelcotaSkills.git
-ln -s "$PWD/NelcotaSkills/modern-typescript" ~/.claude/skills/modern-typescript
 ```
 
 ## Estrutura
