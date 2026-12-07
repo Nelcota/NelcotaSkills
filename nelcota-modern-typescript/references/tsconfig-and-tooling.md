@@ -55,7 +55,7 @@ O Node executa TypeScript removendo os tipos (type stripping). Ele **não** faz 
 ```
 
 Por quê:
-- `erasableSyntaxOnly` garante que o código roda no Node sem transpilar (proíbe `enum`, `namespace` com valor, parameter properties).
+- `erasableSyntaxOnly` rejeita construções TypeScript que exigem transformação, como `enum`, `namespace` com valor e parameter properties. Verifique também se a versão do Node oferece suporte à sintaxe JavaScript, às APIs e aos imports usados.
 - `verbatimModuleSyntax` força `import type` para tipos; o que não é `import type` permanece no JS. É exatamente o que o type stripping espera.
 - `noUncheckedIndexedAccess` faz `arr[i]` e `record[key]` serem `T | undefined` — pega uma classe inteira de bugs.
 - `exactOptionalPropertyTypes` diferencia "ausente" de "presente com `undefined`".
@@ -135,7 +135,7 @@ Build: `tsc` (com TS 7 é rápido o suficiente para a maioria) ou `tsdown` quand
     "lint": "eslint ."              // ou biome / oxlint
   },
   "devDependencies": {
-    "typescript": "^7.1.0-beta",    // padrão: 7.x mais nova (beta/rc se for mais nova que latest)
+    "typescript": "7.1.1-rc",      // versão para reproduzir os exemplos de TS 7.1 RC
     "@types/node": "^26"             // mesma major do Node alvo
   }
 }
@@ -166,7 +166,7 @@ Regras de lint que valem ouro: `no-floating-promises`, `no-misused-promises`, `s
 1. Veja as versões disponíveis: `npm view typescript dist-tags` (`latest` = estável, `beta`/`rc` = próxima, `next` = nightly).
 2. Se vier de TS ≤ 5, passe pelo TS 6 e zere os avisos de depreciação (não use `ignoreDeprecations` como solução final).
 3. Corrija: `baseUrl` → `paths` relativos ou `"imports"`; `moduleResolution: node` → `nodenext`/`bundler`; adicione `"types": [...]` explícito; revise `rootDir`.
-4. Instale a 7.x mais nova: hoje `npm i -D typescript@beta` (7.1). Quando a 7.1 for estável, `@latest`; se houver beta/RC mais novo que o `latest`, prefira-o. O `tsc` já é o compilador nativo.
+4. Instale a versão 7.x compatível com o runtime e o tooling. Use `npm i -D typescript@rc` para avaliar a 7.1 RC e confirme a versão que essa tag resolve antes de instalar.
 5. Use `target`/`lib` `es2026` (padrão com a 7.1).
 6. **API do compilador:** a 7.0 não tinha API programática; a **7.1 trouxe uma nova**, em entry points (`typescript/sync`, `typescript/async`, `typescript/fs`, `typescript/ast`, `typescript/ast/factory`). Ela é diferente da API antiga do TS 5/6 e seus objetos (`API`, `Program`, `Snapshot`) são `Disposable` — use `using`. Ferramentas que ainda usam a API antiga podem precisar do pacote de compatibilidade `@typescript/typescript6` lado a lado até migrarem. **Confira antes de instalar**, principalmente: o linting tipado do `typescript-eslint`, ts-morph/codegen, e o tooling de Vue/Svelte/Angular. Se algum quebrar, mantenha o `tsc` 7.1 para type-check e o TS 6 só para a ferramenta — não volte o projeto inteiro para o 6.
 

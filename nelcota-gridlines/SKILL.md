@@ -1,11 +1,13 @@
 ---
-name: gridlines
-description: Audita e corrige alinhamento visual em interfaces web com guias e medições no navegador. Use para bordas desalinhadas, padding de painéis, colunas de ícones ou rótulos, alinhamento de barras e vãos entre cards. Para uma revisão que envolve várias dimensões da interface, use ui-review.
+name: nelcota-gridlines
+description: Audita alinhamento visual em interfaces web com guias e medições no navegador. Use para bordas de painéis, colunas de ícones ou rótulos, centros de controles em barras e vãos entre cards.
 ---
 
-# Gridlines
+# Nelcota Gridlines
 
 Meça a interface renderizada antes de alterar o código. Use as bordas, os tokens de espaçamento e os breakpoints definidos pelo projeto. Se o projeto não tiver uma regra para o trecho, procure a borda compartilhada com painéis vizinhos ou a posição onde a maioria dos itens já se alinha.
+
+Quando o pedido incluir correções, ajuste o layout e repita as medições. Quando o pedido for uma auditoria, entregue as medições e as correções propostas.
 
 ## Medir
 

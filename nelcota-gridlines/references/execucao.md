@@ -11,9 +11,9 @@ $env:PW_DIR = Join-Path ([IO.Path]::GetTempPath()) 'nelcota-gridlines-pw'
 npm.cmd install --prefix $env:PW_DIR playwright
 node (Join-Path $env:PW_DIR 'node_modules/playwright/cli.js') install chromium
 
-$gallery = [Uri]::new((Resolve-Path './gridlines/examples/card-gallery.html').Path).AbsoluteUri
+$gallery = [Uri]::new((Resolve-Path './nelcota-gridlines/examples/card-gallery.html').Path).AbsoluteUri
 $env:SPACING = '[{"selector":".gallery","row":20},{"selector":".cards","row":20,"column":20}]'
-node ./gridlines/scripts/audit.mjs $gallery .gridlines 1440
+node ./nelcota-gridlines/scripts/audit.mjs $gallery .gridlines 1440
 Remove-Item Env:SPACING
 ```
 
@@ -24,9 +24,9 @@ pw_dir="$(mktemp -d)"
 npm install --prefix "$pw_dir" playwright
 node "$pw_dir/node_modules/playwright/cli.js" install chromium
 
-gallery="$(node --input-type=module -e 'import { pathToFileURL } from "node:url"; console.log(pathToFileURL(process.argv[1]).href)' ./gridlines/examples/card-gallery.html)"
+gallery="$(node --input-type=module -e 'import { pathToFileURL } from "node:url"; console.log(pathToFileURL(process.argv[1]).href)' ./nelcota-gridlines/examples/card-gallery.html)"
 PW_DIR="$pw_dir" SPACING='[{"selector":".gallery","row":20},{"selector":".cards","row":20,"column":20}]' \
-  node ./gridlines/scripts/audit.mjs "$gallery" .gridlines 1440
+  node ./nelcota-gridlines/scripts/audit.mjs "$gallery" .gridlines 1440
 ```
 
 A galeria de exemplo tem um vão de 32 px entre grupos no desktop, com 20 px esperados. A 390 px, use `row: 10` para os dois seletores. Os desvios de vãos aparecem em magenta na captura e no campo `spacing.gaps` do JSON. Para ver apenas a análise de alinhamento, abra [`examples/sidebar.html`](../examples/sidebar.html) e execute sem `SPACING`.

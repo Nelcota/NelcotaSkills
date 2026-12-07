@@ -6,8 +6,8 @@ import { test } from "node:test";
 
 const require = createRequire(join(resolve(process.env.PW_DIR || process.cwd()), "noop.js"));
 const { chromium } = require("playwright");
-const gallery = new URL("../gridlines/examples/card-gallery.html", import.meta.url);
-const probe = readFileSync(new URL("../gridlines/scripts/probe.js", import.meta.url), "utf8");
+const gallery = new URL("../nelcota-gridlines/examples/card-gallery.html", import.meta.url);
+const probe = readFileSync(new URL("../nelcota-gridlines/scripts/probe.js", import.meta.url), "utf8");
 const rules = (gap) => [
   { selector: ".gallery", row: gap },
   { selector: ".cards", row: gap, column: gap },
