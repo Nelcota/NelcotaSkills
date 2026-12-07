@@ -1,0 +1,14 @@
+{
+  "viewport": { "width": 800, "height": 600 },
+  "checks": [
+    { "label": "Static card title", "selector": "#card-title", "expect": "auto" },
+    { "label": "Internal action label", "selector": "#details", "expect": "pointer" },
+    { "label": "Disabled button", "selector": "#unavailable", "expect": "not-allowed" },
+    {
+      "label": "Drag handle",
+      "selector": "#handle",
+      "expect": "grab",
+      "drag": { "by": [80, 0], "expectDuring": "grabbing", "expectAfter": "grab" }
+    }
+  ]
+}

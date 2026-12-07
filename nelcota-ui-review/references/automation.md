@@ -1,53 +1,53 @@
-# Automatizar com Playwright
+# Automate UI Checks with Playwright
 
-Use estas checagens no Playwright quando o pedido incluir testes ou quando elas cobrirem uma regressão específica de contraste, foco ou layout. Adapte o conjunto de páginas e cenários à suíte do projeto.
+Use these Playwright checks when tests are requested or when they cover a specific contrast, focus, or layout regression. Adapt the pages and scenarios to the project's suite.
 
-## Sumário
-1. O que o axe já cobre e o que não cobre
-2. Estrutura
-3. Módulos de checagem
-4. A spec: cada página em cada modo
+## Contents
+1. axe coverage and supplementary checks
+2. Structure
+3. Check modules
+4. Test each page in each mode
 5. Screenshots
-6. Armadilhas
+6. Common pitfalls
 
 ---
 
-## 1. O que o axe já cobre e o que não cobre
+## 1. axe coverage and supplementary checks
 
-`@axe-core/playwright` com as tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` e `wcag22aa` já mede contraste de **texto**, nomes acessíveis, papéis, landmarks e tamanho de alvo (2.5.8). Ele **não** mede:
+`@axe-core/playwright` with the `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, and `wcag22aa` tags checks issues such as text contrast, accessible names, roles, landmarks, and target size (2.5.8). Supplement it with these checks.
 
-| Critério | Checagem própria |
+| Criterion | Supplementary check |
 |---|---|
-| 1.4.11 contraste não textual (borda de campo) | `expectFieldBordersContrast` |
-| 2.4.7 foco visível (AA) e 2.4.13 aparência do foco (AAA) | `expectVisibleFocus` como checagem parcial, complementada por inspeção visual |
-| 2.4.11 foco não coberto por header fixo | `expectVisibleFocus` |
-| 1.4.10 reflow a 320 px | `expectNoHorizontalScroll` |
-| Zoom do iOS em campos < 16 px | `expectReadableInputText` |
-| Mudança visual que nenhuma regra descreve | `toHaveScreenshot` |
+| 1.4.11 Non-text Contrast (field boundary) | `expectFieldBordersContrast` |
+| 2.4.7 Focus Visible (AA) and 2.4.13 Focus Appearance (AAA) | `expectVisibleFocus` plus visual inspection |
+| 2.4.11 Focus Not Obscured by a fixed header | `expectVisibleFocus` |
+| 1.4.10 Reflow at 320 px | `expectNoHorizontalScroll` |
+| iOS zoom on fields with text below 16 px | `expectReadableInputText` |
+| Visual changes outside explicit assertions | `toHaveScreenshot` |
 
-E o axe roda só no modo que o navegador estiver. Rode cada página no claro, no escuro, em forced colors e a 320 px, com `test.use({ colorScheme })`, `test.use({ forcedColors: "active" })` e `test.use({ viewport })`.
+axe runs against the browser's current mode. Use `test.use({ colorScheme })`, `test.use({ forcedColors: "active" })`, and `test.use({ viewport })` to cover light, dark, forced colors, and 320 px.
 
-## 2. Estrutura
+## 2. Structure
 
 ```
 e2e/
-├── fixtures.ts                  # test estendido, falha em erro de console, axe
-├── ui.spec.ts                   # cada página × cada modo
-├── ui.spec.ts-snapshots/        # referências das screenshots (geradas pelo Playwright)
+├── fixtures.ts                  # extended test with console errors and axe checks
+├── ui.spec.ts                   # each page in each mode
+├── ui.spec.ts-snapshots/        # Playwright-generated screenshot baselines
 └── ui-checks/
-    ├── contrast-ratio.ts        # razão WCAG com camadas semitransparentes
-    ├── read-edge-colors.ts      # lê borda ou outline e os fundos atrás, no navegador
-    ├── find-edge.ts             # sobe até 2 ancestrais procurando a borda/anel visível
+    ├── contrast-ratio.ts        # WCAG ratio with translucent layers
+    ├── read-edge-colors.ts      # reads the edge and background colors in the browser
+    ├── find-edge.ts             # searches up to two ancestors for a visible edge
     ├── expect-field-borders-contrast.ts
     ├── expect-visible-focus.ts
     ├── expect-no-horizontal-scroll.ts
     ├── expect-readable-input-text.ts
-    └── expect-ui-checks.ts      # axe + bordas + foco, na ordem certa
+    └── expect-ui-checks.ts      # axe, field borders, then focus
 ```
 
-## 3. Módulos de checagem
+## 3. Check modules
 
-### Contraste com camadas
+### Contrast with translucent layers
 
 ```ts
 export type Rgba = readonly [red: number, green: number, blue: number, alpha: number];
@@ -94,9 +94,9 @@ function toLinear(channel: number): number {
 }
 ```
 
-### Ler a borda ou o anel no navegador
+### Read the border or ring in the browser
 
-As cores passam por um canvas, que converte qualquer cor CSS (`oklch`, `color-mix`, `light-dark`) em sRGB como a tela mostra. A largura vem de `computedStyleMap()`, sem `parseFloat` de string.
+A canvas converts CSS colors such as `oklch`, `color-mix`, and `light-dark` to sRGB. `computedStyleMap()` provides the edge width without parsing a CSS string.
 
 ```ts
 import type { Locator } from "@playwright/test";
@@ -158,7 +158,7 @@ export async function readEdgeColors(element: Locator, edge: Edge): Promise<Edge
 }
 ```
 
-### Procurar a borda visível
+### Find the visible edge
 
 ```ts
 import type { Locator } from "@playwright/test";
@@ -187,7 +187,7 @@ export async function findEdge(element: Locator, edge: Edge): Promise<EdgeColors
 }
 ```
 
-### Bordas de campo (1.4.11)
+### Field boundaries (1.4.11)
 
 ```ts
 import { expect, type Locator, type Page } from "@playwright/test";
@@ -237,9 +237,9 @@ async function checkFieldBorder(field: Locator): Promise<string | null> {
 }
 ```
 
-### Foco visível e não coberto (2.4.7, 2.4.11, 2.4.13)
+### Visible and unobscured focus (2.4.7, 2.4.11, 2.4.13)
 
-Percorre a página com Tab. Para detectar a volta ao início, marca cada elemento visitado com um atributo. Um elemento invisível (input de arquivo sob um botão estilizado, radio sob um card) deixa o anel para o pai.
+Use Tab to traverse the page and mark visited elements with an attribute to detect when focus wraps. An invisible file input under a styled button, or a radio input under a card, can display its focus ring on a parent.
 
 ```ts
 import { expect, type Page } from "@playwright/test";
@@ -336,9 +336,9 @@ async function checkFocusRing(page: Page, target: FocusTarget): Promise<string[]
 }
 ```
 
-### Reflow a 320 px (1.4.10)
+### Reflow at 320 px (1.4.10)
 
-Tabelas e carrosséis podem rolar de lado; a página e os containers do `<h1>`, não.
+Tables and carousels can scroll horizontally. Check that the page and its `<h1>` containers fit the viewport.
 
 ```ts
 import { expect, type Page } from "@playwright/test";
@@ -363,7 +363,7 @@ export async function expectNoHorizontalScroll(page: Page): Promise<void> {
 }
 ```
 
-### Texto de campo ≥ 16 px
+### Field text at least 16 px
 
 ```ts
 import { expect, type Page } from "@playwright/test";
@@ -392,7 +392,7 @@ export async function expectReadableInputText(page: Page): Promise<void> {
 }
 ```
 
-### Ordem
+### Check order
 
 ```ts
 // axe first; focus last, because tabbing opens hints and scrolls the page.
@@ -403,9 +403,9 @@ export async function expectUiChecks(page: Page): Promise<void> {
 }
 ```
 
-## 4. A spec: cada página em cada modo
+## 4. Test each page in each mode
 
-Uma lista de páginas, cada uma com o jeito de abrir (incluindo as que precisam de dados, como um editor com um item criado), e um laço por modo:
+List each page with its opening steps. Include setup where needed, such as adding an item to an editor. Iterate over those pages in each test mode.
 
 ```ts
 type UiPage = { name: string; isSignedIn: boolean; open: (page: Page) => Promise<void> };
@@ -438,9 +438,9 @@ test.describe("narrow screen", () => {
 });
 ```
 
-- Cada teste cria o próprio usuário (cadastro pela API) quando a página exige sessão.
-- A screenshot vem **antes** das checagens: o Tab deixa foco, dicas abertas e scroll na página.
-- Páginas novas entram na lista `UI_PAGES`; o resto vem de graça.
+- Create a separate user through the API for each test that needs an authenticated session.
+- Take the screenshot before checks that tab through the page, because they can move focus, open tooltips, and scroll.
+- Add new pages to `UI_PAGES` to run the existing suite against them.
 
 ## 5. Screenshots
 
@@ -453,20 +453,20 @@ async function expectSameLook(page: Page, name: string): Promise<void> {
 }
 ```
 
-- **Mascare o que muda a cada execução:** e-mails e nomes aleatórios, datas, contadores. `getByText` não pega o `value` de inputs; mascare os inputs também.
-- **Tolerância pequena** no `playwright.config.ts`: `expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.001 } }`. Fontes web (principalmente bold) variam alguns pixels de antialiasing entre execuções; uma mudança real (cor, borda, bloco deslocado) passa de 0,1% da página.
-- **Referências por sistema:** o Playwright grava `nome-chromium-win32.png`, `-linux.png`… A fonte é desenhada diferente em cada SO. Gere e compare no mesmo ambiente (o container do CI ou a máquina de quem roda).
-- Gerar ou atualizar: `playwright test --update-snapshots=all` depois de uma mudança visual **intencional**, e revise as imagens no diff antes do commit.
-- Confirme a estabilidade rodando a suíte duas vezes seguidas sem mudança: as duas precisam passar.
+- **Mask dynamic content.** Mask randomly generated names and emails, dates, and counters. Mask input elements as well, because `getByText` ignores their `value`.
+- **Use a small tolerance.** Try `expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.001 } }` in `playwright.config.ts`. Antialiasing can vary slightly across runs. Check a real color, border, or position change against the chosen threshold.
+- **Use platform-specific baselines.** Playwright can write `name-chromium-win32.png` and `name-chromium-linux.png`. Generate and compare screenshots in the same environment because font rendering differs by operating system.
+- Run `playwright test --update-snapshots=all` after an intentional visual change and inspect the screenshot diff before committing.
+- Run the suite twice without changes to confirm the baselines are stable.
 
-## 6. Armadilhas
+## 6. Common pitfalls
 
-- **Outline transparente:** campos costumam ter `outline: 2px solid transparent` para o modo forced colors. Uma checagem ingênua lê esse anel (1:1) e falha. Ignore bordas e anéis com alpha 0 e siga para o wrapper.
-- **Anel no wrapper:** `.field-box:has(:focus-visible)` desenha o anel fora do input. Suba até dois ancestrais.
-- **Input invisível sob controle estilizado** (arquivo, radio em card): o anel do próprio input não aparece; leia a partir do pai.
-- **`select:read-only` casa sempre.** Use `:disabled` para selects e `[readonly]` para inputs.
-- **Grid `1fr` não encolhe abaixo do conteúdo mínimo.** Um input tem largura intrínseca (~20 caracteres), e uma coluna `1fr` (= `minmax(auto, 1fr)`) a 320 px fica mais larga que a tela. Use `minmax(0, 1fr)`. A checagem de reflow pegou isso numa tela de login.
-- **Combobox abre por cima do dialog:** depois de digitar, escolha a opção (`getByRole("option")`) antes de clicar no próximo botão; a lista deixa o dialog `aria-hidden`.
-- **`getByLabel` ambíguo:** um botão de "mostrar sugestões" ligado ao mesmo label casa junto. Prefira `getByRole("combobox", { name })`.
-- **Docker no Windows:** ao terminar, o Playwright não derruba o container iniciado por `webServer`. Na rodada seguinte ele acusa "already used". Pare o serviço (`docker compose stop app`) entre execuções locais.
-- **Build de produção exige env:** se o app recusa subir sem chaves de e-mail ou similares, passe valores de mentira no `webServer.env`, desde que nenhum teste dependa do serviço real.
+- **Transparent outlines.** A field may reserve `outline: 2px solid transparent` for forced colors. Skip fully transparent edges and continue looking on the wrapper.
+- **Ring on a wrapper.** `.field-box:has(:focus-visible)` can draw a ring outside the input. Check up to two ancestors.
+- **Invisible input under a styled control.** Read the visible ring on the parent of a file input or a radio input in a card.
+- **`select:read-only` matches selects.** Use `:disabled` for selects and `[readonly]` for inputs.
+- **Automatic grid minimum.** A `1fr` track is `minmax(auto, 1fr)`. A field's intrinsic width can cause overflow at 320 px. Use `minmax(0, 1fr)` for tracks that need to shrink.
+- **Combobox above a dialog.** After typing, select an option with `getByRole("option")` before moving to the next button. The options list can make the dialog `aria-hidden` while open.
+- **Ambiguous `getByLabel`.** A button that shows suggestions can share the field label. Use `getByRole("combobox", { name })`.
+- **Docker on Windows.** If the container started by `webServer` is still running and the next run reports "already used", stop the local service with `docker compose stop app`.
+- **Production environment variables.** If the app requires email credentials or similar values to start, use test values in `webServer.env` when the tests do not call the real service.

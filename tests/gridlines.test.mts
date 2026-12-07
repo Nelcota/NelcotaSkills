@@ -1,23 +1,24 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmdirSync, unlinkSync } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+import type { Page } from "playwright";
+import { probeSource } from "../nelcota-gridlines/scripts/probe.mts";
+import type { GridlinesOptions, GridlinesReport } from "../nelcota-gridlines/scripts/probe.mts";
 
-const require = createRequire(join(resolve(process.env.PW_DIR || process.cwd()), "noop.js"));
-const { chromium } = require("playwright");
-const probe = readFileSync(new URL("../nelcota-gridlines/scripts/probe.js", import.meta.url), "utf8");
-const measure = (page, options) => page.evaluate((opts) => window.__gridlines(opts), options);
-const load = async (page, html) => {
+const measure = (page: Page, options?: GridlinesOptions) => page.evaluate((opts) => window.__gridlines(opts), options);
+const load = async (page: Page, html: string) => {
   await page.setContent(html);
-  await page.addScriptTag({ content: probe });
+  await page.addScriptTag({ content: probeSource() });
 };
 
 test("alignment in Chromium", async (t) => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+  const executablePath = process.env.CHROMIUM_PATH;
+  const browser = await chromium.launch(executablePath ? { executablePath } : {});
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
 
@@ -29,10 +30,14 @@ test("alignment in Chromium", async (t) => {
     `);
     assert.deepEqual(await measure(page, { draw: false }), []);
     const dialog = page.locator("dialog");
-    await dialog.evaluate((el) => el.showModal());
+    await dialog.evaluate((el) => {
+      if (!(el instanceof HTMLDialogElement)) throw new Error("Expected a dialog");
+      el.showModal();
+    });
 
     const before = await dialog.screenshot();
     const [report] = await measure(page);
+    assert.ok(report);
     assert.equal(report.container, "Settings");
     assert.equal(report.lines.lead, 14);
     assert.notDeepEqual(await dialog.screenshot(), before, "guide should change pixels inside the modal");
@@ -67,15 +72,20 @@ test("alignment in Chromium", async (t) => {
       </header>
     `);
     const [report] = await measure(page, { draw: false });
+    assert.ok(report);
     assert.equal(report.rows.length, 1);
     assert.deepEqual(
       report.outliers.filter(({ edge }) => edge === "vertical-centre").map(({ px }) => px),
       [8],
     );
 
-    await page.locator("#moved").evaluate((el) => { el.style.transform = "none"; });
+    await page.locator("#moved").evaluate((el) => {
+      if (!(el instanceof HTMLElement)) throw new Error("Expected an HTML element");
+      el.style.transform = "none";
+    });
     const [aligned] = await measure(page, { draw: false });
-    assert.equal(aligned.rows[0].centreSpread, 0);
+    assert.equal(aligned?.rows[0]?.centreSpread, 0);
+    assert.ok(aligned);
     assert.ok(aligned.outliers.every(({ edge }) => edge !== "vertical-centre"));
   });
 
@@ -83,6 +93,7 @@ test("alignment in Chromium", async (t) => {
     const icon = '<svg width="48" height="20"><rect width="48" height="20"/></svg>';
     await load(page, `<header style="display:flex;flex-wrap:wrap;width:60px">${icon}${icon}</header>`);
     const [report] = await measure(page, { draw: false, containers: "header" });
+    assert.ok(report);
     assert.equal(report.rows.length, 2);
     assert.ok(report.outliers.every(({ edge }) => edge !== "vertical-centre"));
   });
@@ -94,7 +105,7 @@ test("headless audit warns about unmatched spacing rules and still measures vali
     for (const file of readdirSync(output)) unlinkSync(join(output, file));
     rmdirSync(output);
   });
-  const audit = fileURLToPath(new URL("../nelcota-gridlines/scripts/audit.mjs", import.meta.url));
+  const audit = fileURLToPath(new URL("../nelcota-gridlines/scripts/audit.mts", import.meta.url));
   const gallery = new URL("../nelcota-gridlines/examples/card-gallery.html", import.meta.url);
   const result = spawnSync(process.execPath, [audit, gallery.href, output, "1440"], {
     encoding: "utf8",
@@ -110,6 +121,6 @@ test("headless audit warns about unmatched spacing rules and still measures vali
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stderr, /SPACING selector matched no containers: \.crads/);
-  const report = JSON.parse(readFileSync(join(output, "card-gallery-html-1440.json"), "utf8"));
-  assert.equal(report.find(({ container }) => container === "Card gallery").spacing.gaps[0].px, 32);
+  const report: GridlinesReport[] = JSON.parse(readFileSync(join(output, "card-gallery-html-1440.json"), "utf8"));
+  assert.equal(report.find(({ container }) => container === "Card gallery")?.spacing?.gaps[0]?.px, 32);
 });

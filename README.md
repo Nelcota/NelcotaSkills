@@ -1,57 +1,67 @@
 # Nelcota Skills
 
-Skills para agentes de código, mantidas pela Nelcota.
+Skills for coding agents, maintained by Nelcota.
 
 ## Skills
 
-| Skill | O que faz |
+| Skill | What it does |
 |---|---|
-| [`nelcota-modern-typescript`](nelcota-modern-typescript/SKILL.md) | Modelagem, implementação e tooling em TypeScript moderno, com TS 7.x, Node.js e ESM. |
-| [`nelcota-ui-review`](nelcota-ui-review/SKILL.md) | Revisão de acabamento de interfaces web por dimensão, com verificação no navegador. |
-| [`nelcota-gridlines`](nelcota-gridlines/SKILL.md) | Medição de alinhamento visual e vãos entre cards, com guias, capturas e relatórios em JSON. |
-| [`nelcota-design-system-audit`](nelcota-design-system-audit/SKILL.md) | Auditoria de tokens de espaçamento e variantes de componentes em uma tela, com evidências no código. |
-| [`nelcota-cursor-audit`](nelcota-cursor-audit/SKILL.md) | Verificação do cursor do mouse em controles, áreas clicáveis, gestos de arrasto e alças de redimensionamento. |
+| [`nelcota-modern-typescript`](nelcota-modern-typescript/SKILL.md) | Models types, implements features, and configures tooling with modern TypeScript, Node.js, and ESM. |
+| [`nelcota-ui-review`](nelcota-ui-review/SKILL.md) | Reviews web interface polish one dimension at a time, with browser verification. |
+| [`nelcota-gridlines`](nelcota-gridlines/SKILL.md) | Measures visual alignment and card gaps with guides, screenshots, and JSON reports. |
+| [`nelcota-design-system-audit`](nelcota-design-system-audit/SKILL.md) | Audits spacing tokens and component variants on one screen, with evidence from the code. |
+| [`nelcota-cursor-audit`](nelcota-cursor-audit/SKILL.md) | Checks mouse cursors on controls, clickable areas, drag gestures, and resize handles. |
 
-## Instalação
+## Installation
 
-Com a CLI [`skills`](https://skills.sh):
+Using the [`skills` CLI](https://skills.sh):
 
 ```bash
-# todas as skills, global
+# Install all skills globally
 npx skills add Nelcota/NelcotaSkills -g
 
-# só uma skill
+# Install a single skill
 npx skills add Nelcota/NelcotaSkills --skill nelcota-modern-typescript -g
 ```
 
-Sem `-g`, instala apenas no projeto atual. A CLI pergunta para quais agentes instalar; use `-a <agente>` para escolher direto.
+Omit `-g` to install in the current project. The CLI asks which agents should get the skills. Use `-a <agent>` to select an agent directly.
 
-Os identificadores do catálogo usam o prefixo `nelcota-`. Ao atualizar uma instalação anterior, use o novo nome nos comandos de instalação e nas invocações.
+Skill identifiers use the `nelcota-` prefix. When updating an older installation, use the new name in installation commands and invocations.
 
-### Manual
+### Manual installation
 
-Clone o repositório e copie (ou crie um symlink de) a pasta da skill para a pasta de skills do seu agente:
+Clone the repository and copy or symlink the skill folder into your agent's skills directory.
 
 ```bash
 git clone https://github.com/Nelcota/NelcotaSkills.git
 ```
 
-## Estrutura
+## Structure
 
+```text
+<skill-name>/
+├── SKILL.md          # frontmatter (name, description) and instructions
+└── references/       # material loaded on demand
 ```
-<nome-da-skill>/
-├── SKILL.md          # frontmatter (name, description) + instruções
-└── references/       # material carregado sob demanda
+
+## Contributing
+
+- Give each skill its own folder with the `nelcota-` prefix and the same name as the `name` field in `SKILL.md`.
+- Write a specific frontmatter `description` so the agent knows when to load the skill.
+- Verify code examples with the version specified in the documentation.
+
+The scripts and tests use TypeScript ESM (`.mts`) and run directly on Node.js 26. Install the dependencies and Playwright's Chromium to verify the project.
+
+```bash
+npm ci
+npx playwright install chromium
+npm run check
 ```
 
-## Contribuindo
+`npm run check` runs strict TypeScript checking and the Chromium test suite.
 
-- Uma pasta por skill, com prefixo `nelcota-` e nome igual ao campo `name` do `SKILL.md`.
-- A `description` do frontmatter é o que decide quando a skill é acionada: seja específico.
-- Verifique os exemplos de código com a versão indicada na documentação.
-
-## Licença
+## License
 
 [MIT](LICENSE) © Nelcota
 
-A skill Nelcota Gridlines deriva de [pritamux/gridlines](https://github.com/pritamux/gridlines), de Pritam Paul, e inclui a checagem de espaçamento proposta por [emanuelsc3s no PR #3](https://github.com/pritamux/gridlines/pull/3). O aviso MIT original acompanha a skill em [`nelcota-gridlines/LICENSE`](nelcota-gridlines/LICENSE).
+Nelcota Gridlines is derived from [pritamux/gridlines](https://github.com/pritamux/gridlines) by Pritam Paul and includes the spacing check proposed by [emanuelsc3s in PR #3](https://github.com/pritamux/gridlines/pull/3). The original MIT notice is in [`nelcota-gridlines/LICENSE`](nelcota-gridlines/LICENSE).

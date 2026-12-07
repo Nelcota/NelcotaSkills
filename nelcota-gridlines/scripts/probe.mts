@@ -8,7 +8,26 @@
 //
 // Returns one entry per container: its dominant lines, every row's edges and
 // vertical-centre spread, and the outliers that miss a line by 2px or more.
-window.__gridlines = function (opts = {}) {
+export interface GridlinesOptions {
+  draw?: boolean;
+  containers?: string | undefined;
+  spacing?: unknown;
+}
+
+type Item = { r: DOMRect; kind: "box" | "text" | "icon"; t: string };
+type Row = { cy: number; items: Item[]; centres?: number[] };
+type SpacingTargets = Partial<Record<"row" | "column", number>>;
+type Gap = { axis: "row" | "column"; px: number; expected: number; from: string; to: string; miss: boolean };
+type Outlier = { y: number; edge: string; px: number; line: number; item: string };
+
+declare global {
+  interface Window {
+    __gridlines: typeof gridlines;
+  }
+}
+
+// Keep browser code self-contained so it can run without Node or a bundler.
+export function gridlines(opts: GridlinesOptions = {}) {
   const draw = opts.draw !== false;
   const TOL = 1;
   document.querySelectorAll("[data-gridline], [data-gridline-layer]").forEach((n) => n.remove());
@@ -16,14 +35,15 @@ window.__gridlines = function (opts = {}) {
   const selectorsForTopLayer = [":modal", ":popover-open"].filter((selector) =>
     CSS.supports(`selector(${selector})`),
   ).join(", ");
-  const guideLayers = new Map();
-  const drawGuide = (container, style) => {
+  const guideLayers = new Map<HTMLElement, HTMLDivElement>();
+  const drawGuide = (container: Element, style: Partial<CSSStyleDeclaration>) => {
     const overlay = selectorsForTopLayer && container.closest(selectorsForTopLayer);
     let layer = overlay || document.body;
-    if (overlay && typeof overlay.showPopover === "function") {
-      if (!guideLayers.has(overlay)) {
+    if (overlay instanceof HTMLElement && typeof overlay.showPopover === "function") {
+      let surface = guideLayers.get(overlay);
+      if (!surface) {
         // A fixed top-layer popover uses viewport coordinates even if the modal is transformed.
-        const surface = document.createElement("div");
+        surface = document.createElement("div");
         surface.dataset.gridlineLayer = "";
         surface.setAttribute("popover", "manual");
         surface.setAttribute("aria-hidden", "true");
@@ -35,7 +55,7 @@ window.__gridlines = function (opts = {}) {
         overlay.appendChild(surface);
         guideLayers.set(overlay, surface);
       }
-      layer = guideLayers.get(overlay);
+      layer = surface;
     }
     const mark = document.createElement("div");
     mark.dataset.gridline = "";
@@ -65,19 +85,19 @@ window.__gridlines = function (opts = {}) {
       '[data-slot="card"]',
     ].join(", ");
 
-  const clear = (c) => !c || /rgba\(0, 0, 0, 0\)|transparent/.test(c);
-  const shown = (el) => {
+  const clear = (c: string) => !c || /rgba\(0, 0, 0, 0\)|transparent/.test(c);
+  const shown = (el: Element) => {
     const cs = getComputedStyle(el);
     return cs.visibility !== "hidden" && parseFloat(cs.opacity) > 0;
   };
-  const skip = (el) =>
+  const skip = (el: Element) =>
     el.closest('.sr-only, [data-gridline], canvas');
 
   // An <svg>'s box is its viewBox, and glyphs sit at different insets inside
   // it. The ink is the drawn shape's bounds plus half its stroke.
-  const ink = (el) => {
+  const ink = (el: Element) => {
     const r = el.getBoundingClientRect();
-    if (el.tagName.toLowerCase() !== "svg") return r;
+    if (!(el instanceof SVGSVGElement)) return r;
     try {
       const b = el.getBBox();
       const m = el.getScreenCTM();
@@ -97,12 +117,12 @@ window.__gridlines = function (opts = {}) {
 
   // A box is anything a reader sees as a shape: fill, full border or shadow.
   // Tabs and their indicator are text, not boxes, even when they carry a fill.
-  const isBox = (el) => {
+  const isBox = (el: Element) => {
     if (el.matches('[role="tab"], [role="tablist"], [data-slot="tabs-indicator"]')) return false;
     if (/^(TR|TD|TH|TBODY|THEAD|TABLE)$/.test(el.tagName)) return false;
     const cs = getComputedStyle(el);
     const fill = !clear(cs.backgroundColor);
-    const border = ["Left", "Right", "Top", "Bottom"].every(
+    const border = (["Left", "Right", "Top", "Bottom"] as const).every(
       (s) => parseFloat(cs[`border${s}Width`]) > 0 && !clear(cs[`border${s}Color`]),
     );
     const shadow = cs.boxShadow && cs.boxShadow !== "none";
@@ -110,7 +130,7 @@ window.__gridlines = function (opts = {}) {
   };
 
   // Outermost small box between an element and its container.
-  const boxOf = (el, container, cr) => {
+  const boxOf = (el: Element | null, container: Element, cr: DOMRect) => {
     let box = null;
     for (let a = el; a && a !== container; a = a.parentElement) {
       const r = a.getBoundingClientRect();
@@ -119,23 +139,28 @@ window.__gridlines = function (opts = {}) {
     return box;
   };
 
-  const nameOf = (el) =>
+  const nameOf = (el: Element) =>
     el.getAttribute("aria-label") ||
-    el.querySelector("h1, h2, h3, [role='heading']")?.textContent.trim().slice(0, 30) ||
-    el.dataset.slot ||
+    el.querySelector("h1, h2, h3, [role='heading']")?.textContent?.trim().slice(0, 30) ||
+    el.getAttribute("data-slot") ||
     el.tagName.toLowerCase();
 
-  const spacingTargets = new Map();
-  if (opts.spacing !== undefined && !Array.isArray(opts.spacing))
+  const spacingTargets = new Map<Element, SpacingTargets>();
+  const rules: unknown = opts.spacing ?? [];
+  if (!Array.isArray(rules) || opts.spacing === null)
     throw new TypeError("spacing must be an array of rules");
-  for (const { selector, row, column } of opts.spacing || []) {
-    const expected = Object.fromEntries(
-      Object.entries({ row, column }).filter(([, px]) => px !== undefined),
-    );
-    const values = Object.values(expected);
-    if (typeof selector !== "string" || !selector.trim() ||
-        !values.length || values.some((px) => !Number.isFinite(px) || px < 0))
+  const inputRules: unknown[] = rules;
+  for (const rule of inputRules) {
+    if (typeof rule !== "object" || rule === null || !("selector" in rule))
       throw new TypeError("Each spacing rule needs a selector and at least one non-negative gap in px");
+    const { selector } = rule;
+    const row = "row" in rule ? rule.row : undefined;
+    const column = "column" in rule ? rule.column : undefined;
+    const validGap = (px: unknown): px is number => typeof px === "number" && Number.isFinite(px) && px >= 0;
+    if (typeof selector !== "string" || !selector.trim() || (row === undefined && column === undefined) ||
+        (row !== undefined && !validGap(row)) || (column !== undefined && !validGap(column)))
+      throw new TypeError("Each spacing rule needs a selector and at least one non-negative gap in px");
+    const expected: SpacingTargets = { ...(row !== undefined && { row }), ...(column !== undefined && { column }) };
     const matches = document.querySelectorAll(selector);
     if (!matches.length) console.warn(`[gridlines] SPACING selector matched no containers: ${selector}`);
     for (const container of matches) {
@@ -143,7 +168,7 @@ window.__gridlines = function (opts = {}) {
     }
   }
 
-  const measureSpacing = (container, expected) => {
+  const measureSpacing = (container: Element, expected: SpacingTargets) => {
     const items = [...container.children].flatMap((el, index) => {
       const r = el.getBoundingClientRect();
       const { position } = getComputedStyle(el);
@@ -151,23 +176,24 @@ window.__gridlines = function (opts = {}) {
           position === "absolute" || position === "fixed") return [];
       return [{ r, name: `${nameOf(el)} [${index + 1}]` }];
     });
-    const gaps = [];
+    const gaps: Gap[] = [];
     for (const [axis, target] of Object.entries(expected)) {
+      if (axis !== "row" && axis !== "column") continue;
       const [start, end, crossStart, crossEnd] = axis === "row"
-        ? ["top", "bottom", "left", "right"]
-        : ["left", "right", "top", "bottom"];
+        ? ["top", "bottom", "left", "right"] as const
+        : ["left", "right", "top", "bottom"] as const;
       const ordered = [...items].sort((a, b) => a.r[start] - b.r[start]);
       for (const { r: from, name } of ordered) {
         // A spanning item can have several neighbors, one per unobstructed part of its edge.
-        let open = [[from[crossStart], from[crossEnd]]];
+        let open: [number, number][] = [[from[crossStart], from[crossEnd]]];
         for (const { r: to, name: neighbor } of ordered) {
           if (to[start] - from[start] <= TOL) continue;
           const first = to[crossStart], last = to[crossEnd];
           const overlap = open.find(([a, b]) => Math.min(b, last) - Math.max(a, first) > TOL);
           if (!overlap) continue;
-          open = open.flatMap(([a, b]) => b <= first || a >= last
+          open = open.flatMap<[number, number]>(([a, b]) => b <= first || a >= last
             ? [[a, b]]
-            : [[a, first], [last, b]].filter(([l, r]) => r - l > TOL),
+            : ([[a, first], [last, b]] satisfies [number, number][]).filter(([l, r]) => r - l > TOL),
           );
 
           const px = +(to[start] - from[end]).toFixed(2);
@@ -195,8 +221,8 @@ window.__gridlines = function (opts = {}) {
     return r.width > 120 && r.height > 24;
   });
 
-  const centreY = (r) => (r.top + r.bottom) / 2;
-  const flexRowCentres = (container) => {
+  const centreY = (r: DOMRect) => (r.top + r.bottom) / 2;
+  const flexRowCentres = (container: Element) => {
     const { display, flexDirection, flexWrap, writingMode } = getComputedStyle(container);
     if (!["flex", "inline-flex"].includes(display) || !flexDirection.startsWith("row") ||
         flexWrap !== "nowrap" || writingMode !== "horizontal-tb") return [];
@@ -212,13 +238,13 @@ window.__gridlines = function (opts = {}) {
   for (const c of new Set([...containers, ...spacingTargets.keys()])) {
     const cr = c.getBoundingClientRect();
     if (!cr.width || !cr.height || !shown(c)) continue;
-    const items = [];
-    const seenBoxes = new Set();
+    const items: Item[] = [];
+    const seenBoxes = new Set<Element>();
 
     const walker = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
-    let n;
+    let n: Node | null;
     while ((n = walker.nextNode())) {
-      const text = n.textContent.trim();
+      const text = n.textContent?.trim();
       if (!text) continue;
       const el = n.parentElement;
       if (!el || skip(el) || !shown(el)) continue;
@@ -260,7 +286,7 @@ window.__gridlines = function (opts = {}) {
         i.r.bottom <= cr.bottom + 1,
     );
 
-    const rows = [];
+    const rows: Row[] = [];
     const flexCentres = flexRowCentres(c);
     if (flexCentres.length > 1 && inside.length) {
       // The flex line is known even if its items' centres are far apart.
@@ -295,9 +321,14 @@ window.__gridlines = function (opts = {}) {
       };
     });
 
-    const dominant = (key, filter = () => true) => {
-      const h = {};
-      rowEdges.filter((e) => e[key] !== undefined && filter(e)).forEach((e) => (h[e[key]] = (h[e[key]] || 0) + 1));
+    type RowEdge = (typeof rowEdges)[number];
+    type NumericEdge = "left" | "label" | "right" | "iconCentre" | "trailCentre";
+    const dominant = (key: NumericEdge, filter: (edge: RowEdge) => boolean = () => true) => {
+      const h: Record<number, number> = {};
+      for (const edge of rowEdges) {
+        const value = edge[key];
+        if (value !== undefined && filter(edge)) h[value] = (h[value] || 0) + 1;
+      }
       return Object.entries(h)
         .sort((a, b) => b[1] - a[1])
         .map(([v, count]) => ({ px: +v, count }));
@@ -305,11 +336,12 @@ window.__gridlines = function (opts = {}) {
 
     // Ragged-right text is not a trailing item. Only rows whose last item ends
     // in the trailing quarter of the container take part in the trailing line.
-    const reachesTrailing = (e) => e.right < cr.width / 4;
-    const near = (v, line) => line !== undefined && Math.abs(v - line) <= TOL;
+    const reachesTrailing = (e: RowEdge) => e.right < cr.width / 4;
+    const near = (v: number | undefined, line: number | undefined) =>
+      v !== undefined && line !== undefined && Math.abs(v - line) <= TOL;
     // Any single item has a centre, so a centre is only a line once two rows
     // sit on it. Otherwise a lone off-line item would excuse itself.
-    const sharedCentre = (key, filter) => {
+    const sharedCentre = (key: NumericEdge, filter?: (edge: RowEdge) => boolean) => {
       const px = dominant(key, filter)[0]?.px;
       const rowsOnIt = rowEdges.filter((e) => (!filter || filter(e)) && near(e[key], px)).length;
       return rowsOnIt >= 2 ? px : undefined;
@@ -324,17 +356,17 @@ window.__gridlines = function (opts = {}) {
     };
 
     const outliers = rowEdges.flatMap((e) => {
-      const miss = [];
+      const miss: Outlier[] = [];
       const leadLine = e.leftKind === "box" ? lines.box : lines.lead;
       const onALine =
         [lines.lead, lines.box, lines.label].some((l) => near(e.left, l)) || near(e.iconCentre, lines.iconCentre);
       if (leadLine !== undefined && !onALine)
         miss.push({ y: e.y, edge: "leading", px: e.left, line: leadLine, item: e.lt });
-      if (e.label !== undefined && !near(e.label, lines.label))
+      if (e.label !== undefined && e.labelText !== undefined && lines.label !== undefined && !near(e.label, lines.label))
         miss.push({ y: e.y, edge: "label", px: e.label, line: lines.label, item: e.labelText });
       if (e.iconCentre !== undefined && lines.iconCentre !== undefined && !near(e.iconCentre, lines.iconCentre))
         miss.push({ y: e.y, edge: "icon-column", px: e.iconCentre, line: lines.iconCentre, item: e.lt });
-      if (reachesTrailing(e) && !near(e.right, lines.trailing) && !near(e.trailCentre, lines.trailCentre))
+      if (reachesTrailing(e) && lines.trailing !== undefined && !near(e.right, lines.trailing) && !near(e.trailCentre, lines.trailCentre))
         miss.push({ y: e.y, edge: "trailing", px: e.right, line: lines.trailing, item: e.rt });
       if (e.centreSpread > 1)
         miss.push({ y: e.y, edge: "vertical-centre", px: e.centreSpread, line: 0, item: `${e.lt} … ${e.rt}` });
@@ -342,11 +374,11 @@ window.__gridlines = function (opts = {}) {
     });
 
     const report = { container: nameOf(c), x: Math.round(cr.left), w: Math.round(cr.width), lines, outliers, rows: rowEdges };
-    if (spacingTargets.has(c)) report.spacing = measureSpacing(c, spacingTargets.get(c));
-    out.push(report);
+    const expected = spacingTargets.get(c);
+    out.push({ ...report, ...(expected && { spacing: measureSpacing(c, expected) }) });
 
     if (draw) {
-      const guide = (x, colour) => drawGuide(c, {
+      const guide = (x: number, colour: string) => drawGuide(c, {
         left: `${x}px`,
         top: `${cr.top}px`,
         height: `${cr.height}px`,
@@ -363,4 +395,10 @@ window.__gridlines = function (opts = {}) {
   }
   for (const layer of guideLayers.values()) layer.showPopover();
   return out;
-};
+}
+
+export const probeSource = () => `window.__gridlines = ${gridlines.toString()};`;
+
+export type GridlinesReport = ReturnType<typeof gridlines>[number];
+
+if (import.meta.main) process.stdout.write(probeSource());

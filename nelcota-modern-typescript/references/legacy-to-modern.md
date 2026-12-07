@@ -1,80 +1,81 @@
-# Legado → Moderno
+# Legacy to Modern TypeScript
 
-Use esta tabela em code reviews e refatorações. Em projeto existente, corrija o que está no escopo da tarefa e liste o resto como sugestão.
+Use this table during reviews and refactors. Fix issues in scope and list the remaining findings as suggestions.
 
-## Linguagem e tipos
+## Language and types
 
-| ❌ Legado | ✅ Moderno | Por quê |
+| Legacy | Modern | Why |
 |---|---|---|
-| `enum Status { A, B }` | `const Status = {...} as const` + union derivada | Não apagável; quebra type stripping; enum numérico aceita qualquer número |
-| `namespace Utils {}` | Módulos ES | Namespaces são pré-ESM |
-| `constructor(private repo: Repo)` | Campo declarado + atribuição, ou função fábrica | Parameter properties não são apagáveis |
-| `any` | `unknown` + narrowing/validação | `any` desliga o compilador e se espalha |
-| `data as User` em dado externo | Schema (`Zod`/`Valibot`/`ArkType`) + `parse` | `as` não valida nada em runtime |
-| `const x: Config = {...}` (perdendo literais) | `const x = {...} satisfies Config` | Valida sem alargar |
-| `value!` | Tratar o `undefined` / ajustar o tipo | `!` esconde bug |
-| `interface IUser` | `interface User` / `type User` | Prefixo húngaro é convenção de C#/Java antiga |
-| `Function`, `Object`, `{}` | Assinatura concreta, `object`, `Record<string, unknown>` | Tipos amplos demais |
-| `x is Foo` escrito à mão em filtros simples | Predicado inferido (TS 5.5+) | Menos código |
-| `catch (e: any)` | `catch (e)` + `Error.isError(e)` / `instanceof` | `e` é `unknown` |
-| `throw new Error(msg + e.message)` | `throw new Error(msg, { cause: e })` | Preserva a cadeia de erro |
-| Booleans `isLoading/isError/data?` | Discriminated union | Estados impossíveis ficam irrepresentáveis |
-| `experimentalDecorators` + `reflect-metadata` | Decorators TC39 ou DI por parâmetros | Padrão oficial; sem metadata mágica |
-| `/// <reference ... />` | `import type` / `types` no tsconfig | Triple-slash é legado |
-| `declare module "*.css"`, `"*.md"`, `"*.png"` por extensão | `declare module "*" with { type: "css" \| "text" \| "bytes" }` (TS 7.1+) | O tipo segue o atributo que o runtime usa; import sem `with` vira erro |
-| `if (!map.has(k)) map.set(k, v); map.get(k)!` | `map.getOrInsertComputed(k, () => v)` | Uma operação, sem `!` |
-| `[...a, ...b]` só para iterar | `Iterator.concat(a, b)` | Preguiçoso, sem array intermediário |
-| Helpers `toHex`/base64 caseiros ou `Buffer` | `Uint8Array.prototype.toHex/toBase64`, `Uint8Array.fromHex/fromBase64` | Nativo e universal |
-| `Promise.all([a, b])` + desestruturar por posição | `Promise.allKeyed({ a, b })` (esnext; checar runtime) | Nomes em vez de índices |
+| `enum Status { A, B }` | `const Status = {...} as const` and a derived union | Type stripping cannot erase `enum` declarations |
+| `namespace Utils {}` | ES modules | ES modules provide standard module scoping |
+| `constructor(private repo: Repo)` | Declared field with assignment, or a factory | Parameter properties require transformation |
+| `any` | `unknown` with narrowing or validation | `any` bypasses type checking |
+| `data as User` on external data | Schema library such as Zod, Valibot, or ArkType with `parse` | Type assertions provide no runtime validation |
+| `const x: Config = {...}` when literals matter | `const x = {...} satisfies Config` | Checks the shape and preserves narrower types |
+| `value!` | Handle `undefined` or adjust the type | A non-null assertion can hide a bug |
+| `interface IUser` | `interface User` or `type User` | The name can describe the domain directly |
+| `Function`, `Object`, `{}` | Concrete function signature, `object`, or `Record<string, unknown>` | These broad types hide the intended shape |
+| Handwritten `x is Foo` for simple filters | Inferred predicate (TS 5.5+) | Reduces boilerplate |
+| `catch (e: any)` | `catch (e)` with `Error.isError(e)` or `instanceof` | Narrows the `unknown` error |
+| `throw new Error(msg + e.message)` | `throw new Error(msg, { cause: e })` | Preserves the error chain |
+| Flags such as `isLoading/isError/data?` | Discriminated union | Makes impossible states unrepresentable |
+| `experimentalDecorators` and `reflect-metadata` | TC39 decorators or dependency injection through parameters | Uses standard behavior or explicit dependencies |
+| `/// <reference ... />` | `import type` or `types` in tsconfig | Expresses the dependency directly |
+| Extension-based declarations such as `declare module "*.css"` | `declare module "*" with { type: "css" \| "text" \| "bytes" }` (TS 7.1+) | The type follows the attribute used by the runtime |
+| `if (!map.has(k)) map.set(k, v); map.get(k)!` | `map.getOrInsertComputed(k, () => v)` | Handles the operation without a non-null assertion |
+| `[...a, ...b]` just to iterate | `Iterator.concat(a, b)` | Iterates lazily without an intermediate array |
+| Custom hex or Base64 helpers or `Buffer` | `Uint8Array.prototype.toHex/toBase64`, `Uint8Array.fromHex/fromBase64` | Native byte array APIs |
+| `Promise.all([a, b])` and positional destructuring | `Promise.allKeyed({ a, b })` (esnext, check runtime support) | Names the results |
 
-## Módulos e configuração
+## Modules and configuration
 
-| ❌ Legado | ✅ Moderno |
+| Legacy | Modern |
 |---|---|
 | `require()` / `module.exports` | `import` / `export`, `"type": "module"` |
-| `import x = require("x")` / `export =` | `import x from "x"` / exports nomeados |
+| `import x = require("x")` or `export =` | `import x from "x"` or named exports |
 | `__dirname`, `__filename` | `import.meta.dirname`, `import.meta.filename` |
 | `JSON.parse(fs.readFileSync("x.json"))` | `import data from "./x.json" with { type: "json" }` |
-| `baseUrl` + `paths` para aliases | `"imports": { "#/*": "./src/*" }` no package.json |
-| `moduleResolution: "node"` | `nodenext` (Node) ou `bundler` / `module: preserve` (frontend) |
-| `importsNotUsedAsValues`, `isolatedModules` sozinho | `verbatimModuleSyntax: true` |
+| `baseUrl` and `paths` for aliases | `"imports": { "#/*": "./src/*" }` in package.json |
+| `moduleResolution: "node"` | `nodenext` for Node, or `bundler` with `module: preserve` for frontend bundlers |
+| `importsNotUsedAsValues` or relying solely on `isolatedModules` | `verbatimModuleSyntax: true` |
 | `target: "es5"` + `downlevelIteration` | `target: "es2026"` (TS 7.1+) |
-| Barrel `index.ts` em cada pasta | Imports diretos; barrel só na API pública de lib |
-| `export default` em todo lugar | Exports nomeados |
+| An `index.ts` barrel in every directory | Direct imports, with barrels for public library APIs when needed |
+| `export default` everywhere | Named exports |
 
-## Runtime e bibliotecas
+## Runtime and libraries
 
-| ❌ Legado | ✅ Moderno |
+| Legacy | Modern |
 |---|---|
-| `ts-node`, `ts-node-dev`, `babel-node` | `node arquivo.ts`, `tsx` se precisar de sintaxe não apagável || `nodemon` | `node --watch` |
-| `dotenv` | `node --env-file=.env` / `process.loadEnvFile()` + validação com schema |
-| `axios`, `node-fetch`, `request` | `fetch` nativo (+ `AbortSignal.timeout`) |
-| `moment`, (em código novo) `date-fns`/`dayjs` | `Temporal` |
+| `ts-node`, `ts-node-dev`, `babel-node` | `node file.ts`, or `tsx` if the code uses non-erasable syntax |
+| `nodemon` | `node --watch` |
+| `dotenv` | `node --env-file=.env` or `process.loadEnvFile()` with schema validation |
+| `axios`, `node-fetch`, `request` | Native `fetch` with `AbortSignal.timeout` |
+| `moment`, or `date-fns` and `dayjs` in new code | `Temporal` |
 | `uuid` | `crypto.randomUUID()` |
-| `lodash` (`groupBy`, `cloneDeep`, `uniq`, `isEqual`…) | `Object.groupBy`, `structuredClone`, `new Set`, métodos de `Set`; restantes via `es-toolkit`/`remeda` |
+| `lodash` (`groupBy`, `cloneDeep`, `uniq`, `isEqual`) | `Object.groupBy`, `structuredClone`, `new Set`, and `Set` methods. Consider `es-toolkit` or `remeda` for other helpers |
 | `JSON.parse(JSON.stringify(x))` | `structuredClone(x)` |
-| `arr.sort()` em array compartilhado | `arr.toSorted()` |
+| `arr.sort()` on a shared array | `arr.toSorted()` |
 | `rimraf`, `mkdirp` | `fs.rm({ recursive: true })`, `fs.mkdir({ recursive: true })` |
-| `glob` / `fast-glob` (casos simples) | `fs.glob` |
+| `glob` or `fast-glob` for simple cases | `fs.glob` |
 | `chalk` / `colors` | `util.styleText` |
-| `yargs`/`commander` (CLIs simples) | `util.parseArgs` |
-| `Buffer` em código universal | `Uint8Array`, `TextEncoder`, `toBase64()` |
-| `bluebird`, `q` | `Promise` nativa |
+| `yargs` or `commander` for simple CLIs | `util.parseArgs` |
+| `Buffer` in cross-platform code | `Uint8Array`, `TextEncoder`, `toBase64()` |
+| `bluebird` or `q` | Native `Promise` |
 | `new Promise((res, rej) => { resolveFn = res })` | `Promise.withResolvers()` |
 | `try { … } finally { conn.close() }` | `using` / `await using` (`lib: es2026`) |
-| `arr.forEach(async x => …)` | `for…of` + `await` ou `Promise.all` |
-| `setTimeout` + flag para cancelar | `AbortController` / `AbortSignal` |
-| `escapeRegExp` caseiro | `RegExp.escape` |
-| `events.EventEmitter` em código de browser | `EventTarget` + `CustomEvent` |
+| `arr.forEach(async x => …)` | `for…of` with `await`, or `Promise.all` |
+| `setTimeout` and a cancellation flag | `AbortController` or `AbortSignal` |
+| Custom `escapeRegExp` | `RegExp.escape` |
+| `events.EventEmitter` in browser code | `EventTarget` and `CustomEvent` |
 
 ## Tooling
 
-| ❌ Legado | ✅ Moderno |
+| Legacy | Modern |
 |---|---|
-| TSLint | typescript-eslint (flat config), Biome ou Oxlint |
+| TSLint | typescript-eslint (flat config), Biome, or Oxlint |
 | `.eslintrc.*` | `eslint.config.ts` (flat config) |
-| Jest + `ts-jest` / Babel | Vitest ou `node:test` |
-| Webpack + `ts-loader` para apps novos | Vite (frontend) / sem bundler (Node) |
-| `tsup` / rollup com vários plugins em libs novas | `tsc` ou `tsdown` |
-| `tsc` 5.x lento em CI | TS 7 (`tsc` nativo) |
-| `skipLibCheck: false` "por segurança" em app | `skipLibCheck: true` (checa seu código, não o de `node_modules`) |
+| Jest with `ts-jest` or Babel | Vitest or `node:test` |
+| Webpack with `ts-loader` for new apps | Vite for frontend apps, or direct execution on Node |
+| `tsup` or Rollup with many plugins for new libraries | `tsc` or `tsdown` |
+| Slow `tsc` 5.x in CI | Native `tsc` in TS 7 |
+| `skipLibCheck: false` by default in an app | `skipLibCheck: true` to check app code while skipping dependency declaration validation |

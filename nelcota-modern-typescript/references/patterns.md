@@ -1,27 +1,27 @@
-# Patterns de aplicação
+# Application Patterns
 
-## Sumário
-1. Validação na fronteira (Standard Schema)
-2. Configuração/env tipada
-3. Erros: exceções vs. `Result`
-4. Modelagem de domínio com unions e funções puras
-5. Injeção de dependência sem framework
-6. Async: cancelamento, timeout, concorrência
-7. Resource management com `using`
-8. Iteradores, geradores e streams
-9. Datas com `Temporal`
-10. Coleções: APIs nativas modernas
-11. Organização de módulos
-12. Classes: quando sim
+## Contents
+1. Boundary validation with Standard Schema
+2. Typed configuration and environment variables
+3. Exceptions and `Result`
+4. Domain modeling with unions and pure functions
+5. Dependency injection without a framework
+6. Cancellation, timeouts, and concurrency
+7. Resource management with `using`
+8. Iterators, generators, and streams
+9. Dates with `Temporal`
+10. Native collection APIs
+11. Module organization
+12. When to use classes
 
 ---
 
-## 1. Validação na fronteira
+## 1. Boundary validation
 
-Todo dado que entra no sistema é `unknown` até ser validado. Defina o schema, derive o tipo.
+Treat incoming data as `unknown` until it passes validation. Define the schema and derive the type from it.
 
 ```ts
-import * as z from "zod"; // Zod 4; Valibot e ArkType seguem o mesmo padrão (Standard Schema)
+import * as z from "zod"; // Zod 4, Valibot, and ArkType implement Standard Schema.
 
 export const CreateOrder = z.object({
   customerId: z.uuid(),
@@ -35,16 +35,16 @@ export async function handle(req: Request): Promise<Response> {
   if (!parsed.success) {
     return Response.json({ errors: z.flattenError(parsed.error) }, { status: 400 });
   }
-  const order = await createOrder(parsed.data); // daqui pra dentro, tudo tipado
+  const order = await createOrder(parsed.data); // Data is typed after validation.
   return Response.json(order, { status: 201 });
 }
 ```
 
-Se o código for agnóstico de biblioteca (ex.: um framework seu), aceite `StandardSchemaV1` (`@standard-schema/spec`) em vez de acoplar a Zod.
+For library-agnostic code, such as a framework, accept `StandardSchemaV1` from `@standard-schema/spec`.
 
-## 2. Configuração/env tipada
+## 2. Typed configuration and environment variables
 
-Valide `process.env` uma vez na inicialização e exporte um objeto congelado. Falhe cedo.
+Validate `process.env` at startup and export a frozen object. Report invalid configuration early.
 
 ```ts
 // src/config.ts
@@ -59,10 +59,10 @@ const Env = z.object({
 export const config = Object.freeze(Env.parse(process.env));
 ```
 
-## 3. Erros: exceções vs. `Result`
+## 3. Exceptions and `Result`
 
-- **Falha esperada do domínio** (saldo insuficiente, cupom expirado, validação): retorne um `Result`. Quem chama é obrigado a tratar.
-- **Falha inesperada/infra** (banco caiu, bug): lance exceção com `cause` e deixe subir até um handler central.
+- **Expected domain failure.** Return a `Result` for insufficient balance, an expired coupon, or a validation error that the caller needs to handle.
+- **Unexpected failure.** Throw an exception with `cause` for infrastructure errors or bugs and let a central handler catch it.
 
 ```ts
 export type Result<T, E> =
@@ -85,9 +85,9 @@ if (!r.ok) {
 }
 ```
 
-Para pipelines grandes de `Result`, `neverthrow` ou `Effect` são opções — mas não introduza `Effect` num projeto sem alinhar com o time; ele muda o estilo do código inteiro.
+Consider `neverthrow` or `Effect` for large `Result` pipelines. Agree with the team before introducing Effect because it changes how the application is written.
 
-Classes de erro para exceções (campos declarados explicitamente — `constructor(readonly x)` é parameter property e não passa em `erasableSyntaxOnly`):
+Declare error class fields explicitly. A parameter property like `constructor(readonly x)` is incompatible with `erasableSyntaxOnly`.
 
 ```ts
 export class NotFoundError extends Error {
@@ -95,16 +95,16 @@ export class NotFoundError extends Error {
   readonly resource: string;
   readonly id: string;
   constructor(resource: string, id: string, options?: ErrorOptions) {
-    super(`${resource} ${id} não encontrado`, options);
+    super(`${resource} ${id} not found`, options);
     this.resource = resource;
     this.id = id;
   }
 }
 ```
 
-## 4. Modelagem de domínio
+## 4. Domain modeling
 
-Dados como tipos imutáveis + funções puras de transição. Estado como union.
+Model data with immutable types and use pure functions for transitions. Represent state as a union.
 
 ```ts
 type Order =
@@ -118,14 +118,14 @@ function place(order: Extract<Order, { status: "draft" }>, now: Temporal.Instant
 }
 ```
 
-A assinatura já impede `place` de receber um pedido cancelado — sem `if` em runtime.
+The signature prevents `place` from receiving a canceled order at compile time.
 
-## 5. Injeção de dependência sem framework
+## 5. Dependency injection without a framework
 
-Dependências como parâmetros. Sem container, sem decorators, sem `reflect-metadata`.
+Pass dependencies as parameters. Keep containers, decorators, and `reflect-metadata` out of this pattern.
 
 ```ts
-// portas: tipos descrevendo o que o caso de uso precisa
+// Ports describe what the use case needs.
 type Deps = {
   orders: { save(o: Order): Promise<void>; byId(id: OrderId): Promise<Order | undefined> };
   clock: { now(): Temporal.Instant };
@@ -143,46 +143,46 @@ export const makePlaceOrder = ({ orders, clock, events }: Deps) =>
     return ok(placed);
   };
 
-// composition root (main.ts): o único lugar que conhece implementações concretas
+// The composition root (main.ts) knows the concrete implementations.
 const placeOrder = makePlaceOrder({ orders: pgOrders(db), clock: systemClock, events: bus });
 ```
 
-Repare na divisão da seção 3: pedido inexistente é exceção (o chamador passou um ID que não existe); pedido em outro estado é falha de domínio esperada → `Result`. Testes passam fakes simples — sem mocks mágicos.
+A nonexistent order throws because the caller supplied an invalid ID. An order in the wrong state is an expected domain failure and returns a `Result`. Tests can supply simple fakes.
 
-## 6. Async
+## 6. Asynchronous work
 
 ```ts
-// timeout + cancelamento combinados
+// Combine timeout and cancellation.
 async function fetchJson(url: string, { signal }: { signal?: AbortSignal } = {}) {
   const res = await fetch(url, {
     signal: AbortSignal.any([AbortSignal.timeout(5_000), ...(signal ? [signal] : [])]),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status} em ${url}`);
-  return (await res.json()) as unknown; // valide em seguida
+  return (await res.json()) as unknown; // Validate the result before use.
 }
 
-// paralelo com tolerância a falhas
+// Run concurrently and collect failures.
 const results = await Promise.allSettled(urls.map((u) => fetchJson(u)));
 
-// promise "deferred" sem gambiarra
+// Create a promise that can be resolved externally.
 const { promise, resolve, reject } = Promise.withResolvers<string>();
 
-// normalizar função sync/async que pode lançar
+// Normalize a sync or async function that may throw.
 const value = await Promise.try(() => maybeSyncOrAsync());
 
-// consumir async iterable em array
+// Collect an async iterable into an array.
 const rows = await Array.fromAsync(db.stream("select * from t"));
 ```
 
-Regras:
-- Toda função async que faz I/O aceita `signal?: AbortSignal` e o repassa.
-- Sem `forEach` com `async` — use `for…of` com `await` (sequencial) ou `Promise.all` (paralelo).
-- Limite concorrência para N grande (`p-limit` ou um pool simples); `Promise.all` em 10 mil itens derruba serviços.
-- Nunca deixe promise solta; se for intencional, `void task().catch(log)`.
+Keep the following rules when coordinating asynchronous work.
+- Accept `signal?: AbortSignal` in asynchronous I/O functions and pass it through.
+- Use `for…of` with `await` for sequential work or `Promise.all` for concurrent work.
+- Limit concurrency for large batches with `p-limit` or a pool.
+- Handle rejections for background promises, as in `void task().catch(log)`.
 
-## 7. Resource management com `using`
+## 7. Resource management with `using`
 
-Substitui `try/finally` para liberar recursos. Tipado em `lib: es2026` (inclui `DisposableStack`/`AsyncDisposableStack`); roda no Node 24+/navegador atual.
+Use `using` for automatic resource cleanup. `lib: es2026` types `DisposableStack` and `AsyncDisposableStack`. Verify support in Node and target browsers.
 
 ```ts
 function openTempDir(): AsyncDisposable & { path: string } {
@@ -191,21 +191,21 @@ function openTempDir(): AsyncDisposable & { path: string } {
 }
 
 async function runJob() {
-  await using dir = openTempDir();        // removido ao sair do escopo, mesmo com erro
-  await using tx = await db.transaction(); // se o client suportar AsyncDisposable
+  await using dir = openTempDir();         // Clean up on scope exit, including errors.
+  await using tx = await db.transaction(); // Requires AsyncDisposable support in the client.
   using span = tracer.startSpan("job");
   // …
 }
 
-// agregando vários recursos dinâmicos
+// Register multiple resources discovered at runtime.
 await using stack = new AsyncDisposableStack();
 const a = stack.use(await connectA());
 stack.defer(() => console.log("limpo"));
 ```
 
-## 8. Iteradores e geradores
+## 8. Iterators and generators
 
-Iterator helpers (ES2025) são preguiçosos e evitam arrays intermediários.
+ES2025 iterator helpers are lazy and avoid intermediate arrays.
 
 ```ts
 function* naturals() { let n = 0; while (true) yield n++; }
@@ -216,7 +216,7 @@ const firstEvenSquares = naturals()
   .take(5)
   .toArray(); // [0, 4, 16, 36, 64]
 
-// paginação como async generator
+// Paginate with an async generator.
 async function* paginate<T>(fetchPage: (cursor?: string) => Promise<{ items: T[]; next?: string }>) {
   let cursor: string | undefined;
   do {
@@ -229,48 +229,48 @@ async function* paginate<T>(fetchPage: (cursor?: string) => Promise<{ items: T[]
 for await (const user of paginate(api.listUsers)) { /* … */ }
 ```
 
-## 9. Datas com `Temporal`
+## 9. Dates with `Temporal`
 
-`Temporal` é global no Node 26 e nos navegadores atuais (tipos via `lib: esnext`); em ambientes sem suporte, use `temporal-polyfill`.
+`Temporal` is global in Node 26 and current supporting browsers. Use `lib: esnext` for its types and `temporal-polyfill` where the runtime lacks support.
 
 ```ts
-const now = Temporal.Now.instant();                        // momento absoluto (logs, timestamps)
-const today = Temporal.Now.plainDateISO("America/Sao_Paulo"); // data de calendário
+const now = Temporal.Now.instant();                        // Absolute point in time for logs and timestamps.
+const today = Temporal.Now.plainDateISO("America/Sao_Paulo"); // Calendar date.
 const due = today.add({ days: 30 });
 const meeting = Temporal.ZonedDateTime.from("2026-12-10T14:00[America/Sao_Paulo]");
 const diff = due.since(today).days;
 
-// serialização: strings ISO; parse na fronteira com o schema
+// Serialize as ISO strings and parse with a schema at the boundary.
 const Schema = z.object({ dueDate: z.iso.date().transform((s) => Temporal.PlainDate.from(s)) });
 ```
 
-Escolha o tipo certo: `Instant` (momento), `ZonedDateTime` (momento + fuso), `PlainDate`/`PlainTime`/`PlainDateTime` (calendário sem fuso), `Duration`. Não use `Date` para aritmética de calendário; não use `moment`; `date-fns`/`dayjs` só em código legado.
+Use `Instant` for a point in time, `ZonedDateTime` for a point in time with a time zone, `PlainDate`, `PlainTime`, or `PlainDateTime` for calendar values without a time zone, and `Duration` for a span. Prefer Temporal for new calendar arithmetic and reserve older date libraries for existing code.
 
-## 10. Coleções nativas
+## 10. Native collections
 
 ```ts
-Object.groupBy(orders, (o) => o.status);      // Partial<Record<status, Order[]>> — grupos podem faltar
+Object.groupBy(orders, (o) => o.status);      // Partial<Record<status, Order[]>> because groups can be absent.
 Map.groupBy(orders, (o) => o.customerId);
-items.toSorted((a, b) => a.price - b.price);  // não muta
+items.toSorted((a, b) => a.price - b.price);  // Leaves items unchanged.
 items.with(0, replacement);
 items.findLast((i) => i.active);
 new Set(a).union(new Set(b));                 // intersection, difference, isSubsetOf…
-structuredClone(deep);                        // não JSON.parse(JSON.stringify())
+structuredClone(deep);                       // Clones without a JSON round trip.
 crypto.randomUUID();
-Uint8Array.fromBase64(b64); bytes.toBase64(); // sem Buffer no código universal
+Uint8Array.fromBase64(b64); bytes.toBase64(); // Works in cross-platform code.
 RegExp.escape(userInput);
-Math.sumPrecise(values);                      // soma sem erro de ponto flutuante acumulado
+Math.sumPrecise(values);                      // Sum without accumulating floating-point rounding error.
 
 // ES2026 (lib es2026, TS 7.1+)
-cache.getOrInsertComputed(key, (k) => expensive(k)); // Map/WeakMap — fim do "if (!has) set"
+cache.getOrInsertComputed(key, (k) => expensive(k)); // Compute missing values in a Map or WeakMap.
 counts.getOrInsert(word, 0);
 Iterator.concat(listA, listB, genC()).filter(isActive).toArray();
 bytes.toHex(); Uint8Array.fromHex(hex);
-JSON.parse(text, (key, value, { source }) => (key === "id" && source ? BigInt(source) : value)); // sem perder precisão; source só existe em primitivos
-JSON.rawJSON("12345678901234567890");         // serializar número grande sem aspas
+JSON.parse(text, (key, value, { source }) => (key === "id" && source ? BigInt(source) : value)); // Primitive source text preserves precision.
+JSON.rawJSON("12345678901234567890");        // Serialize a large number without quotes.
 ```
 
-Propostas já tipadas em `lib: ["esnext"]` (use só se o runtime-alvo suportar ou houver polyfill):
+Proposals typed in `lib: ["esnext"]` require runtime support or a polyfill.
 
 ```ts
 const { user, orders } = await Promise.allKeyed({ user: getUser(id), orders: getOrders(id) });
@@ -278,20 +278,20 @@ for (const [a, b] of Iterator.zip([xs, ys])) { /* … */ }
 for (const batch of rows.values().chunks(500)) await insertBatch(batch);
 ```
 
-Antes de adicionar `lodash`, verifique se existe nativo. Para o que sobra, `es-toolkit` ou `remeda` (tipados e tree-shakeable).
+Check native APIs before adding `lodash`. Consider the typed, tree-shakeable utilities in `es-toolkit` or `remeda` for other cases.
 
-## 11. Organização de módulos
+## 11. Module organization
 
-- Organize por **feature/domínio** (`src/orders/`, `src/billing/`), não por tipo técnico (`controllers/`, `services/`, `models/`).
-- Exports nomeados; evite `export default` (pior para refactor e auto-import).
-- Evite barrels (`index.ts` reexportando tudo) dentro da aplicação: pioram tempo de build, tree-shaking e criam ciclos. Use-os só no ponto de entrada público de uma biblioteca.
-- Aliases via `"imports"` do `package.json` (`#/orders/place.ts`).
-- Um módulo = uma responsabilidade; arquivos pequenos e coesos.
-- Tipos ao lado do código que os usa; `types.ts` global só para o que é realmente compartilhado.
+- Organize by feature or domain, such as `src/orders/` and `src/billing/`.
+- Use named exports for predictable refactoring and auto-imports.
+- Limit barrel files to public library entry points to reduce dependency cycles and support tree shaking.
+- Define aliases with package.json `"imports"`, such as `#/orders/place.ts`.
+- Give each module a single responsibility and keep related code together.
+- Keep types next to the code that uses them. Reserve shared type modules for types with multiple consumers.
 
-### Import attributes para assets (TS 7.1+)
+### Import attributes for assets (TS 7.1+)
 
-Declare tipos pelo **atributo**, não pela extensão. Assim o TS acusa import sem `with` e o tipo segue o que o runtime realmente entrega. Coloque num `.d.ts` global do projeto (bibliotecas não devem publicar isso).
+Declare types by import attribute so TypeScript can catch missing `with` clauses and match what the runtime returns. Place declarations in a project-wide `.d.ts` file and keep them out of published libraries.
 
 ```ts
 // src/assets.d.ts
@@ -306,19 +306,19 @@ import readme from "../README.md" with { type: "text" };
 document.adoptedStyleSheets.push(theme);
 ```
 
-`import source` (TS 7.1, `module` esnext/nodenext/preserve) carrega um módulo WebAssembly compilado sem instanciar — substitui `fetch` + `WebAssembly.compileStreaming` manual:
+`import source` (TS 7.1 with `module` set to `esnext`, `nodenext`, or `preserve`) loads a compiled WebAssembly module before instantiation. It can replace a manual `fetch` followed by `WebAssembly.compileStreaming`.
 
 ```ts
 import source Engine from "./engine.wasm";
 const instance = await WebAssembly.instantiate(Engine, imports);
 ```
 
-## 12. Classes: quando sim
+## 12. When to use classes
 
-Use classe quando houver **estado mutável encapsulado com identidade e ciclo de vida** (client de conexão, cache, pool) ou quando uma API exigir (`extends Error`, Web Components).
+Use a class for encapsulated mutable state with identity and a lifecycle, such as a connection client, cache, or pool, or when an API requires a class, such as `Error` or Web Components.
 
-- Campos privados de verdade com `#campo` (privacidade em runtime), não só `private`.
-- `override` explícito (`noImplicitOverride`).
-- Sem parameter properties (não são apagáveis).
-- `static` blocks para inicialização complexa.
-- Decorators: apenas o padrão TC39.
+- Use `#field` for runtime-private fields.
+- Mark overrides explicitly with `noImplicitOverride`.
+- Declare fields explicitly to keep TypeScript syntax erasable.
+- Use `static` blocks for complex initialization.
+- Use TC39 standard decorators.
