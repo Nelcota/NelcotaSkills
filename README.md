@@ -7,6 +7,7 @@ Skills para agentes de código, mantidas pela Nelcota.
 | Skill | O que faz |
 |---|---|
 | [`modern-typescript`](modern-typescript/SKILL.md) | Boas práticas e patterns de TypeScript moderno: TS 7.x, ES2026, Node 26, ESM puro. Evita padrões legados (enum, namespace, `ts-node`, `moment`, `baseUrl`…). |
+| [`gridlines`](gridlines/SKILL.md) | Auditoria de alinhamento visual e espaçamento entre cards, com guias no navegador, capturas e medições em JSON. |
 
 ## Instalação
 
@@ -47,3 +48,5 @@ git clone https://github.com/Nelcota/NelcotaSkills.git
 ## Licença
 
 [MIT](LICENSE) © Nelcota
+
+A skill Gridlines deriva de [pritamux/gridlines](https://github.com/pritamux/gridlines), de Pritam Paul, e inclui a checagem de espaçamento proposta por [emanuelsc3s no PR #3](https://github.com/pritamux/gridlines/pull/3). O aviso MIT original acompanha a skill em [`gridlines/LICENSE`](gridlines/LICENSE).
