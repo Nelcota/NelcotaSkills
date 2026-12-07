@@ -1,30 +1,30 @@
 ---
 name: nelcota-design-system-audit
-description: Audita a adoção do design system em uma tela web. Use para rastrear padding, margin e gap até os tokens do projeto e verificar variantes, tamanhos e defaults de componentes compartilhados quando houver estilos duplicados, valores avulsos ou overrides locais.
+description: Audit design system adoption on one web screen. Use to trace padding, margin, and gap to project tokens and check shared component variants, sizes, and defaults when you encounter duplicate styles, one-off values, or local overrides.
 ---
 
 # Nelcota Design System Audit
 
-Audite uma tela por rodada. Use a rota ou tela indicada e os estados e tamanhos de viewport em que os componentes em análise mudam. Se a tarefa for uma auditoria, entregue o diagnóstico e as correções propostas. Aplique mudanças quando o pedido também incluir a correção.
+Audit one screen at a time. Use the requested route or screen and the states and viewport sizes where the components change. For an audit, deliver findings and proposed fixes. Apply changes when the request includes fixes.
 
-## Estabeleça a referência
+## Establish the reference
 
-1. Encontre o ponto de entrada da tela e siga os componentes e estilos que ela usa. Identifique de onde vêm a escala de espaçamento e as variantes dos componentes compartilhados. Procure a documentação do projeto, o tema, os aliases, as definições de variantes e seus valores padrão.
-2. Escolha a referência pelo papel do elemento. Use a regra documentada para aquele contexto ou a API do componente compartilhado que atende à mesma função. Se houver apenas usos comparáveis, cite-os e indique que o padrão foi inferido. Se não houver evidência suficiente, registre o ponto como inconclusivo.
+1. Find the screen's entry point and follow the components and styles it uses. Locate the spacing scale and shared component variants in the project documentation, theme, aliases, variant definitions, and defaults.
+2. Choose the reference based on the element's purpose. Use the documented rule for that context or the API of a shared component that serves the same purpose. When comparable usages are the only evidence, cite them and identify the convention as inferred. Mark findings as inconclusive when the evidence is insufficient.
 
-## Audite a tela
+## Audit the screen
 
-- **Tokens de espaçamento.** Rastreie `padding`, `margin` e `gap` até a declaração que vence na tela. Resolva aliases, utilitários e valores condicionais antes de comparar. Um valor literal igual a um token pode ser um problema de adoção quando o projeto exige a referência ao token, mesmo sem diferença visual. Use um token existente pelo seu papel e contexto. Se não houver um equivalente, documente a lacuna.
-- **Variantes de componentes.** Compare as props, os defaults e os estilos aplicados com a definição compartilhada. Verifique se um override muda o tamanho, o tratamento visual ou a hierarquia previstos para o papel do componente. Considere composição, estados e variantes responsivas. Recomende a variante existente quando ela atende ao mesmo papel. Se o componente compartilhado não cobre o caso, descreva o requisito que falta.
-- **Confirmação.** Quando a cascata, o breakpoint ou o estado puder mudar a conclusão, verifique no navegador a regra aplicada e o valor computado. Se só puder analisar o código, indique a condição examinada e o que ficou sem verificação visual. Trate exceções documentadas como decisões do projeto.
+- **Spacing tokens.** Trace `padding`, `margin`, and `gap` to the declarations that win on the screen. Resolve aliases, utilities, and conditional values before comparing. A literal that equals a token may still violate project rules requiring token references, even without a visual difference. Choose an existing token by purpose and context. Document the gap when no equivalent exists.
+- **Component variants.** Compare props, defaults, and applied styles with the shared definition. Check whether an override changes the size, visual treatment, or hierarchy expected for the component's role. Account for composition, states, and responsive variants. Recommend an existing variant if it serves the same purpose. Describe the missing requirement if the shared component does not cover the case.
+- **Verification.** If the cascade, breakpoint, or state could change the finding, inspect the applied rule and computed value in the browser. For code-only audits, report the condition examined and what was left unverified in the browser. Treat documented exceptions as project decisions.
 
-Quando precisar medir uma diferença visual, use as guias de `nelcota-gridlines` se a skill estiver disponível. Para identificar o token ou a variante responsável, siga a regra até a fonte no projeto.
+Use `nelcota-gridlines` if available to measure a visual difference. Trace the rule back to its source to identify the token or variant responsible.
 
-## Registre os achados
+## Report findings
 
-Para cada desvio, mostre onde ele aparece, o valor ou variante atual, a referência esperada com evidência e o ajuste proposto. Cite arquivo e linha da origem e da referência. Agrupe ocorrências que vêm da mesma regra. Informe a tela, os estados e as larguras verificados, além dos pontos inconclusivos.
+For each deviation, show where it appears, the current value or variant, the expected reference with evidence, and the proposed fix. Cite files and line numbers for the source and the reference. Group occurrences caused by the same rule. Include the screen, states, and viewport widths checked, along with any inconclusive findings.
 
-| Onde | Atual | Referência no projeto | Ajuste proposto |
+| Location | Current | Project reference | Proposed fix |
 |---|---|---|---|
-| Painel de filtros em desktop | `padding-inline: 14px` no CSS da tela | O componente de painel define seu recuo por `--panel-inset` | Remover o override para usar o recuo do componente |
-| Ação de exportar na barra | Estilo local aplica o preenchimento do botão primário | O guia de botões indica `secondary` para ações auxiliares nessa barra | Usar a variante `secondary` do botão compartilhado |
+| Desktop filter panel | `padding-inline: 14px` in the screen CSS | The shared panel sets its inset through `--panel-inset` | Remove the override so the panel uses its own inset |
+| Export action in the toolbar | A local style gives it the primary button fill | The button guide specifies `secondary` for auxiliary actions in this toolbar | Use the shared button's `secondary` variant |

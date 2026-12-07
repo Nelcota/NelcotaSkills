@@ -1,27 +1,27 @@
 ---
 name: nelcota-gridlines
-description: Audita alinhamento visual em interfaces web com guias e medições no navegador. Use para bordas de painéis, colunas de ícones ou rótulos, centros de controles em barras e vãos entre cards.
+description: Audit visual alignment in web interfaces using guides and browser measurements. Use for panel edges, icon or label columns, toolbar control centers, and gaps between cards.
 ---
 
 # Nelcota Gridlines
 
-Meça a interface renderizada antes de alterar o código. Use as bordas, os tokens de espaçamento e os breakpoints definidos pelo projeto. Se o projeto não tiver uma regra para o trecho, procure a borda compartilhada com painéis vizinhos ou a posição onde a maioria dos itens já se alinha.
+Measure the rendered interface before changing code. Use the project's alignment edges, spacing tokens, and breakpoints. If the project has no rule for the area, look for an edge shared with nearby panels or the position most items already align to.
 
-Quando o pedido incluir correções, ajuste o layout e repita as medições. Quando o pedido for uma auditoria, entregue as medições e as correções propostas.
+When fixes are requested, adjust the layout and repeat measurements. For an audit, deliver the measurements and proposed fixes.
 
-## Medir
+## Measure
 
-1. Abra as telas e os estados em escopo com conteúdo representativo. Inclua menus, diálogos e outros overlays envolvidos. Use as larguras relevantes para o projeto. Na falta de uma referência, comece por 1440 px e 390 px.
-2. Em um navegador que permita executar JavaScript na página, carregue [`scripts/probe.js`](scripts/probe.js) e chame `window.__gridlines()`. Para capturas reproduzíveis ou para abrir um estado antes da medição, leia [como executar com Chromium](references/execucao.md). Use `containers` para escolher os painéis por seletor CSS e `draw: false` para gerar apenas os dados.
-3. Confira o JSON e a captura juntos. O script estima linhas dominantes e agrupa itens por centro vertical. Compare cada desvio com o padrão do projeto antes de corrigir. As guias vermelhas marcam início de conteúdo, rótulos, caixas e centros de ícones. A azul marca a borda final e a âmbar marca centros de controles no fim da linha.
+1. Open the screens and states in scope with representative content. Include relevant menus, dialogs, and overlays. Use the widths that matter to the project. Start at 1440 px and 390 px if there is no reference.
+2. Run the [Chromium probe](references/execution.md) or paste the output of `node scripts/probe.mts` into the browser console and call `window.__gridlines()`. Use `containers` to select panels by CSS selector and `draw: false` for data only.
+3. Review the JSON alongside the screenshot. The script estimates dominant lines and groups items by vertical center. Compare each deviation with the project convention before fixing it. Red guides mark leading content, labels, boxes, and icon centers. Blue marks trailing edges and amber marks trailing control centers.
 
-## Corrigir
+## Fix alignment
 
-- **Texto e controles.** Títulos e rótulos que compartilham uma coluna seguem a mesma borda óptica. A caixa de um botão pode começar antes dessa borda para compensar seu padding interno e alinhar o rótulo. Considere o desenho dentro do SVG e a borda transparente do controle ao investigar desvios.
-- **Navegação e listas.** Centralize ícones de larguras diferentes na coluna de ícones e alinhe os rótulos na coluna seguinte. Alinhe cabeçalhos de seção com o início da coluna de ícones quando essa for a hierarquia da navegação. Use o recuo de subnível do componente para itens aninhados.
-- **Barras e painéis.** Compare o centro vertical dos controles de uma barra mesmo quando eles têm alturas diferentes. Em uma barra flex horizontal com `nowrap`, o script mede a diferença entre os centros dos itens da mesma linha. Em barras com quebra, confirme na captura quais controles pertencem a cada linha. Verifique as bordas em comum entre a barra e o painel abaixo.
-- **Grades de cards.** Passe `spacing: [{ selector: ".cards", row: 20, column: 20 }]` para medir o espaço real entre as caixas vizinhas dos filhos diretos. Use o seletor da grade para vãos entre cards e o do contêiner externo para vãos entre grupos. Os valores são os esperados em cada eixo e largura, em pixels CSS. A medição inclui a distância produzida por margens e ignora filhos com posicionamento absoluto ou fixo. Em uma grade de uma coluna, só haverá vãos verticais.
+- **Text and controls.** Headings and labels sharing a column follow the same optical edge. A button's box can start before that edge to offset its internal padding and align the label. Account for the actual drawing inside an SVG and the control's transparent border when investigating.
+- **Navigation and lists.** Center icons of different widths in the icon column and align labels in the next column. Align section headings with the start of the icon column when that matches the navigation hierarchy. Use the component's nesting inset for nested items.
+- **Toolbars and panels.** Compare vertical control centers across different control heights. In a horizontal `nowrap` flex toolbar, the script measures the difference between centers of items on the same line. For wrapping toolbars, use the screenshot to confirm which controls belong on each line. Check shared edges between the toolbar and the panel below.
+- **Card grids.** Pass `spacing: [{ selector: ".cards", row: 20, column: 20 }]` to measure rendered gaps between neighboring direct child boxes. Select the grid for gaps between cards and the wrapper for gaps between groups. Specify the expected values for each axis and viewport in CSS pixels. Measurements include space created by margins and skip absolutely or fixed-positioned children. A single-column grid has vertical gaps only.
 
-Corrija na regra compartilhada, como o padding do contêiner, o token de `gap` ou o alinhamento do componente. Preserve espaçamentos intencionais, áreas de toque e comportamento. Refaça a medição nos mesmos estados e larguras, confira os desvios e relate a localização e os valores antes e depois. A checagem de vãos sinaliza diferenças acima de 1 px. Se um eixo não tiver pares medidos, confirme se a estrutura selecionada tem vizinhos naquele eixo.
+Fix the shared rule, such as container padding, the `gap` token, or component alignment. Preserve intentional spacing, touch targets, and behavior. Repeat measurements for the same states and widths, check the deviations, and report location and before-and-after values. The gap check flags deviations greater than 1 px. If an axis has no measured pairs, confirm that the selected structure has neighbors along that axis.
 
-Adaptado de [pritamux/gridlines](https://github.com/pritamux/gridlines), com a checagem de vãos do [PR #3](https://github.com/pritamux/gridlines/pull/3). Consulte a [licença MIT original](LICENSE).
+Adapted from [pritamux/gridlines](https://github.com/pritamux/gridlines), including the gap check from [PR #3](https://github.com/pritamux/gridlines/pull/3). See the [original MIT license](LICENSE).

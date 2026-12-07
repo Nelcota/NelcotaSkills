@@ -1,81 +1,81 @@
 ---
 name: nelcota-ui-review
-description: Revisa o acabamento de interfaces web por dimensão, com verificação no navegador. Use para revisar a tela ou um aspecto do uso, como foco, estados de controles, menus, contraste, temas, responsividade, animações ou scroll.
+description: Review web interface polish one dimension at a time, with browser verification. Use to review a screen or a specific aspect such as focus, control states, menus, contrast, themes, responsiveness, animation, or scrolling.
 ---
 
 # Nelcota UI Review
 
-Interfaces ficam com cara de "padrão do navegador" porque ninguém revisou os estados que não aparecem no caminho feliz: o hover, o foco por teclado, o botão ocupado, o campo somente leitura, o tema escuro, o scroll com teclado, a pinça do trackpad. Esta skill revisa essas camadas uma de cada vez, mede antes de mudar e prova cada correção no navegador.
+Review states that are easy to miss in the main flow, including hover, keyboard focus, busy buttons, read-only fields, dark mode, keyboard scrolling, and trackpad gestures. Check one dimension at a time and verify fixes in the browser.
 
-## Princípios
+## Principles
 
-1. **Uma dimensão por rodada.** Escolha a dimensão pedida ou use a ordem abaixo. Percorra as telas em escopo, registre os achados e corrija quando o pedido incluir mudanças.
-2. **Evidência observável.** Meça contraste e alinhamento ou reproduza uma sequência de cliques e teclas. Ao corrigir, compare o resultado antes e depois.
-3. **Temas e larguras.** Verifique os temas e tamanhos de tela relevantes ao pedido. Para uma revisão ampla de um app responsivo com dois temas, cubra claro, escuro, desktop e 320–390 px. Use `forced-colors: active` quando a dimensão envolver bordas, foco ou estado.
-4. **Corrigir na fonte, não no sintoma.** Um token errado se corrige no token; um componente que diverge volta a usar a regra comum. Nada de sobrescrever caso a caso.
-5. **As regras do projeto mandam.** Paleta, fontes, escala tipográfica, proibições (sem animação, sem divisórias, sem pills…) vêm do `CLAUDE.md`/`AGENTS.md` do projeto. Esta skill diz *o que* revisar; o projeto diz *qual é o padrão*.
-6. **Plataforma primeiro.** `:focus-visible`, `:user-invalid`, `light-dark()`, `accent-color`, `scrollbar-color`, `scrollbar-gutter`, `<dialog>`, Popover API, `text-wrap: balance`, `field-sizing`. Biblioteca só quando o nativo não resolve.
+1. **One dimension at a time.** Review the dimension requested or follow the order below. Check the screens in scope, record findings, and make fixes when requested.
+2. **Use observable evidence.** Measure contrast and alignment or reproduce a sequence of clicks and keystrokes. Compare results before and after a fix.
+3. **Check relevant themes and widths.** For a broad review of a responsive app with two themes, cover light and dark themes, desktop, and 320–390 px. Use `forced-colors: active` for borders, focus, or control states.
+4. **Fix the shared source.** Correct a wrong token at its definition and bring inconsistent components back to the shared rule.
+5. **Follow project conventions.** Read `CLAUDE.md` or `AGENTS.md` for the palette, fonts, type scale, and project-specific restrictions.
+6. **Prefer built-in platform features.** Consider `:focus-visible`, `:user-invalid`, `light-dark()`, `accent-color`, `scrollbar-color`, `scrollbar-gutter`, `<dialog>`, the Popover API, `text-wrap: balance`, and `field-sizing` before adding a dependency.
 
-## Ordem das dimensões
+## Review order
 
-Cada camada depende da anterior: não adianta acertar sombras com a paleta errada, nem espaçamento com a tipografia em `px`.
+Check foundational rules before dependent details. For example, settle the palette before reviewing shadows.
 
-| # | Dimensão | Pergunta central |
+| # | Dimension | Main question |
 |---|---|---|
-| 1 | Padrões do navegador | Sobrou algum controle com a cara do sistema (select, scrollbar, seleção, autofill, spinners, botão de limpar busca)? |
-| 2 | Hover, foco e pressionado | Todo controle reage ao ponteiro, ao teclado e ao clique, com o mesmo anel de foco? |
-| 3 | Desabilitado, ocupado e somente leitura | Um controle indisponível parece e se comporta como indisponível? |
-| 4 | Placeholder, loading e estados vazios | Toda espera, ausência e escolha vazia tem um estado próprio e anunciado? |
-| 5 | Erros e alertas | Erro e sucesso se distinguem sem depender só da cor? |
-| 6 | Tooltips e dialogs | Dicas e modais seguem o estilo do app, prendem o scroll e voltam o foco? |
-| 7 | Menus e popovers | Todos os painéis flutuantes têm o mesmo painel, item, raio e distância do gatilho? |
-| 8 | Tabelas e listas | Linhas e cards acendem no foco, a tabela tem nome, texto cortado pode ser lido inteiro? |
-| 9 | Formulários e bordas de campo | Campos parecem campos (borda 3:1), têm hover, e o somente leitura não parece editável? |
-| 10 | Botões e links | Links têm a cor do texto e um sinal além da cor; botões têm hierarquia clara? |
-| 11 | Ícones e imagens | Ícones não encolhem ao lado de texto longo; imagens têm tamanho, `alt` e proporção? |
-| 12 | Tipografia | Tamanhos em `rem`, line-height sem unidade, quebra equilibrada, inputs ≥ 16 px no celular? |
-| 13 | Cores e contraste | Texto, indicadores de estado e gráficos essenciais atendem ao contraste aplicável? |
-| 14 | Sombras e elevação | Há poucos níveis de elevação, com significado, e as sombras aparecem no tema escuro? |
-| 15 | Espaçamento e alinhamento | Títulos, listas e controles se alinham numa mesma borda; o ritmo vertical é consistente? |
-| 16 | Animações e transições | Cada movimento tem propósito e respeita `prefers-reduced-motion` (ou o projeto proíbe animação)? |
-| 17 | Cursores e scroll | O cursor diz o que vai acontecer; o foco nunca some sob um header fixo; o layout não pula? |
-| 18 | Gestos de canvas | Em superfícies com pan e zoom, dois dedos movem e a pinça faz zoom, como nas ferramentas de design? |
+| 1 | Browser defaults | Do selects, scrollbars, selection, autofill, spinners, and search clear buttons fit the interface? |
+| 2 | Hover, focus, and press | Do controls respond to the pointer, keyboard, and clicks, with consistent focus rings? |
+| 3 | Disabled, busy, and read-only | Does an unavailable control clearly show and enforce that state? |
+| 4 | Placeholders, loading, and empty states | Does each waiting, empty, or unset state have appropriate feedback and announcements? |
+| 5 | Errors and alerts | Can people distinguish errors from success without color alone? |
+| 6 | Tooltips and dialogs | Do tips and dialogs follow the app's style, manage scrolling, and restore focus? |
+| 7 | Menus and popovers | Do overlays use consistent panels, items, corner radii, and trigger spacing? |
+| 8 | Tables and lists | Do rows and cards show focus, do tables have names, and can users read truncated text? |
+| 9 | Forms and field boundaries | Are fields identifiable, do they have hover feedback, and are read-only fields clearly marked? |
+| 10 | Buttons and links | Do links have a signal beyond color, and do buttons have a clear hierarchy? |
+| 11 | Icons and images | Do icons keep their size beside long text, and do images have dimensions, aspect ratios, and appropriate `alt` text? |
+| 12 | Typography | Are sizes in `rem`, line heights unitless, headings balanced, and mobile text inputs at least 16 px? |
+| 13 | Color and contrast | Do text, state indicators, and essential graphics meet applicable contrast thresholds? |
+| 14 | Shadows and elevation | Do a few meaningful elevation levels remain visible in dark mode? |
+| 15 | Spacing and alignment | Do headings, lists, and controls share an edge and consistent vertical rhythm? |
+| 16 | Animation and transitions | Does each movement serve a purpose and follow `prefers-reduced-motion` and project rules? |
+| 17 | Cursors and scrolling | Does the cursor signal the available interaction, does focus stay visible, and does the layout stay stable? |
+| 18 | Canvas gestures | Can users pan with two fingers and pinch to zoom on applicable surfaces? |
 
-O detalhe de cada dimensão, com as regras e as armadilhas já encontradas, está em **`references/checklist.md`**. Leia a seção da dimensão antes de começar a rodada.
+Read the relevant section of the [review checklist](references/checklist.md) before starting.
 
-Referências:
+Use these references during the review.
 
-- **`references/checklist.md`**: regras e armadilhas por dimensão.
-- **`references/verification.md`**: scripts para medir no console do navegador durante a revisão.
-- **`references/automation.md`**: checagens em Playwright para que a revisão não regrida.
+- [Checklist](references/checklist.md) covers checks and common pitfalls by dimension.
+- [Browser verification](references/verification.md) provides console probes for measurements.
+- [Automation](references/automation.md) provides Playwright checks for regressions.
 
-## Fluxo de uma rodada
+## Review workflow
 
-1. **Inventário.** Liste os componentes e telas afetados pela dimensão (`grep` por classes, seletores, componentes). Inclua os estados raros: vazio, erro, carregando, somente leitura, desabilitado, selecionado, item ativo de menu.
-2. **Medição no navegador.** Abra o app, percorra as telas e meça com os scripts de **`references/verification.md`**. Anote cada achado com o número (`borda do campo 1,3:1 no claro`).
-3. **Correção.** Uma regra comum por problema. Prefira tokens e seletores de estado (`:hover`, `:focus-visible`, `:active`, `[aria-disabled="true"]`, `[aria-busy="true"]`, `:read-only`, `[data-state]`) a classes novas.
-4. **Verificação.** Após corrigir, repita as medições nos cenários em escopo. Navegue com teclado quando a mudança envolver foco ou interação.
-5. **Automação.** Use a suíte existente ou o modelo em **`references/automation.md`** quando a tarefa pedir testes ou quando um teste cobrir uma regressão específica.
-6. **Relato.** Indique onde o problema ocorre, a evidência e o ajuste proposto. Inclua o resultado depois da correção, quando houver, e informe os cenários sem verificação.
-7. **Commit.** Quando solicitado, agrupe mudanças por dimensão ou correção lógica.
+1. **Inventory.** Identify components and screens affected by the dimension. Include less common states such as empty, error, loading, read-only, disabled, selected, and active menu items.
+2. **Measure in the browser.** Open the app and use [browser verification](references/verification.md). Record evidence such as a field border measuring 1.3:1 in light mode.
+3. **Fix.** Use a shared rule for each issue. Prefer tokens and selectors such as `:hover`, `:focus-visible`, `:active`, `[aria-disabled="true"]`, `[aria-busy="true"]`, `:read-only`, and `[data-state]`.
+4. **Verify.** Repeat measurements in the scenarios in scope. Navigate with the keyboard when the change affects focus or interaction.
+5. **Automate.** Use the existing suite or [Playwright examples](references/automation.md) when tests are requested or address a specific regression.
+6. **Report.** State where the issue occurs, the evidence, and the proposed fix. Include the result after fixing it and identify unverified scenarios.
+7. **Commit.** When requested, group changes by dimension or logical fix.
 
-## Regras rápidas
+## Quick checks
 
-- Foco: um único estilo de `outline` (nunca `box-shadow`/`ring`, que somem em forced colors), com `outline-offset`, contraste 3:1, e que não vaze sobre itens vizinhos em menus nem seja cortado por `overflow: hidden`.
-- Hover só onde há ponteiro fino: `@media (hover: hover)`, para não grudar no toque.
-- Use `aria-disabled="true"` quando um controle indisponível precisar continuar focável e bloqueie sua ativação por mouse e teclado. Use `aria-busy="true"` para sinalizar atualização em andamento. Decida se a ação fica indisponível durante a espera conforme o fluxo.
-- Para WCAG AA, meça 4,5:1 para texto comum e 3:1 para texto grande. Meça 3:1 para indicadores essenciais de controles ativos e gráficos, contra a cor adjacente. Calcule com a cor composta quando houver transparência. [Contraste de texto](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) · [Contraste não textual](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)
-- Paleta: poucos tons neutros por tema, declarados uma vez com `light-dark()`. Tons "quase iguais" viram o mesmo token.
-- Elevação: dois níveis bastam (no plano e sobreposto). Overlays no tema escuro precisam de uma borda de 1 px, porque sombra escura sobre fundo escuro não aparece.
-- Uma borda de alinhamento (`--page-inset`) para a página inteira; valores fora da grade só quando corrigem alinhamento óptico, e com comentário.
-- `scroll-padding` vai no elemento que *de fato* rola, não no `html`.
-- Inputs de texto com `font-size` ≥ 16 px em telas pequenas, senão o iOS dá zoom no foco.
-- Ícone dentro de flex: `flex: none`, senão encolhe ao lado de texto longo.
+- Use a consistent focus `outline` with `outline-offset` and 3:1 contrast. Check neighboring menu items, clipping caused by `overflow: hidden`, and visibility in forced colors.
+- Use `@media (hover: hover)` for hover styling that should apply only when the primary input can hover.
+- Use `aria-disabled="true"` for an unavailable control that needs to remain focusable, and block mouse and keyboard activation. Use `aria-busy="true"` to signal an ongoing update. Disable the action during the update when the flow requires it.
+- For WCAG AA, measure 4.5:1 for ordinary text, 3:1 for large text, and 3:1 against adjacent colors for essential indicators of active controls and graphics. Composite translucent colors before measuring. [Text contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) · [Non-text contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)
+- Define a small set of neutral colors per theme with `light-dark()`. Reuse tokens for nearly identical colors.
+- Use a small elevation scale. A 1 px border can keep a dark overlay distinct from its dark background.
+- Share a page alignment edge through `--page-inset`. Document optical adjustments that depart from the spacing scale.
+- Set `scroll-padding` on the element that scrolls.
+- Use a text input `font-size` of at least 16 px on small screens to avoid focus zoom on iOS.
+- Set `flex: none` on icons that should keep their size beside long text.
 
-## O que não fazer
+## Common pitfalls
 
-- Não "revisar tudo de uma vez" num commit gigante.
-- Não esconder o anel de foco com `outline: none` sem substituto.
-- Não usar `title` como única dica de um botão só com ícone; ele precisa de `aria-label`.
-- Não adicionar animação, sombra, borda ou cor nova para "resolver" uma hierarquia confusa: primeiro tire o que sobra.
-- Não confiar em print: medir. Não confiar em um tema só: os dois.
+- Keep reviews and commits focused on a single logical change.
+- Preserve a visible replacement whenever overriding the default focus outline.
+- Give icon-only buttons an accessible name with `aria-label`.
+- Simplify the existing visual hierarchy before adding animation, shadow, borders, or color.
+- Measure in the browser and verify each theme in scope.

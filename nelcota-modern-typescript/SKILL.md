@@ -1,73 +1,73 @@
 ---
 name: nelcota-modern-typescript
-description: Orienta implementação, revisão e modernização de TypeScript, incluindo modelagem de tipos, validação de dados, ESM, tsconfig e tooling. Use para escolher recursos da linguagem e ajustar código ou configuração ao compilador e ao runtime do projeto.
+description: Guide TypeScript implementation, review, and modernization, including type modeling, data validation, ESM, tsconfig, and tooling. Use to choose language features and adapt code or configuration to the project's compiler and runtime.
 ---
 
 # Nelcota Modern TypeScript
 
-O objetivo desta skill é evitar que você escreva TypeScript "de tutorial antigo". Muito do que está nos dados de treino (enums, namespaces, `ts-node`, `moment`, `lodash` para tudo, `require`, `baseUrl`, `experimentalDecorators`) é legado. A linguagem, o runtime e o ecossistema mudaram bastante — use o que existe hoje.
+Use current TypeScript and runtime features. Check older patterns such as enums, namespaces, `ts-node`, `moment`, broad `lodash` usage, `require`, `baseUrl`, and `experimentalDecorators` before carrying them into new code.
 
-## Panorama atual (referência de versões)
+## Version reference
 
-| Peça | Estado em dez/2026 |
+| Component | Status in December 2026 |
 |---|---|
-| TypeScript | **Padrão dos exemplos: TS 7.1 RC**. A versão 7.1 oferece `es2026` em `target` e `lib`, atributos de importação em declarações de módulos e a nova API do compilador. Confira os recursos experimentais na versão escolhida. [Notas da Microsoft](https://devblogs.microsoft.com/typescript/announcing-typescript-7-1-rc/) |
-| Node.js | **Padrão: Node 26** (Active LTS desde out/2026). Node 24 está em Maintenance LTS — mínimo aceitável, não alvo para projeto novo. Type stripping nativo (rodar `.ts` direto), `require(esm)`, `Temporal` global, `using`/`await using`, `--env-file`, `--watch`, `node:test`. |
-| JavaScript | **ES2026** (`lib: es2026`): `Error.isError`, `Array.fromAsync`, `Math.sumPrecise`, `Iterator.concat`, `Map/WeakMap.getOrInsert(Computed)`, `Uint8Array.fromBase64/toBase64/fromHex/toHex`, `JSON.rawJSON`, `using`/`await using`/`DisposableStack`. Sobre o ES2025 (Iterator helpers, métodos de `Set`, `Promise.try`, `RegExp.escape`, import attributes/JSON modules). **Só em `lib: esnext`** (já nos runtimes atuais, mas fora do `es2026` do TS): `Temporal`. Propostas em `esnext`: `Promise.allKeyed`, `Iterator.zip`, `.chunks()`, `import source`, `import … with { type: "text" \| "bytes" }`. |
+| TypeScript | **Examples target TS 7.1 RC.** Version 7.1 offers `es2026` in `target` and `lib`, import attributes in module declarations, and the new compiler API. Check which experimental features your version supports. [Microsoft release notes](https://devblogs.microsoft.com/typescript/announcing-typescript-7-1-rc/) |
+| Node.js | **Default: Node 26**, in Active LTS since October 2026. Node 24 is the minimum supported Maintenance LTS line. Node 26 supports native type stripping for `.ts`, `require(esm)`, global `Temporal`, `using` and `await using`, `--env-file`, `--watch`, and `node:test`. |
+| JavaScript | **ES2026** (`lib: es2026`) includes `Error.isError`, `Array.fromAsync`, `Math.sumPrecise`, `Iterator.concat`, `Map/WeakMap.getOrInsert(Computed)`, `Uint8Array.fromBase64/toBase64/fromHex/toHex`, `JSON.rawJSON`, and `using`/`await using`/`DisposableStack`. ES2025 provides iterator helpers, `Set` methods, `Promise.try`, `RegExp.escape`, and import attributes and JSON modules. Use `lib: esnext` for `Temporal` and proposals such as `Promise.allKeyed`, `Iterator.zip`, `.chunks()`, `import source`, and `import … with { type: "text" \| "bytes" }`. |
 
-**Versão em projetos novos ou migrações.** Confira `npm view typescript dist-tags` e a compatibilidade do runtime e das ferramentas. Para reproduzir os exemplos de 7.1 enquanto estiver em pré-lançamento, use a tag `rc` e indique essa condição. Use `latest` quando a versão estável oferecer os recursos necessários.
+**Versions for new projects and migrations.** Check `npm view typescript dist-tags` and confirm runtime and tooling compatibility. Use the `rc` tag to reproduce the 7.1 examples while that version is a prerelease and mention its status. Use `latest` once the stable version supports the required features.
 
-Em código existente, parta das versões em `package.json`, no lockfile e no `tsconfig.json`. Indique quando o recurso pedido exigir upgrade.
+For existing code, start with the versions in `package.json`, the lockfile, and `tsconfig.json`. Explain when a requested feature requires an upgrade.
 
-## Princípios
+## Principles
 
-1. **Tipos descrevem a realidade; o runtime valida as fronteiras.** Dentro do sistema, confie nos tipos. Nas fronteiras (HTTP, env, arquivos, filas, `JSON.parse`, `localStorage`), valide com um schema (Zod 4, Valibot ou ArkType — todos implementam *Standard Schema*) e derive o tipo do schema. Nunca `as MeuTipo` em dado externo.
-2. **Só sintaxe apagável.** Use `erasableSyntaxOnly: true`: nada de `enum`, `namespace` com valor, parameter properties (`constructor(private x)`) ou `import x = require()`. Isso permite rodar o código direto no Node, Bun e Deno sem transpilar, e mantém TS como "JS + tipos".
-3. **ESM puro.** `"type": "module"`, `import`/`export`, `verbatimModuleSyntax: true`, `import type` para tipos. CommonJS só para compatibilidade com algo que você não controla.
-4. **Inferência primeiro, anotação nas bordas.** Anote parâmetros, retornos de funções exportadas (APIs públicas) e estruturas de dados centrais. Deixe o compilador inferir o resto. Prefira `satisfies` a `as` e a anotações que alargam o tipo.
-5. **Estados impossíveis não compilam.** Modele com *discriminated unions* e verificação exaustiva (`never`), não com flags booleanas e campos opcionais soltos.
-6. **Plataforma antes de dependência.** `fetch`, `structuredClone`, `crypto.randomUUID()`, `Temporal`, `Object.groupBy`, `AbortSignal.timeout`, `util.parseArgs`, `util.styleText`, `fs.glob` — tudo nativo. Uma dependência precisa justificar sua existência.
-7. **Funções e dados > hierarquias de classes.** Composição de funções, objetos simples e módulos. Classes são ok quando há estado encapsulado + identidade (ex.: um client com conexão), não como default.
-8. **Imutável por padrão.** `const`, `readonly`, `as const`, métodos que não mutam (`toSorted`, `toSpliced`, `with`, `toReversed`).
+1. **Validate at runtime boundaries.** Validate HTTP, environment variables, files, queues, `JSON.parse`, and `localStorage` with a schema library such as Zod 4, Valibot, or ArkType. Derive the type from the schema. Treat external data as untrusted until validation succeeds.
+2. **Use erasable syntax.** Enable `erasableSyntaxOnly: true` and avoid `enum`, namespaces with runtime values, parameter properties such as `constructor(private x)`, and `import x = require()`. This lets Node, Bun, and Deno run TypeScript directly without transformation.
+3. **Use ESM.** Set `"type": "module"` and `verbatimModuleSyntax: true`. Use `import` and `export` for values and `import type` for types. Use CommonJS when required by a system you cannot change.
+4. **Infer locally and annotate boundaries.** Annotate parameters, return types of exported functions, and central data structures. Let the compiler infer the rest. Prefer `satisfies` when you need to check a shape while preserving narrower types.
+5. **Model valid states explicitly.** Use discriminated unions and exhaustive `never` checks to express state transitions.
+6. **Prefer platform APIs.** Consider `fetch`, `structuredClone`, `crypto.randomUUID()`, `Temporal`, `Object.groupBy`, `AbortSignal.timeout`, `util.parseArgs`, `util.styleText`, and `fs.glob` before adding a dependency.
+7. **Compose functions, data, and modules.** Use classes when encapsulated state and identity matter, as with a client that owns a connection.
+8. **Default to immutability.** Use `const`, `readonly`, `as const`, and nonmutating methods such as `toSorted`, `toSpliced`, `with`, and `toReversed`.
 
-## Regras rápidas
+## Quick rules
 
-- `unknown` em vez de `any`. `any` só com comentário explicando por quê.
-- Sem `!` (non-null assertion) para "calar" o compilador; trate o caso ou mude o tipo.
-- `type` para unions/aliases/tipos derivados; `interface` para formas de objeto que serão estendidas. Seja consistente no projeto. Nada de prefixo `I`.
-- Objetos `as const` + union de valores no lugar de `enum`.
-- Erros: `throw new Error(msg, { cause })`, classes de erro com `name` específico; ou `Result` para falhas esperadas do domínio. Em `catch (e)`, `e` é `unknown` — use `Error.isError(e)` / `instanceof`.
-- Async: sempre propague `AbortSignal`; nada de `Promise` solta (lint `no-floating-promises`); `Promise.withResolvers()` em vez de capturar `resolve` à mão.
-- Recursos que precisam ser fechados (arquivos, locks, conexões, spans): `using` / `await using` com `Symbol.dispose`/`Symbol.asyncDispose`.
-- Datas: `Temporal` (nativo no Node 26 e navegadores atuais; polyfill `temporal-polyfill` onde faltar). Não use `moment`; evite `Date` para lógica de calendário.
-- Em projetos Node que executam TypeScript diretamente, use a extensão real, como `./user.ts`. Se o mesmo código emitir JavaScript para publicação, configure `rewriteRelativeImportExtensions`. Em projetos que emitem JavaScript e referenciam o resultado com `.js`, preserve a convenção existente. Com bundler, siga a resolução configurada no projeto.
-- Decorators: só os decorators padrão TC39 (TS 5.0+). `experimentalDecorators` + `emitDecoratorMetadata` é legado.
+- Prefer `unknown`. Explain any necessary use of `any` in a comment.
+- Handle missing values or adjust their types before using them. Avoid non-null assertions that silence a compiler error.
+- Use `type` for unions, aliases, and derived types. Use `interface` for object shapes intended for extension. Follow project conventions and avoid the `I` prefix.
+- Use `as const` objects and derived value unions for sets of named values.
+- Preserve error causes with `throw new Error(msg, { cause })`. Use named error classes or a `Result` for expected domain failures. Narrow `unknown` in `catch` with `Error.isError(e)` or `instanceof`.
+- Propagate `AbortSignal`, handle promises with `no-floating-promises`, and use `Promise.withResolvers()` when a promise needs external resolution.
+- Use `using` or `await using` with `Symbol.dispose` or `Symbol.asyncDispose` to close files, locks, connections, and spans.
+- Use `Temporal` for calendar logic. Use `temporal-polyfill` where the runtime lacks support. Avoid `moment` and `Date` for new calendar logic.
+- In Node projects that run TypeScript directly, use the real extension, such as `./user.ts`. Configure `rewriteRelativeImportExtensions` when emitting JavaScript from the same sources. Preserve an existing `.js` import convention when it points to the emitted files. Follow the project's resolution settings when using a bundler.
+- Use TC39 standard decorators (TS 5.0+). Reserve `experimentalDecorators` and `emitDecoratorMetadata` for legacy integrations.
 
-## Quando ler cada referência
+## Reference files
 
-Leia apenas o arquivo relevante para a tarefa:
+Read the reference relevant to the task.
 
-- **`references/tsconfig-and-tooling.md`** — criar/ajustar `tsconfig.json`, `package.json`, scripts, rodar TS direto no Node, escolher lint/test/build, migrar para TS 7 ou ESM.
-- **`references/type-system.md`** — recursos modernos do sistema de tipos: `satisfies`, `const` type parameters, `NoInfer`, type predicates inferidos, branded types, template literal types, utilitários, unions exaustivas.
-- **`references/patterns.md`** — patterns de aplicação: validação na fronteira, Result/erros, modelagem de estado, injeção de dependência sem framework, async/cancelamento, resource management, iteradores, Temporal, organização de módulos.
-- **`references/legacy-to-modern.md`** — tabela "não faça → faça" para revisar ou modernizar código existente. Use ao fazer code review ou refatoração.
+- [TSConfig and tooling](references/tsconfig-and-tooling.md) covers `tsconfig.json`, `package.json`, scripts, running TypeScript directly, linting, tests, builds, TS 7, and ESM migration.
+- [Type system](references/type-system.md) covers `satisfies`, `const` type parameters, `NoInfer`, inferred predicates, brands, template literals, utility types, and exhaustive unions.
+- [Application patterns](references/patterns.md) covers boundary validation, results and errors, state modeling, dependency injection without a framework, cancellation, resources, iterators, Temporal, and modules.
+- [Legacy to modern](references/legacy-to-modern.md) provides replacements for reviewing or refactoring existing code.
 
-## Trabalhando em código existente
+## Existing projects
 
-Modernizar não é reescrever tudo. Ao editar um projeto existente:
+When editing an existing project, keep the changes focused on the requested scope.
 
-- Siga as convenções que já existem (estilo, lib de validação, test runner) a menos que o usuário peça mudança.
-- Código **novo** deve usar os padrões desta skill, desde que a configuração do projeto suporte.
-- Se você notar padrões legados fora do escopo da tarefa, mencione-os em uma lista curta no fim em vez de refatorar sem pedir.
-- Se um recurso exigir upgrade (ex.: `using` precisa de `lib: es2026`; `Temporal` precisa de `lib: esnext` e Node 26/navegador atual ou polyfill), diga isso explicitamente.
+- Follow the existing style, validation library, and test runner unless the user requests a change.
+- Use these patterns for new code when the project configuration supports them.
+- Mention relevant legacy patterns outside the task scope without expanding the refactor.
+- Identify required upgrades or compatibility measures for features such as `using` or `Temporal`.
 
-## Formato de saída em revisões
+## Review output
 
-Ao revisar código TS, agrupe os apontamentos por impacto:
+Group TypeScript findings by impact.
 
-1. **Correção / segurança de tipos** (bugs reais, `any` vazando, `as` em dado externo, promises soltas)
-2. **Modelagem** (estados impossíveis representáveis, tipos frouxos)
-3. **Modernização** (legado → moderno, com o trecho corrigido)
-4. **Estilo** (só se relevante)
+1. **Correctness and type safety** covers bugs, leaked `any`, unchecked external data, and floating promises.
+2. **Modeling** covers representable impossible states and overly broad types.
+3. **Modernization** includes replacement code for legacy patterns.
+4. **Style** covers issues that affect the task.
 
-Para cada item: o problema em uma linha, o porquê, e o código corrigido.
+For each finding, state the issue, explain its impact, and show corrected code.

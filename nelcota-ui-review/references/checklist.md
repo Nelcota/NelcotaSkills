@@ -1,188 +1,188 @@
-# Checklist por dimensão
+# Review Checklist by Dimension
 
-Cada seção traz o que verificar, a regra e as armadilhas já encontradas em revisões reais. Leia só a seção da rodada atual.
+Read the section for the current round. Each section covers checks and pitfalls encountered in reviews.
 
-## Sumário
-1. Padrões do navegador
-2. Hover, foco e pressionado
-3. Desabilitado, ocupado e somente leitura
-4. Placeholder, loading e estados vazios
-5. Erros e alertas
-6. Tooltips e dialogs
-7. Menus e popovers
-8. Tabelas e listas
-9. Formulários e bordas de campo
-10. Botões e links
-11. Ícones e imagens
-12. Tipografia
-13. Cores e contraste
-14. Sombras e elevação
-15. Espaçamento e alinhamento
-16. Animações e transições
-17. Cursores e scroll
-18. Gestos de canvas
+## Contents
+1. Browser defaults
+2. Hover, focus, and press
+3. Disabled, busy, and read-only
+4. Placeholders, loading, and empty states
+5. Errors and alerts
+6. Tooltips and dialogs
+7. Menus and popovers
+8. Tables and lists
+9. Forms and field boundaries
+10. Buttons and links
+11. Icons and images
+12. Typography
+13. Color and contrast
+14. Shadows and elevation
+15. Spacing and alignment
+16. Animation and transitions
+17. Cursors and scrolling
+18. Canvas gestures
 
 ---
 
-## 1. Padrões do navegador
+## 1. Browser defaults
 
-Verifique, nos dois temas:
+Check both themes for the following details.
 
-- `<select>`: seta, fundo e lista. Onde houver suporte, `appearance: base-select` com `::picker(select)` estilizado; senão `appearance: none` com seta própria. Alinhe o texto do select com o dos inputs ao lado.
-- Scrollbars: `scrollbar-color` e `scrollbar-width: thin` com tons da paleta, não o cinza do sistema no tema escuro.
-- Seleção de texto: `::selection` com cor da paleta e contraste.
-- Autofill: `:autofill` / `:-webkit-autofill` troca o fundo por amarelo ou azul. Neutralize com `box-shadow` inset da cor do campo e `-webkit-text-fill-color`.
-- `input[type="search"]`: o botão de limpar (`::-webkit-search-cancel-button`) e a decoração.
-- `input[type="number"]`: os spinners (`::-webkit-inner-spin-button`, `appearance: textfield`). Para códigos (CEP, CPF, cartão) nem use `type="number"`.
-- Checkbox, radio, range, progress: `accent-color` com a cor da marca resolve a maioria.
-- `color-scheme: light dark` no `:root`, para controles nativos e scrollbars seguirem o tema.
-- Placeholders: cor própria com contraste suficiente para leitura, mas distinguível de valor preenchido.
+- Check the arrow, background, and list for `<select>`. Use `appearance: base-select` with styled `::picker(select)` where supported, or `appearance: none` with a custom arrow. Align select text with neighboring inputs.
+- Use palette colors for `scrollbar-color` and use `scrollbar-width: thin` where appropriate. Check the result in dark mode.
+- Style `::selection` with palette colors and sufficient contrast.
+- When `:autofill` or `:-webkit-autofill` sets an incompatible background, use an inset `box-shadow` in the field color and `-webkit-text-fill-color`.
+- Check the search clear button (`::-webkit-search-cancel-button`) and decoration on `input[type="search"]`.
+- Check number input spinners (`::-webkit-inner-spin-button` and `appearance: textfield`). Use text inputs for identifiers such as postal codes, tax IDs, and card numbers.
+- Use `accent-color` for checkboxes, radios, range inputs, and progress indicators where appropriate.
+- Set `color-scheme: light dark` on `:root` so native controls and scrollbars respect the theme.
+- Give placeholder text sufficient contrast and distinguish it from an entered value.
 
-## 2. Hover, foco e pressionado
+## 2. Hover, focus, and press
 
-- **Um anel de foco para o app inteiro.** `:focus-visible { outline: 2px solid <cor>; outline-offset: 2px }`. Nada de anel da marca num controle e da tinta em outro.
-- Nunca `box-shadow` ou `ring` como foco: some em `forced-colors`.
-- Itens de menu e listas densas: use `outline-offset` negativo, senão o anel vaza sobre os vizinhos.
-- Containers com `overflow: hidden` cortam o anel dos filhos. Dê folga (padding) ou anel interno.
-- Elemento selecionado e focado ao mesmo tempo: o estilo de seleção não pode esconder o foco.
-- Hover dentro de `@media (hover: hover)` para não grudar após um toque.
-- `:active` em todos os controles (um leve escurecimento ou deslocamento), sem animação se o projeto proíbe.
-- Linhas e cards clicáveis acendem também em `:focus-within`/`:has(:focus-visible)`, não só no hover.
-- Teste: navegue a tela inteira só com Tab e Shift+Tab. Todo destino recebe foco visível, na ordem lógica.
+- Use one focus ring across the app, such as `:focus-visible { outline: 2px solid <color>; outline-offset: 2px }`.
+- Use a focus outline that remains visible in `forced-colors`, where box shadows may disappear.
+- Use a negative `outline-offset` in dense lists and menus when a ring would overlap neighboring items.
+- Containers with `overflow: hidden` can clip descendant rings. Use padding or an inset ring.
+- Keep the focus ring visible when an item is also selected.
+- Scope hover styles to `@media (hover: hover)` to avoid persistent hover after touch.
+- Give controls `:active` feedback, such as a slight color change or displacement. Follow the project's motion rules.
+- Highlight clickable rows and cards on keyboard focus with `:focus-within` or `:has(:focus-visible)` as well as on hover.
+- Navigate the whole screen with Tab and Shift+Tab. Every destination should show visible focus in logical order.
 
-## 3. Desabilitado, ocupado e somente leitura
+## 3. Disabled, busy, and read-only
 
-- Controles indisponíveis têm indicação visual e bloqueiam ativação. O estado `aria-busy` indica atualização, e só deve bloquear a ação quando o fluxo exigir.
-- Prefira `aria-disabled` a `disabled` em botões que precisam continuar focáveis (submit enquanto salva, limites atingidos com dica).
-- Cursor: `default` em desabilitado. `not-allowed` é ruído; `wait` só se a página inteira está bloqueada.
-- **Armadilha:** `select:read-only` casa **sempre** (select não tem `readonly`), então qualquer estilo de somente leitura aplicado assim deixa todos os selects apagados. Use `[aria-readonly="true"]` ou `:disabled`.
-- Campo somente leitura (e-mail da conta) não pode parecer editável: sem borda de campo ativa, sem hover.
+- Make unavailable controls visually clear and prevent activation. `aria-busy` signals an update. Block the action only when the flow requires it.
+- Use `aria-disabled` when a disabled button needs to stay focusable, such as a submit button during saving or a control with a tooltip explaining a limit.
+- Follow the project's disabled cursor convention. Reserve `wait` for a page-wide blocking operation.
+- `select:read-only` matches selects because they have no native `readonly` state. Use `[aria-readonly="true"]` or `:disabled` for the intended state.
+- Style read-only information such as an account email as non-editable, without active-field borders or hover feedback.
 
-## 4. Placeholder, loading e estados vazios
+## 4. Placeholders, loading, and empty states
 
-- Tela pendente nunca em branco: fallback do Suspense com a forma da tela (esqueleto escondido de leitores de tela) ou um indicador com nome acessível ("Carregando").
-- `aria-busy="true"` vai na região que carrega, **não** na live region: uma live region ocupada não é lida.
-- Live regions (`role="status"`, `aria-live="polite"`) existem no DOM antes do texto mudar.
-- Indicadores de salvamento: um estado por situação (salvando, salvo, erro), com cor e texto próprios. Não deixe o indicador na cor da marca durante um erro.
-- Estado vazio de lista: uma frase do que é a tela e a ação principal. Canvas vazio: uma dica de por onde começar.
-- Escolha vazia ("Sem conexão", "Nenhum grupo") não pode parecer um valor escolhido: tom apagado ou itálico, conforme a tipografia do projeto.
+- Show a Suspense fallback that follows the screen layout, with decorative skeletons hidden from screen readers, or a named indicator such as "Loading".
+- Set `aria-busy="true"` on the loading region. Keep announcements outside a busy live region when they should be read immediately.
+- Put `role="status"` or `aria-live="polite"` regions in the DOM before their text changes.
+- Give saving, saved, and error states distinct text and colors. Show an error treatment when saving fails.
+- For an empty list, explain what belongs there and provide the main action. Give an empty canvas a starting hint.
+- Distinguish unset choices such as "No connection" and "No group" from selected values through the project's typography or color.
 
-## 5. Erros e alertas
+## 5. Errors and alerts
 
-- Erro e sucesso diferem por cor **e** por ícone ou texto. Nunca só pela cor.
-- Erro de formulário: no campo (`aria-invalid`, `aria-describedby`), e erros inesperados num alerta único (`role="alert"`) acima ou abaixo do envio.
-- Ação que falhou nunca substitui a tela; o erro aparece junto da ação e o que foi digitado fica.
-- Cor de erro com 4,5:1 sobre o fundo do alerta nos dois temas.
+- Distinguish error and success using text or icons as well as color.
+- Show field errors with `aria-invalid` and `aria-describedby`. Put unexpected form errors in a single `role="alert"` near the submit action.
+- Show action failures near the action and preserve entered values.
+- Check that error text has 4.5:1 contrast against the alert background in both themes.
 
-## 6. Tooltips e dialogs
+## 6. Tooltips and dialogs
 
-- Botões só com ícone: `aria-label` sempre. Para a dica visual, `interestfor` + `popover="hint"` onde houver suporte, mantendo `title` como fallback.
-- Dicas não podem ser a única forma de ver uma informação essencial.
-- `<dialog>` aberto com `showModal()`. Fechamento por Esc, botão com ícone e clique fora (`closedby="any"` onde houver suporte). Foco volta ao gatilho.
-- Dialog alto: `max-block-size` com scroll **dentro** do dialog e `overscroll-behavior: contain`, para a página de trás não rolar.
-- Em `forced-colors`, o dialog perde a sombra: dê `border` ou `outline` transparente (vira linha visível nesse modo).
+- Name icon-only buttons with `aria-label`. For visual tips, consider `interestfor` with `popover="hint"` where supported and `title` as a fallback.
+- Make essential information available outside tooltips.
+- Open modal `<dialog>` elements with `showModal()`. Check Esc, the close button, and outside dismissal with `closedby="any"` when supported and appropriate. Return focus to the trigger.
+- Use `max-block-size` and internal scrolling on tall dialogs. Use `overscroll-behavior: contain` to limit scroll chaining.
+- Give dialogs a transparent border or outline as a fallback boundary when shadows are unavailable in `forced-colors`.
 
-## 7. Menus e popovers
+## 7. Menus and popovers
 
-- Um único "painel flutuante": mesmo padding, raio, sombra, distância do gatilho, altura de item, ícone e anel de foco para menus, selects, comboboxes, popovers e date pickers.
-- Item ativo/realçado visível em `forced-colors` (use `Highlight`/`HighlightText` ou `forced-color-adjust` com cuidado).
-- Posicionamento com anchor positioning ou a lib de UI do projeto, com inversão quando não cabe.
-- Alvos ≥ 24×24 px; itens de menu no celular perto de 44 px.
+- Use consistent padding, corners, shadow, trigger distance, item height, icons, and focus rings across menus, selects, comboboxes, popovers, and date pickers.
+- Keep active and highlighted items visible in `forced-colors`. Consider `Highlight` and `HighlightText`, and use `forced-color-adjust` carefully.
+- Use anchor positioning or the project's UI library. Flip the overlay when it does not fit.
+- Check targets of at least 24 × 24 px and aim for about 44 px for mobile menu items.
 
-## 8. Tabelas e listas
+## 8. Tables and lists
 
-- `<table>` com nome acessível (`<caption>` ou `aria-label`).
-- Números com `tabular-nums` e alinhados à direita.
-- Linha clicável: um `<a>`/`<button>` real esticado sobre a linha, não `onClick` no `tr`. A linha acende no hover **e** no foco.
-- Texto cortado por reticências: forneça o texto completo (dica, `title`, ou expansão no foco).
-- Cabeçalhos ordenáveis: botão dentro do `<th>`, `aria-sort` na coluna ordenada.
+- Give `<table>` an accessible name through `<caption>` or `aria-label`.
+- Use `tabular-nums` and right-align numeric columns.
+- Give clickable rows a real `<a>` or `<button>` that covers the intended area. Highlight the row on hover and focus.
+- Make truncated text available in full through a tooltip, `title`, or expansion on focus.
+- Put a button inside sortable `<th>` cells and set `aria-sort` on the sorted column.
 
-## 9. Formulários e bordas de campo
+## 9. Forms and field boundaries
 
-- Quando a borda ou o preenchimento identifica um campo ativo, meça 3:1 contra a cor adjacente. A mesma cor de uma divisória sutil pode ficar abaixo do mínimo.
-- Hover do campo (borda mais forte) e foco com o anel comum.
-- Todos os campos do app usam a mesma regra: busca, filtros, campos dentro de painéis e de nós de canvas também.
-- Labels visíveis acima, "opcional" nos opcionais, `autocomplete` correto, `inputmode` para dígitos.
-- Validação com `:user-invalid` ou após o primeiro blur, nunca enquanto digita pela primeira vez.
+- When a border or fill identifies an active field, measure 3:1 against the adjacent color. A subtle divider color may fall below the minimum.
+- Give fields stronger border feedback on hover and the common ring on focus.
+- Share the field rule across search, filters, panels, and canvas node forms.
+- Show labels above inputs, mark optional fields, and set appropriate `autocomplete` and `inputmode` values.
+- Validate with `:user-invalid` or after the first blur, once the user has had a chance to type.
 
-## 10. Botões e links
+## 10. Buttons and links
 
-- Link no meio de texto: cor do texto com sublinhado (ou outro sinal além da cor). Link na cor da marca sobre fundo da marca some.
-- Link de voltar e links secundários legíveis (contraste do texto, não do texto apagado).
-- Hierarquia de botões: um primário por região; secundário e terciário distinguíveis sem depender de borda em tudo.
-- **Armadilha:** um `padding` genérico de botão sobrescrevendo o tamanho do botão só com ícone. Confira a caixa final do `.btn-icon` com `getBoundingClientRect`.
-- Botões dentro de formulários: `type="button"` exceto o submit.
+- Distinguish inline links with an underline or another non-color cue. Check link contrast against branded backgrounds.
+- Keep back links and secondary links readable and measure their text contrast.
+- Use one primary button per region and distinguish secondary and tertiary actions without adding a border to every button.
+- Generic button `padding` can override icon-only button sizing. Inspect the final `.btn-icon` box with `getBoundingClientRect`.
+- Use `type="button"` for form buttons that do not submit.
 
-## 11. Ícones e imagens
+## 11. Icons and images
 
-- **Armadilha:** ícone em linha flex ao lado de texto longo encolhe. `flex: none` (ou `flex-shrink: 0`) no ícone.
-- Ícones com tamanho em `em`/`rem` alinhado à altura da linha; ícone decorativo com `aria-hidden="true"`.
-- Imagens com `width` e `height` (sem layout shift), `loading="lazy"` abaixo da dobra, `object-fit` onde a proporção varia, `alt` real ou `alt=""` se decorativa.
-- Imagens de terceiros (og:image, avatares) com fallback quando falham.
+- Apply `flex: none` or `flex-shrink: 0` where icons should keep their size beside long flex content.
+- Size icons in `em` or `rem` to match line height. Hide decorative icons from assistive technology with `aria-hidden="true"`.
+- Supply image dimensions to prevent layout shifts, use `loading="lazy"` below the fold, and use `object-fit` for variable aspect ratios. Give meaningful images descriptive `alt` and decorative images `alt=""`.
+- Provide fallbacks for third-party images such as avatars and `og:image` assets.
 
-## 12. Tipografia
+## 12. Typography
 
-- Tamanhos em `rem` (respeita o zoom de texto do usuário), `line-height` sem unidade.
-- Uma escala curta (o projeto define quantos tamanhos e pesos). Textos pequenos ≥ 0,75 rem e ainda com contraste de texto normal.
-- `text-wrap: balance` em títulos, `text-wrap: pretty` em parágrafos.
-- **Armadilha iOS:** input com fonte < 16 px faz o Safari dar zoom no foco. Inputs a 1 rem (16 px) no celular, sem bloquear o zoom da página.
-- Reticências "…" e aspas curvas no texto da UI; `font-variant-numeric: tabular-nums` em números que mudam.
+- Use `rem` sizes that respect user text zoom and unitless `line-height`.
+- Use a small project-defined scale of sizes and weights. Keep small text at least 0.75 rem with normal text contrast.
+- Consider `text-wrap: balance` for headings and `text-wrap: pretty` for paragraphs.
+- Safari on iOS can zoom when text fields below 16 px get focus. Keep mobile inputs at least 16 px and allow page zoom.
+- Use the ellipsis character and curly quotation marks in UI copy. Use `font-variant-numeric: tabular-nums` for changing numbers.
 
-## 13. Cores e contraste
+## 13. Color and contrast
 
-- Rode a auditoria de contraste (`references/verification.md`) nos dois temas, em cada tela.
-- Texto comum com 4,5:1 e texto grande com 3:1. Indicadores necessários para identificar controles ativos, seus estados e gráficos essenciais com 3:1 contra a cor adjacente.
-- Texto apagado feito com opacidade: a mesma opacidade efetiva nos dois temas, e conferida *misturada* sobre cada fundo em que aparece (superfície, superfície elevada, linha em hover).
-- Paleta enxuta: cores fora dos tokens (um `#333` solto, um cinza "quase igual") viram tokens existentes.
-- Tema escuro: poucos tons neutros (por exemplo fundo, superfície, linha). Tons demais criam degraus que parecem erro.
-- Declare os pares com `light-dark()` uma vez, não regras duplicadas por tema.
-- Nunca transmitir significado só pela cor.
+- Run [browser contrast checks](verification.md) on each screen in both themes.
+- Check 4.5:1 for normal text and 3:1 for large text. Check 3:1 against adjacent colors for essential indicators of active controls, states, and graphics.
+- For text muted through opacity, check the composited color against each background, including elevated surfaces and hovered rows.
+- Replace standalone colors and near-duplicates with existing palette tokens where they serve the same purpose.
+- Use a limited set of dark neutrals for backgrounds, surfaces, and dividers.
+- Define each theme pair once with `light-dark()`.
+- Communicate meaning with a cue in addition to color.
 
-## 14. Sombras e elevação
+## 14. Shadows and elevation
 
-- Dois níveis normalmente bastam: **baixo** para o que está sobre o plano (cards, nós do canvas) e **alto** para o que flutua sobre tudo (menus, popovers, dialogs, toasts).
-- Sombras em camadas (uma curta e nítida, uma longa e difusa) parecem mais reais que uma só.
-- No tema escuro sombra quase não aparece: overlays ganham uma borda de 1 px (`0 0 0 1px <linha>` na própria sombra ou `outline`).
-- Hover não "levanta" cards com sombra maior se o projeto não anima e não quer ruído.
+- Use low elevation for cards and canvas nodes and high elevation for menus, popovers, dialogs, and toasts when two levels suffice.
+- Layer a short, sharp shadow with a longer, softer one where useful.
+- In dark mode, give overlays a 1 px boundary using a shadow such as `0 0 0 1px <border-color>` or an outline.
+- Follow the project's motion and elevation rules for card hover states.
 
-## 15. Espaçamento e alinhamento
+## 15. Spacing and alignment
 
-- Se estiver disponível, use `nelcota-gridlines` para medir bordas ópticas e vãos. Use `nelcota-design-system-audit` para rastrear tokens e variantes no código.
+- Use `nelcota-gridlines` for optical edges and rendered gaps when available. Use `nelcota-design-system-audit` to trace tokens and variants in the code.
 
-- Uma borda de alinhamento da página (`--page-inset`), usada por título, listas, tabelas e controles flutuantes (como os do canvas). Valor menor no celular.
-- Meça com `getBoundingClientRect().left` de título, primeira coluna e controles: devem coincidir.
-- Raios concêntricos: raio interno = raio externo − padding.
-- Valores fora da grade só para alinhamento óptico (ícone com padding interno, por exemplo), com comentário explicando.
-- Ritmo vertical: o mesmo espaço entre título e conteúdo em todas as telas.
-- **Armadilha:** coluna de grid `1fr` é `minmax(auto, 1fr)` e não encolhe abaixo do conteúdo mínimo. Um input tem largura intrínseca de ~20 caracteres, então a 320 px a coluna passa da tela. Use `minmax(0, 1fr)` em colunas que contêm formulários.
+- Share the page edge through `--page-inset` across headings, lists, tables, and floating controls. Use a smaller inset on mobile.
+- Compare `getBoundingClientRect().left` for the heading, first column, and controls to verify they align.
+- For concentric corners, calculate inner radius as outer radius minus padding.
+- Document off-grid optical adjustments, such as an icon with internal padding.
+- Use consistent vertical spacing between headings and content across screens.
+- A `1fr` grid track has an automatic minimum. A field's intrinsic width can overflow at 320 px. Use `minmax(0, 1fr)` for tracks containing fields that need to shrink.
 
-## 16. Animações e transições
+## 16. Animation and transitions
 
-- Se o projeto proíbe animação: remova `transition`, `animation`, `scroll-behavior: smooth` e efeitos de bibliotecas (ou configure a lib para não animar).
-- Se o projeto permite: cada movimento tem propósito, é curto, interrompível, e `prefers-reduced-motion: reduce` desliga o que não é essencial.
-- Nunca animar propriedades de layout (`width`, `height`, `top`); só `transform` e `opacity`.
+- If the project disallows motion, remove `transition`, `animation`, `scroll-behavior: smooth`, and library effects or configure the library to disable them.
+- When motion is allowed, keep it purposeful, brief, and interruptible. Use `prefers-reduced-motion: reduce` for nonessential movement.
+- Prefer animating `transform` and `opacity` over layout properties such as `width`, `height`, and `top`.
 
-## 17. Cursores e scroll
+## 17. Cursors and scrolling
 
-- Quando o pedido focar no cursor, use `nelcota-cursor-audit` para verificar cada área acionável e as mudanças durante gestos.
+- For a cursor-focused review, use `nelcota-cursor-audit` to check each actionable area and each phase of a gesture.
 
-- Cursor por intenção: `pointer` em links e botões (ou `default` em botões, se for a convenção do projeto, mas consistente), `text` em campos, `default` em desabilitados, `grab`/`grabbing` em superfícies arrastáveis, `move` ao arrastar um objeto, `crosshair` ao ligar pontos.
-- Durante um gesto, o cursor do gesto vale para toda a superfície: marque o container (`data-gesture="pan"`) e faça os filhos herdarem (`[data-gesture] * { cursor: inherit }`), senão o cursor pisca ao passar sobre elementos.
-- **Armadilha:** `scroll-padding-top` no `html` não faz nada se quem rola é um container interno. Coloque no elemento que rola, com o valor do header fixo dele.
-- `scrollbar-gutter: stable` no container que rola, para o layout não pular quando a barra aparece.
-- Scrollers horizontais (abas, carrosséis, tabelas largas): `overscroll-behavior-x: contain`, para não disparar o voltar do navegador.
-- Teste: Tab até o último item de uma lista longa com header fixo. O foco precisa ficar visível, não escondido sob o header.
+- Match cursors to the action. Use `pointer` for links, the project's convention for buttons, `text` for text fields, `default` for disabled controls, `grab` and `grabbing` for dragging, `move` for moving objects, and `crosshair` for connecting points.
+- Keep the gesture cursor consistent across the surface. Mark the container with a state such as `data-gesture="pan"` and use `[data-gesture] * { cursor: inherit }` to propagate it across descendants.
+- Set `scroll-padding-top` on the scroll container, using the height of its fixed header.
+- Use `scrollbar-gutter: stable` on the scrolling element to avoid layout shifts when a scrollbar appears.
+- Consider `overscroll-behavior-x: contain` on horizontal scrollers such as tabs, carousels, and wide tables to prevent browser back gestures.
+- Tab to the last item of a long list with a fixed header. The focused item needs to remain visible.
 
-## 18. Gestos de canvas
+## 18. Canvas gestures
 
-Para editores com pan e zoom (fluxos, diagramas, mapas):
+Check the following in editors with pan and zoom, such as workflows, diagrams, and maps.
 
-- Roda do mouse ou dois dedos no trackpad: **pan** (move a vista). Shift + roda: pan horizontal (alguns navegadores reportam em `deltaY`).
-- Pinça do trackpad chega como `wheel` com `ctrlKey: true`: **zoom** em torno do ponteiro. Ctrl/Cmd + roda: zoom também.
-- Limite o delta de zoom por evento (um "clique" da roda reporta ~100 px), para Ctrl + roda dar um passo parecido com o botão de zoom.
-- Converta `deltaMode` de linhas e páginas para pixels.
-- Listener com `{ passive: false }` e `preventDefault()`, senão a página rola ou o navegador dá zoom na página.
-- Arrastar o fundo também faz pan, e tudo que se faz arrastando tem alternativa por clique ou teclado (botões de zoom, setas).
-- Separe a parte pura (evento → ação → nova vista) num módulo testável e teste: pan, pinça para dentro e para fora, Cmd, limite do delta, Shift, `deltaMode`, entradas inválidas.
-- Diga na ajuda do canvas como navegar ("Role ou arraste o fundo para navegar. Para zoom, use a pinça ou Ctrl e a roda.").
-- Não verificável sem hardware: trackpad real e a pinça do Safari (que usa `gesturestart`/`gesturechange`). Diga isso no relato.
+- Use mouse wheel or two-finger trackpad scrolling for pan. Support Shift plus wheel for horizontal pan, accounting for browsers that report the delta through `deltaY`.
+- A trackpad pinch can arrive as a `wheel` event with `ctrlKey: true`. Zoom around the pointer. Support Ctrl or Cmd plus wheel where appropriate.
+- Clamp zoom delta per event to keep one wheel step reasonably close to a zoom button step.
+- Normalize line and page `deltaMode` values to pixels.
+- Use `{ passive: false }` with `preventDefault()` when overriding the browser's scroll or zoom for a canvas gesture.
+- Support dragging the background to pan and offer click or keyboard alternatives such as zoom buttons and arrow keys.
+- Isolate the pure event-to-view calculation. Test pan, pinch in and out, Cmd, delta clamping, Shift, `deltaMode`, and invalid input.
+- Explain controls in the canvas help, for example, "Scroll or drag the background to pan. Pinch or use Ctrl and the mouse wheel to zoom."
+- Report hardware gaps, including a physical trackpad and Safari pinch events (`gesturestart` and `gesturechange`), when they were not verified.

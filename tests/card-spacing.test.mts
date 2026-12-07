@@ -1,26 +1,29 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { join, resolve } from "node:path";
 import { test } from "node:test";
+import { chromium } from "playwright";
+import type { Page } from "playwright";
+import { probeSource } from "../nelcota-gridlines/scripts/probe.mts";
+import type { GridlinesOptions, GridlinesReport } from "../nelcota-gridlines/scripts/probe.mts";
 
-const require = createRequire(join(resolve(process.env.PW_DIR || process.cwd()), "noop.js"));
-const { chromium } = require("playwright");
 const gallery = new URL("../nelcota-gridlines/examples/card-gallery.html", import.meta.url);
-const probe = readFileSync(new URL("../nelcota-gridlines/scripts/probe.js", import.meta.url), "utf8");
-const rules = (gap) => [
+const rules = (gap: number) => [
   { selector: ".gallery", row: gap },
   { selector: ".cards", row: gap, column: gap },
 ];
-const measure = (page, options) => page.evaluate((opts) => window.__gridlines(opts), options);
-const gapsFrom = (reports, container) => reports.find((r) => r.container === container).spacing.gaps;
+const measure = (page: Page, options: GridlinesOptions) => page.evaluate((opts) => window.__gridlines(opts), options);
+const gapsFrom = (reports: GridlinesReport[], container: string) => {
+  const spacing = reports.find((r) => r.container === container)?.spacing;
+  assert.ok(spacing, `Missing spacing report for ${container}`);
+  return spacing.gaps;
+};
 
 test("opt-in checks for rendered card gaps", async (t) => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+  const executablePath = process.env.CHROMIUM_PATH;
+  const browser = await chromium.launch(executablePath ? { executablePath } : {});
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await page.goto(gallery.href);
-  await page.addScriptTag({ content: probe });
+  await page.addScriptTag({ content: probeSource() });
 
   await t.test("keeps the default alignment report", async () => {
     const reports = await measure(page, { draw: false });
@@ -38,7 +41,7 @@ test("opt-in checks for rendered card gaps", async (t) => {
       ["row", 20, false], ["row", 20, false], ["column", 20, false], ["column", 20, false],
     ]);
     const magentaMarks = await page.locator("[data-gridline]").evaluateAll((marks) =>
-      marks.filter((mark) => mark.style.borderLeftColor === "rgb(217, 70, 239)").length,
+      marks.filter((mark) => mark instanceof HTMLElement && mark.style.borderLeftColor === "rgb(217, 70, 239)").length,
     );
     assert.equal(magentaMarks, 1);
   });
@@ -69,7 +72,7 @@ test("opt-in checks for rendered card gaps", async (t) => {
         <div style="height:40px; margin-top:8px" aria-label="Right">Right</div>
         <div style="position:absolute; height:40px">Overlay</div>
       </div>`);
-    await page.addScriptTag({ content: probe });
+    await page.addScriptTag({ content: probeSource() });
     const reports = await measure(page, { draw: false, spacing: [{ selector: '[aria-label="Spanning"]', row: 12 }] });
     assert.deepEqual(gapsFrom(reports, "Spanning").map(({ to, px, miss }) => [to, px, miss]), [
       ["Left [2]", 12, false], ["Right [3]", 20, true],

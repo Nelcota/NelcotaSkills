@@ -1,32 +1,32 @@
-# Sistema de tipos moderno
+# Modern Type System
 
-## Sumário
-1. `satisfies` em vez de `as` e anotação que alarga
-2. `as const` + union no lugar de `enum`
-3. Discriminated unions e exaustividade
+## Contents
+1. `satisfies` and literal inference
+2. `as const` and unions
+3. Discriminated unions and exhaustiveness
 4. `const` type parameters
 5. `NoInfer`
-6. Type predicates inferidos e `asserts`
+6. Inferred type predicates and `asserts`
 7. Branded types
 8. Template literal types
-9. Derive tipos, não duplique
-10. `unknown`, narrowing e `Error.isError`
-11. Tipos utilitários que valem a pena
-12. O que evitar
+9. Derive types from their source
+10. `unknown`, narrowing, and `Error.isError`
+11. Useful utility types
+12. Patterns to avoid
 
 ---
 
 ## 1. `satisfies`
 
-Valida que um valor obedece a um tipo **sem perder** o tipo literal inferido.
+Checks that a value conforms to a type while preserving its inferred literal type.
 
 ```ts
 type Route = { path: `/${string}`; auth: boolean };
 
-// ❌ anotação alarga: as chaves viram string e routes.qualquerCoisa compila
+// A broad annotation widens the keys to string, so routes.anything compiles.
 const routesWide: Record<string, Route> = { home: { path: "/", auth: false } };
 
-// ✅ checa a forma e mantém as chaves e literais
+// Check the shape and retain the keys and literal values.
 const routes = {
   home: { path: "/", auth: false },
   admin: { path: "/admin", auth: true },
@@ -35,14 +35,14 @@ const routes = {
 type RouteName = keyof typeof routes; // "home" | "admin"
 ```
 
-Use `as` apenas para casos realmente impossíveis de expressar (e comente). `as unknown as X` é sinal de modelagem errada.
+Reserve `as` for cases that cannot be expressed through the type system, and explain why. A double assertion such as `as unknown as X` signals a possible modeling problem.
 
-## 2. Sem `enum`
+## 2. Named values without enums
 
-`enum` gera código em runtime, não é apagável (quebra type stripping / `erasableSyntaxOnly`) e tem semântica estranha (enums numéricos aceitam qualquer número).
+`enum` emits runtime code and is incompatible with type stripping and `erasableSyntaxOnly`. Numeric enums also have different semantics from literal unions.
 
 ```ts
-// ✅ objeto como fonte de verdade
+// Use the object as the source of truth.
 export const OrderStatus = {
   Pending: "pending",
   Paid: "paid",
@@ -51,19 +51,19 @@ export const OrderStatus = {
 export type OrderStatus = (typeof OrderStatus)[keyof typeof OrderStatus];
 // "pending" | "paid" | "shipped"
 
-// ✅ ou apenas a union, quando não precisa iterar nem nomear
+// Use just the union when you need neither iteration nor named members.
 type Theme = "light" | "dark" | "system";
 
-// lista iterável derivada
+// Derive an iterable list.
 const ALL_STATUSES = Object.values(OrderStatus);
 ```
 
-## 3. Discriminated unions + exaustividade
+## 3. Discriminated unions and exhaustiveness
 
-Torne estados impossíveis irrepresentáveis.
+Make impossible states unrepresentable.
 
 ```ts
-// ❌ flags soltas: { loading: boolean; data?: User; error?: Error }
+// Separate flags allow contradictory states: { loading: boolean; data?: User; error?: Error }
 // ✅
 type RemoteData<T, E = Error> =
   | { status: "idle" }
@@ -82,15 +82,15 @@ function render(state: RemoteData<User>): string {
 }
 
 export function assertNever(x: never): never {
-  throw new Error(`Caso não tratado: ${JSON.stringify(x)}`);
+  throw new Error(`Unhandled case: ${JSON.stringify(x)}`);
 }
 ```
 
-Ative também a regra `switch-exhaustiveness-check` do typescript-eslint.
+Also enable the typescript-eslint `switch-exhaustiveness-check` rule.
 
 ## 4. `const` type parameters
 
-Infere literais sem exigir `as const` de quem chama.
+Infers literals without requiring `as const` at the call site.
 
 ```ts
 function defineRoles<const T extends readonly string[]>(roles: T): T {
@@ -101,34 +101,34 @@ const roles = defineRoles(["admin", "editor"]); // readonly ["admin", "editor"]
 
 ## 5. `NoInfer`
 
-Impede que um parâmetro participe da inferência do genérico.
+Prevents the parameter from contributing to generic type inference.
 
 ```ts
 function createMachine<S extends string>(states: S[], initial: NoInfer<S>) {}
 
 createMachine(["idle", "running"], "idle");    // ✅
-createMachine(["idle", "running"], "stopped"); // ❌ erro, como deveria
+createMachine(["idle", "running"], "stopped"); // Expected type error.
 ```
 
-## 6. Type predicates inferidos e `asserts`
+## 6. Inferred type predicates and `asserts`
 
-Desde o TS 5.5, funções como `x => x !== undefined` são inferidas como predicados. Não escreva `is` à mão quando não for necessário.
+TS 5.5 and later infer predicates from functions such as `x => x !== undefined`. Use the inferred predicate where it expresses the intended narrowing.
 
 ```ts
 const ids = [1, undefined, 3].filter((x) => x !== undefined); // number[]
 ```
 
-Para validar e estreitar em sequência:
+Validate and narrow in one step.
 
 ```ts
-function assertDefined<T>(v: T, msg = "valor ausente"): asserts v is NonNullable<T> {
+function assertDefined<T>(v: T, msg = "Missing value"): asserts v is NonNullable<T> {
   if (v == null) throw new Error(msg);
 }
 ```
 
 ## 7. Branded types
 
-Evite trocar IDs/unidades de mesmo tipo primitivo.
+Prevent accidental interchange of IDs or units with the same primitive type.
 
 ```ts
 declare const brand: unique symbol;
@@ -138,17 +138,17 @@ type UserId = Brand<string, "UserId">;
 type OrderId = Brand<string, "OrderId">;
 type Cents = Brand<number, "Cents">;
 
-// o brand é aplicado na fronteira, junto com a validação
+// Apply the brand at the boundary, after validation.
 const UserId = (raw: string): UserId => {
-  if (!/^usr_[a-z0-9]{12}$/.test(raw)) throw new Error("UserId inválido");
-  return raw as UserId; // único `as` aceitável: dentro do construtor do brand
+  if (!/^usr_[a-z0-9]{12}$/.test(raw)) throw new Error("Invalid UserId");
+  return raw as UserId; // Assert the brand after validating it.
 };
 
 function getOrder(id: OrderId) {}
-getOrder(UserId("usr_abc123def456")); // ❌ erro de tipo
+getOrder(UserId("usr_abc123def456")); // Expected type error.
 ```
 
-Libs de schema geram brands automaticamente (`z.string().brand<"UserId">()`, `v.brand()` no Valibot).
+Schema libraries can create brands directly through `z.string().brand<"UserId">()` or Valibot's `v.brand()`.
 
 ## 8. Template literal types
 
@@ -158,11 +158,11 @@ type CssVar = `--${string}`;
 type Getter<K extends string> = `get${Capitalize<K>}`;
 ```
 
-Útil para nomes de eventos, chaves de i18n, rotas tipadas.
+Useful for event names, i18n keys, and typed routes.
 
-## 9. Derive tipos, não duplique
+## 9. Derive types from their source
 
-Uma fonte de verdade; o resto é derivado.
+Keep one source of truth and derive the dependent types.
 
 ```ts
 const schema = z.object({ id: z.uuid(), email: z.email(), role: z.enum(["admin", "user"]) });
@@ -176,33 +176,33 @@ type Action = keyof typeof handlers;
 type Result<A extends Action> = Awaited<ReturnType<(typeof handlers)[A]>>;
 ```
 
-## 10. `unknown`, narrowing e erros
+## 10. `unknown`, narrowing, and errors
 
 ```ts
 try {
   await save();
-} catch (e) {                 // e: unknown (useUnknownInCatchVariables, ativo em strict)
-  if (Error.isError(e)) {     // ES2026; funciona entre realms. Fallback: e instanceof Error
+} catch (e) {                 // e: unknown with useUnknownInCatchVariables in strict mode
+  if (Error.isError(e)) {     // ES2026 supports errors across realms. Fallback: e instanceof Error.
     logger.error(e.message, { cause: e.cause });
   }
-  throw new Error("Falha ao salvar pedido", { cause: e });
+  throw new Error("Failed to save the order", { cause: e });
 }
 ```
 
-Narrowing preferido: `in`, `typeof`, `instanceof`, discriminante, `Array.isArray`, predicados. TS 5.4+ preserva narrowing dentro de closures após a última atribuição, e TS 5.5+ estreita `obj[key]` quando `key` é constante.
+Narrow with `in`, `typeof`, `instanceof`, discriminants, `Array.isArray`, or predicates. TS 5.4 and later preserve narrowing in closures after the last assignment. TS 5.5 and later narrow `obj[key]` when `key` is constant.
 
-## 11. Utilitários que valem a pena
+## 11. Useful utility types
 
-- Nativos: `Partial`, `Required`, `Readonly`, `Pick`, `Omit`, `Record`, `Exclude`, `Extract`, `NonNullable`, `ReturnType`, `Parameters`, `Awaited`, `NoInfer`.
-- Para tipos complexos, prefira `type-fest` a reinventar `DeepPartial`, `Simplify`, `SetRequired`, `Tagged`.
-- `Simplify<T>` (`{ [K in keyof T]: T[K] } & {}`) para tornar intersecções legíveis no hover.
+- Built in: `Partial`, `Required`, `Readonly`, `Pick`, `Omit`, `Record`, `Exclude`, `Extract`, `NonNullable`, `ReturnType`, `Parameters`, `Awaited`, and `NoInfer`.
+- For complex types, consider `type-fest` for `DeepPartial`, `Simplify`, `SetRequired`, and `Tagged`.
+- `Simplify<T>` (`{ [K in keyof T]: T[K] } & {}`) makes intersections easier to read in editor hover text.
 
-## 12. O que evitar
+## 12. Patterns to avoid
 
-- `any` (inclusive implícito em `JSON.parse`, `res.json()`): trate como `unknown` e valide.
-- `Function`, `Object`, `{}` como tipos. Use assinaturas concretas, `object`, `Record<string, unknown>` ou `unknown`.
-- `!` non-null assertion para silenciar.
-- Overloads quando uma union ou genérico resolve.
-- Tipos "inteligentes" demais: se o hover vira um muro de condicionais, simplifique. Tipos são para pessoas lerem.
-- `namespace` para organizar tipos — use módulos.
-- `declare global` espalhado; centralize em um `env.d.ts`/`global.d.ts`.
+- Treat implicit `any` from `JSON.parse` and `res.json()` as `unknown` and validate it.
+- Use concrete signatures, `object`, `Record<string, unknown>`, or `unknown` for cases where `Function`, `Object`, or `{}` would be too broad.
+- Handle null and undefined explicitly before using the value.
+- Use a union or generic when it can express the same API as overloads.
+- Simplify complex conditional types if they make the public type hard to read.
+- Organize types in modules.
+- Keep `declare global` declarations in a central `env.d.ts` or `global.d.ts`.

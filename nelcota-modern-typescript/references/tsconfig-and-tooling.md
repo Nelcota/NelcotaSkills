@@ -1,48 +1,48 @@
-# tsconfig, package.json e tooling
+# tsconfig, package.json, and tooling
 
-## Sumário
-1. Escolha o perfil do projeto
-2. tsconfig — app Node rodando `.ts` direto
-3. tsconfig — biblioteca publicada
-4. tsconfig — frontend com bundler
-5. package.json moderno
-6. Rodar, testar, lintar
-7. Migração para TS 7.x
-8. Opções que você não deve mais usar
+## Contents
+1. Choose a project profile
+2. tsconfig for a Node app that runs TypeScript directly
+3. tsconfig for a published library
+4. tsconfig for a bundled frontend
+5. Modern package.json
+6. Run, test, and lint
+7. Migrate to TS 7.x
+8. Legacy options
 
 ---
 
-## 1. Escolha o perfil
+## 1. Choose a project profile
 
-| Perfil | `module` | Emite JS? | Imports relativos |
+| Profile | `module` | Emits JavaScript? | Relative imports |
 |---|---|---|---|
-| App/script Node (Node 26) | `nodenext` | Não — Node executa `.ts` | `./x.ts` |
-| Biblioteca npm | `nodenext` | Sim (`.js` + `.d.ts`) | `./x.ts` + `rewriteRelativeImportExtensions` |
-| Frontend (Vite etc.) | `preserve` | Não — o bundler cuida | sem extensão ou `./x.ts` |
+| Node app or script (Node 26) | `nodenext` | No, Node runs `.ts` directly | `./x.ts` |
+| npm library | `nodenext` | Yes, `.js` and `.d.ts` | `./x.ts` with `rewriteRelativeImportExtensions` |
+| Frontend, such as Vite | `preserve` | No, the bundler emits JavaScript | Extensionless or `./x.ts` |
 
-## 2. App Node rodando `.ts` direto
+## 2. Node app that runs TypeScript directly
 
-O Node executa TypeScript removendo os tipos (type stripping). Ele **não** faz type-check e **ignora** o tsconfig — o `tsc` vira só verificador. Também **não** lê `.ts` dentro de `node_modules`: dependências precisam publicar JS.
+Node executes TypeScript by stripping types. Use `tsc` separately for type checking and configuration. Dependencies must publish JavaScript because Node skips type stripping inside `node_modules`.
 
 ```jsonc
 // tsconfig.json
 {
   "compilerOptions": {
-    "target": "es2026",           // padrão (TS 7.1); só use "es2025" se o projeto estiver preso na 7.0
-    "lib": ["esnext"],              // es2026 + Temporal (Temporal não está em es2026)
+    "target": "es2026",           // TS 7.1 example. Use ES2025 if the project is on 7.0.
+    "lib": ["esnext"],             // ES2026 plus Temporal, which is not in the ES2026 lib.
     "module": "nodenext",
-    "types": ["node"],              // TS 6+: types é [] por padrão
+    "types": ["node"],            // TS 6+ defaults types to [].
     "noEmit": true,
     "allowImportingTsExtensions": true,
 
-    // segurança de tipos
-    "strict": true,                 // padrão no TS 6+, mas deixe explícito
+    // Type safety
+    "strict": true,               // Explicit even though TS 6+ enables it by default.
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
     "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true,
 
-    // compatível com type stripping
+    // Compatible with type stripping
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
 
@@ -54,19 +54,19 @@ O Node executa TypeScript removendo os tipos (type stripping). Ele **não** faz 
 }
 ```
 
-Por quê:
-- `erasableSyntaxOnly` rejeita construções TypeScript que exigem transformação, como `enum`, `namespace` com valor e parameter properties. Verifique também se a versão do Node oferece suporte à sintaxe JavaScript, às APIs e aos imports usados.
-- `verbatimModuleSyntax` força `import type` para tipos; o que não é `import type` permanece no JS. É exatamente o que o type stripping espera.
-- `noUncheckedIndexedAccess` faz `arr[i]` e `record[key]` serem `T | undefined` — pega uma classe inteira de bugs.
-- `exactOptionalPropertyTypes` diferencia "ausente" de "presente com `undefined`".
+These options enforce runtime-compatible syntax and stricter types.
+- `erasableSyntaxOnly` rejects constructs that require transformation, such as `enum`, namespaces with values, and parameter properties. Check that Node also supports the JavaScript syntax, APIs, and imports you use.
+- `verbatimModuleSyntax` requires `import type` for type-only imports and preserves other imports in JavaScript. This matches Node's type-stripping behavior.
+- `noUncheckedIndexedAccess` makes indexed access such as `arr[i]` or `record[key]` include `undefined` when applicable.
+- `exactOptionalPropertyTypes` distinguishes an absent property from a property set to `undefined`.
 
-## 3. Biblioteca publicada
+## 3. Published library
 
 ```jsonc
 {
   "compilerOptions": {
-    "target": "es2026",           // padrão (TS 7.1); só use "es2025" se o projeto estiver preso na 7.0
-    "lib": ["es2026"],              // lib publicada: evite depender de esnext; troque por esnext só se exigir Temporal
+    "target": "es2026",           // TS 7.1 example. Use ES2025 if the project is on 7.0.
+    "lib": ["es2026"],             // Prefer the stable lib for publication. Use esnext if you need Temporal.
     "module": "nodenext",
     "types": ["node"],
     "rootDir": "src",
@@ -74,8 +74,8 @@ Por quê:
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
-    "isolatedDeclarations": true,   // exige tipos explícitos em exports → .d.ts rápidos e estáveis
-    "rewriteRelativeImportExtensions": true, // escreve ./x.ts, emite ./x.js
+    "isolatedDeclarations": true, // Explicit export types support fast, stable declaration generation.
+    "rewriteRelativeImportExtensions": true, // Write ./x.ts and emit ./x.js.
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
@@ -87,18 +87,18 @@ Por quê:
 }
 ```
 
-Build: `tsc` (com TS 7 é rápido o suficiente para a maioria) ou `tsdown` quando precisar de bundle/múltiplos formatos. Publique ESM; só gere CJS se tiver consumidores que exigem — Node 22.12+/24 já faz `require(esm)`.
+Use `tsc` for a typical build, or `tsdown` for bundling and multiple output formats. Publish ESM, adding CJS when consumers require it. Node 22.12+ and Node 24 support `require(esm)`.
 
-## 4. Frontend com bundler
+## 4. Frontend with a bundler
 
 ```jsonc
 {
   "compilerOptions": {
-    "target": "es2026",           // padrão (TS 7.1); só use "es2025" se o projeto estiver preso na 7.0
-    "lib": ["esnext", "dom"],       // dom já inclui dom.iterable/asynciterable desde o TS 6
-    "module": "preserve",           // implica moduleResolution: bundler
+    "target": "es2026",           // TS 7.1 example. Use ES2025 if the project is on 7.0.
+    "lib": ["esnext", "dom"],     // TS 6 folds DOM iterable and async iterable declarations into dom.
+    "module": "preserve",        // Uses bundler module resolution.
     "noEmit": true,
-    "jsx": "react-jsx",             // se aplicável
+    "jsx": "react-jsx",           // Include when applicable.
     "types": ["vite/client"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
@@ -111,13 +111,13 @@ Build: `tsc` (com TS 7 é rápido o suficiente para a maioria) ou `tsdown` quand
 }
 ```
 
-## 5. package.json moderno
+## 5. Modern package.json
 
 ```jsonc
 {
   "name": "@acme/orders",
   "type": "module",
-  "engines": { "node": ">=26" },     // ">=24" só se precisar suportar a LTS em manutenção
+  "engines": { "node": ">=26" }, // Use >=24 when supporting the maintenance LTS line.
   "imports": {
     "#/*": "./src/*"                // import { x } from "#/domain/order.ts"
   },
@@ -131,44 +131,44 @@ Build: `tsc` (com TS 7 é rápido o suficiente para a maioria) ou `tsdown` quand
     "dev": "node --watch --env-file-if-exists=.env src/main.ts",
     "start": "node src/main.ts",
     "typecheck": "tsc",
-    "test": "node --test",          // ou "vitest"
-    "lint": "eslint ."              // ou biome / oxlint
+    "test": "node --test",        // Or vitest.
+    "lint": "eslint ."            // Or Biome or Oxlint.
   },
   "devDependencies": {
-    "typescript": "7.1.1-rc",      // versão para reproduzir os exemplos de TS 7.1 RC
-    "@types/node": "^26"             // mesma major do Node alvo
+    "typescript": "7.1.1-rc",     // Reproduces the TS 7.1 RC examples.
+    "@types/node": "^26"          // Match the target Node major version.
   }
 }
 ```
 
-- Aliases internos: use `"imports"` (subpath imports, padrão do Node) em vez de `baseUrl` + `paths`. Funciona no runtime **e** no TS sem plugin de bundler.
-- `"exports"` sempre com condição `"types"` primeiro.
-- Gerenciador: pnpm (com `catalog:` em monorepos) ou o que o projeto já usar.
+- Use package.json `"imports"` for internal aliases. Node and TypeScript resolve these subpath imports without a bundler plugin.
+- Put the `"types"` condition first in `"exports"`.
+- Use the project's package manager, or consider pnpm with `catalog:` for monorepos.
 
-## 6. Rodar, testar, lintar
+## 6. Run, test, and lint
 
-| Tarefa | Moderno | Legado a evitar |
+| Task | Modern | Legacy to avoid |
 |---|---|---|
-| Executar `.ts` | `node file.ts`; `tsx` só se precisar de `enum`/decorators/paths | `ts-node`, `ts-node-dev`, `babel-node` |
+| Run `.ts` | `node file.ts`, or `tsx` for features such as enums, legacy decorators, or path aliases | `ts-node`, `ts-node-dev`, `babel-node` |
 | Watch | `node --watch` | `nodemon` |
 | Env | `node --env-file=.env` / `process.loadEnvFile()` | `dotenv` |
-| CLI args | `util.parseArgs` | `yargs`/`commander` para CLIs simples |
-| Testes | `node:test` + `node:assert` ou **Vitest** | Jest + `ts-jest`/Babel |
-| Type-check | `tsc` (TS 7) em CI e pre-push | confiar só no editor |
-| Lint | `typescript-eslint` com flat config (`eslint.config.ts`) e linting tipado (`projectService: true`), ou Oxlint (type-aware) / Biome | `.eslintrc`, TSLint |
-| Format | Prettier ou Biome | — |
-| Build lib | `tsc` ou `tsdown` | `rollup` + 5 plugins, `tsup` em projetos novos |
+| CLI arguments | `util.parseArgs` | `yargs` or `commander` for simple CLIs |
+| Tests | `node:test` with `node:assert`, or Vitest | Jest with `ts-jest` or Babel |
+| Type check | `tsc` (TS 7) in CI and pre-push | Editor checks alone |
+| Lint | typescript-eslint with flat config (`eslint.config.ts`) and typed linting (`projectService: true`), type-aware Oxlint, or Biome | `.eslintrc`, TSLint |
+| Format | Prettier or Biome | — |
+| Library build | `tsc` or `tsdown` | Multiple Rollup plugins or `tsup` in new projects |
 
-Regras de lint que valem ouro: `no-floating-promises`, `no-misused-promises`, `switch-exhaustiveness-check`, `no-unnecessary-condition`, `consistent-type-imports`, `no-explicit-any`, `prefer-nullish-coalescing`.
+Useful lint rules include `no-floating-promises`, `no-misused-promises`, `switch-exhaustiveness-check`, `no-unnecessary-condition`, `consistent-type-imports`, `no-explicit-any`, and `prefer-nullish-coalescing`.
 
-## 7. Migração para TS 7.x
+## 7. Migrate to TS 7.x
 
-1. Veja as versões disponíveis: `npm view typescript dist-tags` (`latest` = estável, `beta`/`rc` = próxima, `next` = nightly).
-2. Se vier de TS ≤ 5, passe pelo TS 6 e zere os avisos de depreciação (não use `ignoreDeprecations` como solução final).
-3. Corrija: `baseUrl` → `paths` relativos ou `"imports"`; `moduleResolution: node` → `nodenext`/`bundler`; adicione `"types": [...]` explícito; revise `rootDir`.
-4. Instale a versão 7.x compatível com o runtime e o tooling. Use `npm i -D typescript@rc` para avaliar a 7.1 RC e confirme a versão que essa tag resolve antes de instalar.
-5. Use `target`/`lib` `es2026` (padrão com a 7.1).
-6. **API do compilador:** a 7.0 não tinha API programática; a **7.1 trouxe uma nova**, em entry points (`typescript/sync`, `typescript/async`, `typescript/fs`, `typescript/ast`, `typescript/ast/factory`). Ela é diferente da API antiga do TS 5/6 e seus objetos (`API`, `Program`, `Snapshot`) são `Disposable` — use `using`. Ferramentas que ainda usam a API antiga podem precisar do pacote de compatibilidade `@typescript/typescript6` lado a lado até migrarem. **Confira antes de instalar**, principalmente: o linting tipado do `typescript-eslint`, ts-morph/codegen, e o tooling de Vue/Svelte/Angular. Se algum quebrar, mantenha o `tsc` 7.1 para type-check e o TS 6 só para a ferramenta — não volte o projeto inteiro para o 6.
+1. Check `npm view typescript dist-tags`. `latest` is stable, `beta` and `rc` are prereleases, and `next` is nightly.
+2. If migrating from TS 5 or earlier, first migrate to TS 6 and resolve deprecation warnings. Treat `ignoreDeprecations` as temporary.
+3. Replace `baseUrl` with relative `paths` or `"imports"`, choose `nodenext` or `bundler` instead of `moduleResolution: node`, set `"types": [...]` explicitly, and review `rootDir`.
+4. Install a 7.x version compatible with the runtime and tools. Verify the version behind `rc` before running `npm i -D typescript@rc` to evaluate 7.1 RC.
+5. With 7.1, use `es2026` for `target` and `lib` where appropriate.
+6. **Compiler API.** TS 7.1 introduces a new programmatic API through entry points including `typescript/sync`, `typescript/async`, `typescript/fs`, `typescript/ast`, and `typescript/ast/factory`. Its `API`, `Program`, and `Snapshot` objects are disposable. Check compatibility for typed linting, ts-morph, code generation, and Vue, Svelte, or Angular tooling. Tools that depend on the old API may need `@typescript/typescript6` alongside `tsc` 7.1.
 
 ```ts
 import { API } from "typescript/sync";
@@ -178,12 +178,12 @@ using program = api.createProgram(["src/main.ts"], { strict: true, noEmit: true 
 const diagnostics = program.getSemanticDiagnostics();
 ```
 
-## 8. Opções que você não deve mais usar
+## 8. Legacy options
 
-- `baseUrl` (removido no 7), `moduleResolution: "node"`/`"node10"`/`"classic"`
+- `baseUrl` (removed in TS 7) and `moduleResolution: "node"`, `"node10"`, or `"classic"`
 - `target: "es5"`/`"es3"`, `downlevelIteration`
 - `module: "amd" | "umd" | "system"`, `outFile`
-- `experimentalDecorators`, `emitDecoratorMetadata` (exceto se um framework legado obrigar)
+- `experimentalDecorators` and `emitDecoratorMetadata`, except where required by an older framework
 - `esModuleInterop: false`, `allowSyntheticDefaultImports: false`
-- `importsNotUsedAsValues`, `preserveValueImports` (substituídos por `verbatimModuleSyntax`)
+- `importsNotUsedAsValues` and `preserveValueImports`, superseded by `verbatimModuleSyntax`
 - `suppressImplicitAnyIndexErrors`, `keyofStringsOnly`, `noStrictGenericChecks`

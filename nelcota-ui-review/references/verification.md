@@ -1,30 +1,30 @@
-# Verificação no navegador
+# Browser Verification
 
-Scripts para colar no console do navegador (ou rodar pela ferramenta de JavaScript do agente). Todos só leem a página; nenhum altera o app.
+Run these probes in the browser console or the agent's browser JavaScript tool. The final probe injects a temporary style to check a CSS change.
 
-## Sumário
-1. Preparar o ambiente
-2. Auditoria de contraste de texto
-3. Contraste de um par de cores
-4. Estilos calculados de um estado
-5. Alinhamento
-6. Foco sob header fixo
-7. Eventos sintéticos (gestos)
-8. Testar CSS sem reiniciar o app
+## Contents
+1. Prepare the environment
+2. Audit text contrast
+3. Check contrast between two colors
+4. Inspect computed styles for a state
+5. Check alignment
+6. Check focus under a fixed header
+7. Simulate gesture events
+8. Test CSS without restarting the app
 
 ---
 
-## 1. Preparar o ambiente
+## 1. Prepare the environment
 
-- **Temas:** alterne pelo seletor do app ou force com `document.documentElement.style.colorScheme = "dark"` (funciona quando o CSS usa `light-dark()`).
-- **Celular:** viewport de 375×812 e de 320 px de largura. Recarregue depois de mudar, para que media queries e detecção de toque rodem de novo.
-- **Forced colors:** no Chrome, DevTools → Rendering → "Emulate CSS media feature forced-colors: active".
-- **Movimento reduzido:** Rendering → `prefers-reduced-motion: reduce`.
-- **Teclado:** percorra a tela só com Tab, Shift+Tab, Enter, Espaço, Esc e setas.
+- **Themes.** Use the app's theme control or set `document.documentElement.style.colorScheme = "dark"` when the CSS uses `light-dark()`.
+- **Mobile.** Check a 375 × 812 viewport and a width of 320 px. Reload when the app detects input or viewport capabilities on startup.
+- **Forced colors.** In Chrome DevTools, open Rendering and emulate `forced-colors: active`.
+- **Reduced motion.** In Rendering, emulate `prefers-reduced-motion: reduce`.
+- **Keyboard.** Go through the screen using only Tab, Shift+Tab, Enter, Space, Esc, and the arrow keys.
 
-## 2. Auditoria de contraste de texto
+## 2. Audit text contrast
 
-Percorre todos os nós de texto visíveis, mistura as camadas de fundo semitransparentes e devolve os que ficam abaixo de 4,5:1 (3:1 para texto grande). Ignora textos sobre imagem de fundo.
+This probe inspects visible text, composites translucent background layers, and reports text below 4.5:1 or 3:1 for large text. It skips text over background images.
 
 ```js
 (() => {
@@ -106,11 +106,11 @@ Percorre todos os nós de texto visíveis, mistura as camadas de fundo semitrans
 })();
 ```
 
-Limitações: não vê o estado de hover nem de foco (force o estado no DevTools antes de rodar), não lê texto sobre gradiente ou imagem, e não mede elementos não textuais. Para bordas, ícones e anéis de foco, use o script seguinte.
+Force hover or focus in DevTools when checking those states. This probe skips gradients, images, and non-text elements. Use the next probe for borders, icons, and focus rings.
 
-## 3. Contraste de um par de cores
+## 3. Check contrast between two colors
 
-Para bordas de campo, ícones, anéis de foco e estados (meta 3:1). Cole antes no console as declarações de `canvas`, `context`, `toRgba`, `blend`, `luminance` e `ratio` do script anterior, fora da função:
+For field borders, icons, focus rings, and state indicators, use a 3:1 target where applicable. First paste `canvas`, `context`, `toRgba`, `blend`, `luminance`, and `ratio` from the previous probe into the console outside the function.
 
 ```js
 const field = document.querySelector("input");
@@ -119,9 +119,9 @@ const page = toRgba(getComputedStyle(field.parentElement).backgroundColor);
 ratio(blend(border, page), page);
 ```
 
-## 4. Estilos calculados de um estado
+## 4. Inspect computed styles for a state
 
-Leia o que o navegador aplicou de fato, em vez de confiar no CSS escrito:
+Read the styles the browser actually applied.
 
 ```js
 const props = ["cursor", "outline", "outlineOffset", "boxShadow", "opacity", "borderColor", "backgroundColor"];
@@ -130,22 +130,22 @@ const pick = (element) => Object.fromEntries(props.map((p) => [p, getComputedSty
     .map((element) => [element.textContent.trim().slice(0, 20), pick(element)]);
 ```
 
-Para hover, foco e pressionado, use "Force element state" no DevTools e rode de novo. Para conferir que um seletor casa onde não devia (como `select:read-only`, que casa sempre):
+For hover, focus, and press, use **Force element state** in DevTools and run the probe again. To find selectors matching unintended elements, such as `select:read-only`, inspect their matches directly.
 
 ```js
 document.querySelectorAll("select:read-only").length; // > 0 means every select matches
 ```
 
-## 5. Alinhamento
+## 5. Check alignment
 
-Compare a borda esquerda de elementos que deveriam se alinhar:
+Compare the left edges of elements that should align.
 
 ```js
 ["h1", ".toolbar", "table th:first-child", ".canvas-controls"]
     .map((selector) => [selector, document.querySelector(selector)?.getBoundingClientRect().left]);
 ```
 
-E o tamanho real de botões com ícone (alvos ≥ 24×24 px):
+Measure the actual size of icon buttons. Targets should be at least 24 × 24 px where applicable.
 
 ```js
 [...document.querySelectorAll("button")]
@@ -153,9 +153,9 @@ E o tamanho real de botões com ícone (alvos ≥ 24×24 px):
     .filter(([, rect]) => rect.width < 24 || rect.height < 24);
 ```
 
-## 6. Foco sob header fixo
+## 6. Check focus under a fixed header
 
-Descubra quem rola de verdade antes de mexer em `scroll-padding`:
+Identify the actual scrolling element before editing `scroll-padding`.
 
 ```js
 [...document.querySelectorAll("*")].filter((element) => {
@@ -164,7 +164,7 @@ Descubra quem rola de verdade antes de mexer em `scroll-padding`:
 });
 ```
 
-Depois foque um item no fim da lista e compare com a altura do header:
+Focus an item near the end of the list and compare its position with the header.
 
 ```js
 const item = document.querySelectorAll("a, button")[40];
@@ -172,9 +172,9 @@ item.focus();
 [item.getBoundingClientRect().top, document.querySelector("header").getBoundingClientRect().bottom];
 ```
 
-## 7. Eventos sintéticos (gestos)
+## 7. Simulate gesture events
 
-Pan e zoom de canvas sem trackpad. Um evento com `ctrlKey: true` simula a pinça:
+A synthetic wheel event with `ctrlKey: true` can exercise the canvas pinch path without a trackpad.
 
 ```js
 const canvas = document.querySelector(".canvas");
@@ -185,13 +185,13 @@ canvas.dispatchEvent(new WheelEvent("wheel", { ...at, deltaY: -10, ctrlKey: true
 canvas.dispatchEvent(new WheelEvent("wheel", { ...at, deltaY: 50, shiftKey: true }));          // shift + wheel: horizontal pan
 ```
 
-Leia o `transform` da camada do canvas antes e depois. Para cursores durante o arrasto, dispare `pointerdown` e `pointermove` e leia `getComputedStyle(canvas).cursor` e o de um filho.
+Read the canvas layer's `transform` before and after. For drag cursors, inspect `getComputedStyle(canvas).cursor` and the computed cursor on a child during `pointerdown` and `pointermove`.
 
-Eventos sintéticos não substituem o hardware: a pinça do Safari usa `gesturechange`, e a inércia do trackpad não se reproduz. Relate o que não foi testado em aparelho real.
+Synthetic events leave hardware behavior unverified. Safari pinch uses `gesturechange`, and synthetic events do not reproduce trackpad inertia. Report the hardware scenarios you did not test.
 
-## 8. Testar CSS sem reiniciar o app
+## 8. Test CSS without restarting the app
 
-Quando o app roda num container que sincroniza arquivos (e sobrescreve cópias de teste), injete a regra na página para validar antes de editar o arquivo:
+When file synchronization overwrites local experiments, inject a temporary rule into the page to verify it before editing the source file.
 
 ```js
 const style = document.createElement("style");
@@ -199,4 +199,4 @@ style.textContent = `:root { --line: light-dark(#8d8b85, #6b6a65); }`;
 document.head.append(style);
 ```
 
-Rode as medições, ajuste o valor e só então leve a regra para o CSS do projeto. Remova o `<style>` (ou recarregue) antes de verificar a versão final.
+Measure and adjust the value before applying it in the project CSS. Remove the temporary `<style>` or reload before verifying the final change.

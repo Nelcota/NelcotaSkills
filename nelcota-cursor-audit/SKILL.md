@@ -1,39 +1,41 @@
 ---
 name: nelcota-cursor-audit
-description: Audita onde o cursor do mouse deve mudar em uma interface web. Use quando o usuário pedir para revisar cursores, áreas que parecem clicáveis, ponteiros inconsistentes em links e botões ou feedback de arrastar, mover e redimensionar.
+description: Audit where the mouse cursor should change in a web interface. Use for cursor reviews, misleading clickable areas, inconsistent cursors on links and buttons, or feedback during dragging, moving, and resizing.
 ---
 
 # Nelcota Cursor Audit
 
-Identifique a interação disponível no ponto onde o mouse está. Compare o cursor, a área que responde e a ação que realmente acontece. Use a tela ou o fluxo pedido, incluindo os estados em que a ação muda.
+Identify the interaction available at the mouse position. Compare the cursor, the area that responds, and the action that takes place. Use the requested screen or flow and include states where the action changes.
 
-## Escolha o cursor pela interação
+## Match the cursor to the interaction
 
-| Área ou estado | Cursor esperado |
+| Area or state | Expected cursor |
 |---|---|
-| Link que navega | Preserve o ponteiro de link. |
-| Botão ou área que dispara uma ação | Siga a convenção do projeto para botões acionáveis. Se apenas uma parte de um card ou linha responde ao clique, restrinja a indicação a essa área. |
-| Campo de texto ou texto selecionável | Preserve o cursor de texto quando o navegador o exibe. |
-| Superfície ou alça de arrasto | `grab` quando puder agarrar, `grabbing` enquanto o gesto estiver ativo. Use `move` quando a ação comunicada for mover um objeto. |
-| Alça de redimensionamento | Indique o eixo e a direção, como `col-resize` na borda de uma coluna ou `ns-resize` em uma divisão verticalmente ajustável. |
-| Controle indisponível | Remova a indicação de ação. Use `not-allowed` se o projeto o adotar para explicar uma ação temporariamente indisponível. |
-| Conteúdo estático | Preserve o cursor nativo do conteúdo. |
+| Navigation link | Preserve the link pointer. |
+| Button or actionable area | Follow the project's button convention. When only part of a card or row responds, limit the indication to that area. |
+| Text field or selectable text | Preserve the text cursor where the browser shows it. |
+| Draggable surface or handle | Use `grab` when the area can be grabbed and `grabbing` during the gesture. Use `move` when the cursor should communicate that an object can be moved. |
+| Resize handle | Indicate the axis or direction, such as `col-resize` at a column edge or `ns-resize` on a vertically adjustable split. |
+| Unavailable control | Remove the indication that the action is available. Use `not-allowed` if the project uses it to communicate temporary unavailability. |
+| Static content | Preserve the content's native cursor. |
 
-Em áreas de edição, considere o modo ativo. Por exemplo, o mesmo canvas pode usar `crosshair` no modo de desenho e `grab` no modo de navegação. [Referência de valores de `cursor` na MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/cursor)
+For editing surfaces, check the active mode. A canvas can use `crosshair` in drawing mode and `grab` in navigation mode. [MDN cursor reference](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/cursor)
 
-## Verifique no navegador
+## Verify in the browser
 
-1. Passe o mouse sobre o controle, seu rótulo, seu ícone e as bordas da área acionável. Verifique ao redor, onde a ação deixa de responder. Em listas, cards e menus, inclua ações aninhadas e sobreposições.
-2. Inspecione o elemento sob o ponto, o valor computado de `cursor` e a regra vencedora na aba de estilos. Se o cursor mudar entre áreas do mesmo controle, confira a herança, os filhos, os pseudo-elementos e a sobreposição de outras camadas.
-3. Para arrastar ou redimensionar, reproduza a sequência com o mouse. Confira o cursor antes, durante e depois, inclusive ao cruzar elementos filhos e ao cancelar o gesto. Em arrasto nativo, observe também o feedback que o navegador ou sistema exibe durante a operação.
+Use [`scripts/audit.mts`](scripts/audit.mts) to repeat measurements in Chromium. Provide a URL and a JSON plan with sample points and explicit expectations. By default, the probe moves the mouse without pressing any buttons. See [how to run the audit and interpret the report](references/playwright.md).
 
-A sondagem abaixo usa coordenadas da viewport. Substitua os valores pelo ponto que está sendo inspecionado.
+1. Move the pointer over the control, its label, its icon, and the edges of the actionable area. Check the surrounding area where the action stops responding. Include nested actions and overlays in lists, cards, and menus.
+2. Inspect the element under the point, the computed `cursor`, and the winning declaration in the Styles panel. If the cursor changes within a control, check inheritance, descendants, pseudo-elements, and overlapping layers.
+3. Reproduce drag and resize gestures with the mouse. Check the cursor before, during, and after the gesture, including when crossing descendants or canceling. During native drag-and-drop, observe feedback displayed by the browser or operating system.
+
+The probe below uses viewport coordinates. Replace them with the point being inspected.
 
 ```js
 const target = document.elementFromPoint(240, 120);
 if (target) console.log(target, getComputedStyle(target).cursor);
 ```
 
-Confirme visualmente os casos em que o valor computado é `auto`, pois o navegador escolhe o desenho conforme o contexto. Ao propor um ajuste, prefira corrigir o componente responsável e manter os sinais de interação para teclado e toque.
+Visually confirm cases where the computed value is `auto` because the browser chooses the cursor for the context. Propose fixes in the component that owns the interaction and preserve feedback for keyboard and touch users.
 
-Em cada achado, indique a tela e a área exata, o estado, o cursor observado, o esperado e a regra responsável. Se o pedido incluir correções, repita os mesmos movimentos depois de alterar o código.
+For each finding, give the screen, exact area, state, observed cursor, expected cursor, and responsible rule. If fixes were requested, repeat the same movements after editing the code.
