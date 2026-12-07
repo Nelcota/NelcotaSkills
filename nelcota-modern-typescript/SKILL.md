@@ -1,9 +1,9 @@
 ---
-name: modern-typescript
-description: Boas práticas e patterns de TypeScript moderno (TS 7.x, ES2026, Node 26, ESM puro). Use esta skill SEMPRE que for escrever, revisar, refatorar ou configurar código TypeScript — tsconfig, tipos, modelagem de domínio, tratamento de erros, async, validação de dados, estrutura de módulos, libs utilitárias ou tooling (lint, testes, build). Também use quando o usuário pedir "código limpo", "padrões", "patterns", "boas práticas", "modernizar", "migrar para ESM", "atualizar TypeScript", ou "TypeScript best practices", "modern TS", ou quando você notar código TS com padrões legados (enum, namespace, require, any, moment, lodash, ts-node, jest com babel). Não traga padrões antigos de 2018–2022 só porque são comuns no treinamento.
+name: nelcota-modern-typescript
+description: Orienta implementação, revisão e modernização de TypeScript, incluindo modelagem de tipos, validação de dados, ESM, tsconfig e tooling. Use para escolher recursos da linguagem e ajustar código ou configuração ao compilador e ao runtime do projeto.
 ---
 
-# TypeScript Moderno (final de 2026)
+# Nelcota Modern TypeScript
 
 O objetivo desta skill é evitar que você escreva TypeScript "de tutorial antigo". Muito do que está nos dados de treino (enums, namespaces, `ts-node`, `moment`, `lodash` para tudo, `require`, `baseUrl`, `experimentalDecorators`) é legado. A linguagem, o runtime e o ecossistema mudaram bastante — use o que existe hoje.
 
@@ -11,13 +11,13 @@ O objetivo desta skill é evitar que você escreva TypeScript "de tutorial antig
 
 | Peça | Estado em dez/2026 |
 |---|---|
-| TypeScript | **Padrão desta skill: TS 7.1** (`typescript@beta` até sair o estável; depois `@latest`). Linha **7.x** = compilador nativo em Go, `tsc` ~10x mais rápido. **7.1** traz: `target`/`lib` **`es2026`**, import attributes em `declare module`, `import source`, API do compilador de volta (`typescript/sync`, `typescript/async`, `typescript/ast`…) e *content mappers* (Vue/Svelte/Astro de primeira classe). **7.0** (jul/2026) foi o primeiro nativo. **6.0** foi a ponte: `strict` e `types: []` por padrão; `baseUrl`, `moduleResolution: node`, `target: es5`, AMD/UMD/System e `outFile` foram removidos no 7. |
+| TypeScript | **Padrão dos exemplos: TS 7.1 RC**. A versão 7.1 oferece `es2026` em `target` e `lib`, atributos de importação em declarações de módulos e a nova API do compilador. Confira os recursos experimentais na versão escolhida. [Notas da Microsoft](https://devblogs.microsoft.com/typescript/announcing-typescript-7-1-rc/) |
 | Node.js | **Padrão: Node 26** (Active LTS desde out/2026). Node 24 está em Maintenance LTS — mínimo aceitável, não alvo para projeto novo. Type stripping nativo (rodar `.ts` direto), `require(esm)`, `Temporal` global, `using`/`await using`, `--env-file`, `--watch`, `node:test`. |
 | JavaScript | **ES2026** (`lib: es2026`): `Error.isError`, `Array.fromAsync`, `Math.sumPrecise`, `Iterator.concat`, `Map/WeakMap.getOrInsert(Computed)`, `Uint8Array.fromBase64/toBase64/fromHex/toHex`, `JSON.rawJSON`, `using`/`await using`/`DisposableStack`. Sobre o ES2025 (Iterator helpers, métodos de `Set`, `Promise.try`, `RegExp.escape`, import attributes/JSON modules). **Só em `lib: esnext`** (já nos runtimes atuais, mas fora do `es2026` do TS): `Temporal`. Propostas em `esnext`: `Promise.allKeyed`, `Iterator.zip`, `.chunks()`, `import source`, `import … with { type: "text" \| "bytes" }`. |
 
-**Versão padrão em projetos novos ou migrações:** a 7.x mais nova publicada, mesmo que seja beta/RC. Hoje isso é a 7.1 beta (`npm i -D typescript@beta`). Assuma `target`/`lib` `es2026` e os recursos da 7.1 sem pedir licença; avise numa linha que é beta. Depois que a 7.1 sair estável, use `@latest` — e se houver 7.2 beta/RC, ela passa a ser o padrão.
+**Versão em projetos novos ou migrações.** Confira `npm view typescript dist-tags` e a compatibilidade do runtime e das ferramentas. Para reproduzir os exemplos de 7.1 enquanto estiver em pré-lançamento, use a tag `rc` e indique essa condição. Use `latest` quando a versão estável oferecer os recursos necessários.
 
-**Esta tabela envelhece.** Ao criar projeto, montar `package.json` ou migrar, confira com `npm view typescript dist-tags` (e `node --version`) e escolha o `beta`/`rc` se for mais novo que o `latest`; nunca o `next` (nightly) sem o usuário pedir. Se o projeto existente estiver em versões antigas, verifique `package.json`/`tsconfig.json` antes de usar um recurso e diga ao usuário quando ele exige upgrade.
+Em código existente, parta das versões em `package.json`, no lockfile e no `tsconfig.json`. Indique quando o recurso pedido exigir upgrade.
 
 ## Princípios
 
@@ -40,7 +40,7 @@ O objetivo desta skill é evitar que você escreva TypeScript "de tutorial antig
 - Async: sempre propague `AbortSignal`; nada de `Promise` solta (lint `no-floating-promises`); `Promise.withResolvers()` em vez de capturar `resolve` à mão.
 - Recursos que precisam ser fechados (arquivos, locks, conexões, spans): `using` / `await using` com `Symbol.dispose`/`Symbol.asyncDispose`.
 - Datas: `Temporal` (nativo no Node 26 e navegadores atuais; polyfill `temporal-polyfill` onde faltar). Não use `moment`; evite `Date` para lógica de calendário.
-- Imports relativos sempre com a extensão real: `./user.ts` (com `allowImportingTsExtensions` quando não emite, ou `rewriteRelativeImportExtensions` quando emite). `./user.js` apontando para um `.ts` só em projeto legado que ainda não migrou. Imports internos do pacote via `"imports"` do `package.json` (`#/...` ou `#lib/...`), não `baseUrl`/`paths` mágicos.
+- Em projetos Node que executam TypeScript diretamente, use a extensão real, como `./user.ts`. Se o mesmo código emitir JavaScript para publicação, configure `rewriteRelativeImportExtensions`. Em projetos que emitem JavaScript e referenciam o resultado com `.js`, preserve a convenção existente. Com bundler, siga a resolução configurada no projeto.
 - Decorators: só os decorators padrão TC39 (TS 5.0+). `experimentalDecorators` + `emitDecoratorMetadata` é legado.
 
 ## Quando ler cada referência

@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(join(resolve(process.env.PW_DIR || process.cwd()), "noop.js"));
 const { chromium } = require("playwright");
-const probe = readFileSync(new URL("../gridlines/scripts/probe.js", import.meta.url), "utf8");
+const probe = readFileSync(new URL("../nelcota-gridlines/scripts/probe.js", import.meta.url), "utf8");
 const measure = (page, options) => page.evaluate((opts) => window.__gridlines(opts), options);
 const load = async (page, html) => {
   await page.setContent(html);
@@ -94,8 +94,8 @@ test("headless audit warns about unmatched spacing rules and still measures vali
     for (const file of readdirSync(output)) unlinkSync(join(output, file));
     rmdirSync(output);
   });
-  const audit = fileURLToPath(new URL("../gridlines/scripts/audit.mjs", import.meta.url));
-  const gallery = new URL("../gridlines/examples/card-gallery.html", import.meta.url);
+  const audit = fileURLToPath(new URL("../nelcota-gridlines/scripts/audit.mjs", import.meta.url));
+  const gallery = new URL("../nelcota-gridlines/examples/card-gallery.html", import.meta.url);
   const result = spawnSync(process.execPath, [audit, gallery.href, output, "1440"], {
     encoding: "utf8",
     timeout: 30_000,
