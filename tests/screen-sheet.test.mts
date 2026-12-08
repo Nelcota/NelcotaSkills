@@ -1,21 +1,36 @@
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { writeSite } from "../nelcota-screen-sheet/examples/site.mts";
 import type { SheetPlan, SheetReport } from "../nelcota-screen-sheet/scripts/sheet.mts";
+import { sourceRoutes } from "../nelcota-screen-sheet/scripts/source-routes.mts";
 
 const skill = new URL("../nelcota-screen-sheet/", import.meta.url);
 const script = fileURLToPath(new URL("scripts/sheet.mts", skill));
 const readPlan = (): SheetPlan & { screens: NonNullable<SheetPlan["screens"]> } =>
   JSON.parse(readFileSync(new URL("examples/site.json", skill), "utf8"));
 const execFileAsync = promisify(execFile);
+
+function writeProject(t: TestContext, framework: string, files: string[]) {
+  const folder = mkdtempSync(join(tmpdir(), "nelcota-sheet-project-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+
+  const manifest = { devDependencies: { [framework]: "*" } };
+  writeFileSync(join(folder, "package.json"), JSON.stringify(manifest));
+  for (const file of files) {
+    const path = join(folder, file);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, "");
+  }
+  return folder;
+}
 
 function runSheet(t: TestContext, plan: SheetPlan, ...options: string[]) {
   const folder = mkdtempSync(join(tmpdir(), "nelcota-sheet-test-"));
@@ -215,4 +230,88 @@ test("reports incomplete coverage when the discovery limit is reached", (t) => {
   const report = parseReport(result.stdout);
   assert.equal(report.shots.length, 1);
   assert.deepEqual(report.discovery, { added: 1, limitReached: true, warnings: [] });
+});
+
+test("discovers unlinked project pages in Chromium using only the entry URL", async (t) => {
+  const project = writeProject(t, "next", [
+    "src/app/page.tsx",
+    "src/app/(marketing)/archive/page.tsx",
+    "src/app/library/[slug]/page.tsx",
+    "src/app/health/route.ts",
+    "src/app/_internal/page.tsx",
+    "src/app/@modal/(.)overlay/page.tsx",
+    "src/pages/support/index.tsx",
+    "src/pages/api/status.ts",
+    "src/pages/404.tsx",
+  ]);
+  const screens = new Map([
+    ["/", '<h1>Home</h1><a href="/linked">Linked page</a>'],
+    ["/archive", "<h1>Archive</h1>"],
+    ["/support", "<h1>Support</h1>"],
+    ["/linked", "<h1>Linked page</h1>"],
+  ]);
+  const server = createServer((request, response) => {
+    const html = screens.get(request.url ?? "");
+    response.statusCode = html ? 200 : 404;
+    response.setHeader("Content-Type", "text/html; charset=utf-8");
+    response.end(`<!doctype html><meta name="viewport" content="width=device-width">${html ?? ""}`);
+  });
+  await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+  t.after(() => new Promise<void>((closed) => server.close(() => closed())));
+
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const url = `http://127.0.0.1:${address.port}`;
+  const result = await execFileAsync(process.execPath, [script, url, "-", join(project, "out")], {
+    cwd: project,
+    env: { ...process.env, PW_DIR: process.env.PW_DIR || fileURLToPath(new URL("..", skill)) },
+    timeout: 60_000,
+  });
+
+  const report = parseReport(result.stdout);
+  assert.deepEqual(report.discovery, {
+    added: 4,
+    limitReached: false,
+    warnings: [],
+    source: { frameworks: ["next"], added: 2, parameterized: ["/library/[slug]"] },
+  });
+  assert.equal(report.sheets.length, 1);
+  assert.equal(report.shots.length, 12);
+  assert.equal(new Set(report.shots.map(({ file }) => file)).size, 12);
+  for (const [path] of screens) {
+    const shots = report.shots.filter(({ url }) => new URL(url).pathname === path);
+    assert.deepEqual(
+      shots.map(({ viewport }) => viewport),
+      ["mobile", "tablet", "desktop"],
+    );
+    assert.ok(shots.every(({ status, file }) => status === "ok" && file && existsSync(file)));
+  }
+});
+
+test("reads the standard SvelteKit, Nuxt and Astro page conventions", (t) => {
+  const projects = [
+    {
+      framework: "@sveltejs/kit",
+      files: ["src/routes/(group)/team/+page.svelte", "src/routes/api/+server.ts"],
+      path: "/team",
+    },
+    {
+      framework: "nuxt",
+      files: ["app/pages/(group)/settings/index.vue", "app/pages/ignored.ts"],
+      path: "/settings",
+    },
+    {
+      framework: "astro",
+      files: ["src/pages/about.md", "src/pages/feed.xml.ts", "src/pages/404.astro"],
+      path: "/about",
+    },
+  ];
+  for (const { framework, files, path } of projects) {
+    const project = writeProject(t, framework, files);
+    assert.deepEqual(sourceRoutes(project), {
+      frameworks: [framework],
+      paths: [path],
+      parameterized: [],
+    });
+  }
 });
