@@ -23,22 +23,32 @@ const page = (title: string, body: string) => `<!doctype html>
 export function renderSite(): Record<string, string> {
   return {
     "index.html": page("Home", "<h1>Welcome back</h1><p>Sign in to see your sales.</p>"),
-    "plans.html": page("Plans", '<h1>Plans</h1><div class="plans" id="plans"><div></div><div></div><div></div></div>'),
-    "form.html": page("Form", `<h1>Sign in</h1>
+    "plans.html": page(
+      "Plans",
+      '<h1>Plans</h1><div class="plans" id="plans"><div></div><div></div><div></div></div>',
+    ),
+    "form.html": page(
+      "Form",
+      `<h1>Sign in</h1>
 <p class="error" id="error"></p>
 <button id="submit" type="button" onclick="document.querySelector('#error').textContent = 'Enter your email'">
   Sign in
-</button>`),
+</button>`,
+    ),
   };
 }
 
 export function writeSite(folder: string) {
   mkdirSync(folder, { recursive: true });
-  for (const [name, html] of Object.entries(renderSite())) writeFileSync(join(folder, name), html);
+
+  for (const [name, html] of Object.entries(renderSite())) {
+    writeFileSync(join(folder, name), html);
+  }
 }
 
 if (import.meta.main) {
   const output = process.argv[2];
+
   if (!output) {
     console.error("usage: node site.mts <output-folder>");
     process.exit(2);

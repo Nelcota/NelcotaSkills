@@ -22,6 +22,7 @@ import { probeSource } from "./probe.mts";
 import type { GridlinesReport } from "./probe.mts";
 
 const [, , url, outDir, width = "1440", prepPath] = process.argv;
+
 if (!url || !outDir) {
   console.error("usage: node audit.mts <url> <outDir> [width] [prep.mts]");
   process.exit(1);
@@ -29,6 +30,7 @@ if (!url || !outDir) {
 
 const require = createRequire(join(resolve(process.env.PW_DIR || process.cwd()), "package.json"));
 const { chromium }: typeof import("playwright") = require("playwright");
+
 const spacing: unknown = process.env.SPACING ? JSON.parse(process.env.SPACING) : undefined;
 const colorScheme = process.env.SCHEME || "no-preference";
 if (colorScheme !== "light" && colorScheme !== "dark" && colorScheme !== "no-preference") {
@@ -36,31 +38,41 @@ if (colorScheme !== "light" && colorScheme !== "dark" && colorScheme !== "no-pre
 }
 
 const { protocol, pathname } = new URL(url);
-const target = protocol === "file:" ? pathname.split("/").pop() ?? "" : pathname;
+const target = protocol === "file:" ? (pathname.split("/").pop() ?? "") : pathname;
 const slug = `${target.replace(/\W+/g, "-").replace(/^-|-$/g, "") || "root"}-${width}${process.env.TAG ? `-${process.env.TAG}` : ""}`;
+
 const executablePath = process.env.CHROMIUM_PATH;
 const browser = await chromium.launch(executablePath ? { executablePath } : {});
 let result: GridlinesReport[];
+
 try {
   const page = await browser.newPage({
     viewport: { width: +width, height: 900 },
     deviceScaleFactor: 2,
     colorScheme,
   });
+
   await page.goto(url, { waitUntil: "domcontentloaded", timeout: 240_000 });
   await page.waitForTimeout(+(process.env.SETTLE_MS || 3000));
+
   if (prepPath) {
-    const prep: (page: Page) => Promise<void> = (await import(pathToFileURL(resolve(prepPath)).href)).default;
+    const prep: (page: Page) => Promise<void> = (
+      await import(pathToFileURL(resolve(prepPath)).href)
+    ).default;
     await prep(page);
   }
+
   await page.addScriptTag({ content: probeSource() });
   page.on("console", (message) => {
-    if (message.type() === "warning" && message.text().startsWith("[gridlines] ")) console.warn(message.text());
+    if (message.type() === "warning" && message.text().startsWith("[gridlines] "))
+      console.warn(message.text());
   });
-  result = await page.evaluate(
-    (options) => window.__gridlines(options),
-    { containers: process.env.CONTAINERS || undefined, spacing },
-  );
+
+  result = await page.evaluate((options) => window.__gridlines(options), {
+    containers: process.env.CONTAINERS || undefined,
+    spacing,
+  });
+
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, `${slug}.json`), JSON.stringify(result, null, 1));
   await page.screenshot({ path: join(outDir, `${slug}.png`) });
@@ -71,15 +83,24 @@ try {
 for (const c of result) {
   const fmt = (v: number | undefined) => (v === undefined ? "-" : `${v}px`);
   const { lead, box, iconCentre, label, trailing, trailCentre } = c.lines;
+
   console.log(`\n## ${c.container}  x${c.x} w${c.w}`);
-  console.log(`   lead ${fmt(lead)}  box ${fmt(box)}  icon centre ${fmt(iconCentre)}  label ${fmt(label)}  trailing ${fmt(trailing)}  trailing centre ${fmt(trailCentre)}`);
+  console.log(
+    `   lead ${fmt(lead)}  box ${fmt(box)}  icon centre ${fmt(iconCentre)}  label ${fmt(label)}  trailing ${fmt(trailing)}  trailing centre ${fmt(trailCentre)}`,
+  );
+
   for (const o of c.outliers)
     console.log(`   MISS y${o.y} ${o.edge}: ${o.px}px vs ${o.line}px  ${o.item}`);
+
   if (c.spacing) {
     const { expected, gaps } = c.spacing;
-    console.log(`   spacing row ${fmt(expected.row)}  column ${fmt(expected.column)}  (${gaps.length} measured)`);
+    console.log(
+      `   spacing row ${fmt(expected.row)}  column ${fmt(expected.column)}  (${gaps.length} measured)`,
+    );
     for (const gap of gaps.filter((g) => g.miss))
-      console.log(`   MISS ${gap.axis} gap: ${gap.px}px vs ${gap.expected}px  ${gap.from} → ${gap.to}`);
+      console.log(
+        `   MISS ${gap.axis} gap: ${gap.px}px vs ${gap.expected}px  ${gap.from} → ${gap.to}`,
+      );
   }
 }
 console.log(`\ncapture: ${join(outDir, `${slug}.png`)}`);

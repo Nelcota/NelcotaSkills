@@ -16,8 +16,16 @@ export interface GridlinesOptions {
 
 type Item = { r: DOMRect; kind: "box" | "text" | "icon"; t: string };
 type Row = { cy: number; items: Item[]; centres?: number[] };
+
 type SpacingTargets = Partial<Record<"row" | "column", number>>;
-type Gap = { axis: "row" | "column"; px: number; expected: number; from: string; to: string; miss: boolean };
+type Gap = {
+  axis: "row" | "column";
+  px: number;
+  expected: number;
+  from: string;
+  to: string;
+  miss: boolean;
+};
 type Outlier = { y: number; edge: string; px: number; line: number; item: string };
 
 declare global {
@@ -30,12 +38,14 @@ declare global {
 export function gridlines(opts: GridlinesOptions = {}) {
   const draw = opts.draw !== false;
   const TOL = 1;
+
   document.querySelectorAll("[data-gridline], [data-gridline-layer]").forEach((n) => n.remove());
 
-  const selectorsForTopLayer = [":modal", ":popover-open"].filter((selector) =>
-    CSS.supports(`selector(${selector})`),
-  ).join(", ");
+  const selectorsForTopLayer = [":modal", ":popover-open"]
+    .filter((selector) => CSS.supports(`selector(${selector})`))
+    .join(", ");
   const guideLayers = new Map<HTMLElement, HTMLDivElement>();
+
   const drawGuide = (container: Element, style: Partial<CSSStyleDeclaration>) => {
     const overlay = selectorsForTopLayer && container.closest(selectorsForTopLayer);
     let layer = overlay || document.body;
@@ -48,9 +58,16 @@ export function gridlines(opts: GridlinesOptions = {}) {
         surface.setAttribute("popover", "manual");
         surface.setAttribute("aria-hidden", "true");
         Object.assign(surface.style, {
-          position: "fixed", inset: "0", width: "auto", height: "auto",
-          margin: "0", padding: "0", border: "0", background: "transparent",
-          overflow: "visible", pointerEvents: "none",
+          position: "fixed",
+          inset: "0",
+          width: "auto",
+          height: "auto",
+          margin: "0",
+          padding: "0",
+          border: "0",
+          background: "transparent",
+          overflow: "visible",
+          pointerEvents: "none",
         });
         overlay.appendChild(surface);
         guideLayers.set(overlay, surface);
@@ -61,7 +78,10 @@ export function gridlines(opts: GridlinesOptions = {}) {
     mark.dataset.gridline = "";
     mark.setAttribute("aria-hidden", "true");
     Object.assign(mark.style, {
-      position: "fixed", zIndex: 2147483646, pointerEvents: "none", ...style,
+      position: "fixed",
+      zIndex: 2147483646,
+      pointerEvents: "none",
+      ...style,
     });
     layer.appendChild(mark);
   };
@@ -90,8 +110,7 @@ export function gridlines(opts: GridlinesOptions = {}) {
     const cs = getComputedStyle(el);
     return cs.visibility !== "hidden" && parseFloat(cs.opacity) > 0;
   };
-  const skip = (el: Element) =>
-    el.closest('.sr-only, [data-gridline], canvas');
+  const skip = (el: Element) => el.closest(".sr-only, [data-gridline], canvas");
 
   // An <svg>'s box is its viewBox, and glyphs sit at different insets inside
   // it. The ink is the drawn shape's bounds plus half its stroke.
@@ -149,20 +168,38 @@ export function gridlines(opts: GridlinesOptions = {}) {
   const rules: unknown = opts.spacing ?? [];
   if (!Array.isArray(rules) || opts.spacing === null)
     throw new TypeError("spacing must be an array of rules");
+
   const inputRules: unknown[] = rules;
+
   for (const rule of inputRules) {
     if (typeof rule !== "object" || rule === null || !("selector" in rule))
-      throw new TypeError("Each spacing rule needs a selector and at least one non-negative gap in px");
+      throw new TypeError(
+        "Each spacing rule needs a selector and at least one non-negative gap in px",
+      );
     const { selector } = rule;
     const row = "row" in rule ? rule.row : undefined;
     const column = "column" in rule ? rule.column : undefined;
-    const validGap = (px: unknown): px is number => typeof px === "number" && Number.isFinite(px) && px >= 0;
-    if (typeof selector !== "string" || !selector.trim() || (row === undefined && column === undefined) ||
-        (row !== undefined && !validGap(row)) || (column !== undefined && !validGap(column)))
-      throw new TypeError("Each spacing rule needs a selector and at least one non-negative gap in px");
-    const expected: SpacingTargets = { ...(row !== undefined && { row }), ...(column !== undefined && { column }) };
+    const validGap = (px: unknown): px is number =>
+      typeof px === "number" && Number.isFinite(px) && px >= 0;
+    if (
+      typeof selector !== "string" ||
+      !selector.trim() ||
+      (row === undefined && column === undefined) ||
+      (row !== undefined && !validGap(row)) ||
+      (column !== undefined && !validGap(column))
+    )
+      throw new TypeError(
+        "Each spacing rule needs a selector and at least one non-negative gap in px",
+      );
+
+    const expected: SpacingTargets = {
+      ...(row !== undefined && { row }),
+      ...(column !== undefined && { column }),
+    };
     const matches = document.querySelectorAll(selector);
-    if (!matches.length) console.warn(`[gridlines] SPACING selector matched no containers: ${selector}`);
+    if (!matches.length)
+      console.warn(`[gridlines] SPACING selector matched no containers: ${selector}`);
+
     for (const container of matches) {
       spacingTargets.set(container, { ...spacingTargets.get(container), ...expected });
     }
@@ -172,37 +209,58 @@ export function gridlines(opts: GridlinesOptions = {}) {
     const items = [...container.children].flatMap((el, index) => {
       const r = el.getBoundingClientRect();
       const { position } = getComputedStyle(el);
-      if (!r.width || !r.height || skip(el) || !shown(el) ||
-          position === "absolute" || position === "fixed") return [];
+      if (
+        !r.width ||
+        !r.height ||
+        skip(el) ||
+        !shown(el) ||
+        position === "absolute" ||
+        position === "fixed"
+      )
+        return [];
       return [{ r, name: `${nameOf(el)} [${index + 1}]` }];
     });
+
     const gaps: Gap[] = [];
     for (const [axis, target] of Object.entries(expected)) {
       if (axis !== "row" && axis !== "column") continue;
-      const [start, end, crossStart, crossEnd] = axis === "row"
-        ? ["top", "bottom", "left", "right"] as const
-        : ["left", "right", "top", "bottom"] as const;
+      const [start, end, crossStart, crossEnd] =
+        axis === "row"
+          ? (["top", "bottom", "left", "right"] as const)
+          : (["left", "right", "top", "bottom"] as const);
       const ordered = [...items].sort((a, b) => a.r[start] - b.r[start]);
-      for (const { r: from, name } of ordered) {
+
+      for (const [fromIndex, { r: from, name }] of ordered.entries()) {
         // A spanning item can have several neighbors, one per unobstructed part of its edge.
         let open: [number, number][] = [[from[crossStart], from[crossEnd]]];
-        for (const { r: to, name: neighbor } of ordered) {
-          if (to[start] - from[start] <= TOL) continue;
-          const first = to[crossStart], last = to[crossEnd];
+
+        for (const [toIndex, { r: to, name: neighbor }] of ordered.entries()) {
+          if (toIndex <= fromIndex) continue;
+
+          const first = to[crossStart];
+          const last = to[crossEnd];
           const overlap = open.find(([a, b]) => Math.min(b, last) - Math.max(a, first) > TOL);
           if (!overlap) continue;
-          open = open.flatMap<[number, number]>(([a, b]) => b <= first || a >= last
-            ? [[a, b]]
-            : ([[a, first], [last, b]] satisfies [number, number][]).filter(([l, r]) => r - l > TOL),
+          open = open.flatMap<[number, number]>(([a, b]) =>
+            b <= first || a >= last
+              ? [[a, b]]
+              : (
+                  [
+                    [a, first],
+                    [last, b],
+                  ] satisfies [number, number][]
+                ).filter(([l, r]) => r - l > TOL),
           );
 
-          const px = +(to[start] - from[end]).toFixed(2);
+          const edge = Math.min(from[end], to[end]);
+          const px = +(to[start] - edge).toFixed(2);
           const miss = Math.abs(px - target) > TOL;
           gaps.push({ axis, px, expected: target, from: name, to: neighbor, miss });
+
           if (draw && miss) {
             const cross = (Math.min(overlap[1], last) + Math.max(overlap[0], first)) / 2;
             drawGuide(container, {
-              [start]: `${Math.min(from[end], to[start])}px`,
+              [start]: `${Math.min(edge, to[start])}px`,
               [crossStart]: `${cross}px`,
               [axis === "row" ? "height" : "width"]: `${Math.max(2, Math.abs(px))}px`,
               [axis === "row" ? "borderLeft" : "borderTop"]: "2px dashed #d946ef",
@@ -224,20 +282,33 @@ export function gridlines(opts: GridlinesOptions = {}) {
   const centreY = (r: DOMRect) => (r.top + r.bottom) / 2;
   const flexRowCentres = (container: Element) => {
     const { display, flexDirection, flexWrap, writingMode } = getComputedStyle(container);
-    if (!["flex", "inline-flex"].includes(display) || !flexDirection.startsWith("row") ||
-        flexWrap !== "nowrap" || writingMode !== "horizontal-tb") return [];
+    if (
+      !["flex", "inline-flex"].includes(display) ||
+      !flexDirection.startsWith("row") ||
+      flexWrap !== "nowrap" ||
+      writingMode !== "horizontal-tb"
+    )
+      return [];
     return [...container.children].flatMap((child) => {
       const { position } = getComputedStyle(child);
       const rect = child.getBoundingClientRect();
-      return rect.width && rect.height && shown(child) && !skip(child) &&
-        position !== "absolute" && position !== "fixed" ? [centreY(rect)] : [];
+      return rect.width &&
+        rect.height &&
+        shown(child) &&
+        !skip(child) &&
+        position !== "absolute" &&
+        position !== "fixed"
+        ? [centreY(rect)]
+        : [];
     });
   };
 
   const out = [];
+
   for (const c of new Set([...containers, ...spacingTargets.keys()])) {
     const cr = c.getBoundingClientRect();
     if (!cr.width || !cr.height || !shown(c)) continue;
+
     const items: Item[] = [];
     const seenBoxes = new Set<Element>();
 
@@ -304,13 +375,19 @@ export function gridlines(opts: GridlinesOptions = {}) {
       const L = row.items.reduce((a, b) => (a.r.left <= b.r.left ? a : b));
       const R = row.items.reduce((a, b) => (a.r.right >= b.r.right ? a : b));
       const centres = row.centres || row.items.map((i) => centreY(i.r));
-      const label = L.kind === "icon" ? row.items.filter((i) => i.kind === "text" && i.r.left > L.r.right).sort((a, b) => a.r.left - b.r.left)[0] : undefined;
+      const label =
+        L.kind === "icon"
+          ? row.items
+              .filter((i) => i.kind === "text" && i.r.left > L.r.right)
+              .sort((a, b) => a.r.left - b.r.left)[0]
+          : undefined;
       return {
         y: Math.round(row.cy - cr.top),
         left: Math.round(L.r.left - cr.left),
         leftKind: L.kind,
         lt: L.t,
-        iconCentre: L.kind === "icon" ? Math.round((L.r.left + L.r.right) / 2 - cr.left) : undefined,
+        iconCentre:
+          L.kind === "icon" ? Math.round((L.r.left + L.r.right) / 2 - cr.left) : undefined,
         label: label ? Math.round(label.r.left - cr.left) : undefined,
         labelText: label?.t,
         right: Math.round(cr.right - R.r.right),
@@ -359,38 +436,75 @@ export function gridlines(opts: GridlinesOptions = {}) {
       const miss: Outlier[] = [];
       const leadLine = e.leftKind === "box" ? lines.box : lines.lead;
       const onALine =
-        [lines.lead, lines.box, lines.label].some((l) => near(e.left, l)) || near(e.iconCentre, lines.iconCentre);
+        [lines.lead, lines.box, lines.label].some((l) => near(e.left, l)) ||
+        near(e.iconCentre, lines.iconCentre);
       if (leadLine !== undefined && !onALine)
         miss.push({ y: e.y, edge: "leading", px: e.left, line: leadLine, item: e.lt });
-      if (e.label !== undefined && e.labelText !== undefined && lines.label !== undefined && !near(e.label, lines.label))
+      if (
+        e.label !== undefined &&
+        e.labelText !== undefined &&
+        lines.label !== undefined &&
+        !near(e.label, lines.label)
+      )
         miss.push({ y: e.y, edge: "label", px: e.label, line: lines.label, item: e.labelText });
-      if (e.iconCentre !== undefined && lines.iconCentre !== undefined && !near(e.iconCentre, lines.iconCentre))
-        miss.push({ y: e.y, edge: "icon-column", px: e.iconCentre, line: lines.iconCentre, item: e.lt });
-      if (reachesTrailing(e) && lines.trailing !== undefined && !near(e.right, lines.trailing) && !near(e.trailCentre, lines.trailCentre))
+      if (
+        e.iconCentre !== undefined &&
+        lines.iconCentre !== undefined &&
+        !near(e.iconCentre, lines.iconCentre)
+      )
+        miss.push({
+          y: e.y,
+          edge: "icon-column",
+          px: e.iconCentre,
+          line: lines.iconCentre,
+          item: e.lt,
+        });
+      if (
+        reachesTrailing(e) &&
+        lines.trailing !== undefined &&
+        !near(e.right, lines.trailing) &&
+        !near(e.trailCentre, lines.trailCentre)
+      )
         miss.push({ y: e.y, edge: "trailing", px: e.right, line: lines.trailing, item: e.rt });
       if (e.centreSpread > 1)
-        miss.push({ y: e.y, edge: "vertical-centre", px: e.centreSpread, line: 0, item: `${e.lt} … ${e.rt}` });
+        miss.push({
+          y: e.y,
+          edge: "vertical-centre",
+          px: e.centreSpread,
+          line: 0,
+          item: `${e.lt} … ${e.rt}`,
+        });
       return miss;
     });
 
-    const report = { container: nameOf(c), x: Math.round(cr.left), w: Math.round(cr.width), lines, outliers, rows: rowEdges };
+    const report = {
+      container: nameOf(c),
+      x: Math.round(cr.left),
+      w: Math.round(cr.width),
+      lines,
+      outliers,
+      rows: rowEdges,
+    };
     const expected = spacingTargets.get(c);
     out.push({ ...report, ...(expected && { spacing: measureSpacing(c, expected) }) });
 
     if (draw) {
-      const guide = (x: number, colour: string) => drawGuide(c, {
-        left: `${x}px`,
-        top: `${cr.top}px`,
-        height: `${cr.height}px`,
-        width: "0",
-        borderLeft: `1px dashed ${colour}`,
-      });
+      const guide = (x: number, colour: string) =>
+        drawGuide(c, {
+          left: `${x}px`,
+          top: `${cr.top}px`,
+          height: `${cr.height}px`,
+          width: "0",
+          borderLeft: `1px dashed ${colour}`,
+        });
       if (lines.lead !== undefined) guide(cr.left + lines.lead, "rgba(255,90,90,0.95)");
-      if (lines.box !== undefined && lines.box !== lines.lead) guide(cr.left + lines.box, "rgba(255,90,90,0.5)");
+      if (lines.box !== undefined && lines.box !== lines.lead)
+        guide(cr.left + lines.box, "rgba(255,90,90,0.5)");
       if (lines.iconCentre !== undefined) guide(cr.left + lines.iconCentre, "rgba(255,90,90,0.35)");
       if (lines.label !== undefined) guide(cr.left + lines.label, "rgba(255,90,90,0.95)");
       if (lines.trailing !== undefined) guide(cr.right - lines.trailing, "rgba(90,200,255,0.95)");
-      if (lines.trailCentre !== undefined) guide(cr.right - lines.trailCentre, "rgba(255,190,60,0.6)");
+      if (lines.trailCentre !== undefined)
+        guide(cr.right - lines.trailCentre, "rgba(255,190,60,0.6)");
     }
   }
   for (const layer of guideLayers.values()) layer.showPopover();
