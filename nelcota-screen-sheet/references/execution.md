@@ -1,0 +1,59 @@
+# Run the Screen Sheet in Chromium
+
+The script runs directly on Node.js 26. Use the project's Playwright installation. If Playwright is installed elsewhere, set `PW_DIR` to the directory containing `node_modules/playwright`. Set `CHROMIUM_PATH` to use an existing Chromium executable.
+
+Run this PowerShell example from the NelcotaSkills root.
+
+```powershell
+$env:PW_DIR = Join-Path ([IO.Path]::GetTempPath()) 'nelcota-sheet-pw'
+npm.cmd install --prefix $env:PW_DIR playwright
+node (Join-Path $env:PW_DIR 'node_modules/playwright/cli.js') install chromium
+$site = Join-Path ([IO.Path]::GetTempPath()) ('nelcota-sheet-' + [Guid]::NewGuid().ToString('N'))
+node ./nelcota-screen-sheet/examples/site.mts $site
+$base = [Uri]::new($site + '/').AbsoluteUri
+node ./nelcota-screen-sheet/scripts/sheet.mts $base ./nelcota-screen-sheet/examples/site.json (Join-Path $site 'out') --allow-actions
+```
+
+The example reports overflow on the Plans screen at phone width, on purpose. The command takes a base URL (HTTP, HTTPS or `file:`), a JSON plan path or `-` for automatic discovery, and an output folder. For a personal installation, find the script and examples in the directory containing `SKILL.md`.
+
+## Plan
+
+```json
+{
+  "discover": true,
+  "viewports": { "mobile": [390, 844], "tablet": [768, 1024], "desktop": [1440, 900] },
+  "locale": "pt-BR",
+  "storageState": "state.json",
+  "rowsPerSheet": 5,
+  "screens": [
+    { "label": "Sign in", "path": "/sign-in" },
+    { "label": "Sign in with errors", "path": "/sign-in", "click": "button[type=submit]" },
+    { "label": "Not found", "path": "/missing", "expectStatus": 404 },
+    { "label": "Pricing", "path": "/pricing", "fullPage": true }
+  ]
+}
+```
+
+- `screens` lists explicit routes and states. Each unique `label` names the row and screenshots. `path` is resolved against the base URL.
+- `discover` defaults to `true` when `screens` is empty or omitted. Set it to `true` alongside explicit screens to add discovered URLs from the entry page, the sitemap, and internal links rendered at each viewport. Discovery keeps same-origin URLs and hash-router paths such as `/#/settings`, skips ordinary fragment anchors, and avoids sign-out links and links marked as downloads. File URLs stay under the starting directory. Discovery follows links by visiting their URLs and does not click buttons.
+- `maxDiscoveredScreens` defaults to 100 and accepts values from 1 through 1000. Reaching the limit is reported. XML sitemap discovery starts at `/sitemap.xml` and follows up to 25 same-origin sitemap files, including index entries.
+- `viewports` maps a name to `[width, height]` in CSS pixels, from 200 to 4000. It defaults to the three sizes above.
+- `click` clicks the first element matching the selector after the page settles. It requires `--allow-actions`.
+- `waitFor` waits until a selector matches before the screenshot, such as an error message after a click.
+- `fullPage` captures the whole scrolling page instead of the viewport.
+- `expectStatus` is the HTTP status the screen should return. By default any status of 400 or above is an issue.
+- `storageState` points to a saved Playwright session for signed-in screens. `locale` and `colorScheme` (`light` or `dark`) apply to every screen. Capture each color scheme the product supports with its own plan.
+- `rowsPerSheet` sets how many screens go on one sheet, from 1 to 20. It defaults to 5.
+
+Every page loads with reduced motion. Each screenshot waits for fonts, two animation frames and up to 3 seconds of network idle, then disables animations and hides the text caret.
+
+## Report
+
+The script writes one PNG per captured screen and size, one `sheet-N.html` and `sheet-N.png` per group of rows, and JSON to standard output with `sheets` and `shots`. A shot includes `finalUrl` when navigation or an action ended at a different URL. Discovery adds a `discovery` object with the number of URLs added, limit status, and warnings. Each shot has a `status`:
+
+- `ok`: captured with no issue.
+- `issues`: captured, and `issues` lists horizontal overflow, an unexpected HTTP status, console errors or page errors. `overflow` gives the page width, the content width and up to three of the innermost elements that cross the right edge. Fixed-position elements are left out.
+- `skipped`: the screen needs `--allow-actions`.
+- `failed`: navigation, a click or a wait failed. `issues` holds the reason.
+
+Exit code `1` means a shot has `issues` or `failed`, discovery reached its screen limit, or sitemap discovery reported a warning. Exit code `2` means the plan is invalid or the run failed. Review the images for clipping, overlapping, and misalignment. Compare the report with the route inventory to account for routes and states that have no discoverable link.

@@ -1,0 +1,7 @@
+{
+  "screens": [
+    { "label": "Home", "path": "index.html" },
+    { "label": "Plans", "path": "plans.html" },
+    { "label": "Sign in with error", "path": "form.html", "click": "#submit", "waitFor": "#error:not(:empty)" }
+  ]
+}
