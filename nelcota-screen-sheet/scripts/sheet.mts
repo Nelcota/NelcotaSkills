@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import type { Browser, BrowserContextOptions, Page } from "playwright";
 import { screenUrl, sitemapScreens } from "./discovery.mts";
+import { generatedRoutes } from "./generated-routes.mts";
 import { sourceRoutes } from "./source-routes.mts";
 
 type Size = [number, number];
@@ -50,7 +51,13 @@ type DiscoveryReport = {
   added: number;
   limitReached: boolean;
   warnings: string[];
-  source?: { frameworks: string[]; added: number; parameterized: string[] };
+  source?: {
+    frameworks: string[];
+    added: number;
+    parameterized: string[];
+    generated: number;
+    unresolved: string[];
+  };
 };
 export type SheetReport = {
   baseUrl: string;
@@ -388,6 +395,7 @@ async function main() {
   }
   const source =
     plan.discover && start.protocol !== "file:" ? sourceRoutes(projectRoot) : undefined;
+  const generated = source && generatedRoutes(projectRoot, source);
 
   mkdirSync(outDir, { recursive: true });
   const require = createRequire(join(resolve(process.env.PW_DIR || process.cwd()), "package.json"));
@@ -441,13 +449,22 @@ async function main() {
       for (const screen of [...plan.screens]) add(screen.path);
       await sitemapScreens(browser, plan.context, start, add, discovery.warnings);
 
-      if (source && (source.frameworks.length || values["project-root"] !== undefined)) {
+      if (
+        source &&
+        generated &&
+        (source.frameworks.length || values["project-root"] !== undefined)
+      ) {
         const before = discovery.added;
         for (const path of source.paths) add(path);
+        const beforeGenerated = discovery.added;
+        for (const path of generated.paths) add(path);
+        discovery.warnings.push(...generated.warnings);
         discovery.source = {
           frameworks: source.frameworks,
           added: discovery.added - before,
           parameterized: source.parameterized,
+          generated: discovery.added - beforeGenerated,
+          unresolved: [],
         };
       }
     }
@@ -483,6 +500,15 @@ async function main() {
           ),
         );
       }
+    }
+
+    if (discovery.source && generated) {
+      const captured = shots.flatMap(({ file, httpStatus, finalUrl, url }) => {
+        if (!file || httpStatus == null || httpStatus >= 400) return [];
+        const destination = new URL(finalUrl ?? url);
+        return destination.origin === start.origin ? [destination.pathname] : [];
+      });
+      discovery.source.unresolved = generated.unmatched(captured);
     }
 
     const sheets = await buildSheets(browser, plan, shots, outDir);

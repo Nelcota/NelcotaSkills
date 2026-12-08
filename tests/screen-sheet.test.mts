@@ -9,6 +9,7 @@ import type { TestContext } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { writeSite } from "../nelcota-screen-sheet/examples/site.mts";
+import { generatedRoutes } from "../nelcota-screen-sheet/scripts/generated-routes.mts";
 import type { SheetPlan, SheetReport } from "../nelcota-screen-sheet/scripts/sheet.mts";
 import { sourceRoutes } from "../nelcota-screen-sheet/scripts/source-routes.mts";
 
@@ -273,7 +274,13 @@ test("discovers unlinked project pages in Chromium using only the entry URL", as
     added: 4,
     limitReached: false,
     warnings: [],
-    source: { frameworks: ["next"], added: 2, parameterized: ["/library/[slug]"] },
+    source: {
+      frameworks: ["next"],
+      added: 2,
+      parameterized: ["/library/[slug]"],
+      generated: 0,
+      unresolved: ["/library/[slug]"],
+    },
   });
   assert.equal(report.sheets.length, 1);
   assert.equal(report.shots.length, 12);
@@ -286,6 +293,93 @@ test("discovers unlinked project pages in Chromium using only the entry URL", as
     );
     assert.ok(shots.every(({ status, file }) => status === "ok" && file && existsSync(file)));
   }
+});
+
+test("captures concrete build-generated dynamic routes without links or a sitemap", async (t) => {
+  const project = writeProject(t, "next", [
+    "app/page.tsx",
+    "app/products/[slug]/page.tsx",
+    "app/products/latest/page.tsx",
+    "app/orders/[id]/page.tsx",
+    ".next/prerender-manifest.json",
+  ]);
+  writeFileSync(
+    join(project, ".next/prerender-manifest.json"),
+    JSON.stringify({
+      routes: {
+        "/products/coffee-mug": { srcRoute: "/products/[slug]" },
+        "/products/linen-bag": { srcRoute: "/products/[slug]" },
+        "/products/[slug]": { srcRoute: "/products/[slug]" },
+        "/api/metrics": { srcRoute: "/api/[name]" },
+        "//outside.invalid/products/wrong": { srcRoute: "/products/[slug]" },
+        "/orders/missing": { srcRoute: null },
+      },
+    }),
+  );
+  const pages = new Map([
+    ["/", "Home"],
+    ["/products/latest", "Latest products"],
+    ["/products/coffee-mug", "Coffee mug"],
+    ["/products/linen-bag", "Linen bag"],
+  ]);
+  const server = createServer((request, response) => {
+    const heading = pages.get(request.url ?? "");
+    response.statusCode = heading ? 200 : 404;
+    response.setHeader("Content-Type", "text/html");
+    response.end(
+      `<!doctype html><meta name="viewport" content="width=device-width"><h1>${heading ?? "Not found"}</h1>`,
+    );
+  });
+  await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+  t.after(() => new Promise<void>((closed) => server.close(() => closed())));
+
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const url = `http://127.0.0.1:${address.port}`;
+  const result = await execFileAsync(
+    process.execPath,
+    [script, url, "-", join(project, "out"), "--project-root", project],
+    { timeout: 60_000 },
+  );
+  const report = parseReport(result.stdout);
+  assert.deepEqual(report.discovery, {
+    added: 4,
+    limitReached: false,
+    warnings: [],
+    source: {
+      frameworks: ["next"],
+      added: 3,
+      parameterized: ["/orders/[id]", "/products/[slug]"],
+      generated: 2,
+      unresolved: ["/orders/[id]"],
+    },
+  });
+  assert.equal(report.shots.length, 12);
+  for (const path of pages.keys()) {
+    const shots = report.shots.filter(({ url }) => new URL(url).pathname === path);
+    assert.deepEqual(
+      shots.map(({ viewport }) => viewport),
+      ["mobile", "tablet", "desktop"],
+    );
+    assert.ok(shots.every(({ status, file }) => status === "ok" && file && existsSync(file)));
+  }
+});
+
+test("matches only concrete dynamic page paths in rendered HTML output", (t) => {
+  const project = writeProject(t, "astro", [
+    "src/pages/news/[slug].astro",
+    "src/pages/news/latest.astro",
+    "src/pages/help/[...topic].astro",
+    "dist/news/café/index.html",
+    "dist/news/latest/index.html",
+    "dist/news/[slug]/index.html",
+    "dist/help/setup/windows/index.html",
+    "dist/unrelated/index.html",
+  ]);
+  const generated = generatedRoutes(project, sourceRoutes(project));
+  assert.deepEqual(generated.paths, ["/help/setup/windows", "/news/caf%C3%A9"]);
+  assert.deepEqual(generated.warnings, []);
+  assert.deepEqual(generated.unmatched(["/news/latest", "/news/caf%C3%A9/"]), ["/help/[...topic]"]);
 });
 
 test("reads the standard SvelteKit, Nuxt and Astro page conventions", (t) => {
