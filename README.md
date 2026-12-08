@@ -7,7 +7,6 @@ Skills for coding agents, maintained by Nelcota.
 | Skill | What it does |
 |---|---|
 | [`nelcota-modern-typescript`](nelcota-modern-typescript/SKILL.md) | Models types, implements features, and configures tooling with modern TypeScript, Node.js, and ESM. |
-| [`nelcota-ui-review`](nelcota-ui-review/SKILL.md) | Reviews web interface polish one dimension at a time, with browser verification. |
 | [`nelcota-gridlines`](nelcota-gridlines/SKILL.md) | Measures visual alignment and card gaps with guides, screenshots, and JSON reports. |
 | [`nelcota-design-system-audit`](nelcota-design-system-audit/SKILL.md) | Audits spacing tokens and component variants on one screen, with evidence from the code. |
 | [`nelcota-cursor-audit`](nelcota-cursor-audit/SKILL.md) | Checks mouse cursors on controls, clickable areas, drag gestures, and resize handles. |
