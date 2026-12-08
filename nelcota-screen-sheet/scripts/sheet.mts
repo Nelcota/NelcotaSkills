@@ -1,9 +1,11 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 import type { Browser, BrowserContextOptions, Page } from "playwright";
 import { screenUrl, sitemapScreens } from "./discovery.mts";
+import { sourceRoutes } from "./source-routes.mts";
 
 type Size = [number, number];
 type Screen = {
@@ -44,7 +46,12 @@ export type Shot = {
   overflow?: Overflow;
   issues: string[];
 };
-type DiscoveryReport = { added: number; limitReached: boolean; warnings: string[] };
+type DiscoveryReport = {
+  added: number;
+  limitReached: boolean;
+  warnings: string[];
+  source?: { frameworks: string[]; added: number; parameterized: string[] };
+};
 export type SheetReport = {
   baseUrl: string;
   outDir: string;
@@ -61,14 +68,6 @@ const DEFAULT_VIEWPORTS: Record<string, Size> = {
 // Every viewport is drawn at this height on the sheet, so their proportions stay comparable.
 const SHEET_ROW_HEIGHT = 400;
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
-
-const [baseUrl, planPath, outArg, option, ...extra] = process.argv.slice(2);
-if (!baseUrl || !planPath || !outArg || (option && option !== "--allow-actions") || extra.length) {
-  console.error("usage: node sheet.mts <base-url> <plan.json or -> <out-dir> [--allow-actions]");
-  process.exit(2);
-}
-const outDir = resolve(outArg);
-const base: string = baseUrl;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -230,15 +229,16 @@ async function capture(
   browser: Browser,
   plan: Plan,
   screen: Screen,
+  url: string,
   viewport: [string, Size],
   file: string,
+  allowActions: boolean,
   onLinks?: (page: Page) => Promise<void>,
 ): Promise<Shot> {
   const [name, [width, height]] = viewport;
-  const url = new URL(screen.path, base).href;
   const shot = { screen: screen.label, viewport: name, url };
 
-  if (screen.click && option !== "--allow-actions") {
+  if (screen.click && !allowActions) {
     return {
       ...shot,
       file: null,
@@ -331,7 +331,7 @@ b{color:#c62828}
 </style><h1>${escapeHtml(title)}</h1>${sections.join("")}`;
 }
 
-async function buildSheets(browser: Browser, plan: Plan, shots: Shot[]) {
+async function buildSheets(browser: Browser, plan: Plan, shots: Shot[], outDir: string) {
   const rows = shots.reduce<Map<string, Shot[]>>((byScreen, shot) => {
     const row = byScreen.get(shot.screen);
     if (row) row.push(shot);
@@ -363,11 +363,31 @@ async function buildSheets(browser: Browser, plan: Plan, shots: Shot[]) {
   return sheets;
 }
 
-async function main(planFile: string) {
+async function main() {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: { "allow-actions": { type: "boolean" }, "project-root": { type: "string" } },
+  });
+  const [base, planFile, outArg] = positionals;
+  if (positionals.length !== 3 || !base || !planFile || !outArg) {
+    throw new Error(
+      "usage: node sheet.mts <base-url> <plan.json or -> <out-dir> [--allow-actions] [--project-root <dir>]",
+    );
+  }
+
+  const outDir = resolve(outArg);
+  const allowActions = values["allow-actions"] ?? false;
   const plan = parsePlan(planFile === "-" ? {} : JSON.parse(readFileSync(planFile, "utf8")));
   const start = new URL(base);
   if (!["http:", "https:", "file:"].includes(start.protocol))
     throw new Error("Use an HTTP, HTTPS or file URL");
+
+  const projectRoot = resolve(values["project-root"] ?? process.cwd());
+  if (!statSync(projectRoot, { throwIfNoEntry: false })?.isDirectory()) {
+    throw new Error(`Project root is not a directory: ${projectRoot}`);
+  }
+  const source =
+    plan.discover && start.protocol !== "file:" ? sourceRoutes(projectRoot) : undefined;
 
   mkdirSync(outDir, { recursive: true });
   const require = createRequire(join(resolve(process.env.PW_DIR || process.cwd()), "package.json"));
@@ -420,6 +440,16 @@ async function main(planFile: string) {
       add(start.href);
       for (const screen of [...plan.screens]) add(screen.path);
       await sitemapScreens(browser, plan.context, start, add, discovery.warnings);
+
+      if (source && (source.frameworks.length || values["project-root"] !== undefined)) {
+        const before = discovery.added;
+        for (const path of source.paths) add(path);
+        discovery.source = {
+          frameworks: source.frameworks,
+          added: discovery.added - before,
+          parameterized: source.parameterized,
+        };
+      }
     }
     if (!plan.screens.length) throw new Error("Discovery found no screen URLs");
 
@@ -445,15 +475,17 @@ async function main(planFile: string) {
             browser,
             plan,
             screen,
+            new URL(screen.path, start).href,
             viewport,
             join(outDir, filename),
+            allowActions,
             plan.discover ? onLinks : undefined,
           ),
         );
       }
     }
 
-    const sheets = await buildSheets(browser, plan, shots);
+    const sheets = await buildSheets(browser, plan, shots, outDir);
     const report: SheetReport = {
       baseUrl: base,
       outDir,
@@ -474,7 +506,7 @@ async function main(planFile: string) {
   }
 }
 
-main(planPath).catch((error: unknown) => {
+main().catch((error: unknown) => {
   console.error(errorText(error));
   process.exitCode = 2;
 });

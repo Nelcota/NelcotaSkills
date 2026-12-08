@@ -11,14 +11,14 @@ The script takes the screenshots, builds the sheets and flags what it can measur
 
 ## Map the screens
 
-1. Use discovery to follow internal links across viewports and read the site's sitemap. When the source is available, compare the discovered URLs with the route inventory, including file-based routes and routes registered in code. Add known URLs that discovery missed. Supply representative records for dynamic routes with IDs or slugs. Include the error page with `expectStatus: 404`.
+1. Use discovery to follow internal links across viewports, read the sitemap, and scan supported file-based routes from the project root. Reconcile the captures with the route inventory. Supply representative URLs for parameterized routes and any routes registered outside the supported conventions. Include the error page with `expectStatus: 404`.
 2. Include distinct screens and states within a route, such as tabs without URLs, modal steps, validation errors, empty lists, and confirmations. Use a URL or fixture when available. Use `click` when the state needs an interaction.
 3. Use an existing Playwright session for signed-in screens or have the user sign in and save a session with `npx playwright codegen --save-storage=state.json <url>`. Run a plan for each relevant role. Keep session files out of version control.
 4. Use the project's breakpoints when they differ from the defaults of 390, 768, and 1440 px wide. Add sizes around breakpoints where the layout changes.
 
 ## Capture
 
-Start discovery against the running app.
+Start discovery against the running app from its project directory. When running elsewhere or targeting a package inside a monorepo, pass `--project-root <dir>` with the directory containing that app's `package.json`.
 
 ```bash
 node scripts/sheet.mts http://localhost:3000 - out/screens

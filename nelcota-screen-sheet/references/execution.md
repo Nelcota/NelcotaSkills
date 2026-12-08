@@ -16,6 +16,19 @@ node ./nelcota-screen-sheet/scripts/sheet.mts $base ./nelcota-screen-sheet/examp
 
 The example reports overflow on the Plans screen at phone width, on purpose. The command takes a base URL (HTTP, HTTPS or `file:`), a JSON plan path or `-` for automatic discovery, and an output folder. For a personal installation, find the script and examples in the directory containing `SKILL.md`.
 
+## Routes from project files
+
+For HTTP and HTTPS, automatic discovery also scans the project in the current directory. Use `--project-root <dir>` to select a different project or a monorepo package. Identification uses the project's `package.json`. The scanner reads file names and does not execute project code.
+
+| Framework | Standard locations |
+| --- | --- |
+| Next.js | App Router `app/` or `src/app/` and Pages Router `pages/` or `src/pages/` |
+| SvelteKit | `src/routes/` |
+| Nuxt | Vue pages in `app/pages/` or `pages/` |
+| Astro | Page files in `src/pages/` |
+
+Static page URLs are added to the same queue as links and sitemap entries. Routes conventionally used for APIs, private files, or error pages are excluded. Parameterized patterns are reported for follow-up. Concrete URLs can come from links, sitemap entries, or representative screens in a plan. Apps with custom route directories, route registration in code, or deployment path prefixes may need a plan to cover those URLs.
+
 ## Plan
 
 ```json
@@ -49,7 +62,7 @@ Every page loads with reduced motion. Each screenshot waits for fonts, two anima
 
 ## Report
 
-The script writes one PNG per captured screen and size, one `sheet-N.html` and `sheet-N.png` per group of rows, and JSON to standard output with `sheets` and `shots`. A shot includes `finalUrl` when navigation or an action ended at a different URL. Discovery adds a `discovery` object with the number of URLs added, limit status, and warnings. Each shot has a `status`:
+The script writes one PNG per captured screen and size, one `sheet-N.html` and `sheet-N.png` per group of rows, and JSON to standard output with `sheets` and `shots`. A shot includes `finalUrl` when navigation or an action ended at a different URL. Discovery adds a `discovery` object with the number of URLs added, limit status, and warnings. `discovery.source` reports the recognized frameworks, the number of URLs added from source files, and the parameterized patterns. Each shot has a `status`:
 
 - `ok`: captured with no issue.
 - `issues`: captured, and `issues` lists horizontal overflow, an unexpected HTTP status, console errors or page errors. `overflow` gives the page width, the content width and up to three of the innermost elements that cross the right edge. Fixed-position elements are left out.
