@@ -118,7 +118,7 @@ test("discovers routes across viewports and sitemap indexes alongside an explici
           document.body.append(link);
         }
       </script>` : path === "/linked" ? '<a href="/deep">Deep</a>' : "";
-    response.end(`<!doctype html><meta name="viewport" content="width=device-width"><body id="main"><h1>${path}</h1>${links}</body>`);
+    response.end(`<!doctype html><meta name="viewport" content="width=device-width"><body id="main"><h1>Screen</h1>${links}</body>`);
   });
   await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
   t.after(() => new Promise<void>((closed) => server.close(() => closed())));
