@@ -10,6 +10,7 @@ Skills for coding agents, maintained by Nelcota.
 | [`nelcota-gridlines`](nelcota-gridlines/SKILL.md) | Measures visual alignment and card gaps with guides, screenshots, and JSON reports. |
 | [`nelcota-design-system-audit`](nelcota-design-system-audit/SKILL.md) | Audits spacing tokens and component variants on one screen, with evidence from the code. |
 | [`nelcota-cursor-audit`](nelcota-cursor-audit/SKILL.md) | Checks mouse cursors on controls, clickable areas, drag gestures, and resize handles. |
+| [`nelcota-screen-sheet`](nelcota-screen-sheet/SKILL.md) | Discovers routes and captures them at phone, tablet, and desktop sizes in contact sheets that flag overflow and errors. |
 
 ## Installation
 
