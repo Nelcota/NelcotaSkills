@@ -20,14 +20,19 @@ const execFileAsync = promisify(execFile);
 function runSheet(t: TestContext, plan: SheetPlan, ...options: string[]) {
   const folder = mkdtempSync(join(tmpdir(), "nelcota-sheet-test-"));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
+
   writeSite(folder);
   const planFile = join(folder, "plan.json");
   writeFileSync(planFile, JSON.stringify(plan));
   const base = pathToFileURL(`${folder}/`).href;
-  const result = spawnSync(process.execPath, [script, base, planFile, join(folder, "out"), ...options], {
-    encoding: "utf8",
-    timeout: 60_000,
-  });
+  const result = spawnSync(
+    process.execPath,
+    [script, base, planFile, join(folder, "out"), ...options],
+    {
+      encoding: "utf8",
+      timeout: 60_000,
+    },
+  );
   assert.ifError(result.error);
   return { code: result.status, stderr: result.stderr, stdout: result.stdout };
 }
@@ -45,7 +50,9 @@ test("captures every screen at every size and flags overflow only where it happe
   assert.equal(sheets.length, 1);
   assert.ok(sheets.every((sheet) => existsSync(sheet)));
   assert.ok(shots.every(({ file }) => file !== null && existsSync(file)));
-  const flagged = shots.filter(({ status }) => status === "issues").map(({ screen, viewport }) => `${screen}/${viewport}`);
+  const flagged = shots
+    .filter(({ status }) => status === "issues")
+    .map(({ screen, viewport }) => `${screen}/${viewport}`);
   assert.deepEqual(flagged, ["Plans/mobile"]);
   const plans = shots.find(({ screen, viewport }) => screen === "Plans" && viewport === "mobile");
   assert.ok(plans?.overflow && plans.overflow.scrollWidth > plans.overflow.width);
@@ -59,18 +66,45 @@ test("skips screens that click unless actions are allowed", (t) => {
   assert.equal(code, 0);
   const statuses = parseReport(stdout).shots.map(({ screen, status }) => `${screen}:${status}`);
   assert.deepEqual(statuses, [
-    "Home:ok", "Home:ok", "Home:ok",
-    "Sign in with error:skipped", "Sign in with error:skipped", "Sign in with error:skipped",
+    "Home:ok",
+    "Home:ok",
+    "Home:ok",
+    "Sign in with error:skipped",
+    "Sign in with error:skipped",
+    "Sign in with error:skipped",
   ]);
 });
 
 test("uses custom viewports and splits rows across sheets", (t) => {
-  const plan = { ...readPlan(), viewports: { narrow: [320, 640] as [number, number] }, rowsPerSheet: 2 };
+  const plan = {
+    ...readPlan(),
+    viewports: { narrow: [320, 640] as [number, number] },
+    rowsPerSheet: 2,
+  };
   const { stdout } = runSheet(t, plan, "--allow-actions");
   const { shots, sheets } = parseReport(stdout);
   assert.equal(shots.length, 3);
   assert.ok(shots.every(({ viewport }) => viewport === "narrow"));
   assert.equal(sheets.length, 2);
+});
+
+test("gives each screen and viewport combination its own screenshot file", (t) => {
+  const { code, stdout } = runSheet(t, {
+    screens: [
+      { label: "Settings wide", path: "index.html" },
+      { label: "Settings", path: "index.html" },
+      { label: "Sheet", path: "index.html" },
+    ],
+    viewports: { desktop: [800, 600], "wide-desktop": [920, 640], "1": [800, 640] },
+  });
+  assert.equal(code, 0);
+  const { shots, sheets } = parseReport(stdout);
+  assert.equal(shots.length, 9);
+  assert.ok(shots.every(({ file }) => file !== null && existsSync(file)));
+  assert.equal(
+    new Set([...sheets, ...shots.map(({ file }) => file)]).size,
+    sheets.length + shots.length,
+  );
 });
 
 test("rejects an invalid plan without capturing anything", (t) => {
@@ -92,17 +126,21 @@ test("discovers routes across viewports and sitemap indexes alongside an explici
     requests.push(path);
     if (path === "/sitemap.xml" || path === "/pages.xml") {
       response.setHeader("Content-Type", "application/xml");
-      response.end(path === "/sitemap.xml"
-        ? `<sitemapindex><sitemap><loc>${origin}/pages.xml</loc></sitemap></sitemapindex>`
-        : `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      response.end(
+        path === "/sitemap.xml"
+          ? `<sitemapindex><sitemap><loc>${origin}/pages.xml</loc></sitemap></sitemapindex>`
+          : `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
           <url><loc>${origin}/sitemap-only</loc></url>
           <url><loc>${origin}/linked</loc></url>
           <url><loc>https://outside.invalid/page</loc></url>
-        </urlset>`);
+        </urlset>`,
+      );
       return;
     }
     response.setHeader("Content-Type", "text/html; charset=utf-8");
-    const links = path === "/" ? `
+    const links =
+      path === "/"
+        ? `
       <a href="/linked#section">Linked</a>
       <a href="/#/settings">Settings</a>
       <a href="#main">Skip to content</a>
@@ -117,25 +155,38 @@ test("discovers routes across viewports and sitemap indexes alongside an explici
           link.textContent = "Phone screen";
           document.body.append(link);
         }
-      </script>` : path === "/linked" ? '<a href="/deep">Deep</a>' : "";
-    response.end(`<!doctype html><meta name="viewport" content="width=device-width"><body id="main"><h1>Screen</h1>${links}</body>`);
+      </script>`
+        : path === "/linked"
+          ? '<a href="/deep">Deep</a>'
+          : "";
+    response.end(
+      `<!doctype html><meta name="viewport" content="width=device-width"><body id="main"><h1>Screen</h1>${links}</body>`,
+    );
   });
   await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
   t.after(() => new Promise<void>((closed) => server.close(() => closed())));
+
   const address = server.address();
   assert.ok(address && typeof address === "object");
   origin = `http://127.0.0.1:${address.port}`;
   const plan: SheetPlan = {
-    discover: true, viewports: { desktop: [800, 600], phone: [390, 640] },
+    discover: true,
+    viewports: { desktop: [800, 600], phone: [390, 640] },
     screens: [{ label: "Private route", path: "/private" }],
   };
   const planFile = join(folder, "plan.json");
   writeFileSync(planFile, JSON.stringify(plan));
-  const result = await execFileAsync(process.execPath, [script, origin, planFile, join(folder, "out")], { timeout: 60_000 });
+  const result = await execFileAsync(
+    process.execPath,
+    [script, origin, planFile, join(folder, "out")],
+    { timeout: 60_000 },
+  );
   const report = parseReport(result.stdout);
   assert.deepEqual(report.discovery, { added: 6, limitReached: false, warnings: [] });
-  assert.deepEqual([...new Set(report.shots.map(({ url }) => url.slice(origin.length)))].sort(),
-    ["/", "/#/settings", "/deep", "/linked", "/phone-only", "/private", "/sitemap-only"].sort());
+  assert.deepEqual(
+    [...new Set(report.shots.map(({ url }) => url.slice(origin.length)))].sort(),
+    ["/", "/#/settings", "/deep", "/linked", "/phone-only", "/private", "/sitemap-only"].sort(),
+  );
   assert.equal(report.shots.length, 14);
   assert.ok(report.shots.every(({ status, file }) => status === "ok" && file && existsSync(file)));
   assert.ok(!requests.some((path) => ["/sign-out", "/download", "/submitted"].includes(path)));
@@ -147,10 +198,18 @@ test("reports incomplete coverage when the discovery limit is reached", (t) => {
   const home = join(folder, "index.html");
   writeFileSync(home, '<h1>Home</h1><a href="./other.html">Other screen</a>');
   const planFile = join(folder, "plan.json");
-  writeFileSync(planFile, JSON.stringify({ maxDiscoveredScreens: 1, viewports: { desktop: [800, 600] } }));
-  const result = spawnSync(process.execPath, [script, pathToFileURL(home).href, planFile, join(folder, "out")], {
-    encoding: "utf8", timeout: 60_000,
-  });
+  writeFileSync(
+    planFile,
+    JSON.stringify({ maxDiscoveredScreens: 1, viewports: { desktop: [800, 600] } }),
+  );
+  const result = spawnSync(
+    process.execPath,
+    [script, pathToFileURL(home).href, planFile, join(folder, "out")],
+    {
+      encoding: "utf8",
+      timeout: 60_000,
+    },
+  );
   assert.ifError(result.error);
   assert.equal(result.status, 1, result.stderr);
   const report = parseReport(result.stdout);

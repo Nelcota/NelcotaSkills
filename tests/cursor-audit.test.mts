@@ -14,19 +14,26 @@ const script = fileURLToPath(new URL("scripts/audit.mts", skill));
 const plan = new URL("examples/controls.json", skill);
 const readPlan = (): CursorPlan => JSON.parse(readFileSync(plan, "utf8"));
 
-function runAudit(t: TestContext, value: CursorPlan, ...options: string[]) {
+function runAudit(
+  t: TestContext,
+  value: CursorPlan,
+  options: { html?: string; allowDrag?: boolean } = {},
+) {
   const folder = mkdtempSync(join(tmpdir(), "nelcota-cursor-test-"));
   const planFile = join(folder, "plan.json");
   const exampleFile = join(folder, "controls.html");
+
   writeFileSync(planFile, JSON.stringify(value));
-  writeFileSync(exampleFile, renderControls());
+  writeFileSync(exampleFile, options.html ?? renderControls());
+
   t.after(() => {
     unlinkSync(planFile);
     unlinkSync(exampleFile);
     rmdirSync(folder);
   });
   const example = pathToFileURL(exampleFile);
-  const result = spawnSync(process.execPath, [script, example.href, planFile, ...options], {
+  const flags = options.allowDrag ? ["--allow-drag"] : [];
+  const result = spawnSync(process.execPath, [script, example.href, planFile, ...flags], {
     encoding: "utf8",
     timeout: 30_000,
   });
@@ -41,19 +48,25 @@ test("measures the internal action, disabled button and handle without pressing 
   value.checks.push({ selector: "#mouse-events", expect: "default" });
   const { code, checks } = runAudit(t, value);
   assert.equal(code, 0);
-  assert.deepEqual(checks.map(({ hover }) => hover?.cursor), ["auto", "pointer", "not-allowed", "grab", "default"]);
+  assert.deepEqual(
+    checks.map(({ hover }) => hover?.cursor),
+    ["auto", "pointer", "not-allowed", "grab", "default"],
+  );
   assert.equal(checks[1]?.hover?.target?.id, "details-label");
   assert.equal(checks[2]?.hover?.disabled, "native");
   assert.equal(checks[3]?.drag?.status, "skipped");
 });
 
 test("with explicit permission, measures the handle during and after dragging", (t) => {
-  const { code, checks } = runAudit(t, readPlan(), "--allow-drag");
+  const { code, checks } = runAudit(t, readPlan(), { allowDrag: true });
   assert.equal(code, 0);
   const handle = checks.find(({ selector }) => selector === "#handle");
   assert.ok(handle?.hover && handle.drag?.status === "measured");
   const { hover, drag } = handle;
-  assert.deepEqual([hover.cursor, drag.during.cursor, drag.after.cursor], ["grab", "grabbing", "grab"]);
+  assert.deepEqual(
+    [hover.cursor, drag.during.cursor, drag.after.cursor],
+    ["grab", "grabbing", "grab"],
+  );
   assert.equal(drag.during.target?.id, "handle");
   assert.equal(drag.during.point.x - hover.point.x, 80);
 });
@@ -69,4 +82,36 @@ test("reports a mismatch while still recording the remaining points", (t) => {
   assert.equal(checks[0]?.hover?.status, "mismatch");
   assert.equal(checks[1]?.hover?.status, "observed");
   assert.equal(checks[3]?.hover?.status, "match");
+});
+
+test("measures the control inside nested open shadow roots", (t) => {
+  const html = `<!doctype html>
+    <x-panel style="display:inline-block" aria-disabled="true">
+      <template shadowrootmode="open">
+        <x-control style="display:inline-block">
+          <template shadowrootmode="open">
+            <button id="action" style="cursor:pointer">Open</button>
+          </template>
+        </x-control>
+      </template>
+    </x-panel>`;
+  const { code, checks } = runAudit(
+    t,
+    {
+      viewport: { width: 800, height: 600 },
+      checks: [
+        { selector: "#action", expect: "pointer" },
+        { selector: "x-panel", expect: "pointer" },
+      ],
+    },
+    { html },
+  );
+  assert.equal(code, 0);
+  assert.deepEqual(
+    checks.map(({ hover }) => [hover?.target?.id, hover?.withinSelector, hover?.disabled]),
+    [
+      ["action", true, "aria"],
+      ["action", true, "aria"],
+    ],
+  );
 });

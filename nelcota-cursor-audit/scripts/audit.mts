@@ -6,6 +6,7 @@ import type { Locator, Page } from "playwright";
 type Pair = [number, number];
 type Point = { x: number; y: number };
 type Viewport = { width: number; height: number };
+
 type Drag = { by: Pair; expectDuring?: string | undefined; expectAfter?: string | undefined };
 type Check = {
   selector: string;
@@ -15,6 +16,7 @@ type Check = {
   drag?: Drag | undefined;
 };
 export type CursorPlan = { viewport: Viewport; checks: Check[] };
+
 type Inspection = {
   point: Point;
   expected: string | null;
@@ -34,6 +36,7 @@ export type PointResult = { label: string; selector: string } & (
 );
 
 const [url, planPath, option, ...extra] = process.argv.slice(2);
+
 if (!url || !planPath || (option && option !== "--allow-drag") || extra.length) {
   console.error("usage: node audit.mts <url> <plan.json> [--allow-drag]");
   process.exit(2);
@@ -42,35 +45,81 @@ if (!url || !planPath || (option && option !== "--allow-drag") || extra.length) 
 const pair = (value: unknown): value is Pair =>
   Array.isArray(value) && value.length === 2 && value.every(Number.isFinite);
 const isText = (value: unknown) => typeof value === "string" && value.trim().length > 0;
-const isExpected = (value: unknown): value is string | undefined => value === undefined || isText(value);
+const isExpected = (value: unknown): value is string | undefined =>
+  value === undefined || isText(value);
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 const isSize = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value > 0;
-const inViewport = ({ x, y }: Point, { width, height }: Viewport) => x >= 0 && x < width && y >= 0 && y < height;
+const inViewport = ({ x, y }: Point, { width, height }: Viewport) =>
+  x >= 0 && x < width && y >= 0 && y < height;
 
-async function inspectAt(locator: Locator, point: Point, expected?: string, requireTarget = true): Promise<Inspection> {
+async function inspectAt(
+  locator: Locator,
+  point: Point,
+  expected?: string,
+  requireTarget = true,
+): Promise<Inspection> {
   const result = await locator.evaluate((control, { x, y }) => {
-    const hit = document.elementFromPoint(x, y);
+    let hit = document.elementFromPoint(x, y);
     if (!hit) return null;
-    const unavailable = hit.closest(':disabled, [aria-disabled="true"]');
+
+    while (hit.shadowRoot) {
+      const inner = hit.shadowRoot.elementFromPoint(x, y);
+      if (!inner || inner === hit) break;
+      hit = inner;
+    }
+
+    let withinSelector = false;
+    let unavailable: Element | undefined;
+
+    for (let element: Element | null = hit; element;) {
+      if (element === control) withinSelector = true;
+      if (!unavailable && element.matches(':disabled, [aria-disabled="true"]'))
+        unavailable = element;
+      const root = element.getRootNode();
+      element =
+        element.assignedSlot ??
+        element.parentElement ??
+        (root instanceof ShadowRoot ? root.host : null);
+    }
+
     return {
       cursor: getComputedStyle(hit).cursor,
       target: { tag: hit.localName, id: hit.id || null },
-      withinSelector: control.contains(hit),
-      disabled: unavailable?.matches(":disabled") ? "native" as const : unavailable ? "aria" as const : null,
+      withinSelector,
+      disabled: unavailable?.matches(":disabled")
+        ? ("native" as const)
+        : unavailable
+          ? ("aria" as const)
+          : null,
     };
   }, point);
+
   return {
-    point, expected: expected ?? null, ...result,
-    status: !result || (requireTarget && !result.withinSelector) ? "unmeasured"
-      : expected === undefined ? "observed" : result.cursor === expected ? "match" : "mismatch",
+    point,
+    expected: expected ?? null,
+    ...result,
+    status:
+      !result || (requireTarget && !result.withinSelector)
+        ? "unmeasured"
+        : expected === undefined
+          ? "observed"
+          : result.cursor === expected
+            ? "match"
+            : "mismatch",
   };
 }
 
-async function auditPoint(page: Page, check: Check, viewport: Viewport, allowDrag: boolean): Promise<PointResult> {
+async function auditPoint(
+  page: Page,
+  check: Check,
+  viewport: Viewport,
+  allowDrag: boolean,
+): Promise<PointResult> {
   const locator = page.locator(check.selector);
   await locator.scrollIntoViewIfNeeded();
+
   const box = await locator.boundingBox();
   const [u, v] = check.at ?? [0.5, 0.5];
   if (!box || !box.width || !box.height) throw new Error("Selector has no visible box");
@@ -80,25 +129,36 @@ async function auditPoint(page: Page, check: Check, viewport: Viewport, allowDra
   await page.mouse.move(point.x, point.y);
   const hover = await inspectAt(locator, point, check.expect);
   const result = { label: check.label ?? check.selector, selector: check.selector, hover };
+
   if (!check.drag) return result;
   if (!allowDrag) return { ...result, drag: { status: "skipped" } };
   if (hover.status === "unmeasured" || hover.disabled) {
-    return { ...result, drag: { status: "unmeasured", reason: "Drag start is covered or disabled" } };
+    return {
+      ...result,
+      drag: { status: "unmeasured", reason: "Drag start is covered or disabled" },
+    };
   }
 
   const [dx, dy] = check.drag.by;
   const end = { x: point.x + dx, y: point.y + dy };
+
   if (!inViewport(end, viewport)) {
-    return { ...result, drag: { status: "unmeasured", reason: "Drag end is outside the viewport" } };
+    return {
+      ...result,
+      drag: { status: "unmeasured", reason: "Drag end is outside the viewport" },
+    };
   }
+
   await page.mouse.down();
   let during: Inspection;
+
   try {
     await page.mouse.move(end.x, end.y, { steps: 8 });
     during = await inspectAt(locator, end, check.drag.expectDuring, false);
   } finally {
     await page.mouse.up();
   }
+
   const after = await inspectAt(locator, end, check.drag.expectAfter, false);
   return { ...result, drag: { status: "measured", during, after } };
 }
@@ -112,18 +172,31 @@ function parsePlan(value: unknown): CursorPlan {
   if (!Array.isArray(checks) || !checks.length) throw new Error("Plan needs at least one check");
   const inputChecks: unknown[] = checks;
   const validated = inputChecks.map((check, index): Check => {
-    if (!isRecord(check) || typeof check.selector !== "string" || !isText(check.selector) ||
-        !isExpected(check.label) || !isExpected(check.expect) ||
-        (check.at !== undefined && (!pair(check.at) || check.at.some((value) => value < 0 || value >= 1)))) {
+    if (
+      !isRecord(check) ||
+      typeof check.selector !== "string" ||
+      !isText(check.selector) ||
+      !isExpected(check.label) ||
+      !isExpected(check.expect) ||
+      (check.at !== undefined &&
+        (!pair(check.at) || check.at.some((value) => value < 0 || value >= 1)))
+    ) {
       throw new Error(`Invalid selector, label, expect or at in check ${index + 1}`);
     }
+
     const { selector, label, expect, at, drag } = check;
     const point = { selector, label, expect, at };
     if (drag === undefined) return point;
-    if (!isRecord(drag) || !pair(drag.by) || !drag.by.some(Boolean) ||
-        !isExpected(drag.expectDuring) || !isExpected(drag.expectAfter)) {
+    if (
+      !isRecord(drag) ||
+      !pair(drag.by) ||
+      !drag.by.some(Boolean) ||
+      !isExpected(drag.expectDuring) ||
+      !isExpected(drag.expectAfter)
+    ) {
       throw new Error(`Invalid drag in check ${index + 1}`);
     }
+
     return {
       ...point,
       drag: { by: drag.by, expectDuring: drag.expectDuring, expectAfter: drag.expectAfter },
@@ -139,17 +212,21 @@ async function main(url: string, planPath: string) {
   const executablePath = process.env.CHROMIUM_PATH;
   const browser = await chromium.launch(executablePath ? { executablePath } : {});
   const results: PointResult[] = [];
+
   try {
     const page = await browser.newPage({ viewport });
     page.setDefaultTimeout(5_000);
     await page.goto(url, { waitUntil: "load" });
+
     for (const check of checks) {
       try {
         results.push(await auditPoint(page, check, viewport, option === "--allow-drag"));
       } catch (error) {
         results.push({
-          label: check.label ?? check.selector, selector: check.selector,
-          status: "unmeasured", reason: error instanceof Error ? error.message : String(error),
+          label: check.label ?? check.selector,
+          selector: check.selector,
+          status: "unmeasured",
+          reason: error instanceof Error ? error.message : String(error),
         });
       }
     }
@@ -160,8 +237,11 @@ async function main(url: string, planPath: string) {
   console.log(JSON.stringify({ url, viewport, checks: results }, null, 2));
   const failed = results.some(({ status, hover, drag }) => {
     const inspections = drag?.status === "measured" ? [hover, drag.during, drag.after] : [hover];
-    return status === "unmeasured" || drag?.status === "unmeasured" ||
-      inspections.some((item) => item?.status === "mismatch" || item?.status === "unmeasured");
+    return (
+      status === "unmeasured" ||
+      drag?.status === "unmeasured" ||
+      inspections.some((item) => item?.status === "mismatch" || item?.status === "unmeasured")
+    );
   });
   if (failed) process.exitCode = 1;
 }

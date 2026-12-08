@@ -10,7 +10,8 @@ const rules = (gap: number) => [
   { selector: ".gallery", row: gap },
   { selector: ".cards", row: gap, column: gap },
 ];
-const measure = (page: Page, options: GridlinesOptions) => page.evaluate((opts) => window.__gridlines(opts), options);
+const measure = (page: Page, options: GridlinesOptions) =>
+  page.evaluate((opts) => window.__gridlines(opts), options);
 const gapsFrom = (reports: GridlinesReport[], container: string) => {
   const spacing = reports.find((r) => r.container === container)?.spacing;
   assert.ok(spacing, `Missing spacing report for ${container}`);
@@ -21,28 +22,50 @@ test("opt-in checks for rendered card gaps", async (t) => {
   const executablePath = process.env.CHROMIUM_PATH;
   const browser = await chromium.launch(executablePath ? { executablePath } : {});
   t.after(() => browser.close());
+
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await page.goto(gallery.href);
   await page.addScriptTag({ content: probeSource() });
 
   await t.test("keeps the default alignment report", async () => {
     const reports = await measure(page, { draw: false });
+
     assert.ok(reports.length);
     assert.ok(reports.every((r) => !("spacing" in r)));
   });
 
   await t.test("reports a margin added to the CSS gap", async () => {
     const reports = await measure(page, { spacing: rules(20) });
+
     assert.deepEqual(gapsFrom(reports, "Card gallery"), [
-      { axis: "row", px: 32, expected: 20, from: "First group [1]", to: "Second group [2]", miss: true },
+      {
+        axis: "row",
+        px: 32,
+        expected: 20,
+        from: "First group [1]",
+        to: "Second group [2]",
+        miss: true,
+      },
     ]);
     const first = gapsFrom(reports, "First group");
-    assert.deepEqual(first.map((g) => [g.axis, g.px, g.miss]), [
-      ["row", 20, false], ["row", 20, false], ["column", 20, false], ["column", 20, false],
-    ]);
-    const magentaMarks = await page.locator("[data-gridline]").evaluateAll((marks) =>
-      marks.filter((mark) => mark instanceof HTMLElement && mark.style.borderLeftColor === "rgb(217, 70, 239)").length,
+    assert.deepEqual(
+      first.map((g) => [g.axis, g.px, g.miss]),
+      [
+        ["row", 20, false],
+        ["row", 20, false],
+        ["column", 20, false],
+        ["column", 20, false],
+      ],
     );
+    const magentaMarks = await page
+      .locator("[data-gridline]")
+      .evaluateAll(
+        (marks) =>
+          marks.filter(
+            (mark) =>
+              mark instanceof HTMLElement && mark.style.borderLeftColor === "rgb(217, 70, 239)",
+          ).length,
+      );
     assert.equal(magentaMarks, 1);
   });
 
@@ -50,6 +73,7 @@ test("opt-in checks for rendered card gaps", async (t) => {
     await page.setViewportSize({ width: 390, height: 900 });
     const reports = await measure(page, { draw: false, spacing: rules(10) });
     const gaps = reports.flatMap((r) => r.spacing?.gaps || []);
+
     assert.equal(gaps.length, 5);
     assert.ok(gaps.every((g) => g.axis === "row" && g.px === 10 && !g.miss));
     assert.equal(await page.locator("[data-gridline]").count(), 0);
@@ -57,11 +81,18 @@ test("opt-in checks for rendered card gaps", async (t) => {
 
   await t.test("checks columns independently of rows", async () => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    const reports = await measure(page, { draw: false, spacing: [{ selector: ".cards", column: 18 }] });
+    const reports = await measure(page, {
+      draw: false,
+      spacing: [{ selector: ".cards", column: 18 }],
+    });
     const first = gapsFrom(reports, "First group");
-    assert.deepEqual(first.map((g) => [g.axis, g.px, g.expected, g.miss]), [
-      ["column", 20, 18, true], ["column", 20, 18, true],
-    ]);
+    assert.deepEqual(
+      first.map((g) => [g.axis, g.px, g.expected, g.miss]),
+      [
+        ["column", 20, 18, true],
+        ["column", 20, 18, true],
+      ],
+    );
   });
 
   await t.test("measures both neighbors under a spanning card", async () => {
@@ -73,9 +104,31 @@ test("opt-in checks for rendered card gaps", async (t) => {
         <div style="position:absolute; height:40px">Overlay</div>
       </div>`);
     await page.addScriptTag({ content: probeSource() });
-    const reports = await measure(page, { draw: false, spacing: [{ selector: '[aria-label="Spanning"]', row: 12 }] });
-    assert.deepEqual(gapsFrom(reports, "Spanning").map(({ to, px, miss }) => [to, px, miss]), [
-      ["Left [2]", 12, false], ["Right [3]", 20, true],
+    const reports = await measure(page, {
+      draw: false,
+      spacing: [{ selector: '[aria-label="Spanning"]', row: 12 }],
+    });
+    assert.deepEqual(
+      gapsFrom(reports, "Spanning").map(({ to, px, miss }) => [to, px, miss]),
+      [
+        ["Left [2]", 12, false],
+        ["Right [3]", 20, true],
+      ],
+    );
+  });
+
+  await t.test("reports a negative gap once when cards share the same leading edge", async () => {
+    await page.setContent(`
+      <main aria-label="Overlapping cards" style="display:flex;flex-direction:column;gap:20px;width:240px">
+        <article aria-label="First" style="height:50px;margin-bottom:-70px">A</article>
+        <article aria-label="Second" style="height:30px">B</article>
+      </main>
+    `);
+    await page.addScriptTag({ content: probeSource() });
+    const reports = await measure(page, { draw: false, spacing: [{ selector: "main", row: 20 }] });
+
+    assert.deepEqual(gapsFrom(reports, "Overlapping cards"), [
+      { axis: "row", px: -30, expected: 20, from: "First [1]", to: "Second [2]", miss: true },
     ]);
   });
 });

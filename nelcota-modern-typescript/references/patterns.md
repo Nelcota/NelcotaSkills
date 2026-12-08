@@ -31,7 +31,14 @@ export const CreateOrder = z.object({
 export type CreateOrder = z.infer<typeof CreateOrder>;
 
 export async function handle(req: Request): Promise<Response> {
-  const parsed = CreateOrder.safeParse(await req.json());
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return Response.json({ error: "Malformed JSON" }, { status: 400 });
+  }
+  const parsed = CreateOrder.safeParse(body);
   if (!parsed.success) {
     return Response.json({ errors: z.flattenError(parsed.error) }, { status: 400 });
   }
