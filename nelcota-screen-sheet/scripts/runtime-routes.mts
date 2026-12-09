@@ -20,11 +20,21 @@ function parseBody(body: Buffer): unknown {
 
 function* records(value: unknown, depth = 0): Generator<Record<string, unknown>> {
   if (depth > 8) return;
+
   if (Array.isArray(value)) {
-    for (const item of value) yield* records(item, depth + 1);
-  } else if (record(value)) {
-    yield value;
-    for (const child of Object.values(value)) yield* records(child, depth + 1);
+    for (const item of value) {
+      yield* records(item, depth + 1);
+    }
+
+    return;
+  }
+
+  if (!record(value)) return;
+
+  yield value;
+
+  for (const child of Object.values(value)) {
+    yield* records(child, depth + 1);
   }
 }
 
@@ -34,12 +44,21 @@ function* collectionRows(
   depth = 0,
 ): Generator<Record<string, unknown>> {
   if (depth > 4) return;
+
   if (Array.isArray(value)) {
-    for (const item of value) if (record(item)) yield item;
-  } else if (record(value)) {
-    for (const key of new Set([name, "data", "items", "results", "records"])) {
-      yield* collectionRows(value[key], name, depth + 1);
+    for (const item of value) {
+      if (!record(item)) continue;
+
+      yield item;
     }
+
+    return;
+  }
+
+  if (!record(value)) return;
+
+  for (const key of new Set([name, "data", "items", "results", "records"])) {
+    yield* collectionRows(value[key], name, depth + 1);
   }
 }
 

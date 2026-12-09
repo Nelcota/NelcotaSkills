@@ -82,8 +82,13 @@ export async function sitemapScreens(
           for (const location of sitemap.locations) {
             const url = URL.parse(location, href);
             if (!url || url.origin !== base.origin || url.username || url.password) continue;
-            if (sitemap.index) queue.add(url.href);
-            else add(url.href);
+
+            if (sitemap.index) {
+              queue.add(url.href);
+              continue;
+            }
+
+            add(url.href);
           }
         } finally {
           await response.dispose();

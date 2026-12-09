@@ -306,6 +306,29 @@ export function gridlines(opts: GridlinesOptions = {}) {
     });
   };
 
+  const groupRows = (items: Item[], flexCentres: number[]): Row[] => {
+    if (flexCentres.length > 1 && items.length) {
+      // The flex line is known even if its items' centres are far apart.
+      return [{ cy: Math.min(...flexCentres), centres: flexCentres, items }];
+    }
+
+    const rows: Row[] = [];
+
+    for (const item of items.toSorted((a, b) => centreY(a.r) - centreY(b.r))) {
+      const cy = centreY(item.r);
+      const row = rows.find((candidate) => Math.abs(candidate.cy - cy) < 6);
+
+      if (row) {
+        row.items.push(item);
+        continue;
+      }
+
+      rows.push({ cy, items: [item] });
+    }
+
+    return rows;
+  };
+
   const out = [];
 
   for (const c of new Set([...containers, ...spacingTargets.keys()])) {
@@ -360,19 +383,7 @@ export function gridlines(opts: GridlinesOptions = {}) {
         i.r.bottom <= cr.bottom + 1,
     );
 
-    const rows: Row[] = [];
-    const flexCentres = flexRowCentres(c);
-    if (flexCentres.length > 1 && inside.length) {
-      // The flex line is known even if its items' centres are far apart.
-      rows.push({ cy: Math.min(...flexCentres), centres: flexCentres, items: inside });
-    } else {
-      for (const i of inside.sort((a, b) => centreY(a.r) - centreY(b.r))) {
-        const cy = centreY(i.r);
-        let row = rows.find((r) => Math.abs(r.cy - cy) < 6);
-        if (!row) rows.push((row = { cy, items: [] }));
-        row.items.push(i);
-      }
-    }
+    const rows = groupRows(inside, flexRowCentres(c));
 
     const rowEdges = rows.map((row) => {
       const L = row.items.reduce((a, b) => (a.r.left <= b.r.left ? a : b));

@@ -491,19 +491,26 @@ test("prioritizes live collections and reports a truncated runtime scan", async 
       response.end('{"items":[{"slug":"notebook"}]}');
       return;
     }
+
     response.setHeader("Content-Type", "text/html");
+
     if (url.pathname === "/") {
       const type = url.searchParams.get("type") === "json" ? "json" : "text";
+
       response.end(`<!doctype html><h1>Home</h1><script>
         Promise.all(Array.from({ length: 101 }, (_, index) => fetch('/poll/' + index + '?type=${type}').then(r => r.text())))
           .then(() => fetch('/api/products').then(r => r.json()));
       </script>`);
-    } else if (url.pathname === productPath) {
-      response.end("<!doctype html><h1>Notebook</h1>");
-    } else {
-      response.statusCode = 404;
-      response.end();
+      return;
     }
+
+    if (url.pathname === productPath) {
+      response.end("<!doctype html><h1>Notebook</h1>");
+      return;
+    }
+
+    response.statusCode = 404;
+    response.end();
   });
   await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
   t.after(() => new Promise<void>((closed) => server.close(() => closed())));
