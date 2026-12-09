@@ -1,0 +1,19 @@
+{
+  "form": "#registration",
+  "submit": "#register",
+  "endpoint": "/api/register",
+  "fields": [
+    {
+      "selector": "#name",
+      "value": "Taylor Example",
+      "error": { "selector": "#name-error", "text": "Enter your name." }
+    },
+    {
+      "selector": "#email",
+      "value": "taylor@example.test",
+      "error": { "selector": "#email-error", "text": "Enter a valid email address." }
+    }
+  ],
+  "serverError": { "selector": "#server-error", "text": "Try again." },
+  "success": { "selector": "#success", "text": "Account created." }
+}
