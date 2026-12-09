@@ -1,56 +1,57 @@
-# Nelcota Skills
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.svg">
+    <img alt="Nelcota logo" src=".github/assets/logo-light.svg" width="88" height="88">
+  </picture>
+  <h1>Nelcota Skills</h1>
+  <p>Skills for coding agents that audit web interfaces and work with modern TypeScript.</p>
+  <p><a href="#quick-start">Quick start</a> · <a href="#skill-catalog">Skill catalog</a> · <a href="#contributing">Contributing</a></p>
+</div>
 
-Skills for coding agents, maintained by Nelcota.
+## Quick start
 
-## Skills
-
-| Skill | What it does |
-|---|---|
-| [`nelcota-modern-typescript`](nelcota-modern-typescript/SKILL.md) | Models types, implements features, and configures tooling with modern TypeScript, Node.js, and ESM. |
-| [`nelcota-gridlines`](nelcota-gridlines/SKILL.md) | Measures visual alignment and card gaps with guides, screenshots, and JSON reports. |
-| [`nelcota-design-system-audit`](nelcota-design-system-audit/SKILL.md) | Audits spacing tokens and component variants on one screen, with evidence from the code. |
-| [`nelcota-cursor-audit`](nelcota-cursor-audit/SKILL.md) | Checks mouse cursors on controls, clickable areas, drag gestures, and resize handles. |
-| [`nelcota-screen-sheet`](nelcota-screen-sheet/SKILL.md) | Discovers routes and captures them at phone, tablet, and desktop sizes in contact sheets that flag overflow and errors. |
-
-## Installation
-
-Using the [`skills` CLI](https://skills.sh):
+Install the collection globally with the [Skills CLI](https://skills.sh/docs/cli). The CLI prompts you to choose which agents receive the skills.
 
 ```bash
-# Install all skills globally
 npx skills add Nelcota/NelcotaSkills -g
+```
 
-# Install a single skill
+To install a single skill, pass its name from the catalog.
+
+```bash
 npx skills add Nelcota/NelcotaSkills --skill nelcota-modern-typescript -g
 ```
 
-Omit `-g` to install in the current project. The CLI asks which agents should get the skills. Use `-a <agent>` to select an agent directly.
+Omit `-g` to install in the current project. Pass `-a <agent>` to select an agent directly. When updating an older installation, use the current `nelcota-` skill names in commands and prompts.
 
-Skill identifiers use the `nelcota-` prefix. When updating an older installation, use the new name in installation commands and invocations.
-
-### Manual installation
-
-Clone the repository and copy or symlink the skill folder into your agent's skills directory.
+<details>
+<summary>Manual installation</summary>
 
 ```bash
 git clone https://github.com/Nelcota/NelcotaSkills.git
 ```
 
-## Structure
+Copy or symlink the entire skill folder into your agent’s skills directory so its references and scripts stay available.
 
-```text
-<skill-name>/
-├── SKILL.md          # frontmatter (name, description) and instructions
-└── references/       # material loaded on demand
-```
+</details>
+
+## Skill catalog
+
+Name a skill in your prompt and give the agent the screen, route, or code you want it to review.
+
+| Skill | What it does | Example prompt |
+| --- | --- | --- |
+| [`nelcota-modern-typescript`](nelcota-modern-typescript/SKILL.md) | Guides type modeling, runtime validation, ESM, and tooling for your compiler and runtime. | “Use `nelcota-modern-typescript` to review the types and validation at this API boundary.” |
+| [`nelcota-gridlines`](nelcota-gridlines/SKILL.md) | Measures alignment and spacing in the browser with guides, screenshots, and JSON reports. | “Use `nelcota-gridlines` to measure card gaps and check whether toolbar controls align.” |
+| [`nelcota-design-system-audit`](nelcota-design-system-audit/SKILL.md) | Traces spacing and shared component variants to design system tokens and definitions. | “Use `nelcota-design-system-audit` to check the spacing and button variants on the settings screen.” |
+| [`nelcota-cursor-audit`](nelcota-cursor-audit/SKILL.md) | Checks cursor feedback on controls, clickable regions, drag gestures, and resize handles. | “Use `nelcota-cursor-audit` to check the clickable rows and resize handles in this table.” |
+| [`nelcota-screen-sheet`](nelcota-screen-sheet/SKILL.md) | Discovers routes and builds contact sheets at phone, tablet, and desktop sizes, flagging overflow and errors. | “Use `nelcota-screen-sheet` to capture the app’s routes and flag horizontal overflow.” |
 
 ## Contributing
 
-- Give each skill its own folder with the `nelcota-` prefix and the same name as the `name` field in `SKILL.md`.
-- Write a specific frontmatter `description` so the agent knows when to load the skill.
-- Verify code examples with the version specified in the documentation.
+Each skill lives in a `nelcota-` folder that matches the `name` in its `SKILL.md` frontmatter. Write a specific `description` so agents know when to load the skill. Keep supporting material in `references/` and verify runnable examples with the documented tool versions.
 
-The scripts and tests use TypeScript ESM (`.mts`) and run directly on Node.js 26. Install the dependencies and Playwright's Chromium to verify the project.
+The repository uses Node.js 26, TypeScript ESM (`.mts`), and Playwright Chromium. Run the same type check and test suite used by [GitHub Actions](.github/workflows/check.yml).
 
 ```bash
 npm ci
@@ -58,11 +59,8 @@ npx playwright install chromium
 npm run check
 ```
 
-`npm run check` runs strict TypeScript checking and the Chromium test suite.
-GitHub Actions runs the same command for pull requests targeting `main` and for pushes to `main`.
-
 ## License
 
 [MIT](LICENSE) © Nelcota
 
-Nelcota Gridlines is derived from [pritamux/gridlines](https://github.com/pritamux/gridlines) by Pritam Paul and includes the spacing check proposed by [emanuelsc3s in PR #3](https://github.com/pritamux/gridlines/pull/3). The original MIT notice is in [`nelcota-gridlines/LICENSE`](nelcota-gridlines/LICENSE).
+Nelcota Gridlines is derived from [pritamux/gridlines](https://github.com/pritamux/gridlines) by Pritam Paul and incorporates the spacing check proposed by [emanuelsc3s in PR #3](https://github.com/pritamux/gridlines/pull/3). See the [original MIT notice](nelcota-gridlines/LICENSE).
