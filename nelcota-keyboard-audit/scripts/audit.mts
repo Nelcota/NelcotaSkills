@@ -1,0 +1,54 @@
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { auditModal } from "./modal.mts";
+import { parseModalPlan } from "./plan.mts";
+
+async function main() {
+  const { positionals, values } = parseArgs({
+    allowPositionals: true,
+    options: { "capture-focus": { type: "boolean" } },
+  });
+  const [url, planPath, output] = positionals;
+
+  if (!url || !planPath || !output || positionals.length !== 3) {
+    throw new Error("usage: node audit.mts <url> <plan.json> <out-dir> [--capture-focus]");
+  }
+
+  const target = new URL(url);
+  if (!["http:", "https:", "file:"].includes(target.protocol)) {
+    throw new Error("Use an HTTP, HTTPS, or file URL");
+  }
+
+  const plan = parseModalPlan(JSON.parse(readFileSync(planPath, "utf8")));
+  const outDir = resolve(output);
+  const require = createRequire(join(resolve(process.env.PW_DIR || process.cwd()), "package.json"));
+  const { chromium }: typeof import("playwright") = require("playwright");
+  const executablePath = process.env.CHROMIUM_PATH;
+  mkdirSync(outDir, { recursive: true });
+  const browser = await chromium.launch(executablePath ? { executablePath } : {});
+
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    page.setDefaultTimeout(plan.timeoutMs);
+    await page.goto(target.href, { waitUntil: "load", timeout: 30_000 });
+    const audit = await auditModal(page, plan, { outDir, captureFocus: values["capture-focus"] ?? false });
+    const report = { url: target.href, ...audit };
+    const json = JSON.stringify(report, null, 2);
+
+    writeFileSync(join(outDir, "keyboard-audit.json"), `${json}\n`);
+    console.log(json);
+
+    if (!report.passed) process.exitCode = 1;
+  } finally {
+    await browser.close();
+  }
+}
+
+if (import.meta.main) {
+  main().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 2;
+  });
+}

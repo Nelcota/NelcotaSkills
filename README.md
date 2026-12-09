@@ -55,6 +55,7 @@ Name a skill in your prompt and give the agent the screen, route, or code you wa
 | [`nelcota-gridlines`](nelcota-gridlines/SKILL.md) | Measures alignment and spacing in the browser with guides, screenshots, and JSON reports. | “Use `nelcota-gridlines` to measure card gaps and check whether toolbar controls align.” |
 | [`nelcota-design-system-audit`](nelcota-design-system-audit/SKILL.md) | Traces spacing and shared component variants to design system tokens and definitions. | “Use `nelcota-design-system-audit` to check the spacing and button variants on the settings screen.” |
 | [`nelcota-cursor-audit`](nelcota-cursor-audit/SKILL.md) | Checks cursor feedback on controls, clickable regions, drag gestures, and resize handles. | “Use `nelcota-cursor-audit` to check the clickable rows and resize handles in this table.” |
+| [`nelcota-keyboard-audit`](nelcota-keyboard-audit/SKILL.md) | Verifies keyboard navigation and focus through a modal. | “Use `nelcota-keyboard-audit` to check Tab order, Escape, and focus return in this dialog.” |
 | [`nelcota-screen-sheet`](nelcota-screen-sheet/SKILL.md) | Discovers routes and builds contact sheets at phone, tablet, and desktop sizes, flagging overflow and errors. | “Use `nelcota-screen-sheet` to capture the app’s routes and flag horizontal overflow.” |
 
 ## Contributing
