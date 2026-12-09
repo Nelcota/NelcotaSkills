@@ -1,9 +1,14 @@
-import type { GridlinesReport } from "./probe.mts";
+import type { Measurement } from "./measurement.mts";
+
+export type ComparableMeasurement = Pick<
+  Measurement, "key" | "location" | "measuredPx" | "expectedPx" | "miss" | "ambiguous"
+>;
 
 type Deviation = {
   key: string;
   location: string;
   changePx: number;
+  evidence?: string;
 };
 
 export type ViewportReport = {
@@ -15,41 +20,77 @@ export type ViewportReport = {
   measured: number;
   diagnostics: string[];
   deviations: Deviation[];
+  measurements?: ComparableMeasurement[];
 };
 
 function viewportInfo({ name, width, height }: ViewportReport) {
   return { name, width, height };
 }
 
-export function gridlineDeviations(reports: GridlinesReport[]): Deviation[] {
-  const occurrence = new Map<string, number>();
-  const deviations: Deviation[] = [];
+export function gridlineDeviations(
+  measurements: ComparableMeasurement[],
+  evidence: ReadonlyMap<ComparableMeasurement, string>,
+): Deviation[] {
+  return measurements.filter(({ miss }) => miss).map((measurement) => {
+    const { key, location, measuredPx, expectedPx } = measurement;
+    const image = evidence.get(measurement);
+    return { key, location, changePx: Number((measuredPx - expectedPx).toFixed(2)),
+      ...(image && { evidence: image }) };
+  });
+}
 
-  function collect(identity: string[], location: string, changePx: number) {
-    const group = JSON.stringify(identity);
-    const index = (occurrence.get(group) ?? 0) + 1;
-    occurrence.set(group, index);
+function compareMeasurements(previous: ViewportReport, current: ViewportReport) {
+  const added: Deviation[] = [];
+  const resolved: (Deviation & { after: ComparableMeasurement })[] = [];
+  const persistent: { before: Deviation; after: Deviation }[] = [];
+  const unverified: {
+    before: Deviation | ComparableMeasurement | undefined;
+    after: Deviation | ComparableMeasurement | undefined;
+    reason: "legacy-manifest" | "not-remeasured" | "ambiguous" | "reference-changed" | "alternate-guide";
+  }[] = [];
 
-    deviations.push({
-      key: JSON.stringify([...identity, index]),
-      location,
-      changePx: Number(changePx.toFixed(2)),
-    });
+  if (!previous.measurements || !current.measurements) {
+    // Version 1 only records failing checks, so a missing deviation proves nothing.
+    unverified.push(
+      ...previous.deviations.map((before) => ({ before, after: undefined, reason: "legacy-manifest" as const })),
+      ...current.deviations.map((after) => ({ before: undefined, after, reason: "legacy-manifest" as const })),
+    );
+    return { added, resolved, persistent, unverified };
   }
 
-  for (const { container, outliers, spacing } of reports) {
-    for (const { item, edge, px, line } of outliers) {
-      collect([container, "alignment", edge, item], `${container} / ${item} / ${edge}`, px - line);
-    }
+  const beforeDeviations = Map.groupBy(previous.deviations, ({ key }) => key);
+  const afterDeviations = Map.groupBy(current.deviations, ({ key }) => key);
+  const beforeMeasurements = Map.groupBy(previous.measurements, ({ key }) => key);
+  const afterMeasurements = Map.groupBy(current.measurements, ({ key }) => key);
+  const keys = new Set([...beforeDeviations.keys(), ...afterDeviations.keys()]);
 
-    for (const { axis, from, to, px, expected, miss } of spacing?.gaps ?? []) {
-      if (!miss) continue;
+  for (const key of keys) {
+    const [beforeMiss] = beforeDeviations.get(key) ?? [];
+    const [afterMiss] = afterDeviations.get(key) ?? [];
+    const beforeChecks = beforeMeasurements.get(key) ?? [];
+    const afterChecks = afterMeasurements.get(key) ?? [];
+    const [before] = beforeChecks;
+    const [after] = afterChecks;
 
-      collect([container, "spacing", axis, from, to], `${container} / ${from} to ${to} / ${axis}`, px - expected);
+    if (beforeChecks.length > 1 || afterChecks.length > 1 || before?.ambiguous || after?.ambiguous) {
+      unverified.push({ before: before ?? beforeMiss, after: after ?? afterMiss, reason: "ambiguous" });
+    } else if (beforeMiss && !after) {
+      unverified.push({ before: beforeMiss, after, reason: "not-remeasured" });
+    } else if (before && after && before.expectedPx !== after.expectedPx) {
+      unverified.push({ before, after, reason: "reference-changed" });
+    } else if (beforeMiss && afterMiss) {
+      persistent.push({ before: beforeMiss, after: afterMiss });
+    } else if (beforeMiss && after) {
+      if (Math.abs(after.measuredPx - after.expectedPx) <= 1) {
+        resolved.push({ ...beforeMiss, after });
+      } else {
+        unverified.push({ before: beforeMiss, after, reason: "alternate-guide" });
+      }
+    } else if (afterMiss) {
+      added.push(afterMiss);
     }
   }
-
-  return deviations;
+  return { added, resolved, persistent, unverified };
 }
 
 export function compareManifests(before: ViewportReport[], after: ViewportReport[]) {
@@ -77,28 +118,7 @@ export function compareManifests(before: ViewportReport[], after: ViewportReport
       return [];
     }
 
-    const previousKeys = new Map(previous.deviations.map((item) => [item.key, item]));
-    const currentKeys = new Set(viewport.deviations.map((item) => item.key));
-    const added: Deviation[] = [];
-    const persistent: { before: Deviation; after: Deviation }[] = [];
-
-    for (const item of viewport.deviations) {
-      const original = previousKeys.get(item.key);
-
-      if (original) {
-        persistent.push({ before: original, after: item });
-        continue;
-      }
-
-      added.push(item);
-    }
-
-    return [{
-      ...viewportInfo(viewport),
-      added,
-      resolved: previous.deviations.filter((item) => !currentKeys.has(item.key)),
-      persistent,
-    }];
+    return [{ ...viewportInfo(viewport), ...compareMeasurements(previous, viewport) }];
   });
 
   return {

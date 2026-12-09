@@ -2,6 +2,7 @@ export type MeasuredItem = {
   bounds: DOMRect;
   kind: "box" | "text" | "icon";
   label: string;
+  key: string;
 };
 
 export type Geometry = ReturnType<typeof createGeometry>;
@@ -27,6 +28,22 @@ export function createGeometry() {
       element.getAttribute("data-slot") ||
       element.tagName.toLowerCase()
     );
+  }
+
+  function elementKey(element: Element, content = element.textContent?.trim()): string {
+    if (element.id) return JSON.stringify(["id", element.id]);
+    const label = element.getAttribute("aria-label") || content;
+    return JSON.stringify([element.tagName, element.getAttribute("data-slot"), label || ""]);
+  }
+
+  function ambiguousKeys(keys: Iterable<string>): Set<string> {
+    const seen = new Set<string>();
+    const ambiguous = new Set<string>();
+    for (const key of keys) {
+      if (seen.has(key)) ambiguous.add(key);
+      seen.add(key);
+    }
+    return ambiguous;
   }
 
   // SVG ink uses the drawn shape's bounds and stroke, including its inset within the viewBox.
@@ -93,7 +110,7 @@ export function createGeometry() {
     if (seen.has(box)) return;
 
     seen.add(box);
-    items.push({ bounds: box.getBoundingClientRect(), kind: "box", label });
+    items.push({ bounds: box.getBoundingClientRect(), kind: "box", label, key: elementKey(box) });
   }
 
   function readText(
@@ -121,7 +138,9 @@ export function createGeometry() {
       range.selectNodeContents(node);
 
       for (const textBounds of range.getClientRects()) {
-        if (textBounds.width > 1) items.push({ bounds: textBounds, kind: "text", label });
+        if (textBounds.width > 1) {
+          items.push({ bounds: textBounds, kind: "text", label, key: elementKey(element, text) });
+        }
       }
     }
   }
@@ -151,6 +170,7 @@ export function createGeometry() {
         bounds: inkBounds(icon),
         kind: "icon",
         label: `<${icon.tagName.toLowerCase()}>`,
+        key: elementKey(icon, icon.closest("button, a")?.textContent?.trim()),
       });
     }
   }
@@ -182,22 +202,26 @@ export function createGeometry() {
     return bounds;
   }
 
-  function flexRowCentres(container: Element): number[] {
+  function flexRowCentres(container: Element): { x: number; y: number; key: string }[] {
     const { display, flexDirection, flexWrap, writingMode } = getComputedStyle(container);
 
     if (display !== "flex" && display !== "inline-flex") return [];
     if (!flexDirection.startsWith("row") || flexWrap !== "nowrap") return [];
     if (writingMode !== "horizontal-tb") return [];
 
-    const centres: number[] = [];
+    const centres: { x: number; y: number; key: string }[] = [];
 
     for (const child of container.children) {
       const bounds = inFlowBounds(child);
-      if (bounds) centres.push((bounds.top + bounds.bottom) / 2);
+      if (bounds) centres.push({
+        x: (bounds.left + bounds.right) / 2,
+        y: (bounds.top + bounds.bottom) / 2,
+        key: elementKey(child),
+      });
     }
 
     return centres;
   }
 
-  return { elementName, isVisible, readItems, inFlowBounds, flexRowCentres };
+  return { elementName, elementKey, ambiguousKeys, isVisible, readItems, inFlowBounds, flexRowCentres };
 }

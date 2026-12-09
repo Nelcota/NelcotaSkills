@@ -16,7 +16,7 @@ import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import type { Page } from "playwright";
-import { compareManifests } from "../nelcota-gridlines/scripts/comparison.mts";
+import { compareManifests, gridlineDeviations } from "../nelcota-gridlines/scripts/comparison.mts";
 import type { ViewportReport } from "../nelcota-gridlines/scripts/comparison.mts";
 import { probeSource } from "../nelcota-gridlines/scripts/probe.mts";
 import type { GridlinesOptions, GridlinesReport } from "../nelcota-gridlines/scripts/probe.mts";
@@ -175,6 +175,70 @@ test("alignment in Chromium", async (t) => {
     assert.ok(report);
     assert.equal(report.rows.length, 2);
     assert.ok(report.outliers.every(({ edge }) => edge !== "vertical-centre"));
+  });
+
+  await t.test("measures a chosen border edge and reports unusable references", async () => {
+    await load(page, `
+      <div id="toolbar" style="position:absolute;left:40px;top:8px">Toolbar</div>
+      <div id="panel" class="duplicate" style="position:absolute;left:28px;top:100px">Results</div>
+      <div class="duplicate" style="display:none">Other panel</div>
+    `);
+    const result = await page.evaluate((source) => {
+      window.eval(source);
+      return window.__gridlinesAudit({ alignment: [
+        { selector: "#toolbar", reference: "#panel", edge: "left" },
+        { selector: "#toolbar", reference: "#panel", edge: "top" },
+        { selector: "#toolbar", reference: ".duplicate", edge: "left" },
+        { selector: "#toolbar", reference: "#missing", edge: "left" },
+        { selector: "#toolbar", reference: ".duplicate:last-child", edge: "left" },
+        { selector: "#missing", reference: "#panel", edge: "left" },
+      ] });
+    }, probeSource("audit"));
+    assert.equal(result.reports.length, 1);
+    assert.deepEqual(result.reports[0]?.measurements.map(({ measuredPx, expectedPx, miss }) =>
+      [measuredPx, expectedPx, miss]), [[40, 28, true], [8, 100, true]]);
+    assert.deepEqual(result.diagnostics.map(({ source, selector }) => [source, selector]), [
+      ["ALIGNMENT", ".duplicate"], ["ALIGNMENT", "#missing"], ["ALIGNMENT", ".duplicate:last-child"],
+      ["ALIGNMENT", "#missing"],
+    ]);
+    assert.equal(await page.locator('[data-gridline][style*="dashed"]').count(), 2);
+  });
+
+  await t.test("confirms a gap fix only after the same pair is measured with the same target", async () => {
+    async function capture(gap: number, target: number, labels: string[]): Promise<ViewportReport> {
+      const cards = labels.map((label) => `<article>${label}</article>`).join("");
+      await load(page, `<main id="cards" style="display:grid;gap:${gap}px">${cards}</main>`);
+      const reports = await measure(page, {
+        draw: false, containers: "#cards", spacing: [{ selector: "#cards", row: target }],
+      });
+      const measurements = reports.flatMap((report) => report.measurements);
+      return {
+        name: "desktop", width: 800, height: 600, report: "", screenshot: "",
+        measured: measurements.length, diagnostics: [],
+        deviations: gridlineDeviations(measurements, new Map()), measurements,
+      };
+    }
+
+    const before = await capture(32, 20, ["One", "Two"]);
+    const fixed = await capture(20, 20, ["One", "Two"]);
+    const removed = await capture(32, 20, ["One"]);
+    const changed = await capture(32, 32, ["One", "Two"]);
+    const repeated = await capture(32, 20, ["One", "One"]);
+    const repeatedFixed = await capture(20, 20, ["One", "One"]);
+    const { measurements: _, ...legacy } = before;
+
+    const [confirmed] = compareManifests([before], [fixed]).comparisons;
+    assert.deepEqual(confirmed?.resolved.map(({ after }) => [after.measuredPx, after.expectedPx]), [[20, 20]]);
+    for (const [baseline, current, reason] of [
+      [before, removed, "not-remeasured"],
+      [before, changed, "reference-changed"],
+      [repeated, repeatedFixed, "ambiguous"],
+      [legacy, fixed, "legacy-manifest"],
+    ] as const) {
+      const [result] = compareManifests([baseline], [current]).comparisons;
+      assert.deepEqual(result?.resolved, []);
+      assert.deepEqual(result?.unverified.map((issue) => issue.reason), [reason]);
+    }
   });
 });
 
@@ -390,6 +454,54 @@ test("compares responsive plans and reports a regression only on the affected vi
   assert.equal(comparisons[1].name, "desktop");
   assert.deepEqual(comparisons[1].resolved.map(({ changePx }: { changePx: number }) => changePx), [8]);
   assert.deepEqual(comparisons[1].added, []);
+});
+
+test("CLI links annotated crops to visible deviations and lists offscreen findings", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "gridlines-evidence-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const page = join(folder, "toolbar.html");
+  const plan = join(folder, "plan.json");
+  const audit = fileURLToPath(new URL("../nelcota-gridlines/scripts/audit.mts", import.meta.url));
+  writeFileSync(page, `<!doctype html>
+    <style>
+      body { margin: 0; font: 16px system-ui; }
+      #toolbar, #offscreen { margin-left: 40px; }
+      #panel { margin-left: 28px; }
+      #offscreen { margin-top: 700px; }
+    </style>
+    <header id="toolbar">Orders toolbar</header>
+    <main id="panel">Results panel</main>
+    <div id="offscreen">Below the fold</div>`);
+  writeFileSync(plan, JSON.stringify({
+    alignment: [{ selector: "#toolbar, #offscreen", reference: "#panel", edge: "left" }],
+    viewports: { phone: { width: 390, height: 440 } },
+  }));
+
+  const result = spawnSync(process.execPath,
+    [audit, pathToFileURL(page).href, folder, "--plan", plan, "--strict", "--evidence"],
+    { encoding: "utf8", timeout: 30_000, env: { ...process.env, SETTLE_MS: "0", TAG: "" } });
+  assert.ifError(result.error);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stdout, /2 explicit reference checks\. Deviations: 2/);
+  const { viewport, findings } = JSON.parse(
+    readFileSync(join(folder, "toolbar-html-phone-390x440-findings.json"), "utf8"),
+  );
+  assert.deepEqual(viewport, { width: 390, height: 440 });
+  assert.equal(findings.length, 2);
+  const [visible, offscreen] = findings;
+  assert.match(visible.measurement.location, /#toolbar/);
+  assert.deepEqual([visible.measurement.measuredPx, visible.measurement.expectedPx], [40, 28]);
+  const crop = readFileSync(join(folder, visible.file));
+  assert.equal(crop.toString("ascii", 12, 16), "IHDR");
+  assert.equal(crop.readUInt32BE(16), 780);
+  assert.ok(crop.readUInt32BE(20) < 880);
+  assert.equal(offscreen.reason, "outside-capture");
+  assert.equal(offscreen.file, undefined);
+
+  const manifest = JSON.parse(readFileSync(join(folder, "gridlines.json"), "utf8"));
+  assert.equal(manifest.version, 2);
+  assert.deepEqual(manifest.viewports[0].deviations.map(({ evidence }: { evidence?: string }) => evidence),
+    [visible.file, undefined]);
 });
 
 test("comparison separates an unmatched selector from a resolved deviation", () => {

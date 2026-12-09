@@ -33,7 +33,30 @@ At desktop width, the sample gallery has a 32 px gap between groups with an expe
 
 A spacing selector with no matches produces a terminal warning. Rules with matches still run. In an interactive browser, the warning appears in the console.
 
-The terminal reports alignment rows, gaps, and deviations. An audit with zero measured rows and gaps exits with code `1` and still writes the JSON and PNG. Use `--strict` in CI to also fail on measured deviations or unmatched audit selectors. Each viewport's JSON report is an array of container results.
+The terminal reports alignment rows, gaps, explicit reference checks when configured, and deviations. An audit with no measured rows, gaps, or explicit reference checks exits with code `1` and still writes the JSON and PNG. Use `--strict` in CI to also fail on measured deviations or selector diagnostics. Each viewport's JSON report includes the measurements, including checks within tolerance.
+
+Red guides mark leading content, labels, boxes, and icon centers. Blue marks trailing edges, amber marks trailing control centers, magenta marks gap deviations, and teal marks explicit references.
+
+## Explicit alignment references
+
+Use a reference when the project defines the line another element should follow. For example, compare the rendered left border box edge of the toolbar content with the left edge of the panel below it.
+
+```json
+{
+  "alignment": [{ "selector": "#toolbar-content", "reference": "#results-panel", "edge": "left" }],
+  "viewports": { "phone": { "width": 390 }, "desktop": { "width": 1440 } }
+}
+```
+
+Pass the same rules as `ALIGNMENT` JSON in single-viewport CLI mode or as the `alignment` option to `window.__gridlines()`. The target selector can match multiple visible elements. The reference selector must match one visible element. Supported edges are `left`, `right`, `top`, `bottom`, `center-x`, and `center-y`. The probe compares that edge or center on both elements in viewport CSS pixels and flags differences over 1 px. Select an inner wrapper when the intended line is the start of padded content.
+
+Add `containers` when you also want inferred guides. In a responsive plan, a viewport can override its inherited references or use `"alignment": []` to disable them.
+
+## Annotated crops
+
+Add `--evidence` to a single-viewport or plan run. Each viewport gets a `*-findings.json` index and a PNG crop for each finding visible in its screenshot. The crop names the elements or check, shows measured and expected values, and gives the viewport dimensions. Pink marks the measured position and teal marks the expected position where they appear in the crop. Plan manifests link to the crops from the associated deviations.
+
+The crops use the captured viewport. Findings outside it appear in the index with `outside-capture`. Use a prep module to scroll the relevant region into view if you need a crop there.
 
 ## Responsive plans and comparison
 
@@ -62,7 +85,9 @@ node scripts/audit.mts http://localhost:3000 after --plan plan.json
 node scripts/compare.mts before/gridlines.json after/gridlines.json
 ```
 
-Use separate output folders for each run. Plan mode writes `gridlines.json` plus a screenshot and detailed report per viewport. Add `--prep <module>` to prepare the same state in each viewport. The comparison matches viewport names and dimensions, lists added, resolved, and persistent deviations, and reports unmatched, unmeasured, or incomplete viewports separately. A viewport with unmatched selectors counts as incomplete. Compare equivalent plans and content. Keep accessible labels and container identities stable so the findings can be matched across runs.
+Use separate output folders for each run. Plan mode writes `gridlines.json` plus a screenshot and detailed report per viewport. Add `--prep <module>` to prepare the same state in each viewport. Compare equivalent plans and content at matching viewport names and dimensions. Stable IDs help the comparison recognize repeated elements. Without IDs it uses element types and available labels or text, so identical items can be ambiguous.
+
+The comparison confirms a resolution when the same elements are measured against the same expected value and are now within 1 px. An inferred line that moves changes the expected value. Look under `unverified` for pairs that disappeared, changed references, or could not be identified reliably. It also reports unmatched, unmeasured, or incomplete viewports. Older version 1 manifests only record deviations. Capture the baseline again with the current script to verify corrections.
 
 ## Options
 
@@ -71,6 +96,7 @@ Use separate output folders for each run. Plan mode writes `gridlines.json` plus
 | `PW_DIR` | Directory containing `node_modules/playwright`. Defaults to the current directory. |
 | `CHROMIUM_PATH` | Path to an existing Chromium executable. |
 | `CONTAINERS` | CSS selectors for alignment analysis. |
+| `ALIGNMENT` | JSON array of explicit rules with `selector`, `reference`, and `edge`. |
 | `SPACING` | JSON array of rules with `selector` and at least one axis, `row` or `column`. |
 | `SCHEME` | `light` or `dark` to emulate a color scheme preference. |
 | `SETTLE_MS` | Milliseconds to wait after page load. Defaults to 3000. |

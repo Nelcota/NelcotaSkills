@@ -14,6 +14,8 @@ type Gap = {
 
 export type MeasuredGap = {
   gap: Gap;
+  keys: [string, string];
+  ambiguous: boolean;
   edge: number;
   nextStart: number;
   overlap: Range;
@@ -21,7 +23,7 @@ export type MeasuredGap = {
 
 export type SpacingReport = { expected: SpacingTargets; gaps: Gap[] };
 
-type SpacingItem = { bounds: DOMRect; name: string };
+type SpacingItem = { bounds: DOMRect; name: string; key: string };
 type Range = [start: number, end: number];
 
 export function createSpacing(geometry: Geometry, tolerance: number) {
@@ -117,6 +119,7 @@ export function createSpacing(geometry: Geometry, tolerance: number) {
     item: SpacingItem,
     { axis, expected }: { axis: Axis; expected: number },
     measurements: MeasuredGap[],
+    ambiguous: Set<string>,
   ) {
     const edges = axisEdges(axis);
     const from = item.bounds;
@@ -145,6 +148,8 @@ export function createSpacing(geometry: Geometry, tolerance: number) {
 
       measurements.push({
         gap: { axis, px, expected, from: item.name, to: neighbour.name, miss },
+        keys: [item.key, neighbour.key],
+        ambiguous: ambiguous.has(item.key) || ambiguous.has(neighbour.key),
         edge,
         nextStart,
         overlap: [Math.max(overlap[0], start), Math.min(overlap[1], end)],
@@ -161,10 +166,15 @@ export function createSpacing(geometry: Geometry, tolerance: number) {
       const bounds = geometry.inFlowBounds(child);
       if (!bounds) continue;
 
-      items.push({ bounds, name: `${geometry.elementName(child)} [${index + 1}]` });
+      items.push({
+        bounds,
+        name: `${child.id ? `#${child.id}` : geometry.elementName(child)} [${index + 1}]`,
+        key: geometry.elementKey(child),
+      });
     }
 
     const measurements: MeasuredGap[] = [];
+    const ambiguous = geometry.ambiguousKeys(items.map(({ key }) => key));
 
     for (const [axis, target] of Object.entries(expected)) {
       if (axis !== "row" && axis !== "column") continue;
@@ -174,7 +184,7 @@ export function createSpacing(geometry: Geometry, tolerance: number) {
       const targetGap = { axis, expected: target } as const;
 
       for (const [index, item] of ordered.entries()) {
-        measureNeighbours(ordered, index, item, targetGap, measurements);
+        measureNeighbours(ordered, index, item, targetGap, measurements, ambiguous);
       }
     }
 

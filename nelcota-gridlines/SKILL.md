@@ -13,9 +13,9 @@ When fixes are requested, adjust the layout and repeat measurements. For an audi
 
 1. Open the screens and states in scope with representative content. Include relevant menus, dialogs, and overlays. Use the widths that matter to the project. Start at 1440 px and 390 px if there is no reference.
 2. Run the [Chromium probe](references/execution.md) or paste the output of `node scripts/probe.mts` into the browser console and call `window.__gridlines()`. Use `containers` to select panels by CSS selector and `draw: false` for data only.
-3. Review the JSON alongside the screenshot. The script estimates dominant lines and groups items by vertical center. Compare each deviation with the project convention before fixing it. Red guides mark leading content, labels, boxes, and icon centers. Blue marks trailing edges and amber marks trailing control centers.
+3. Use the dominant lines to explore a layout. When the project defines a specific alignment, set a [reference element](references/execution.md#explicit-alignment-references) and measure the target against its edge or center. Include the measured and expected values in CSS pixels. With Chromium, use [`--evidence`](references/execution.md#annotated-crops) to attach a labeled crop to each visible finding you report.
 
-For responsive regressions, use a [multi-viewport plan and compare manifests](references/execution.md#responsive-plans-and-comparison). Keep the selectors, states, and expectations equivalent between runs.
+For responsive regressions, use a [multi-viewport plan and compare manifests](references/execution.md#responsive-plans-and-comparison). Keep the selectors, states, content, and expectations equivalent between runs. Report an issue as corrected when both runs measured the same elements against the same reference and the new value is within tolerance. Check the reason when the comparison marks an issue unverified.
 
 ## Fix alignment
 
