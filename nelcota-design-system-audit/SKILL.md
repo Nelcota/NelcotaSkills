@@ -20,11 +20,11 @@ Audit one screen at a time. Use the requested route or screen and the states and
 
 Use `nelcota-gridlines` if available to measure a visual difference. Trace the rule back to its source to identify the token or variant responsible.
 
-See the [worked filter-panel audit](references/worked-example.md) for an example that traces winning declarations, computed spacing, and a shared button variant across two viewports.
+Use the [filter-panel audit](references/worked-example.md) for the cascade and breakpoints. Use the [React composition audit](references/react-composition.md) for component wrappers, semantic tokens, and ready, disabled, and loading states.
 
 ## Report findings
 
-For each deviation, show where it appears, the current value or variant, the expected reference with evidence, and the proposed fix. Cite files and line numbers for the source and the reference. Group occurrences caused by the same rule. Include the screen, states, and viewport widths checked, along with any inconclusive findings.
+For each deviation, show where it appears, the current value or variant, the expected reference with evidence, and the proposed fix. Identify whether the reference comes from shared code, documented guidance, or an inferred convention. Cite files and line numbers for the source and the reference. Group occurrences caused by the same rule. Include the screen, states, and viewport widths checked, along with any inconclusive findings.
 
 | Location | Current | Project reference | Proposed fix |
 |---|---|---|---|

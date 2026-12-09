@@ -15,6 +15,8 @@ When fixes are requested, adjust the layout and repeat measurements. For an audi
 2. Run the [Chromium probe](references/execution.md) or paste the output of `node scripts/probe.mts` into the browser console and call `window.__gridlines()`. Use `containers` to select panels by CSS selector and `draw: false` for data only.
 3. Review the JSON alongside the screenshot. The script estimates dominant lines and groups items by vertical center. Compare each deviation with the project convention before fixing it. Red guides mark leading content, labels, boxes, and icon centers. Blue marks trailing edges and amber marks trailing control centers.
 
+For responsive regressions, use a [multi-viewport plan and compare manifests](references/execution.md#responsive-plans-and-comparison). Keep the selectors, states, and expectations equivalent between runs.
+
 ## Fix alignment
 
 - **Text and controls.** Headings and labels sharing a column follow the same optical edge. A button's box can start before that edge to offset its internal padding and align the label. Account for the actual drawing inside an SVG and the control's transparent border when investigating.

@@ -16,6 +16,18 @@ node ./nelcota-cursor-audit/scripts/audit.mts $page ./nelcota-cursor-audit/examp
 
 In any shell, the command accepts an HTTP, HTTPS, or `file:` URL and the path to a JSON plan. For a personal installation, find the script and examples in the directory containing `SKILL.md`.
 
+## Discover sample points
+
+```bash
+node scripts/audit.mts http://localhost:3000 - --discover
+```
+
+Discovery samples controls visible in the initial viewport. It covers centers, horizontal edges, icons where present, and visible static points on surrounding cards or list items. It uses native controls, common ARIA roles, and explicitly draggable elements as candidates. Extend the plan manually for offscreen controls, shadow roots, frame documents, app-specific controls, or states reached through interactions.
+
+To apply project conventions, pass a plan plus `--discover`. For example, `{"discovery":{"maxControls":40,"expect":{"button":"pointer","surface":"default"}}}` also accepts `link`, `text`, `disabled`, `drag`, and `other` expectations. Omit categories whose cursor depends on the state or browser. Any explicit `checks` in the plan still run. The report includes a reusable `discovery.plan` with generated checks. DOM paths are a fallback for elements without a unique ID, so replace them with stable selectors before using the plan for regression checks.
+
+The default cap is 30 controls per run. A truncated discovery or a run with no checks returns exit code `1`. Discovery adds hover samples only. A drag still needs a planned gesture and `--allow-drag`.
+
 ## Plan and report
 
 - `viewport` sets the width and height in CSS pixels. It defaults to 1440 × 900.

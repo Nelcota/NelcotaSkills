@@ -1,14 +1,9 @@
 import type { Browser, BrowserContextOptions, Page, Request, Response } from "playwright";
-import { routePattern } from "./generated-routes.mts";
+import { createRuntimeRouteInference, runtimeIndexUrls } from "./runtime-route-inference.mts";
 
 const maxJsonBytes = 2_000_000;
 const maxResponses = 100;
 const jsonType = /^(?:application\/json|application\/[\w.+-]+\+json)(?:\s*;|$)/i;
-const urlFields = ["url", "href", "path", "permalink"];
-
-function record(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
 
 function parseBody(body: Buffer): unknown {
   try {
@@ -18,120 +13,14 @@ function parseBody(body: Buffer): unknown {
   }
 }
 
-function* records(value: unknown, depth = 0): Generator<Record<string, unknown>> {
-  if (depth > 8) return;
-
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      yield* records(item, depth + 1);
-    }
-
-    return;
-  }
-
-  if (!record(value)) return;
-
-  yield value;
-
-  for (const child of Object.values(value)) {
-    yield* records(child, depth + 1);
-  }
-}
-
-function* collectionRows(
-  value: unknown,
-  name: string,
-  depth = 0,
-): Generator<Record<string, unknown>> {
-  if (depth > 4) return;
-
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      if (!record(item)) continue;
-
-      yield item;
-    }
-
-    return;
-  }
-
-  if (!record(value)) return;
-
-  for (const key of new Set([name, "data", "items", "results", "records"])) {
-    yield* collectionRows(value[key], name, depth + 1);
-  }
-}
-
-function parameterSegment(value: unknown) {
-  const text = typeof value === "number" && Number.isSafeInteger(value) ? String(value) : value;
-  if (
-    typeof text === "string" &&
-    text.length > 0 &&
-    text.length <= 250 &&
-    text === text.trim() &&
-    text.isWellFormed() &&
-    text !== "." &&
-    text !== ".." &&
-    !/[\/\\\u0000-\u001f]/.test(text)
-  )
-    return encodeURIComponent(text);
-}
-
 export function runtimeRoutes(
   base: URL,
   patterns: string[],
   matches: (path: string) => boolean,
-  add: (url: string) => void,
+  add: (url: string, origin: "runtime" | "index") => void,
 ) {
-  const collections = patterns.flatMap((pattern) => {
-    const parameter = /^(\/.+)\/\[([\w-]+)\]$/.exec(pattern);
-    if (!parameter?.[1] || !parameter[2]) return [];
-    return [{ scope: routePattern(parameter[1]), name: parameter[2] }];
-  });
+  const inference = createRuntimeRouteInference(base, patterns, matches);
   let limited = false;
-
-  function addUrl(value: unknown) {
-    if (typeof value !== "string" || !/^(?:\/(?!\/)|https?:\/\/)/i.test(value)) return false;
-    const url = URL.parse(value, base);
-    if (
-      !url ||
-      url.origin !== base.origin ||
-      url.username ||
-      url.password ||
-      !matches(url.pathname)
-    )
-      return false;
-    add(url.href);
-    return true;
-  }
-
-  function collectionScope(endpoint: URL) {
-    // Match collection paths such as /api/products or /api/v1/teams/core/members to the page prefix.
-    const scope = endpoint.pathname.replace(/^\/api(?:\/v\d+)?(?=\/)/, "").replace(/\/$/, "");
-    let decoded: string;
-    try {
-      decoded = decodeURI(scope);
-    } catch {
-      return;
-    }
-    const matching = collections.filter(({ scope }) => scope.test(decoded));
-    if (matching.length) return { path: scope, key: decoded.split("/").at(-1) ?? "", matching };
-  }
-
-  function fromResponse(payload: unknown, scope: ReturnType<typeof collectionScope>) {
-    for (const item of records(payload)) {
-      for (const field of urlFields) addUrl(item[field]);
-    }
-
-    if (!scope) return;
-    for (const collection of scope.matching) {
-      for (const item of collectionRows(payload, scope.key)) {
-        if (urlFields.some((field) => addUrl(item[field]))) continue;
-        const value = parameterSegment(item[collection.name]);
-        if (value) addUrl(`${scope.path}/${value}`);
-      }
-    }
-  }
 
   function withinSize(size: number) {
     if (!(size > maxJsonBytes)) return true;
@@ -144,7 +33,7 @@ export function runtimeRoutes(
       return limited;
     },
     observe(page: Page) {
-      type Candidate = { response: Response; scope: ReturnType<typeof collectionScope> };
+      type Candidate = { response: Response; endpoint: URL; isCollection: boolean };
       const pending = new WeakMap<Request, Candidate>();
       const completed: Candidate[] = [];
       const onResponse = (response: Response) => {
@@ -164,7 +53,7 @@ export function runtimeRoutes(
           !withinSize(Number(headers["content-length"]))
         )
           return;
-        pending.set(request, { response, scope: collectionScope(endpoint) });
+        pending.set(request, { response, endpoint, isCollection: inference.isCollection(endpoint) });
       };
       const onFinished = (request: Request) => {
         const candidate = pending.get(request);
@@ -173,7 +62,9 @@ export function runtimeRoutes(
 
         if (completed.length === maxResponses) {
           limited = true;
-          const lowerPriority = candidate.scope ? completed.findIndex(({ scope }) => !scope) : -1;
+          const lowerPriority = candidate.isCollection
+            ? completed.findIndex(({ isCollection }) => !isCollection)
+            : -1;
           if (lowerPriority < 0) return;
           completed.splice(lowerPriority, 1);
         }
@@ -186,17 +77,21 @@ export function runtimeRoutes(
         page.off("response", onResponse);
         page.off("requestfinished", onFinished);
         if (URL.parse(page.url())?.origin !== base.origin) return;
-        for (const { response, scope } of completed) {
+        for (const { response, endpoint } of completed) {
           try {
             const body = await response.body();
-            if (withinSize(body.length)) fromResponse(parseBody(body), scope);
+            if (!withinSize(body.length)) continue;
+
+            for (const url of inference.inferRoutes(endpoint, parseBody(body))) {
+              add(url, "runtime");
+            }
           } catch {
             // The frame can disappear before Chromium returns the completed body.
           }
         }
       };
     },
-    async index(browser: Browser, options: BrowserContextOptions) {
+    async index(browser: Browser, options: BrowserContextOptions): Promise<string | undefined> {
       const context = await browser.newContext(options);
       try {
         const response = await context.request.get(
@@ -208,12 +103,24 @@ export function runtimeRoutes(
           },
         );
         const headers = response.headers();
+
         if (!response.ok() || !jsonType.test(headers["content-type"] ?? "")) return;
         if (!withinSize(Number(headers["content-length"]))) return;
+
         const data = await response.body();
+
         if (!withinSize(data.length)) return;
-        const body = parseBody(data);
-        if (record(body) && Array.isArray(body.urls)) for (const url of body.urls) addUrl(url);
+
+        const urls = runtimeIndexUrls(parseBody(data));
+
+        if (!urls) {
+          return `Invalid runtime route index at ${response.url()}: expected a JSON object with a urls array.`;
+        }
+
+        for (const value of urls) {
+          const url = inference.normalizeUrl(value);
+          if (url) add(url, "index");
+        }
       } catch {
         // The route index is optional. Browser discovery can still find runtime URLs.
       } finally {

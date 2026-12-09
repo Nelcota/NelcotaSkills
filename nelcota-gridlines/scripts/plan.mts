@@ -1,0 +1,43 @@
+import type { GridlinesOptions } from "./probe.mts";
+
+export type ViewportPlan = GridlinesOptions & {
+  name: string;
+  width: number;
+  height: number;
+};
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function dimension(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 200 && value <= 4000;
+}
+
+export function parsePlan(value: unknown): ViewportPlan[] {
+  if (!record(value) || !record(value.viewports) || !Object.keys(value.viewports).length) {
+    throw new Error("Gridlines plan needs a non-empty viewports object");
+  }
+
+  return Object.entries(value.viewports).map(([name, viewport]) => {
+    if (!/^[a-z0-9][a-z0-9_-]*$/.test(name) || !record(viewport)) {
+      throw new Error(`Invalid viewport name or settings: ${name}`);
+    }
+
+    const { width, height = 900, containers = value.containers, spacing = value.spacing } = viewport;
+
+    if (!dimension(width) || !dimension(height)) {
+      throw new Error(`Viewport "${name}" needs width and height from 200 to 4000`);
+    }
+
+    if (containers !== undefined && (typeof containers !== "string" || !containers.trim())) {
+      throw new Error(`Viewport "${name}" needs a non-empty containers selector`);
+    }
+
+    if (spacing !== undefined && !Array.isArray(spacing)) {
+      throw new Error(`Viewport "${name}" spacing must be an array`);
+    }
+
+    return { name, width, height, containers, spacing };
+  });
+}

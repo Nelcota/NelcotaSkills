@@ -57,16 +57,35 @@ test("opt-in checks for rendered card gaps", async (t) => {
         ["column", 20, false],
       ],
     );
-    const magentaMarks = await page
-      .locator("[data-gridline]")
-      .evaluateAll(
-        (marks) =>
-          marks.filter(
-            (mark) =>
-              mark instanceof HTMLElement && mark.style.borderLeftColor === "rgb(217, 70, 239)",
-          ).length,
+    const magentaMarks = await page.locator("[data-gridline]").evaluateAll((marks) =>
+      marks.flatMap((mark) => {
+        if (!(mark instanceof HTMLElement) || mark.style.borderLeftColor !== "rgb(217, 70, 239)") {
+          return [];
+        }
+
+        const { top, left, height } = mark.style;
+        return [{ top, left, height }];
+      }),
+    );
+    const [firstGroup, secondGroup] = await page
+      .locator(".gallery > .cards")
+      .evaluateAll((groups) =>
+        groups.map((group) => {
+          const { left, right, bottom } = group.getBoundingClientRect();
+          return { left, right, bottom };
+        }),
       );
-    assert.equal(magentaMarks, 1);
+    assert.ok(firstGroup && secondGroup);
+    const overlapLeft = Math.max(firstGroup.left, secondGroup.left);
+    const overlapRight = Math.min(firstGroup.right, secondGroup.right);
+
+    assert.deepEqual(magentaMarks, [
+      {
+        top: `${firstGroup.bottom}px`,
+        left: `${(overlapLeft + overlapRight) / 2}px`,
+        height: "32px",
+      },
+    ]);
   });
 
   await t.test("accepts the expected mobile gap with no horizontal neighbors", async () => {

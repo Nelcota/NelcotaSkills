@@ -5,19 +5,11 @@ description: Guide TypeScript implementation, review, and modernization, includi
 
 # Nelcota Modern TypeScript
 
-Use current TypeScript and runtime features. Check older patterns such as enums, namespaces, `ts-node`, `moment`, broad `lodash` usage, `require`, `baseUrl`, and `experimentalDecorators` before carrying them into new code.
+## Diagnose the project first
 
-## Version reference
-
-| Component | Status in December 2026 |
-|---|---|
-| TypeScript | **Repository examples are checked with TypeScript 7.0.2 on Node.js 26.** Guidance that uses the TS 7.1 RC is marked separately. Check your compiler before adopting `es2026` in `target` and `lib`, import attributes in module declarations, or the new compiler API. [Microsoft release notes](https://devblogs.microsoft.com/typescript/announcing-typescript-7-1-rc/) |
-| Node.js | **Default: Node 26**, in Active LTS since October 2026. Node 24 is the minimum supported Maintenance LTS line. Node 26 supports native type stripping for `.ts`, `require(esm)`, global `Temporal`, `using` and `await using`, `--env-file`, `--watch`, and `node:test`. |
-| JavaScript | **ES2026** (`lib: es2026`) includes `Error.isError`, `Array.fromAsync`, `Math.sumPrecise`, `Iterator.concat`, `Map/WeakMap.getOrInsert(Computed)`, `Uint8Array.fromBase64/toBase64/fromHex/toHex`, `JSON.rawJSON`, and `using`/`await using`/`DisposableStack`. ES2025 provides iterator helpers, `Set` methods, `Promise.try`, `RegExp.escape`, and import attributes and JSON modules. Use `lib: esnext` for `Temporal` and proposals such as `Promise.allKeyed`, `Iterator.zip`, `.chunks()`, `import source`, and `import … with { type: "text" \| "bytes" }`. |
-
-**Versions for new projects and migrations.** Check `npm view typescript dist-tags` and confirm runtime and tooling compatibility. Use the `rc` tag to reproduce the 7.1 examples while that version is a prerelease and mention its status. Use `latest` once the stable version supports the required features.
-
-For existing code, start with the versions in `package.json`, the lockfile, and `tsconfig.json`. Explain when a requested feature requires an upgrade.
+1. Read `package.json`, the lockfile, `tsconfig.json` and its extends chain. Confirm the installed compiler with the project command and check the effective settings when inheritance changes the result.
+2. Identify the runtime in CI and deployment and the supported Node or browser targets. Determine who handles emission and module resolution, such as Node TypeScript stripping, a bundler, or `tsc`.
+3. Pick the closest profile in [TSConfig and tooling](references/tsconfig-and-tooling.md). Keep the current profile where possible and identify proposals that require a compiler, runtime, or tooling upgrade. See the [tested baseline](references/compatibility.md) when reproducing these examples.
 
 ## Checked examples
 

@@ -59,7 +59,7 @@ When a build is available, automatic discovery also reads concrete URLs from Nex
 - `discover` defaults to `true` when `screens` is empty or omitted. Set it to `true` alongside explicit screens to add discovered URLs from the entry page, the sitemap, and internal links rendered at each viewport. Discovery keeps same-origin URLs and hash-router paths such as `/#/settings`, skips ordinary fragment anchors, and avoids sign-out links and links marked as downloads. File URLs stay under the starting directory. Discovery follows links by visiting their URLs and does not click buttons.
 - `maxDiscoveredScreens` defaults to 100 and accepts values from 1 through 1000. Reaching the limit is reported. XML sitemap discovery starts at `/sitemap.xml` and follows up to 25 same-origin sitemap files, including index entries.
 - `viewports` maps a name to `[width, height]` in CSS pixels, from 200 to 4000. It defaults to the three sizes above.
-- `click` clicks the first element matching the selector after the page settles. It requires `--allow-actions`.
+- `click` requires exactly one match after the page settles. Multiple matches fail the capture. It requires `--allow-actions`.
 - `waitFor` waits until a selector matches before the screenshot, such as an error message after a click.
 - `fullPage` captures the whole scrolling page instead of the viewport.
 - `expectStatus` is the HTTP status the screen should return. By default any status of 400 or above is an issue.
@@ -77,4 +77,8 @@ The script writes one PNG per captured screen and size, one `sheet-N.html` and `
 - `skipped`: the screen needs `--allow-actions`.
 - `failed`: navigation, a click or a wait failed. `issues` holds the reason.
 
-Exit code `1` means a shot has `issues` or `failed`, discovery reached its screen limit, or sitemap discovery reported a warning. Exit code `2` means the plan is invalid or the run failed. Review the images for clipping, overlapping, and misalignment. Compare the report with the route inventory to account for routes and states that have no discoverable link.
+The report's `coverage` property points to `coverage.json`. It records every queued screen and viewport, the requested and final URL, the screenshot path, the result, and reasons for missing captures. Origins describe how the URL was found, such as `plan`, `entry`, `link`, `sitemap`, `source`, `build`, `runtime`, or `index`. Interaction states are attributed to the plan. Discovery limits and unresolved patterns are recorded alongside the screen list.
+
+Pass `--require-coverage` to make a missing queued capture or unresolved pattern fail the run even when no shot raised an audit issue. Coverage describes the observed inventory. A matching capture resolves a dynamic pattern, and the project's route inventory establishes whether all relevant records and role-specific states were covered. Check final URLs and login redirects when comparing coverage across roles.
+
+Exit code `1` means a shot has `issues` or `failed`, discovery reported a warning or reached its screen limit, or the optional coverage requirement was not met. Exit code `2` means the plan is invalid or the run failed. Review the images for clipping, overlapping, and misalignment.

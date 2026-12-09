@@ -1,0 +1,215 @@
+import { join } from "node:path";
+import type { Browser, Page } from "playwright";
+import { screenSlug } from "./plan.mts";
+import type { Plan, Screen, Viewport } from "./plan.mts";
+
+export type CaptureHooks = {
+  onLinks?: ((page: Page) => Promise<void>) | undefined;
+  observeRuntime?: ((page: Page) => () => Promise<void>) | undefined;
+};
+
+type CaptureOptions = {
+  base: URL;
+  outDir: string;
+  allowActions: boolean;
+  hooks?: CaptureHooks | undefined;
+};
+
+type Overflow = { width: number; scrollWidth: number; offenders: string[] };
+export type Shot = {
+  screen: string;
+  viewport: string;
+  url: string;
+  finalUrl?: string;
+  file: string | null;
+  status: "ok" | "issues" | "skipped" | "failed";
+  httpStatus?: number | null;
+  overflow?: Overflow;
+  issues: string[];
+};
+
+export const errorText = (error: unknown) =>
+  (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "";
+
+async function settle(page: Page) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  });
+
+  // A page that polls never reaches network idle; after the timeout the screenshot goes ahead.
+  await page.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => undefined);
+}
+
+// Runs in Chromium, so it must not close over Node-side values.
+// Offenders are the innermost elements that cross the right edge of the page.
+function measureOverflow(): Overflow {
+  const width = document.documentElement.clientWidth;
+  const scrollWidth = document.documentElement.scrollWidth;
+
+  if (scrollWidth <= width + 1) return { width, scrollWidth, offenders: [] };
+
+  const root = document.body ?? document.documentElement;
+  const crossing = [...root.querySelectorAll("*")].filter((element) => {
+    const box = element.getBoundingClientRect();
+    return box.width > 0 && box.right > width + 1 && getComputedStyle(element).position !== "fixed";
+  });
+  const innermost = crossing.filter(
+    (element) => !crossing.some((other) => other !== element && element.contains(other)),
+  );
+  const describe = (element: Element) => {
+    const classes = [...element.classList]
+      .slice(0, 2)
+      .map((name) => `.${name}`)
+      .join("");
+    return `${element.localName}${element.id ? `#${element.id}` : ""}${classes}`;
+  };
+  return { width, scrollWidth, offenders: innermost.slice(0, 3).map(describe) };
+}
+
+function collectIssues(
+  httpStatus: number | null,
+  screen: Screen,
+  overflow: Overflow,
+  pageErrors: string[],
+) {
+  const expected = screen.expectStatus;
+  const issues: string[] = [];
+
+  if (expected !== undefined && httpStatus !== expected) {
+    issues.push(`HTTP ${httpStatus ?? "status unavailable"}, expected ${expected}`);
+  }
+
+  if (expected === undefined && httpStatus !== null && httpStatus >= 400) {
+    issues.push(`HTTP ${httpStatus}, expected 200`);
+  }
+
+  const where = overflow.offenders.join(", ") || "no single element";
+
+  if (overflow.scrollWidth > overflow.width + 1) {
+    issues.push(
+      `Horizontal overflow: ${overflow.scrollWidth}px of content in ${overflow.width}px (${where})`,
+    );
+  }
+
+  return [...issues, ...pageErrors];
+}
+
+async function capture(
+  browser: Browser,
+  plan: Plan,
+  screen: Screen,
+  url: string,
+  viewport: Viewport,
+  file: string,
+  allowActions: boolean,
+  hooks: CaptureHooks,
+): Promise<Shot> {
+  const [name, [width, height]] = viewport;
+  const shot = { screen: screen.label, viewport: name, url };
+
+  if (screen.click && !allowActions) {
+    return {
+      ...shot,
+      file: null,
+      status: "skipped",
+      issues: [`Clicking ${screen.click} needs --allow-actions`],
+    };
+  }
+
+  const context = await browser.newContext({ ...plan.context, viewport: { width, height } });
+  const pageErrors: string[] = [];
+
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(10_000);
+
+    const collectRuntime = hooks.observeRuntime?.(page);
+
+    page.on("console", (message) => {
+      if (message.type() !== "error") return;
+      // Chromium logs the document's own error status; the status check already covers it.
+      const isDocumentStatus =
+        message.location().url === url && message.text().startsWith("Failed to load resource");
+      if (!isDocumentStatus) pageErrors.push(`Console error: ${message.text().slice(0, 200)}`);
+    });
+    page.on("pageerror", (error) =>
+      pageErrors.push(`Page error: ${errorText(error).slice(0, 200)}`),
+    );
+
+    const response = await page.goto(url, { waitUntil: "load" });
+    await settle(page);
+
+    if (screen.click) {
+      await page.locator(screen.click).click();
+      await settle(page);
+    }
+    if (screen.waitFor) await page.locator(screen.waitFor).waitFor();
+
+    const finalUrl = page.url();
+    const canDiscover = !response || response.ok();
+
+    if (canDiscover) await hooks.onLinks?.(page);
+
+    const overflow = await page.evaluate(measureOverflow);
+    await page.screenshot({
+      path: file,
+      fullPage: screen.fullPage ?? false,
+      animations: "disabled",
+      caret: "hide",
+    });
+
+    if (canDiscover) await collectRuntime?.();
+
+    const httpStatus = response?.status() ?? null;
+    const issues = collectIssues(httpStatus, screen, overflow, pageErrors);
+    return {
+      ...shot,
+      ...(finalUrl !== url && { finalUrl }),
+      file,
+      status: issues.length ? "issues" : "ok",
+      httpStatus,
+      overflow,
+      issues,
+    };
+  } catch (error) {
+    return { ...shot, file: null, status: "failed", issues: [errorText(error), ...pageErrors] };
+  } finally {
+    await context.close();
+  }
+}
+
+function shotFilename(screen: Screen, viewport: Viewport, usedFiles: Set<string>): string {
+  const stem = `${screenSlug(screen.label)}-${screenSlug(viewport[0])}`;
+  let filename = `${stem}.png`;
+
+  for (let suffix = 2; usedFiles.has(filename) || /^sheet-\d+\.png$/.test(filename); suffix++) {
+    filename = `${stem}-${suffix}.png`;
+  }
+
+  usedFiles.add(filename);
+  return filename;
+}
+
+export async function captureScreens(
+  browser: Browser,
+  plan: Plan,
+  screens: Screen[],
+  { base, outDir, allowActions, hooks = {} }: CaptureOptions,
+): Promise<Shot[]> {
+  const shots: Shot[] = [];
+  const usedFiles = new Set<string>();
+
+  // Discovery can append screens to this queue during a capture.
+  for (const screen of screens) {
+    const url = new URL(screen.path, base).href;
+
+    for (const viewport of plan.viewports) {
+      const file = join(outDir, shotFilename(screen, viewport, usedFiles));
+      const shot = await capture(browser, plan, screen, url, viewport, file, allowActions, hooks);
+      shots.push(shot);
+    }
+  }
+
+  return shots;
+}

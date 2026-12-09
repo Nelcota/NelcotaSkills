@@ -11,6 +11,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { writeSite } from "../nelcota-screen-sheet/examples/site.mts";
 import { generatedRoutes } from "../nelcota-screen-sheet/scripts/generated-routes.mts";
+import { createRouteMatcher } from "../nelcota-screen-sheet/scripts/route-patterns.mts";
+import { createRuntimeRouteInference } from "../nelcota-screen-sheet/scripts/runtime-route-inference.mts";
 import type { SheetPlan, SheetReport } from "../nelcota-screen-sheet/scripts/sheet.mts";
 import { sourceRoutes } from "../nelcota-screen-sheet/scripts/source-routes.mts";
 
@@ -92,6 +94,26 @@ test("skips screens that click unless actions are allowed", (t) => {
   ]);
 });
 
+test("writes coverage and optionally fails on a missing required state", (t) => {
+  const { code, stdout } = runSheet(t, {
+    screens: [
+      { label: "Home", path: "index.html" },
+      { label: "Error state", path: "index.html", click: "button" },
+    ],
+    viewports: { desktop: [800, 600] },
+  }, "--require-coverage");
+
+  assert.equal(code, 1);
+  const { coverage } = parseReport(stdout);
+  const manifest = JSON.parse(readFileSync(coverage, "utf8"));
+
+  assert.equal(manifest.complete, false);
+  assert.equal(manifest.captured, 1);
+  assert.equal(manifest.missing, 1);
+  assert.deepEqual(manifest.screens.map(({ origins }: { origins: string[] }) => origins), [["plan"], ["plan"]]);
+  assert.deepEqual(manifest.screens[1].reasons, ["Clicking button needs --allow-actions"]);
+});
+
 test("uses custom viewports and splits rows across sheets", (t) => {
   const plan = {
     ...readPlan(),
@@ -131,6 +153,88 @@ test("rejects an invalid plan without capturing anything", (t) => {
   assert.equal(code, 2);
   assert.equal(stdout, "");
   assert.match(stderr, /share the label "Home"/);
+});
+
+test("rejects an invalid project manifest before creating the output directory", (t) => {
+  const project = writeProject(t, "next", ["app/products/[slug]/page.tsx"]);
+  const output = join(project, "out");
+
+  const cases = [
+    ['{"dependencies":', /Unexpected end of JSON input/],
+    ["null", /Expected a JSON object in project manifest/],
+    ["[]", /Expected a JSON object in project manifest/],
+    ['{"dependencies":null}', /Expected a JSON object for "dependencies"/],
+  ] as const;
+
+  for (const [manifest, message] of cases) {
+    writeFileSync(join(project, "package.json"), manifest);
+
+    const result = spawnSync(
+      process.execPath,
+      [script, "http://127.0.0.1:1/", "-", output, "--project-root", project],
+      { encoding: "utf8", timeout: 30_000 },
+    );
+
+    assert.ifError(result.error);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, message);
+    assert.equal(existsSync(output), false);
+  }
+});
+
+test("captures XML overflow and flags a missing response only when HTTP status is expected", async (t) => {
+  const folder = writeProject(t, "next", []);
+  const server = createServer((request, response) => {
+    if (request.url === "/wide.css") {
+      response.setHeader("Content-Type", "text/css");
+      response.end("main { display: block } content { display: block; width: 1800px }");
+      return;
+    }
+
+    response.setHeader("Content-Type", "text/xml");
+    response.end(
+      '<?xml-stylesheet type="text/css" href="/wide.css"?><main><content>Wide</content></main>',
+    );
+  });
+  await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+  t.after(() => new Promise<void>((closed) => server.close(() => closed())));
+
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const url = `http://127.0.0.1:${address.port}`;
+  const plan = join(folder, "plan.json");
+
+  const sheetPlan = {
+    viewports: { desktop: [800, 600] },
+    screens: [
+      { label: "XML", path: "/" },
+      { label: "Expected HTTP", path: "about:blank", expectStatus: 404 },
+      { label: "No HTTP expected", path: "about:blank" },
+    ],
+  } satisfies SheetPlan;
+  writeFileSync(plan, JSON.stringify(sheetPlan));
+
+  await assert.rejects(
+    execFileAsync(process.execPath, [script, url, plan, join(folder, "out")], { timeout: 60_000 }),
+    (error: Error & { code: number; stdout: string }) => {
+      assert.equal(error.code, 1);
+      const [xml, expected, blank] = parseReport(error.stdout).shots;
+
+      assert.ok(xml?.file && existsSync(xml.file));
+      assert.equal(xml.status, "issues");
+      assert.deepEqual(xml.overflow, { width: 800, scrollWidth: 1800, offenders: ["content"] });
+
+      assert.ok(expected?.file && existsSync(expected.file));
+      assert.equal(expected.httpStatus, null);
+      assert.equal(expected.status, "issues");
+      assert.deepEqual(expected.issues, ["HTTP status unavailable, expected 404"]);
+
+      assert.equal(blank?.status, "ok");
+      assert.equal(blank.httpStatus, null);
+      return true;
+    },
+  );
 });
 
 test("discovers routes across viewports and sitemap indexes alongside an explicit screen", async (t) => {
@@ -287,6 +391,16 @@ test("discovers unlinked project pages in Chromium using only the entry URL", as
   assert.equal(report.sheets.length, 1);
   assert.equal(report.shots.length, 12);
   assert.equal(new Set(report.shots.map(({ file }) => file)).size, 12);
+  const coverage = JSON.parse(readFileSync(report.coverage, "utf8"));
+  assert.equal(coverage.complete, false);
+  assert.deepEqual(coverage.unresolved, ["/library/[slug]"]);
+  assert.deepEqual(
+    coverage.screens
+      .filter(({ url }: { url: string }) => new URL(url).pathname === "/archive")
+      .map(({ origins }: { origins: string[] }) => origins),
+    [["source"], ["source"], ["source"]],
+  );
+
   for (const [path] of screens) {
     const shots = report.shots.filter(({ url }) => new URL(url).pathname === path);
     assert.deepEqual(
@@ -376,6 +490,61 @@ test("combines build-generated dynamic routes with a live server route index", a
       ["mobile", "tablet", "desktop"],
     );
     assert.ok(shots.every(({ status, file }) => status === "ok" && file && existsSync(file)));
+  }
+});
+
+test("reports invalid runtime route indexes and accepts empty or absent indexes", async (t) => {
+  const project = writeProject(t, "next", ["app/products/[slug]/page.tsx"]);
+  const indexPath = "/.well-known/screen-sheet.json";
+  let indexBody: string | undefined;
+  const server = createServer((request, response) => {
+    if (request.url === indexPath && indexBody !== undefined) {
+      response.setHeader("Content-Type", "application/json");
+      response.end(indexBody);
+      return;
+    }
+
+    response.statusCode = request.url === "/" ? 200 : 404;
+    response.setHeader("Content-Type", "text/html");
+    response.end("<!doctype html><h1>Page</h1>");
+  });
+  await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+  t.after(() => new Promise<void>((closed) => server.close(() => closed())));
+
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const url = `http://127.0.0.1:${address.port}`;
+  const plan = join(project, "plan.json");
+  writeFileSync(plan, JSON.stringify({ viewports: { desktop: [800, 600] } } satisfies SheetPlan));
+
+  const run = () =>
+    execFileAsync(
+      process.execPath,
+      [script, url, plan, join(project, "out"), "--project-root", project],
+      { timeout: 60_000 },
+    );
+
+  for (const body of ["null", '{"urls":null}']) {
+    indexBody = body;
+
+    await assert.rejects(run(), (error: Error & { code: number; stdout: string }) => {
+      assert.equal(error.code, 1);
+      const { discovery, shots } = parseReport(error.stdout);
+
+      assert.deepEqual(discovery?.warnings, [
+        `Invalid runtime route index at ${url}${indexPath}: expected a JSON object with a urls array.`,
+      ]);
+      assert.deepEqual(discovery?.source?.unresolved, ["/products/[slug]"]);
+      assert.equal(shots[0]?.status, "ok");
+      return true;
+    });
+  }
+
+  for (const body of ['{"urls":[]}', undefined]) {
+    indexBody = body;
+    const { stdout } = await run();
+
+    assert.deepEqual(parseReport(stdout).discovery?.warnings, []);
   }
 });
 
@@ -566,10 +735,43 @@ test("matches only concrete dynamic page paths in rendered HTML output", (t) => 
     "dist/help/setup/windows/index.html",
     "dist/unrelated/index.html",
   ]);
-  const generated = generatedRoutes(project, sourceRoutes(project));
+  const source = sourceRoutes(project);
+  const matcher = createRouteMatcher(source.paths, source.parameterized);
+  const generated = generatedRoutes(project, source, matcher.matches);
+
   assert.deepEqual(generated.paths, ["/help/setup/windows", "/news/caf%C3%A9"]);
   assert.deepEqual(generated.warnings, []);
-  assert.deepEqual(generated.unmatched(["/news/latest", "/news/caf%C3%A9/"]), ["/help/[...topic]"]);
+  assert.deepEqual(matcher.unmatched(["/news/latest", "/news/caf%C3%A9/"]), ["/help/[...topic]"]);
+});
+
+test("infers runtime URLs from JSON without a browser or build", () => {
+  const base = new URL("https://app.example");
+  const patterns = ["/products/[slug]", "/orders/[id]"];
+  const matcher = createRouteMatcher(["/products/latest"], patterns);
+  const inference = createRuntimeRouteInference(base, patterns, matcher.matches);
+  const payload = {
+    data: {
+      products: [
+        { url: "/products/linked", slug: "ignored-slug" },
+        { slug: "café" },
+        { path: "/products/latest", slug: "catalogued" },
+        { url: "https://outside.example/products/nope", slug: ".." },
+        { slug: "café" },
+        { permalink: "/orders/42" },
+      ],
+    },
+  };
+
+  assert.deepEqual(inference.inferRoutes(new URL("/api/v1/products", base), payload), [
+    new URL("/products/linked", base).href,
+    new URL("/orders/42", base).href,
+    new URL("/products/caf%C3%A9", base).href,
+    new URL("/products/catalogued", base).href,
+  ]);
+  assert.deepEqual(inference.inferRoutes(new URL("/feed", base), payload), [
+    new URL("/products/linked", base).href,
+    new URL("/orders/42", base).href,
+  ]);
 });
 
 test("reads the standard SvelteKit, Nuxt and Astro page conventions", (t) => {
