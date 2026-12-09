@@ -20,7 +20,7 @@ function concretePath(path: string) {
   }
 }
 
-function routePattern(path: string) {
+export function routePattern(path: string) {
   const segments = path.slice(1).split("/");
   const expression = segments.map((segment) => {
     if (/^\[\[\.\.\..+\]\]$/.test(segment)) return "(?:/.+)?";
@@ -84,6 +84,10 @@ export function generatedRoutes(root: string, source: SourceRoutes) {
     const value = concretePath(path);
     return value && !staticPaths.has(value) ? value : undefined;
   };
+  const matches = (candidate: string) => {
+    const path = dynamicPath(candidate);
+    return path !== undefined && patterns.some(({ matcher }) => matcher.test(path));
+  };
 
   const paths = new Set<string>();
   const warnings: string[] = [];
@@ -99,8 +103,7 @@ export function generatedRoutes(root: string, source: SourceRoutes) {
             : [];
 
       for (const candidate of candidates) {
-        const path = dynamicPath(candidate);
-        if (path && patterns.some(({ matcher }) => matcher.test(path))) paths.add(candidate);
+        if (matches(candidate)) paths.add(candidate);
       }
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
@@ -111,6 +114,7 @@ export function generatedRoutes(root: string, source: SourceRoutes) {
   return {
     paths: [...paths].sort(),
     warnings,
+    matches,
     unmatched(captured: string[]) {
       const paths = captured.map(dynamicPath).filter((path) => path !== undefined);
       return patterns
