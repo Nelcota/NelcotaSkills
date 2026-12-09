@@ -519,6 +519,12 @@ async function main() {
       }
     }
 
+    if (runtime?.limited) {
+      discovery.warnings.push(
+        "Runtime discovery skipped JSON responses at its response count or size limit.",
+      );
+    }
+
     if (discovery.source && generated) {
       const captured = shots.flatMap(({ file, httpStatus, finalUrl, url }) => {
         if (!file || httpStatus == null || httpStatus >= 400) return [];

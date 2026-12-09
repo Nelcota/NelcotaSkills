@@ -1,7 +1,7 @@
 // Loads a page in headless Chromium, runs the probe, saves a 2x capture with
 // the guides drawn and the measurements as JSON, and prints a summary.
 //
-//   PW_DIR=<dir with playwright> node audit.mts <url> <outDir> [width=1440] [prep.mts]
+//   PW_DIR=<dir with playwright> node audit.mts <url> <outDir> [width=1440] [prep.mts] [--strict]
 //
 // The optional prep module default-exports async (page) => {} to open a menu,
 // switch a tab or sign in before measuring.
@@ -17,15 +17,20 @@ import { createRequire } from "node:module";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 import type { Page } from "playwright";
 import { probeSource } from "./probe.mts";
 import type { GridlinesReport } from "./probe.mts";
 
-const [, , url, outDir, width = "1440", prepPath] = process.argv;
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: { strict: { type: "boolean" } },
+});
+const [url, outDir, width = "1440", prepPath] = positionals;
 
-if (!url || !outDir) {
-  console.error("usage: node audit.mts <url> <outDir> [width] [prep.mts]");
-  process.exit(1);
+if (!url || !outDir || positionals.length > 4) {
+  console.error("usage: node audit.mts <url> <outDir> [width] [prep.mts] [--strict]");
+  process.exit(2);
 }
 
 const require = createRequire(join(resolve(process.env.PW_DIR || process.cwd()), "package.json"));
@@ -44,6 +49,7 @@ const slug = `${target.replace(/\W+/g, "-").replace(/^-|-$/g, "") || "root"}-${w
 const executablePath = process.env.CHROMIUM_PATH;
 const browser = await chromium.launch(executablePath ? { executablePath } : {});
 let result: GridlinesReport[];
+let warnings = 0;
 
 try {
   const page = await browser.newPage({
@@ -64,8 +70,10 @@ try {
 
   await page.addScriptTag({ content: probeSource() });
   page.on("console", (message) => {
-    if (message.type() === "warning" && message.text().startsWith("[gridlines] "))
+    if (message.type() === "warning" && message.text().startsWith("[gridlines] ")) {
+      warnings++;
       console.warn(message.text());
+    }
   });
 
   result = await page.evaluate((options) => window.__gridlines(options), {
@@ -104,3 +112,24 @@ for (const c of result) {
   }
 }
 console.log(`\ncapture: ${join(outDir, `${slug}.png`)}`);
+
+const totals = result.reduce(
+  (totals, { rows, outliers, spacing }) => {
+    const gaps = spacing?.gaps ?? [];
+    return {
+      rows: totals.rows + rows.length,
+      gaps: totals.gaps + gaps.length,
+      deviations: totals.deviations + outliers.length + gaps.filter(({ miss }) => miss).length,
+    };
+  },
+  { rows: 0, gaps: 0, deviations: 0 },
+);
+console.log(
+  `Measured ${totals.rows} alignment rows and ${totals.gaps} gaps. Deviations: ${totals.deviations}.`,
+);
+if (totals.rows + totals.gaps === 0) {
+  console.warn("No measurements. Check the selectors and make sure the target content is visible.");
+  process.exitCode = 1;
+} else if (values.strict && (totals.deviations || warnings)) {
+  process.exitCode = 1;
+}

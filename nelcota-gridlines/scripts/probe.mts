@@ -278,6 +278,9 @@ export function gridlines(opts: GridlinesOptions = {}) {
     const r = c.getBoundingClientRect();
     return r.width > 120 && r.height > 24;
   });
+  if (opts.containers && !containers.length) {
+    console.warn(`[gridlines] CONTAINERS selector matched no containers: ${opts.containers}`);
+  }
 
   const centreY = (r: DOMRect) => (r.top + r.bottom) / 2;
   const flexRowCentres = (container: Element) => {

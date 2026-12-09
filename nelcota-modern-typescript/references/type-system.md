@@ -18,22 +18,7 @@
 
 ## 1. `satisfies`
 
-Checks that a value conforms to a type while preserving its inferred literal type.
-
-```ts
-type Route = { path: `/${string}`; auth: boolean };
-
-// A broad annotation widens the keys to string, so routes.anything compiles.
-const routesWide: Record<string, Route> = { home: { path: "/", auth: false } };
-
-// Check the shape and retain the keys and literal values.
-const routes = {
-  home: { path: "/", auth: false },
-  admin: { path: "/admin", auth: true },
-} as const satisfies Record<string, Route>;
-
-type RouteName = keyof typeof routes; // "home" | "admin"
-```
+Checks that a value conforms to a type while preserving its inferred literal type. The [checked route registry](../examples/routes.mts) keeps `RouteName` as `"home" | "admin"` and the admin path as `"/admin"`. A direct annotation with `Record<string, Route>` widens the registry's keys to `string`.
 
 Reserve `as` for cases that cannot be expressed through the type system, and explain why. A double assertion such as `as unknown as X` signals a possible modeling problem.
 
@@ -60,31 +45,7 @@ const ALL_STATUSES = Object.values(OrderStatus);
 
 ## 3. Discriminated unions and exhaustiveness
 
-Make impossible states unrepresentable.
-
-```ts
-// Separate flags allow contradictory states: { loading: boolean; data?: User; error?: Error }
-// ✅
-type RemoteData<T, E = Error> =
-  | { status: "idle" }
-  | { status: "loading" }
-  | { status: "success"; data: T }
-  | { status: "error"; error: E };
-
-function render(state: RemoteData<User>): string {
-  switch (state.status) {
-    case "idle": return "—";
-    case "loading": return "Carregando…";
-    case "success": return state.data.name;
-    case "error": return state.error.message;
-    default: return assertNever(state);
-  }
-}
-
-export function assertNever(x: never): never {
-  throw new Error(`Unhandled case: ${JSON.stringify(x)}`);
-}
-```
+Make impossible states unrepresentable. In the [checked state renderer](../examples/remote-data.mts), `data` exists in the success branch and `error` exists in the error branch. Adding a new status makes the call to `assertNever` fail type-checking until the renderer handles it.
 
 Also enable the typescript-eslint `switch-exhaustiveness-check` rule.
 

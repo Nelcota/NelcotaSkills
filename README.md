@@ -59,6 +59,7 @@ npm run check
 ```
 
 `npm run check` runs strict TypeScript checking and the Chromium test suite.
+GitHub Actions runs the same command for pull requests targeting `main` and for pushes to `main`.
 
 ## License
 

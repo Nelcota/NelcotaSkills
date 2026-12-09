@@ -31,7 +31,7 @@ Static page URLs are added to the same queue as links and sitemap entries. Route
 
 ### Dynamic pages
 
-During capture, discovery reads same-origin JSON from the GET requests the app already makes through Fetch or XHR. It follows concrete `url`, `href`, `path`, or `permalink` fields that match dynamic page patterns in the source. For a collection request whose path matches the page prefix, it can also read the named parameter from collection records. For example, `/api/v1/products` can supply `slug` for `/products/[slug]`. The scanner uses only the responses loaded during the visit.
+During capture, discovery reads same-origin JSON from the GET requests the app already makes through Fetch or XHR. It follows concrete `url`, `href`, `path`, or `permalink` fields that match dynamic page patterns in the source. For a collection request whose path matches the page prefix, it can also read the named parameter from collection records. For example, `/api/v1/products` can supply `slug` for `/products/[slug]`. Discovery scans up to 100 completed JSON responses per visit and gives priority to matching collections. A response count or size limit produces a warning and exit code `1` while preserving the captures that succeeded.
 
 For server-only records, the app can expose `GET /.well-known/screen-sheet.json` with a JSON object containing a `urls` array. Generate those URLs from records the active session can access. The skill reads this optional endpoint using the capture session and queues only same-origin URLs that match source route patterns. Routes with no observable URL or corresponding record remain unresolved.
 

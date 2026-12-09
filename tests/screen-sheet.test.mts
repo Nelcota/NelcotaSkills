@@ -470,6 +470,84 @@ test("captures live dynamic records in Chromium without a build, links, or a rou
   assert.ok(!requests.includes("/escape"));
 });
 
+test("prioritizes live collections and reports a truncated runtime scan", async (t) => {
+  const project = writeProject(t, "next", ["app/products/[slug]/page.tsx"]);
+  const planFile = join(project, "plan.json");
+  const plan: SheetPlan = { viewports: { desktop: [800, 600] } };
+  writeFileSync(planFile, JSON.stringify(plan));
+  const productPath = "/products/notebook";
+  const server = createServer((request, response) => {
+    const url = new URL(request.url ?? "/", "http://localhost");
+    if (url.pathname.startsWith("/poll/")) {
+      response.setHeader(
+        "Content-Type",
+        url.searchParams.get("type") === "json" ? "application/json" : "text/plain",
+      );
+      response.end("{}");
+      return;
+    }
+    if (url.pathname === "/api/products") {
+      response.setHeader("Content-Type", "application/json");
+      response.end('{"items":[{"slug":"notebook"}]}');
+      return;
+    }
+    response.setHeader("Content-Type", "text/html");
+    if (url.pathname === "/") {
+      const type = url.searchParams.get("type") === "json" ? "json" : "text";
+      response.end(`<!doctype html><h1>Home</h1><script>
+        Promise.all(Array.from({ length: 101 }, (_, index) => fetch('/poll/' + index + '?type=${type}').then(r => r.text())))
+          .then(() => fetch('/api/products').then(r => r.json()));
+      </script>`);
+    } else if (url.pathname === productPath) {
+      response.end("<!doctype html><h1>Notebook</h1>");
+    } else {
+      response.statusCode = 404;
+      response.end();
+    }
+  });
+  await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+  t.after(() => new Promise<void>((closed) => server.close(() => closed())));
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+
+  const run = (type: string) =>
+    execFileAsync(
+      process.execPath,
+      [
+        script,
+        `http://127.0.0.1:${address.port}/?type=${type}`,
+        planFile,
+        join(project, type),
+        "--project-root",
+        project,
+      ],
+      { timeout: 60_000 },
+    );
+  const verifyProduct = (report: SheetReport) => {
+    assert.equal(report.discovery?.source?.runtime, 1);
+    assert.deepEqual(report.discovery?.source?.unresolved, []);
+    const shot = report.shots.find(({ url }) => new URL(url).pathname === productPath);
+    assert.ok(shot?.status === "ok" && shot.file && existsSync(shot.file));
+  };
+
+  const textRun = parseReport((await run("text")).stdout);
+  verifyProduct(textRun);
+  assert.deepEqual(textRun.discovery?.warnings, []);
+
+  await assert.rejects(run("json"), (error: unknown) => {
+    assert.ok(error instanceof Error && "code" in error && "stdout" in error);
+    assert.equal(error.code, 1);
+    assert.ok(typeof error.stdout === "string");
+    const report = parseReport(error.stdout);
+    verifyProduct(report);
+    assert.match(
+      report.discovery?.warnings.join(" ") ?? "",
+      /Runtime discovery skipped JSON responses/,
+    );
+    return true;
+  });
+});
+
 test("matches only concrete dynamic page paths in rendered HTML output", (t) => {
   const project = writeProject(t, "astro", [
     "src/pages/news/[slug].astro",

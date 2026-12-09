@@ -115,3 +115,37 @@ test("measures the control inside nested open shadow roots", (t) => {
     ],
   );
 });
+
+test("distinguishes covered, offscreen and iframe samples", (t) => {
+  const html = `<!doctype html>
+    <button id="covered" style="position:fixed;top:12px;left:12px;width:100px;height:40px;cursor:pointer">Open</button>
+    <div id="overlay" style="position:fixed;top:12px;left:12px;width:100px;height:40px"></div>
+    <button id="wide" style="position:fixed;top:90px;left:0;width:1200px;height:40px">Continue</button>
+    <iframe id="frame" title="Embedded controls" style="position:fixed;top:150px;left:12px"
+      srcdoc="<button style='cursor: pointer'>Inside frame</button>"></iframe>
+    <button id="reachable" style="position:fixed;top:340px;left:12px;cursor:pointer">Save</button>`;
+  const { code, checks } = runAudit(
+    t,
+    {
+      viewport: { width: 800, height: 600 },
+      checks: [
+        { selector: "#covered", expect: "pointer" },
+        { selector: "#wide", at: [0.95, 0.5] },
+        { selector: "#frame" },
+        { selector: "#reachable", expect: "pointer" },
+      ],
+    },
+    { html },
+  );
+
+  assert.equal(code, 1);
+  assert.equal(checks[0]?.hover?.reasonCode, "covered");
+  assert.equal(checks[0]?.hover?.target?.id, "overlay");
+  const offscreen = checks[1];
+  assert.ok(offscreen?.status === "unmeasured");
+  assert.equal(offscreen.reasonCode, "outside-viewport");
+  assert.ok(offscreen.point && offscreen.point.x > 800);
+  assert.equal(checks[2]?.hover?.reasonCode, "iframe-content");
+  assert.equal(checks[2]?.hover?.status, "unmeasured");
+  assert.equal(checks[3]?.hover?.status, "match");
+});
