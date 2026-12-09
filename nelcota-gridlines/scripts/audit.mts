@@ -127,9 +127,14 @@ const totals = result.reduce(
 console.log(
   `Measured ${totals.rows} alignment rows and ${totals.gaps} gaps. Deviations: ${totals.deviations}.`,
 );
-if (totals.rows + totals.gaps === 0) {
+
+const noMeasurements = totals.rows + totals.gaps === 0;
+const strictFailure = values.strict && (totals.deviations > 0 || warnings > 0);
+
+if (noMeasurements) {
   console.warn("No measurements. Check the selectors and make sure the target content is visible.");
-  process.exitCode = 1;
-} else if (values.strict && (totals.deviations || warnings)) {
+}
+
+if (noMeasurements || strictFailure) {
   process.exitCode = 1;
 }

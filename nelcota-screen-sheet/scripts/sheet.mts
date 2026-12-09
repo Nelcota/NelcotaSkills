@@ -344,13 +344,9 @@ b{color:#c62828}
 }
 
 async function buildSheets(browser: Browser, plan: Plan, shots: Shot[], outDir: string) {
-  const rows = shots.reduce<Map<string, Shot[]>>((byScreen, shot) => {
-    const row = byScreen.get(shot.screen);
-    if (row) row.push(shot);
-    else byScreen.set(shot.screen, [shot]);
-    return byScreen;
-  }, new Map());
+  const rows = Map.groupBy(shots, ({ screen }) => screen);
   const sheetRows = [...rows.values()];
+
   const rowWidth = plan.viewports.reduce((sum, [, size]) => sum + shownWidth(size) + 16, 0);
   const total = Math.ceil(sheetRows.length / plan.rowsPerSheet);
 
