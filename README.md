@@ -35,6 +35,16 @@ Copy or symlink the entire skill folder into your agent’s skills directory so 
 
 </details>
 
+### Update installed skills
+
+Run this command to update the Nelcota skills installed globally.
+
+```bash
+npx skills update -g --source Nelcota/NelcotaSkills
+```
+
+For a project installation, run the command from the project directory and use `-p` in place of `-g`. [Skills CLI update reference](https://github.com/vercel-labs/skills/blob/main/docs/commands.md#skills-update)
+
 ## Skill catalog
 
 Name a skill in your prompt and give the agent the screen, route, or code you want it to review.
