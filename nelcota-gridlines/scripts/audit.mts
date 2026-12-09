@@ -1,8 +1,8 @@
 // Loads a page in headless Chromium, runs the probe, saves a 2x capture with
 // the guides drawn and the measurements as JSON, and prints a summary.
 //
-//   node audit.mts <url> <outDir> [width=1440] [prep.mts] [--strict]
-//   node audit.mts <url> <outDir> --plan <plan.json> [--prep <prep.mts>] [--strict]
+//   node audit.mts <url> <outDir> [width=1440] [prep.mts] [--strict] [--evidence]
+//   node audit.mts <url> <outDir> --plan <plan.json> [--prep <prep.mts>] [--strict] [--evidence]
 //
 // The optional prep module default-exports async (page) => {} to open a menu,
 // switch a tab or sign in before measuring.
@@ -12,6 +12,7 @@
 //   SCHEME         light | dark (default: no preference)
 //   SETTLE_MS      wait after load before measuring (default 3000)
 //   CONTAINERS     CSS selectors to measure instead of the defaults
+//   ALIGNMENT   JSON array of explicit reference rules
 //   SPACING        JSON array of optional spacing rules (selector, row, column)
 //   TAG            suffix for the output file names
 import { createRequire } from "node:module";
@@ -20,6 +21,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import type { Browser, BrowserContextOptions, Page } from "playwright";
+import { writeFindings } from "./evidence.mts";
 import { gridlineDeviations } from "./comparison.mts";
 import type { ViewportReport } from "./comparison.mts";
 import { parsePlan } from "./plan.mts";
@@ -29,13 +31,16 @@ import type { GridlinesAudit } from "./probe.mts";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { strict: { type: "boolean" }, plan: { type: "string" }, prep: { type: "string" } },
+  options: {
+    strict: { type: "boolean" }, evidence: { type: "boolean" },
+    plan: { type: "string" }, prep: { type: "string" },
+  },
 });
 const [url, outDir, width = "1440", prepPath] = positionals;
 
 if (!url || !outDir || positionals.length > 4 ||
   (values.plan && positionals.length > 2) || (values.prep && prepPath)) {
-  console.error("usage: node audit.mts <url> <outDir> [width] [prep.mts] [--plan plan.json] [--prep prep.mts] [--strict]");
+  console.error("usage: node audit.mts <url> <outDir> [width] [prep.mts] [--plan plan.json] [--prep prep.mts] [--strict] [--evidence]");
   process.exit(2);
 }
 
@@ -49,6 +54,7 @@ const viewports: ViewportPlan[] = values.plan
       width: +width,
       height: 900,
       containers: process.env.CONTAINERS || undefined,
+      alignment: process.env.ALIGNMENT ? JSON.parse(process.env.ALIGNMENT) : undefined,
       spacing: process.env.SPACING ? JSON.parse(process.env.SPACING) : undefined,
     }];
 const colorScheme = process.env.SCHEME || "no-preference";
@@ -86,7 +92,7 @@ async function captureViewport(
   },
 ) {
   const { url, outDir, slug, colorScheme } = settings;
-  const { width, height, containers, spacing } = viewport;
+  const { width, height, containers, spacing, alignment } = viewport;
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme });
   const report = `${slug}.json`;
   const screenshot = `${slug}.png`;
@@ -98,12 +104,12 @@ async function captureViewport(
 
     // Standalone SVG and XML documents may have no head for addScriptTag.
     await page.evaluate(probeSource("audit"));
-    const audit = await page.evaluate((options) => window.__gridlinesAudit(options), { containers, spacing });
+    const audit = await page.evaluate((options) => window.__gridlinesAudit(options), { containers, spacing, alignment });
 
     writeFileSync(join(outDir, report), JSON.stringify(audit.reports, null, 1));
-    await page.screenshot({ path: join(outDir, screenshot) });
+    const image = await page.screenshot({ path: join(outDir, screenshot) });
 
-    return { audit, report, screenshot };
+    return { audit, report, screenshot, image };
   } finally {
     await page.close();
   }
@@ -125,6 +131,11 @@ function printSummary(audit: GridlinesAudit, screenshot: string) {
       console.log(`   MISS y${y} ${edge}: ${px}px vs ${line}px  ${item}`);
     }
 
+    for (const check of report.measurements) {
+      if (!("axis" in check) || !check.miss) continue;
+      console.log("   MISS " + check.location + ": " + check.measuredPx + "px vs " + check.expectedPx + "px");
+    }
+
     if (!report.spacing) continue;
 
     const { expected, gaps } = report.spacing;
@@ -139,21 +150,19 @@ function printSummary(audit: GridlinesAudit, screenshot: string) {
   console.log(`\ncapture: ${screenshot}`);
 
   const totals = audit.reports.reduce(
-    (totals, { rows, outliers, spacing }) => {
-      const gaps = spacing?.gaps ?? [];
-      return {
-        rows: totals.rows + rows.length,
-        gaps: totals.gaps + gaps.length,
-        deviations: totals.deviations + outliers.length + gaps.filter(({ miss }) => miss).length,
-      };
-    },
-    { rows: 0, gaps: 0, deviations: 0 },
+    (totals, { rows, spacing, measurements }) => ({
+      rows: totals.rows + rows.length,
+      gaps: totals.gaps + (spacing?.gaps.length ?? 0),
+      references: totals.references + measurements.filter((check) => "axis" in check).length,
+      deviations: totals.deviations + measurements.filter(({ miss }) => miss).length,
+    }),
+    { rows: 0, gaps: 0, references: 0, deviations: 0 },
   );
-  console.log(
-    `Measured ${totals.rows} alignment rows and ${totals.gaps} gaps. Deviations: ${totals.deviations}.`,
-  );
+  const references = totals.references ? ", and " + totals.references + " explicit reference checks" : "";
+  console.log("Measured " + totals.rows + " alignment rows and " + totals.gaps + " gaps" +
+    references + ". Deviations: " + totals.deviations + ".");
 
-  return { measured: totals.rows + totals.gaps, deviations: totals.deviations };
+  return { measured: totals.rows + totals.gaps + totals.references, deviations: totals.deviations };
 }
 
 const executablePath = process.env.CHROMIUM_PATH;
@@ -167,7 +176,7 @@ try {
     const suffix = values.plan ? `${name}-${viewport.width}x${height}` : width;
     const slug = `${targetSlug}-${suffix}${tag}`;
 
-    const { audit, report, screenshot } = await captureViewport(browser, viewport, { url, outDir, slug, colorScheme });
+    const { audit, report, screenshot, image } = await captureViewport(browser, viewport, { url, outDir, slug, colorScheme });
     const diagnostics = audit.diagnostics.map(formatDiagnostic);
 
     for (const diagnostic of diagnostics) {
@@ -184,6 +193,13 @@ try {
       process.exitCode = 1;
     }
 
+    const measurements = audit.reports.flatMap((report) => report.measurements);
+    const evidence = values.evidence
+      ? await writeFindings(browser, image, { width: viewport.width, height }, outDir, slug,
+        measurements.filter(({ miss }) => miss))
+      : new Map();
+    if (values.evidence) console.log("findings: " + join(outDir, slug + "-findings.json"));
+
     outputs.push({
       name,
       width: viewport.width,
@@ -192,13 +208,15 @@ try {
       screenshot,
       measured: totals.measured,
       diagnostics,
-      deviations: gridlineDeviations(audit.reports),
+      deviations: gridlineDeviations(measurements, evidence),
+      measurements: measurements.map(({ key, location, measuredPx, expectedPx, miss, ambiguous }) =>
+        ({ key, location, measuredPx, expectedPx, miss, ...(ambiguous && { ambiguous }) })),
     });
   }
 
   if (values.plan) {
     const manifest = join(outDir, "gridlines.json");
-    writeFileSync(manifest, JSON.stringify({ version: 1, viewports: outputs }, null, 2));
+    writeFileSync(manifest, JSON.stringify({ version: 2, viewports: outputs }, null, 2));
     console.log(`manifest: ${manifest}`);
   }
 } finally {

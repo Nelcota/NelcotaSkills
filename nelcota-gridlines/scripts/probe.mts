@@ -2,6 +2,8 @@ import { createAlignment } from "./alignment.mts";
 import type { Alignment } from "./alignment.mts";
 import { createGeometry } from "./geometry.mts";
 import { createGuideRenderer } from "./guides.mts";
+import { measureReferences } from "./references.mts";
+import type { Measurement } from "./measurement.mts";
 import { createSpacing } from "./spacing.mts";
 import type { SpacingReport } from "./spacing.mts";
 
@@ -9,6 +11,7 @@ export interface GridlinesOptions {
   draw?: boolean;
   containers?: string | undefined;
   spacing?: unknown;
+  alignment?: unknown;
 }
 
 export type GridlinesReport = Alignment & {
@@ -16,11 +19,13 @@ export type GridlinesReport = Alignment & {
   x: number;
   w: number;
   spacing?: SpacingReport;
+  measurements: Measurement[];
 };
 
-type GridlinesDiagnostic = {
-  source: "CONTAINERS" | "SPACING";
+export type GridlinesDiagnostic = {
+  source: "CONTAINERS" | "SPACING" | "ALIGNMENT";
   selector: string;
+  reason?: string;
 };
 
 export type GridlinesAudit = {
@@ -64,8 +69,8 @@ function findContainers(selector?: string): Element[] {
   );
 }
 
-export function formatDiagnostic({ source, selector }: GridlinesDiagnostic): string {
-  return `[gridlines] ${source} selector matched no containers: ${selector}`;
+export function formatDiagnostic({ source, selector, reason = "selector matched no containers" }: GridlinesDiagnostic): string {
+  return `[gridlines] ${source} ${reason}: ${selector}`;
 }
 
 function inspectGridlines(options: GridlinesOptions = {}): GridlinesAudit {
@@ -90,7 +95,13 @@ function inspectGridlines(options: GridlinesOptions = {}): GridlinesAudit {
   const measureAlignment = createAlignment(tolerance);
 
   const { targets: spacingTargets, unmatchedSelectors } = spacing.readTargets(options.spacing);
-  const containers = findContainers(options.containers);
+  const { targets: referenceTargets, diagnostics: referenceDiagnostics } =
+    measureReferences(options.alignment, geometry, tolerance);
+  const explicitOnly = !options.containers && Array.isArray(options.alignment) && options.alignment.length > 0;
+  const containers = explicitOnly ? [] : findContainers(options.containers);
+  const inferredContainers = new Set([...containers, ...spacingTargets.keys()]);
+  const identity = (element: Element) => geometry.elementKey(element, geometry.elementName(element));
+  const ambiguousContainers = geometry.ambiguousKeys([...inferredContainers].map(identity));
   const diagnostics: GridlinesDiagnostic[] = unmatchedSelectors.map((selector) => ({
     source: "SPACING",
     selector,
@@ -100,25 +111,50 @@ function inspectGridlines(options: GridlinesOptions = {}): GridlinesAudit {
     diagnostics.push({ source: "CONTAINERS", selector: options.containers });
   }
 
+  diagnostics.push(...referenceDiagnostics);
+
   const reports: GridlinesReport[] = [];
 
-  for (const container of new Set([...containers, ...spacingTargets.keys()])) {
+  for (const container of new Set([...inferredContainers, ...referenceTargets.keys()])) {
     const bounds = container.getBoundingClientRect();
     if (!bounds.width || !bounds.height || !geometry.isVisible(container)) continue;
 
-    const items = geometry.readItems(container, bounds);
-    const flexCentres = geometry.flexRowCentres(container);
-    const alignment = measureAlignment(items, bounds, flexCentres);
-
     const containerName = geometry.elementName(container);
+    const containerKey = identity(container);
+    const context = { key: containerKey, name: container.id ? "#" + container.id : containerName };
+    const items = inferredContainers.has(container) ? geometry.readItems(container, bounds) : [];
+    const flexCentres = items.length ? geometry.flexRowCentres(container) : [];
+    const { measurements, ...alignment } = measureAlignment(
+      items, bounds, flexCentres, context, geometry.ambiguousKeys(items.map(({ key }) => key)),
+    );
     const expected = spacingTargets.get(container);
     const gaps = expected && spacing.measure(container, expected);
+    const explicit = referenceTargets.get(container) ?? [];
+    for (const { gap, keys, ambiguous, edge, nextStart, overlap } of gaps ?? []) {
+      const cross = (overlap[0] + overlap[1]) / 2;
+      const horizontal = gap.axis === "column";
+      measurements.push({
+        key: JSON.stringify([containerKey, "spacing", gap.axis, keys]),
+        location: [context.name, gap.from + " to " + gap.to, gap.axis + " gap"].join(" / "),
+        measuredPx: gap.px,
+        expectedPx: gap.expected,
+        miss: gap.miss,
+        point: horizontal ? { x: nextStart, y: cross } : { x: cross, y: nextStart },
+        referencePoint: horizontal ? { x: edge + gap.expected, y: cross } : { x: cross, y: edge + gap.expected },
+        ...(ambiguous && { ambiguous: true }),
+      });
+    }
 
     reports.push({
       container: containerName,
       x: Math.round(bounds.left),
       w: Math.round(bounds.width),
       ...alignment,
+      measurements: [
+        ...measurements.map<Measurement>((check) =>
+          ambiguousContainers.has(containerKey) ? { ...check, ambiguous: true } : check),
+        ...explicit,
+      ],
       ...(expected && gaps && { spacing: { expected, gaps: gaps.map(({ gap }) => gap) } }),
     });
 
@@ -126,6 +162,7 @@ function inspectGridlines(options: GridlinesOptions = {}): GridlinesAudit {
 
     if (gaps) guides.drawSpacing(container, gaps);
     guides.drawAlignment(container, bounds, alignment.lines);
+    for (const check of explicit) guides.drawReference(container, bounds, check);
   }
 
   guides.showLayers();
@@ -149,6 +186,7 @@ export function probeSource(entry: "console" | "audit" = "console"): string {
     createAlignment,
     createSpacing,
     createGuideRenderer,
+    measureReferences,
     findContainers,
     inspectGridlines,
     ...(entry === "console" ? [formatDiagnostic, gridlines] : []),

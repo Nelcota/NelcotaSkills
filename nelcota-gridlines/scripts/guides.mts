@@ -1,5 +1,6 @@
 import type { AlignmentLines } from "./alignment.mts";
 import type { MeasuredGap } from "./spacing.mts";
+import type { ReferenceMeasurement } from "./references.mts";
 
 export function createGuideRenderer() {
   document
@@ -123,11 +124,27 @@ export function createGuideRenderer() {
     }
   }
 
+  function drawReference(container: Element, bounds: DOMRect, { axis, referencePoint }: ReferenceMeasurement): void {
+    if (!referencePoint) return;
+    const color = "#2dd4bf";
+    drawGuide(container, axis === "x" ? {
+      left: `${referencePoint.x}px`,
+      top: `${bounds.top}px`,
+      height: `${bounds.height}px`,
+      borderLeft: `2px dashed ${color}`,
+    } : {
+      left: `${bounds.left}px`,
+      top: `${referencePoint.y}px`,
+      width: `${bounds.width}px`,
+      borderTop: `2px dashed ${color}`,
+    });
+  }
+
   function showLayers(): void {
     for (const layer of guideLayers.values()) {
       layer.showPopover();
     }
   }
 
-  return { drawSpacing, drawAlignment, showLayers };
+  return { drawSpacing, drawAlignment, drawReference, showLayers };
 }

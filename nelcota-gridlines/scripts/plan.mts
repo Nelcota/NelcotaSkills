@@ -24,7 +24,8 @@ export function parsePlan(value: unknown): ViewportPlan[] {
       throw new Error(`Invalid viewport name or settings: ${name}`);
     }
 
-    const { width, height = 900, containers = value.containers, spacing = value.spacing } = viewport;
+    const { width, height = 900, containers = value.containers, spacing = value.spacing,
+      alignment = value.alignment } = viewport;
 
     if (!dimension(width) || !dimension(height)) {
       throw new Error(`Viewport "${name}" needs width and height from 200 to 4000`);
@@ -38,6 +39,10 @@ export function parsePlan(value: unknown): ViewportPlan[] {
       throw new Error(`Viewport "${name}" spacing must be an array`);
     }
 
-    return { name, width, height, containers, spacing };
+    if (alignment !== undefined && !Array.isArray(alignment)) {
+      throw new Error(`Viewport "${name}" alignment must be an array`);
+    }
+
+    return { name, width, height, containers, spacing, alignment };
   });
 }
