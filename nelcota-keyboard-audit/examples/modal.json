@@ -1,0 +1,6 @@
+{
+  "opener": "#open-settings",
+  "modal": "#settings-dialog",
+  "initialFocus": "#display-name",
+  "tabOrder": ["#display-name", "#cancel-settings", "#done-settings"]
+}

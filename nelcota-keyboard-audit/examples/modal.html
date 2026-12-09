@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Keyboard focus audit</title>
+  <style>
+    body { margin: 0; font: 1rem system-ui; color: #192a3d; background: #f3f6fa; }
+    main { max-width: 40rem; margin: 5rem auto; padding: 1.5rem; }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+    button, input { font: inherit; padding: 0.5rem 0.75rem; }
+    button { border: 1px solid #77879d; border-radius: 0.375rem; background: white; color: inherit; }
+    button:focus-visible, input:focus-visible, a:focus-visible {
+      outline: 3px solid #2759ad;
+      outline-offset: 3px;
+    }
+    dialog { width: min(25rem, calc(100% - 4rem)); border: 1px solid #77879d; border-radius: 0.75rem; padding: 1.5rem; }
+    dialog:modal { overscroll-behavior: contain; }
+    dialog::backdrop { background: rgb(24 39 58 / 45%); overflow: hidden; overscroll-behavior: contain; }
+    dialog h1 { margin: 0; font-size: 1.4rem; }
+    label { display: block; margin-block: 1rem 0.5rem; }
+    form .actions { margin-top: 1.25rem; }
+  </style>
+  <main>
+    <h1>Account settings</h1>
+    <div class="actions">
+      <a href="#help">Help</a>
+      <button id="open-settings" type="button" command="show-modal" commandfor="settings-dialog">Open settings</button>
+      <button id="unrelated-action" type="button">View activity</button>
+    </div>
+    <p id="help">Change the display name shown on your account.</p>
+  </main>
+  <dialog id="settings-dialog" aria-labelledby="dialog-title">
+    <h1 id="dialog-title">Display settings</h1>
+    <form method="dialog">
+      <label for="display-name">Display name</label>
+      <input id="display-name" value="Sample account" autofocus>
+      <div class="actions">
+        <button id="cancel-settings" value="cancel">Cancel</button>
+        <button id="done-settings" value="done">Done</button>
+      </div>
+    </form>
+  </dialog>
+  <script>
+    const variant = new URL(location.href).searchParams.get("variant");
+    if (variant === "broken") {
+      const dialog = document.getElementById("settings-dialog");
+      const unrelatedAction = document.getElementById("unrelated-action");
+      dialog.addEventListener("close", () => unrelatedAction.focus());
+    }
+  </script>
+</html>
