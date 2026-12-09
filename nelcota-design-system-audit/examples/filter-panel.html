@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Filter panel audit example</title>
+    <style>
+      @layer tokens, components, screen;
+
+      @layer tokens {
+        :root {
+          --space-2: 8px;
+          --space-3: 12px;
+          --space-4: 16px;
+          --panel-inset: var(--space-4);
+          --toolbar-gap: var(--space-2);
+          --action-primary: #143f85;
+          --action-secondary: #edf2f9;
+          --action-on-primary: #fff;
+        }
+
+        @media (width < 640px) {
+          :root {
+            --panel-inset: var(--space-3);
+          }
+        }
+      }
+
+      @layer components {
+        .panel {
+          padding: var(--panel-inset);
+          border: 1px solid var(--action-primary);
+        }
+
+        .toolbar {
+          display: flex;
+          flex-wrap: wrap;
+          gap: var(--toolbar-gap);
+        }
+
+        .button {
+          padding: var(--space-2) var(--space-3);
+          border: 1px solid var(--action-primary);
+          color: var(--action-on-primary);
+          background: var(--action-primary);
+        }
+
+        .button[data-variant="secondary"] {
+          color: var(--action-primary);
+          background: var(--action-secondary);
+        }
+      }
+
+      @layer screen {
+        :where([data-example="before"]) .toolbar {
+          gap: 8px;
+        }
+
+        @media (width >= 640px) {
+          :where([data-example="before"]) .panel {
+            padding-inline: 14px;
+          }
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Filter panel audit example</h1>
+
+      <section data-example="before" aria-labelledby="before-title">
+        <h2 id="before-title">Before</h2>
+        <div class="panel">
+          <div class="toolbar">
+            <button type="button" class="button">Apply filters</button>
+            <button type="button" class="button" data-action="export">Export results</button>
+          </div>
+        </div>
+      </section>
+
+      <section data-example="after" aria-labelledby="after-title">
+        <h2 id="after-title">After</h2>
+        <div class="panel">
+          <div class="toolbar">
+            <button type="button" class="button">Apply filters</button>
+            <button type="button" class="button" data-action="export" data-variant="secondary">
+              Export results
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

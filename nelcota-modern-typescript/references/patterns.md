@@ -18,34 +18,7 @@
 
 ## 1. Boundary validation
 
-Treat incoming data as `unknown` until it passes validation. Define the schema and derive the type from it.
-
-```ts
-import * as z from "zod"; // Zod 4, Valibot, and ArkType implement Standard Schema.
-
-export const CreateOrder = z.object({
-  customerId: z.uuid(),
-  items: z.array(z.object({ sku: z.string().min(1), qty: z.int().positive() })).min(1),
-  coupon: z.string().optional(),
-});
-export type CreateOrder = z.infer<typeof CreateOrder>;
-
-export async function handle(req: Request): Promise<Response> {
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch (error) {
-    if (!(error instanceof SyntaxError)) throw error;
-    return Response.json({ error: "Malformed JSON" }, { status: 400 });
-  }
-  const parsed = CreateOrder.safeParse(body);
-  if (!parsed.success) {
-    return Response.json({ errors: z.flattenError(parsed.error) }, { status: 400 });
-  }
-  const order = await createOrder(parsed.data); // Data is typed after validation.
-  return Response.json(order, { status: 201 });
-}
-```
+Treat incoming data as `unknown` until it passes validation. Define the schema and derive the type from it. The [checked order request example](../examples/order-request.mts) uses Zod 4 to handle malformed JSON and invalid order data. Its save function receives only the validated order.
 
 For library-agnostic code, such as a framework, accept `StandardSchemaV1` from `@standard-schema/spec`.
 

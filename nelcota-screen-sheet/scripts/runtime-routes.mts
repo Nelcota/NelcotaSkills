@@ -1,7 +1,8 @@
-import type { Browser, BrowserContextOptions, Page, Request } from "playwright";
+import type { Browser, BrowserContextOptions, Page, Request, Response } from "playwright";
 import { routePattern } from "./generated-routes.mts";
 
 const maxJsonBytes = 2_000_000;
+const maxResponses = 100;
 const jsonType = /^(?:application\/json|application\/[\w.+-]+\+json)(?:\s*;|$)/i;
 const urlFields = ["url", "href", "path", "permalink"];
 
@@ -10,7 +11,6 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 
 function parseBody(body: Buffer): unknown {
-  if (body.length > maxJsonBytes) return undefined;
   try {
     return JSON.parse(body.toString("utf8"));
   } catch {
@@ -69,6 +69,7 @@ export function runtimeRoutes(
     if (!parameter?.[1] || !parameter[2]) return [];
     return [{ scope: routePattern(parameter[1]), name: parameter[2] }];
   });
+  let limited = false;
 
   function addUrl(value: unknown) {
     if (typeof value !== "string" || !/^(?:\/(?!\/)|https?:\/\/)/i.test(value)) return false;
@@ -85,11 +86,7 @@ export function runtimeRoutes(
     return true;
   }
 
-  function fromResponse(payload: unknown, endpoint: URL) {
-    for (const item of records(payload)) {
-      for (const field of urlFields) addUrl(item[field]);
-    }
-
+  function collectionScope(endpoint: URL) {
     // Match collection paths such as /api/products or /api/v1/teams/core/members to the page prefix.
     const scope = endpoint.pathname.replace(/^\/api(?:\/v\d+)?(?=\/)/, "").replace(/\/$/, "");
     let decoded: string;
@@ -98,43 +95,82 @@ export function runtimeRoutes(
     } catch {
       return;
     }
-    const key = decoded.split("/").at(-1) ?? "";
-    for (const collection of collections) {
-      if (!collection.scope.test(decoded)) continue;
-      for (const item of collectionRows(payload, key)) {
+    const matching = collections.filter(({ scope }) => scope.test(decoded));
+    if (matching.length) return { path: scope, key: decoded.split("/").at(-1) ?? "", matching };
+  }
+
+  function fromResponse(payload: unknown, scope: ReturnType<typeof collectionScope>) {
+    for (const item of records(payload)) {
+      for (const field of urlFields) addUrl(item[field]);
+    }
+
+    if (!scope) return;
+    for (const collection of scope.matching) {
+      for (const item of collectionRows(payload, scope.key)) {
         if (urlFields.some((field) => addUrl(item[field]))) continue;
         const value = parameterSegment(item[collection.name]);
-        if (value) addUrl(`${scope}/${value}`);
+        if (value) addUrl(`${scope.path}/${value}`);
       }
     }
   }
 
+  function withinSize(size: number) {
+    if (!(size > maxJsonBytes)) return true;
+    limited = true;
+    return false;
+  }
+
   return {
+    get limited() {
+      return limited;
+    },
     observe(page: Page) {
-      const requests: Request[] = [];
-      const onFinished = (request: Request) => {
-        const endpoint = URL.parse(request.url());
+      type Candidate = { response: Response; scope: ReturnType<typeof collectionScope> };
+      const pending = new WeakMap<Request, Candidate>();
+      const completed: Candidate[] = [];
+      const onResponse = (response: Response) => {
+        const request = response.request();
+        const endpoint = URL.parse(response.url());
         if (
-          endpoint?.origin === base.origin &&
-          request.method() === "GET" &&
-          ["fetch", "xhr"].includes(request.resourceType()) &&
-          requests.length < 100
+          endpoint?.origin !== base.origin ||
+          request.method() !== "GET" ||
+          !["fetch", "xhr"].includes(request.resourceType()) ||
+          !response.ok()
         )
-          requests.push(request);
+          return;
+
+        const headers = response.headers();
+        if (
+          !jsonType.test(headers["content-type"] ?? "") ||
+          !withinSize(Number(headers["content-length"]))
+        )
+          return;
+        pending.set(request, { response, scope: collectionScope(endpoint) });
       };
+      const onFinished = (request: Request) => {
+        const candidate = pending.get(request);
+        if (!candidate) return;
+        pending.delete(request);
+
+        if (completed.length === maxResponses) {
+          limited = true;
+          const lowerPriority = candidate.scope ? completed.findIndex(({ scope }) => !scope) : -1;
+          if (lowerPriority < 0) return;
+          completed.splice(lowerPriority, 1);
+        }
+        completed.push(candidate);
+      };
+      page.on("response", onResponse);
       page.on("requestfinished", onFinished);
 
       return async () => {
+        page.off("response", onResponse);
         page.off("requestfinished", onFinished);
         if (URL.parse(page.url())?.origin !== base.origin) return;
-        for (const request of requests) {
+        for (const { response, scope } of completed) {
           try {
-            const response = await request.response();
-            const headers = response?.headers();
-            if (!response?.ok() || !headers || !jsonType.test(headers["content-type"] ?? ""))
-              continue;
-            if (Number(headers["content-length"]) > maxJsonBytes) continue;
-            fromResponse(parseBody(await response.body()), new URL(request.url()));
+            const body = await response.body();
+            if (withinSize(body.length)) fromResponse(parseBody(body), scope);
           } catch {
             // The frame can disappear before Chromium returns the completed body.
           }
@@ -154,8 +190,10 @@ export function runtimeRoutes(
         );
         const headers = response.headers();
         if (!response.ok() || !jsonType.test(headers["content-type"] ?? "")) return;
-        if (Number(headers["content-length"]) > maxJsonBytes) return;
-        const body = parseBody(await response.body());
+        if (!withinSize(Number(headers["content-length"]))) return;
+        const data = await response.body();
+        if (!withinSize(data.length)) return;
+        const body = parseBody(data);
         if (record(body) && Array.isArray(body.urls)) for (const url of body.urls) addUrl(url);
       } catch {
         // The route index is optional. Browser discovery can still find runtime URLs.

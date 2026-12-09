@@ -21,6 +21,8 @@ type Inspection = {
   point: Point;
   expected: string | null;
   status: "unmeasured" | "observed" | "match" | "mismatch";
+  reasonCode?: "no-hit" | "covered" | "iframe-content";
+  reason?: string;
   cursor?: string;
   target?: { tag: string; id: string | null };
   withinSelector?: boolean;
@@ -31,7 +33,14 @@ type DragResult =
   | { status: "unmeasured"; reason: string }
   | { status: "measured"; during: Inspection; after: Inspection };
 export type PointResult = { label: string; selector: string } & (
-  | { status: "unmeasured"; reason: string; hover?: never; drag?: never }
+  | {
+      status: "unmeasured";
+      reasonCode: "outside-viewport" | "no-visible-box" | "inspection-error";
+      reason: string;
+      point?: Point;
+      hover?: never;
+      drag?: never;
+    }
   | { status?: never; hover: Inspection; drag?: DragResult }
 );
 
@@ -96,18 +105,35 @@ async function inspectAt(
     };
   }, point);
 
+  const sample = { point, expected: expected ?? null, ...result };
+  if (!result) {
+    return {
+      ...sample,
+      status: "unmeasured",
+      reasonCode: "no-hit",
+      reason: "No element at the sample point",
+    };
+  }
+  if (requireTarget && !result.withinSelector) {
+    return {
+      ...sample,
+      status: "unmeasured",
+      reasonCode: "covered",
+      reason: "An element outside the selected control covers the sample point",
+    };
+  }
+  if (result.target.tag === "iframe") {
+    return {
+      ...sample,
+      status: "unmeasured",
+      reasonCode: "iframe-content",
+      reason: "The sample point is inside an iframe; inspect its document separately",
+    };
+  }
+
   return {
-    point,
-    expected: expected ?? null,
-    ...result,
-    status:
-      !result || (requireTarget && !result.withinSelector)
-        ? "unmeasured"
-        : expected === undefined
-          ? "observed"
-          : result.cursor === expected
-            ? "match"
-            : "mismatch",
+    ...sample,
+    status: expected === undefined ? "observed" : result.cursor === expected ? "match" : "mismatch",
   };
 }
 
@@ -122,13 +148,29 @@ async function auditPoint(
 
   const box = await locator.boundingBox();
   const [u, v] = check.at ?? [0.5, 0.5];
-  if (!box || !box.width || !box.height) throw new Error("Selector has no visible box");
+  const identity = { label: check.label ?? check.selector, selector: check.selector };
+  if (!box || !box.width || !box.height) {
+    return {
+      ...identity,
+      status: "unmeasured",
+      reasonCode: "no-visible-box",
+      reason: "Selector has no visible box",
+    };
+  }
   const point = { x: box.x + box.width * u, y: box.y + box.height * v };
-  if (!inViewport(point, viewport)) throw new Error("Sample point is outside the viewport");
+  if (!inViewport(point, viewport)) {
+    return {
+      ...identity,
+      point,
+      status: "unmeasured",
+      reasonCode: "outside-viewport",
+      reason: "Sample point is outside the viewport",
+    };
+  }
 
   await page.mouse.move(point.x, point.y);
   const hover = await inspectAt(locator, point, check.expect);
-  const result = { label: check.label ?? check.selector, selector: check.selector, hover };
+  const result = { ...identity, hover };
 
   if (!check.drag) return result;
   if (!allowDrag) return { ...result, drag: { status: "skipped" } };
@@ -226,6 +268,7 @@ async function main(url: string, planPath: string) {
           label: check.label ?? check.selector,
           selector: check.selector,
           status: "unmeasured",
+          reasonCode: "inspection-error",
           reason: error instanceof Error ? error.message : String(error),
         });
       }

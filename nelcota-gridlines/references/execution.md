@@ -33,6 +33,8 @@ At desktop width, the sample gallery has a 32 px gap between groups with an expe
 
 A spacing selector with no matches produces a terminal warning. Rules with matches still run. In an interactive browser, the warning appears in the console.
 
+The terminal reports alignment rows, gaps, and deviations. An audit with zero measured rows and gaps exits with code `1` and still writes the JSON and PNG. Use `--strict` in CI to also fail on measured deviations or unmatched spacing selectors. The JSON report remains an array of container results.
+
 ## Options
 
 | Option | Purpose |

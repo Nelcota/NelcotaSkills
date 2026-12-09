@@ -164,3 +164,47 @@ test("headless audit warns about unmatched spacing rules and still measures vali
     32,
   );
 });
+
+test("the headless audit distinguishes empty, clean and strict deviation results", (t) => {
+  const output = mkdtempSync(join(tmpdir(), "gridlines-status-"));
+  t.after(() => {
+    for (const file of readdirSync(output)) unlinkSync(join(output, file));
+    rmdirSync(output);
+  });
+  const audit = fileURLToPath(new URL("../nelcota-gridlines/scripts/audit.mts", import.meta.url));
+  const page = `data:text/html,${encodeURIComponent('<main id="target"><p>One row</p><p>Second row</p></main>')}`;
+  const run = (tag: string, containers: string, spacing: string, strict = false) => {
+    const result = spawnSync(
+      process.execPath,
+      [audit, page, output, "800", ...(strict ? ["--strict"] : [])],
+      {
+        encoding: "utf8",
+        timeout: 30_000,
+        env: { ...process.env, SETTLE_MS: "0", TAG: tag, CONTAINERS: containers, SPACING: spacing },
+      },
+    );
+    assert.ifError(result.error);
+    return result;
+  };
+
+  const empty = run("empty", "#missing", "[]");
+  assert.equal(empty.status, 1);
+  assert.match(empty.stderr, /No measurements/);
+  assert.match(empty.stdout, /Measured 0 alignment rows and 0 gaps/);
+  const report = readdirSync(output).find((file) => file.endsWith("-empty.json"));
+  assert.ok(report);
+  assert.deepEqual(JSON.parse(readFileSync(join(output, report), "utf8")), []);
+
+  const clean = run("clean", "#target", "[]", true);
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.match(clean.stdout, /Measured 2 alignment rows and 0 gaps\. Deviations: 0/);
+
+  const spacing = JSON.stringify([{ selector: "#target", row: 1 }]);
+  const auditOnly = run("audit", "#target", spacing);
+  assert.equal(auditOnly.status, 0, auditOnly.stderr);
+  assert.match(auditOnly.stdout, /Deviations: [1-9]/);
+
+  const strict = run("strict", "#target", spacing, true);
+  assert.equal(strict.status, 1);
+  assert.match(strict.stdout, /Deviations: [1-9]/);
+});
