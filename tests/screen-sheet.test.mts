@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -279,6 +280,7 @@ test("discovers unlinked project pages in Chromium using only the entry URL", as
       added: 2,
       parameterized: ["/library/[slug]"],
       generated: 0,
+      runtime: 0,
       unresolved: ["/library/[slug]"],
     },
   });
@@ -295,7 +297,7 @@ test("discovers unlinked project pages in Chromium using only the entry URL", as
   }
 });
 
-test("captures concrete build-generated dynamic routes without links or a sitemap", async (t) => {
+test("combines build-generated dynamic routes with a live server route index", async (t) => {
   const project = writeProject(t, "next", [
     "app/page.tsx",
     "app/products/[slug]/page.tsx",
@@ -316,13 +318,24 @@ test("captures concrete build-generated dynamic routes without links or a sitema
       },
     }),
   );
+  const orderPath = `/orders/${randomUUID()}`;
   const pages = new Map([
     ["/", "Home"],
     ["/products/latest", "Latest products"],
     ["/products/coffee-mug", "Coffee mug"],
     ["/products/linen-bag", "Linen bag"],
+    [orderPath, "Live order"],
   ]);
   const server = createServer((request, response) => {
+    if (request.url === "/.well-known/screen-sheet.json") {
+      response.setHeader("Content-Type", "application/json");
+      response.end(
+        JSON.stringify({
+          urls: [orderPath, "/orders/[id]", "/api/unmatched", "/products/coffee-mug"],
+        }),
+      );
+      return;
+    }
     const heading = pages.get(request.url ?? "");
     response.statusCode = heading ? 200 : 404;
     response.setHeader("Content-Type", "text/html");
@@ -343,7 +356,7 @@ test("captures concrete build-generated dynamic routes without links or a sitema
   );
   const report = parseReport(result.stdout);
   assert.deepEqual(report.discovery, {
-    added: 4,
+    added: 5,
     limitReached: false,
     warnings: [],
     source: {
@@ -351,10 +364,11 @@ test("captures concrete build-generated dynamic routes without links or a sitema
       added: 3,
       parameterized: ["/orders/[id]", "/products/[slug]"],
       generated: 2,
-      unresolved: ["/orders/[id]"],
+      runtime: 1,
+      unresolved: [],
     },
   });
-  assert.equal(report.shots.length, 12);
+  assert.equal(report.shots.length, 15);
   for (const path of pages.keys()) {
     const shots = report.shots.filter(({ url }) => new URL(url).pathname === path);
     assert.deepEqual(
@@ -363,6 +377,97 @@ test("captures concrete build-generated dynamic routes without links or a sitema
     );
     assert.ok(shots.every(({ status, file }) => status === "ok" && file && existsSync(file)));
   }
+});
+
+test("captures live dynamic records in Chromium without a build, links, or a route index", async (t) => {
+  const project = writeProject(t, "next", [
+    "app/page.tsx",
+    "app/products/[slug]/page.tsx",
+    "app/orders/[id]/page.tsx",
+    "app/private/[id]/page.tsx",
+  ]);
+  const products = Array.from({ length: 2 }, () => ({ slug: randomUUID() }));
+  const order = { url: `/orders/${randomUUID()}` };
+  const expected = ["/", ...products.map(({ slug }) => `/products/${slug}`), order.url];
+  const requests: string[] = [];
+  const server = createServer((request, response) => {
+    const path = request.url ?? "";
+    requests.push(path);
+    if (path === "/api/v1/products" || path === "/api/dashboard") {
+      response.setHeader("Content-Type", "application/json");
+      response.end(
+        JSON.stringify(
+          path === "/api/v1/products"
+            ? { data: { items: [...products, { slug: "../escape" }] } }
+            : {
+                data: [
+                  order,
+                  { href: "/orders/[id]" },
+                  { href: "https://outside.invalid/orders/wrong" },
+                  { id: "unrelated" },
+                ],
+              },
+        ),
+      );
+      return;
+    }
+    response.statusCode = expected.includes(path) ? 200 : 404;
+    response.setHeader("Content-Type", "text/html");
+    const fetchData =
+      path === "/"
+        ? `<script>for (const endpoint of ['/api/v1/products', '/api/dashboard']) fetch(endpoint).then(response => response.json());</script>`
+        : "";
+    response.end(
+      `<!doctype html><meta name="viewport" content="width=device-width"><h1>Live screen</h1>${fetchData}`,
+    );
+  });
+  await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+  t.after(() => new Promise<void>((closed) => server.close(() => closed())));
+
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const result = await execFileAsync(
+    process.execPath,
+    [
+      script,
+      `http://127.0.0.1:${address.port}`,
+      "-",
+      join(project, "out"),
+      "--project-root",
+      project,
+    ],
+    { timeout: 60_000 },
+  );
+
+  const report = parseReport(result.stdout);
+  assert.deepEqual(report.discovery, {
+    added: 4,
+    limitReached: false,
+    warnings: [],
+    source: {
+      frameworks: ["next"],
+      added: 0,
+      parameterized: ["/orders/[id]", "/private/[id]", "/products/[slug]"],
+      generated: 0,
+      runtime: 3,
+      unresolved: ["/private/[id]"],
+    },
+  });
+  assert.equal(report.shots.length, 12);
+  assert.equal(new Set(report.shots.map(({ file }) => file)).size, 12);
+  for (const path of expected) {
+    const shots = report.shots.filter(({ url }) => new URL(url).pathname === path);
+    assert.deepEqual(
+      shots.map(({ viewport }) => viewport),
+      ["mobile", "tablet", "desktop"],
+    );
+    assert.ok(shots.every(({ status, file }) => status === "ok" && file && existsSync(file)));
+  }
+  assert.ok(!existsSync(join(project, ".next")));
+  assert.ok(
+    requests.includes("/sitemap.xml") && requests.includes("/.well-known/screen-sheet.json"),
+  );
+  assert.ok(!requests.includes("/escape"));
 });
 
 test("matches only concrete dynamic page paths in rendered HTML output", (t) => {

@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import type { Browser, BrowserContextOptions, Page } from "playwright";
 import { screenUrl, sitemapScreens } from "./discovery.mts";
 import { generatedRoutes } from "./generated-routes.mts";
+import { runtimeRoutes } from "./runtime-routes.mts";
 import { sourceRoutes } from "./source-routes.mts";
 
 type Size = [number, number];
@@ -56,6 +57,7 @@ type DiscoveryReport = {
     added: number;
     parameterized: string[];
     generated: number;
+    runtime: number;
     unresolved: string[];
   };
 };
@@ -241,6 +243,7 @@ async function capture(
   file: string,
   allowActions: boolean,
   onLinks?: (page: Page) => Promise<void>,
+  observeRuntime?: (page: Page) => () => Promise<void>,
 ): Promise<Shot> {
   const [name, [width, height]] = viewport;
   const shot = { screen: screen.label, viewport: name, url };
@@ -260,6 +263,7 @@ async function capture(
   try {
     const page = await context.newPage();
     page.setDefaultTimeout(10_000);
+    const collectRuntime = observeRuntime?.(page);
 
     page.on("console", (message) => {
       if (message.type() !== "error") return;
@@ -289,6 +293,7 @@ async function capture(
       animations: "disabled",
       caret: "hide",
     });
+    if (!response || response.ok()) await collectRuntime?.();
 
     const httpStatus = response?.status() ?? null;
     const issues = collectIssues(httpStatus, screen, overflow, pageErrors);
@@ -430,6 +435,15 @@ async function main() {
       discovery.added++;
     };
 
+    const runtime =
+      source?.parameterized.length && generated
+        ? runtimeRoutes(start, source.parameterized, generated.matches, (url) => {
+            const before = discovery.added;
+            add(url);
+            if (discovery.source) discovery.source.runtime += discovery.added - before;
+          })
+        : undefined;
+
     const onLinks = async (page: Page) => {
       if (!screenUrl(page.url(), start)) return;
       const links = await page
@@ -464,9 +478,11 @@ async function main() {
           added: discovery.added - before,
           parameterized: source.parameterized,
           generated: discovery.added - beforeGenerated,
+          runtime: 0,
           unresolved: [],
         };
       }
+      await runtime?.index(browser, plan.context);
     }
     if (!plan.screens.length) throw new Error("Discovery found no screen URLs");
 
@@ -497,6 +513,7 @@ async function main() {
             join(outDir, filename),
             allowActions,
             plan.discover ? onLinks : undefined,
+            runtime?.observe,
           ),
         );
       }
