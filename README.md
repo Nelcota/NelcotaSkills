@@ -63,4 +63,4 @@ npm run check
 
 [MIT](LICENSE) © Nelcota
 
-Nelcota Gridlines is derived from [pritamux/gridlines](https://github.com/pritamux/gridlines) by Pritam Paul and incorporates the spacing check proposed by [emanuelsc3s in PR #3](https://github.com/pritamux/gridlines/pull/3). See the [original MIT notice](nelcota-gridlines/LICENSE).
+Nelcota Gridlines is derived from [pritamux/gridlines](https://github.com/pritamux/gridlines) by Pritam Paul. See the [original MIT notice](nelcota-gridlines/LICENSE).
