@@ -7,45 +7,16 @@ const htmlOutputs: Readonly<Record<string, string>> = {
   "@sveltejs/kit": ".svelte-kit/output/prerendered/pages",
 };
 
-type SourceRoutes = { frameworks: string[]; paths: string[]; parameterized: string[] };
-
-function concretePath(path: string) {
-  if (!/^\/(?!\/)/.test(path) || /[\\?#]/.test(path)) return;
-  try {
-    const decoded = decodeURI(path);
-    if (/[\[\]\\]/.test(decoded)) return;
-    return decoded.replace(/\/$/, "") || "/";
-  } catch {
-    return;
-  }
-}
-
-export function routePattern(path: string) {
-  const segments = path.slice(1).split("/");
-  const expression = segments.map((segment) => {
-    if (/^\[\[\.\.\..+\]\]$/.test(segment)) return "(?:/.+)?";
-    if (/^\[\[.+\]\]$/.test(segment)) return "(?:/[^/]+)?";
-    if (/^\[\.\.\..+\]$/.test(segment)) return "/.+";
-
-    const tokens = segment.split(/(\[\[[^\]]+\]\]|\[[^\]]+\])/);
-    return (
-      "/" +
-      tokens
-        .map((token, index) => {
-          if (index % 2 === 0) return RegExp.escape(token);
-          return token.startsWith("[[") ? "[^/]*" : "[^/]+";
-        })
-        .join("")
-    );
-  });
-  return new RegExp(`^${expression.join("")}/?$`);
-}
+type BuildSources = {
+  frameworks: readonly string[];
+  parameterized: readonly string[];
+};
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function nextBuildPaths(root: string, patterns: string[]) {
+function nextBuildPaths(root: string, patterns: readonly string[]) {
   const manifest = join(root, ".next", "prerender-manifest.json");
   if (!existsSync(manifest)) return [];
 
@@ -74,24 +45,14 @@ function* htmlBuildPaths(directory: string, parent: string[] = []): Generator<st
   }
 }
 
-export function generatedRoutes(root: string, source: SourceRoutes) {
-  const patterns = source.parameterized.map((pattern) => ({
-    pattern,
-    matcher: routePattern(pattern),
-  }));
-  const staticPaths = new Set(source.paths.map(concretePath));
-  const dynamicPath = (path: string) => {
-    const value = concretePath(path);
-    return value && !staticPaths.has(value) ? value : undefined;
-  };
-  const matches = (candidate: string) => {
-    const path = dynamicPath(candidate);
-    return path !== undefined && patterns.some(({ matcher }) => matcher.test(path));
-  };
-
+export function generatedRoutes(
+  root: string,
+  source: BuildSources,
+  matches: (path: string) => boolean,
+) {
   const paths = new Set<string>();
   const warnings: string[] = [];
-  for (const framework of patterns.length ? source.frameworks : []) {
+  for (const framework of source.parameterized.length ? source.frameworks : []) {
     try {
       const output = htmlOutputs[framework];
       const directory = output && join(root, output);
@@ -114,12 +75,5 @@ export function generatedRoutes(root: string, source: SourceRoutes) {
   return {
     paths: [...paths].sort(),
     warnings,
-    matches,
-    unmatched(captured: string[]) {
-      const paths = captured.map(dynamicPath).filter((path) => path !== undefined);
-      return patterns
-        .filter(({ matcher }) => !paths.some((path) => matcher.test(path)))
-        .map(({ pattern }) => pattern);
-    },
   };
 }

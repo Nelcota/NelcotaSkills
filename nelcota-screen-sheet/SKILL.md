@@ -5,13 +5,11 @@ description: Discover and capture the screens of a web app at phone, tablet, and
 
 # Nelcota Screen Sheet
 
-Show the whole interface at once. One image with every screen at every size reveals what checking one page at a time misses: a screen aligned differently from its siblings, a breakpoint that leaves the tablet layout empty, a state that was never designed.
-
-The script takes the screenshots, builds the sheets and flags what it can measure. Then look at every sheet yourself, because most problems are only visible in the picture.
+Capture discoverable routes and planned states across viewports, then review the contact sheets for layout and state differences. Use the coverage manifest to verify what was captured and identify gaps.
 
 ## Map the screens
 
-1. Use discovery to follow internal links across viewports, read the sitemap, and scan supported project source. Dynamic pages can be recovered from live app data or a matching build. Check `discovery.source.unresolved` for patterns with no matching capture and reconcile the result with the project's route inventory. Include the error page with `expectStatus: 404`.
+1. Use discovery to follow internal links across viewports, read the sitemap, and scan supported project source. Dynamic pages can be recovered from live app data or a matching build. Reconcile the captured instances with the project's route inventory. Include the error page with `expectStatus: 404`.
 2. Include distinct screens and states within a route, such as tabs without URLs, modal steps, validation errors, empty lists, and confirmations. Use a URL or fixture when available. Use `click` when the state needs an interaction.
 3. Use an existing Playwright session for signed-in screens or have the user sign in and save a session with `npx playwright codegen --save-storage=state.json <url>`. Run a plan for each relevant role. Keep session files out of version control.
 4. Use the project's breakpoints when they differ from the defaults of 390, 768, and 1440 px wide. Add sizes around breakpoints where the layout changes.
@@ -26,13 +24,13 @@ node scripts/sheet.mts http://localhost:3000 - out/screens
 
 Use a [plan with `"discover": true`](references/execution.md) to combine discovery with explicit screens, session settings, and custom viewports.
 
-`--allow-actions` lets the script click. A click can submit a form or change data, so use it only on a local or test environment. Screens with `click` are skipped without the flag.
+`--allow-actions` lets the script click. Use a selector that matches exactly one element and run actions on a local or test environment. States with `click` are skipped without the flag. Use `--require-coverage` when missing captures or unresolved route patterns must fail the run.
 
 Write output to a temporary or ignored folder. The screenshots can show user data and should not be committed.
 
 ## Review
 
-The JSON report flags horizontal overflow (with the innermost elements that cross the edge), unexpected HTTP status, console errors and page errors. Exit code `1` means at least one screen has an issue or failed.
+The JSON report flags horizontal overflow, unexpected HTTP status, and browser errors. Read `coverage.json` for the requested, captured, and missing screen/viewport pairs, their discovery origins, and any limits or unresolved patterns.
 
 Then open each `sheet-N.png` and read it row by row. Compare each screen with its siblings and each size with the others:
 

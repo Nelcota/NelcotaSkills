@@ -1,12 +1,23 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmdirSync, unlinkSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmdirSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import type { Page } from "playwright";
+import { compareManifests } from "../nelcota-gridlines/scripts/comparison.mts";
+import type { ViewportReport } from "../nelcota-gridlines/scripts/comparison.mts";
 import { probeSource } from "../nelcota-gridlines/scripts/probe.mts";
 import type { GridlinesOptions, GridlinesReport } from "../nelcota-gridlines/scripts/probe.mts";
 
@@ -23,6 +34,42 @@ test("alignment in Chromium", async (t) => {
   t.after(() => browser.close());
 
   const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+
+  await t.test("draws on the HTML root when the body is missing", async () => {
+    await load(page, "<main><p>First row</p><p>Second row</p></main>");
+
+    await page.evaluate(() => {
+      const main = document.querySelector("main");
+      if (!main) throw new Error("Missing test container");
+
+      document.documentElement.append(main);
+      document.body.remove();
+    });
+
+    assert.equal(await page.evaluate(() => document.body), null);
+    const [report] = await measure(page, { containers: "main" });
+
+    assert.equal(report?.rows.length, 2);
+    assert.ok(await page.locator("html > [data-gridline]").count());
+  });
+
+  await t.test("rejects null options at the browser boundary", async () => {
+    await load(page, "<nav><p>First row</p><p>Second row</p></nav>");
+    const cases = [
+      [null, /Gridlines options must be an object/],
+      [{ draw: null }, /Gridlines draw option must be a boolean/],
+      [{ containers: null }, /Gridlines containers option must be a selector string/],
+    ] as const;
+
+    for (const [options, message] of cases) {
+      await assert.rejects(
+        page.evaluate((input) => {
+          Reflect.apply(window.__gridlines, window, [input]);
+        }, options),
+        message,
+      );
+    }
+  });
 
   await t.test(
     "discovers native dialogs and paints the guides over a transformed modal",
@@ -165,6 +212,50 @@ test("headless audit warns about unmatched spacing rules and still measures vali
   );
 });
 
+test("headless audit identifies a prep module with a null default export", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "gridlines-prep-"));
+  const prep = join(folder, "prep.mts");
+  const output = join(folder, "out");
+  writeFileSync(prep, "export default null;\n");
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+
+  const audit = fileURLToPath(new URL("../nelcota-gridlines/scripts/audit.mts", import.meta.url));
+  const result = spawnSync(process.execPath, [audit, "about:blank", output, "800", prep], {
+    encoding: "utf8",
+    timeout: 30_000,
+    env: { ...process.env, SETTLE_MS: "0" },
+  });
+
+  assert.ifError(result.error);
+  assert.equal(result.status, 1);
+  assert.ok(result.stderr.includes(`Expected a default-exported function in prep module: ${prep}`));
+  assert.equal(existsSync(output), false);
+});
+
+test("headless audit measures and captures standalone SVG", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "gridlines-svg-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+
+  const svg = join(folder, "diagram.svg");
+  writeFileSync(svg, `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="300">
+    <text x="24" y="54">First row</text>
+    <text x="24" y="130">Second row</text>
+  </svg>`);
+
+  const audit = fileURLToPath(new URL("../nelcota-gridlines/scripts/audit.mts", import.meta.url));
+  const output = join(folder, "out");
+  const result = spawnSync(process.execPath, [audit, pathToFileURL(svg).href, output, "800"], {
+    encoding: "utf8",
+    timeout: 30_000,
+    env: { ...process.env, CONTAINERS: "svg", SETTLE_MS: "0", SPACING: "", TAG: "" },
+  });
+
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Measured 2 alignment rows/);
+  assert.ok(existsSync(join(output, "diagram-svg-800.png")));
+});
+
 test("the headless audit distinguishes empty, clean and strict deviation results", (t) => {
   const output = mkdtempSync(join(tmpdir(), "gridlines-status-"));
   t.after(() => {
@@ -199,6 +290,11 @@ test("the headless audit distinguishes empty, clean and strict deviation results
   assert.equal(clean.status, 0, clean.stderr);
   assert.match(clean.stdout, /Measured 2 alignment rows and 0 gaps\. Deviations: 0/);
 
+  const unmatched = run("unmatched", "#target", '[{"selector":"#missing","row":1}]', true);
+  assert.equal(unmatched.status, 1);
+  assert.match(unmatched.stderr, /SPACING selector matched no containers: #missing/);
+  assert.match(unmatched.stdout, /Deviations: 0/);
+
   const spacing = JSON.stringify([{ selector: "#target", row: 1 }]);
   const auditOnly = run("audit", "#target", spacing);
   assert.equal(auditOnly.status, 0, auditOnly.stderr);
@@ -207,4 +303,116 @@ test("the headless audit distinguishes empty, clean and strict deviation results
   const strict = run("strict", "#target", spacing, true);
   assert.equal(strict.status, 1);
   assert.match(strict.stdout, /Deviations: [1-9]/);
+});
+
+test("strict mode ignores the audited page's console warnings", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "gridlines-page-warnings-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+
+  const page = join(folder, "example.html");
+  writeFileSync(page, `<!doctype html>
+    <main><p>First row</p><p>Second row</p></main>
+    <script>
+      const main = document.querySelector("main");
+      const measure = main.getBoundingClientRect.bind(main);
+      main.getBoundingClientRect = () => {
+        console.warn("[gridlines] message from the audited page");
+        return measure();
+      };
+    </script>`);
+
+  const audit = fileURLToPath(new URL("../nelcota-gridlines/scripts/audit.mts", import.meta.url));
+  const result = spawnSync(
+    process.execPath,
+    [audit, pathToFileURL(page).href, join(folder, "out"), "800", "--strict"],
+    {
+      encoding: "utf8",
+      timeout: 30_000,
+      env: { ...process.env, CONTAINERS: "main", SETTLE_MS: "0", SPACING: "" },
+    },
+  );
+
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.match(result.stdout, /Measured 2 alignment rows and 0 gaps\. Deviations: 0/);
+});
+
+test("compares responsive plans and reports a regression only on the affected viewport", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "gridlines-comparison-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+
+  const page = join(folder, "cards.html");
+  const plan = join(folder, "plan.json");
+  writeFileSync(plan, JSON.stringify({
+    containers: "#cards",
+    spacing: [{ selector: "#cards", row: 12 }],
+    viewports: { phone: { width: 390, height: 844 }, desktop: { width: 1000 } },
+  }));
+
+  const audit = fileURLToPath(new URL("../nelcota-gridlines/scripts/audit.mts", import.meta.url));
+  const compare = fileURLToPath(new URL("../nelcota-gridlines/scripts/compare.mts", import.meta.url));
+
+  function capture(output: string, mobileGap: number, desktopGap: number) {
+    writeFileSync(page, `<!doctype html>
+      <style>
+        #cards { display: flex; flex-direction: column; gap: ${mobileGap}px; }
+        @media (min-width: 700px) { #cards { gap: ${desktopGap}px; } }
+      </style>
+      <main id="cards"><article>One</article><article>Two</article></main>`);
+
+    const result = spawnSync(
+      process.execPath,
+      [audit, pathToFileURL(page).href, output, "--plan", plan],
+      { encoding: "utf8", timeout: 30_000, env: { ...process.env, SETTLE_MS: "0", TAG: "" } },
+    );
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(existsSync(join(output, "cards-html-phone-390x844.png")));
+    assert.ok(existsSync(join(output, "cards-html-desktop-1000x900.json")));
+    return join(output, "gridlines.json");
+  }
+
+  const before = capture(join(folder, "before"), 12, 20);
+  const after = capture(join(folder, "after"), 20, 12);
+  const result = spawnSync(process.execPath, [compare, before, after], {
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  const { comparisons, missingInBefore, missingInAfter, unmeasured, incomplete } = JSON.parse(result.stdout);
+  assert.deepEqual([missingInBefore, missingInAfter, unmeasured, incomplete], [[], [], [], []]);
+  assert.equal(comparisons[0].name, "phone");
+  assert.deepEqual(comparisons[0].added.map(({ changePx }: { changePx: number }) => changePx), [8]);
+  assert.deepEqual(comparisons[0].resolved, []);
+  assert.equal(comparisons[1].name, "desktop");
+  assert.deepEqual(comparisons[1].resolved.map(({ changePx }: { changePx: number }) => changePx), [8]);
+  assert.deepEqual(comparisons[1].added, []);
+});
+
+test("comparison separates an unmatched selector from a resolved deviation", () => {
+  const baseline: ViewportReport = {
+    name: "desktop",
+    width: 1440,
+    height: 900,
+    report: "desktop.json",
+    screenshot: "desktop.png",
+    measured: 2,
+    diagnostics: [],
+    deviations: [{ key: "cards-gap", location: "Cards", changePx: 8 }],
+  };
+  const changed: ViewportReport = {
+    ...baseline,
+    measured: 1,
+    diagnostics: ["[gridlines] SPACING selector matched no containers: .cards"],
+    deviations: [],
+  };
+  const comparison = compareManifests([baseline], [changed]);
+
+  assert.deepEqual(comparison.comparisons, []);
+  assert.deepEqual(comparison.incomplete, [{
+    name: "desktop", width: 1440, height: 900, before: [], after: changed.diagnostics,
+  }]);
 });

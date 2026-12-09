@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium } from "playwright";
+import { renderToolbarAudit } from "../nelcota-design-system-audit/examples/react-toolbar.mts";
 
 test("the filter panel example traces token, breakpoint and variant changes", async (t) => {
   const executablePath = process.env.CHROMIUM_PATH;
@@ -41,4 +42,43 @@ test("the filter panel example traces token, breakpoint and variant changes", as
     (await measure()).map(({ gap }) => gap),
     ["8px", "12px"],
   );
+});
+
+test("the React example preserves state while replacing the override with a shared variant", async (t) => {
+  const executablePath = process.env.CHROMIUM_PATH;
+  const browser = await chromium.launch(executablePath ? { executablePath } : {});
+  t.after(() => browser.close());
+
+  const page = await browser.newPage({ viewport: { width: 1024, height: 768 } });
+  await page.setContent(renderToolbarAudit());
+  const read = () => page.locator("[data-example]").evaluateAll((toolbars) =>
+    toolbars.map((toolbar) => {
+      const button = toolbar.querySelector<HTMLButtonElement>("button:last-child");
+      if (!button) throw new Error("Missing Export button");
+
+      return {
+        key: toolbar.getAttribute("data-example"),
+        inset: getComputedStyle(button).paddingInlineStart,
+        gap: getComputedStyle(toolbar).columnGap,
+        background: getComputedStyle(button).backgroundColor,
+        disabled: button.disabled,
+        busy: button.getAttribute("aria-busy"),
+      };
+    }),
+  );
+
+  const baseline = await read();
+  assert.equal(baseline.length, 6);
+  assert.ok(baseline.every(({ inset, gap }) => inset === "12px" && gap === "12px"));
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => document.documentElement.style.setProperty("--space-3", "20px"));
+
+  const changed = await read();
+  assert.ok(changed.every(({ gap }) => gap === "20px"));
+  assert.deepEqual(changed.map(({ inset }) => inset), ["12px", "20px", "12px", "20px", "12px", "20px"]);
+  assert.ok(changed.filter(({ key }) => key?.startsWith("after-"))
+    .every(({ background }) => background === "rgb(230, 238, 248)"));
+  assert.deepEqual(changed.map(({ disabled }) => disabled), [false, false, true, true, true, true]);
+  assert.deepEqual(changed.map(({ busy }) => busy), [null, null, null, null, "true", "true"]);
 });

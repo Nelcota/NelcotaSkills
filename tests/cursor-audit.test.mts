@@ -8,16 +8,37 @@ import type { TestContext } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { renderControls } from "../nelcota-cursor-audit/examples/controls.mts";
 import type { CursorPlan, PointResult } from "../nelcota-cursor-audit/scripts/audit.mts";
+import { classifyInspection } from "../nelcota-cursor-audit/scripts/inspection.mts";
+import type { PointerHit } from "../nelcota-cursor-audit/scripts/inspection.mts";
 
 const skill = new URL("../nelcota-cursor-audit/", import.meta.url);
 const script = fileURLToPath(new URL("scripts/audit.mts", skill));
 const plan = new URL("examples/controls.json", skill);
 const readPlan = (): CursorPlan => JSON.parse(readFileSync(plan, "utf8"));
 
+test("classifies cursor samples without Playwright", () => {
+  const point = { x: 10, y: 20 };
+  const hit: PointerHit = {
+    cursor: "pointer",
+    target: { tag: "button", id: null },
+    withinSelector: true,
+    disabled: null,
+  };
+  const covered = { ...hit, withinSelector: false };
+  const iframe = { ...hit, target: { tag: "iframe", id: null } };
+
+  assert.equal(classifyInspection(null, point).reasonCode, "no-hit");
+  assert.equal(classifyInspection(covered, point).reasonCode, "covered");
+  assert.equal(classifyInspection(covered, point, "pointer", false).status, "match");
+  assert.equal(classifyInspection(iframe, point).reasonCode, "iframe-content");
+  assert.equal(classifyInspection(hit, point).status, "observed");
+  assert.equal(classifyInspection(hit, point, "grab").status, "mismatch");
+});
+
 function runAudit(
   t: TestContext,
-  value: CursorPlan,
-  options: { html?: string; allowDrag?: boolean } = {},
+  value: CursorPlan & { discovery?: unknown },
+  options: { html?: string; allowDrag?: boolean; discover?: boolean } = {},
 ) {
   const folder = mkdtempSync(join(tmpdir(), "nelcota-cursor-test-"));
   const planFile = join(folder, "plan.json");
@@ -32,16 +53,51 @@ function runAudit(
     rmdirSync(folder);
   });
   const example = pathToFileURL(exampleFile);
-  const flags = options.allowDrag ? ["--allow-drag"] : [];
+  const flags = [
+    ...(options.allowDrag ? ["--allow-drag"] : []),
+    ...(options.discover ? ["--discover"] : []),
+  ];
   const result = spawnSync(process.execPath, [script, example.href, planFile, ...flags], {
     encoding: "utf8",
     timeout: 30_000,
   });
   assert.ifError(result.error);
   assert.equal(result.stderr, "");
-  const { checks }: { checks: PointResult[] } = JSON.parse(result.stdout);
-  return { code: result.status, checks };
+  const { checks, discovery }: {
+    checks: PointResult[];
+    discovery?: { controls: number; truncated: boolean; plan: CursorPlan };
+  } = JSON.parse(result.stdout);
+  return { code: result.status, checks, discovery };
 }
+
+test("discovers action, icon, disabled control and static card samples without clicking", (t) => {
+  const plan = {
+    viewport: { width: 800, height: 600 },
+    checks: [{ selector: "#clicks", expect: "default" }],
+    discovery: { expect: { button: "pointer", surface: "default", disabled: "not-allowed" } },
+  };
+  const { code, checks, discovery } = runAudit(t, plan, {
+    discover: true,
+    html: `<!doctype html>
+      <article style="width:360px;height:120px;cursor:default">
+        <button id="details" style="cursor:pointer" onclick="document.querySelector('#clicks').style.cursor='wait'">
+          <svg width="16" height="16" aria-hidden="true"><rect width="16" height="16"/></svg>Details
+        </button>
+      </article>
+      <button id="disabled" disabled style="cursor:not-allowed">Unavailable</button>
+      <p id="clicks" style="cursor:default">No click</p>`,
+  });
+
+  assert.equal(code, 0);
+  assert.equal(discovery?.controls, 2);
+  assert.equal(discovery.truncated, false);
+  assert.ok(discovery.plan.checks.some(({ label }) => label?.endsWith("· icon")));
+  assert.ok(checks.some(({ label, hover }) =>
+    label.endsWith("· surrounding card") && hover?.cursor === "default"));
+  assert.ok(checks.some(({ selector, hover }) =>
+    selector === "#disabled" && hover?.disabled === "native" && hover.status === "match"));
+  assert.equal(checks[0]?.hover?.cursor, "default");
+});
 
 test("measures the internal action, disabled button and handle without pressing or clicking", (t) => {
   const value = readPlan();

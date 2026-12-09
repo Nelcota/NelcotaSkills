@@ -23,7 +23,7 @@ For editing surfaces, check the active mode. A canvas can use `crosshair` in dra
 
 ## Verify in the browser
 
-Use [`scripts/audit.mts`](scripts/audit.mts) to repeat measurements in Chromium. Provide a URL and a JSON plan with sample points and explicit expectations. By default, the probe moves the mouse without pressing any buttons. See [how to run the audit and interpret the report](references/playwright.md).
+Use [`scripts/audit.mts`](scripts/audit.mts) to repeat measurements in Chromium. Start with `- --discover` to sample visible controls and nearby static card regions, or supply a JSON plan for known controls and states. Apply the project's cursor conventions to assertions and leave uncertain points as observations. By default, the probe moves the mouse without pressing any buttons. See [how to run the audit and interpret the report](references/playwright.md).
 
 1. Move the pointer over the control, its label, its icon, and the edges of the actionable area. Check the surrounding area where the action stops responding. Include nested actions and overlays in lists, cards, and menus.
 2. Inspect the element under the point, the computed `cursor`, and the winning declaration in the Styles panel. If the cursor changes within a control, check inheritance, descendants, pseudo-elements, and overlapping layers.

@@ -106,22 +106,35 @@ Pass dependencies as parameters. Keep containers, decorators, and `reflect-metad
 
 ```ts
 // Ports describe what the use case needs.
-type Deps = {
-  orders: { save(o: Order): Promise<void>; byId(id: OrderId): Promise<Order | undefined> };
+type PlaceOrderDependencies = {
+  orders: {
+    save(order: Order): Promise<void>;
+    byId(id: OrderId): Promise<Order | undefined>;
+  };
   clock: { now(): Temporal.Instant };
-  events: { publish(e: DomainEvent): Promise<void> };
+  events: { publish(event: DomainEvent): Promise<void> };
 };
 
-export const makePlaceOrder = ({ orders, clock, events }: Deps) =>
-  async (id: OrderId) => {
+export function makePlaceOrder({ orders, clock, events }: PlaceOrderDependencies) {
+  return async function placeOrder(id: OrderId) {
     const order = await orders.byId(id);
-    if (!order) throw new NotFoundError("Order", id);
-    if (order.status !== "draft") return err({ type: "not_draft", status: order.status } as const);
+
+    if (!order) {
+      throw new NotFoundError("Order", id);
+    }
+
+    if (order.status !== "draft") {
+      return err({ type: "not_draft", status: order.status } as const);
+    }
+
     const placed = place(order, clock.now());
+
     await orders.save(placed);
     await events.publish({ type: "order:placed", orderId: id });
+
     return ok(placed);
   };
+}
 
 // The composition root (main.ts) knows the concrete implementations.
 const placeOrder = makePlaceOrder({ orders: pgOrders(db), clock: systemClock, events: bus });
@@ -134,15 +147,27 @@ A nonexistent order throws because the caller supplied an invalid ID. An order i
 ```ts
 // Combine timeout and cancellation.
 async function fetchJson(url: string, { signal }: { signal?: AbortSignal } = {}) {
-  const res = await fetch(url, {
-    signal: AbortSignal.any([AbortSignal.timeout(5_000), ...(signal ? [signal] : [])]),
+  const signals = [AbortSignal.timeout(5_000)];
+
+  if (signal) {
+    signals.push(signal);
+  }
+
+  const response = await fetch(url, {
+    signal: AbortSignal.any(signals),
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status} em ${url}`);
-  return (await res.json()) as unknown; // Validate the result before use.
+
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status} for ${url}`);
+  }
+
+  const payload: unknown = await response.json();
+  return payload; // Validate the result before use.
 }
 
 // Run concurrently and collect failures.
-const results = await Promise.allSettled(urls.map((u) => fetchJson(u)));
+const requests = urls.map((url) => fetchJson(url));
+const results = await Promise.allSettled(requests);
 
 // Create a promise that can be resolved externally.
 const { promise, resolve, reject } = Promise.withResolvers<string>();

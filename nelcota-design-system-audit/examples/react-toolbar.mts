@@ -1,0 +1,130 @@
+import { writeFileSync } from "node:fs";
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+type ActionState = "ready" | "disabled" | "loading";
+type ButtonProps = {
+  label: string;
+  intent?: "primary" | "secondary";
+  size?: "regular" | "compact";
+  state?: ActionState;
+  className?: string;
+};
+
+function Button({
+  label,
+  intent = "primary",
+  size = "regular",
+  state = "ready",
+  className = "",
+}: ButtonProps) {
+  const busy = state === "loading";
+
+  return h("button", {
+    type: "button",
+    className: `button ${className}`.trim(),
+    "data-intent": intent,
+    "data-size": size,
+    "aria-busy": busy || undefined,
+    disabled: state !== "ready",
+  }, busy ? "Exporting…" : label);
+}
+
+function ExportAction({ state, fixed }: { state: ActionState; fixed: boolean }) {
+  return h(Button, {
+    label: "Export",
+    state,
+    intent: fixed ? "secondary" : "primary",
+    size: fixed ? "compact" : "regular",
+    className: fixed ? "" : "screen-export",
+  });
+}
+
+function Example({ state, fixed }: { state: ActionState; fixed: boolean }) {
+  const phase = fixed ? "after" : "before";
+  const label = `${phase}-${state}`;
+
+  return h("section", { "aria-labelledby": label },
+    h("h2", { id: label }, `${fixed ? "After" : "Before"} · ${state}`),
+    h("div", { className: "toolbar", "data-example": label },
+      h(Button, { label: "Apply filters" }),
+      h(ExportAction, { state, fixed }),
+    ),
+  );
+}
+
+const styles = `
+@layer theme, components, screen;
+@layer theme {
+  :root {
+    --space-3: 12px;
+    --space-4: 16px;
+    --toolbar-action-gap: var(--space-3);
+    --button-compact-inset: var(--space-3);
+    --button-regular-inset: var(--space-4);
+    --action-primary-bg: #214784;
+    --action-primary-fg: #fff;
+    --action-secondary-bg: #e6eef8;
+    --action-secondary-fg: #172943;
+  }
+}
+@layer components {
+  body { margin: 0; font: 1rem system-ui; color: #182535; background: #f3f6fa; }
+  main { max-width: 800px; margin: auto; padding: 24px; }
+  section { padding: 16px; background: #fff; border: 1px solid #d1dbe7; border-radius: 8px; }
+  h1 { margin-top: 0; }
+  h2 { margin: 0 0 12px; font-size: 1rem; }
+  .examples { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: var(--toolbar-action-gap); }
+  .button {
+    padding: 8px var(--button-regular-inset);
+    min-height: 40px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    color: var(--action-primary-fg);
+    background: var(--action-primary-bg);
+    font: inherit;
+  }
+  .button[data-size="compact"] { padding-inline: var(--button-compact-inset); }
+  .button[data-intent="secondary"] {
+    color: var(--action-secondary-fg);
+    background: var(--action-secondary-bg);
+  }
+  .button:disabled { opacity: 0.6; }
+  .button[aria-busy="true"] { border-style: dashed; }
+  @media (max-width: 640px) { .examples { grid-template-columns: minmax(0, 1fr); } }
+}
+@layer screen {
+  .screen-export { padding-inline: 12px; }
+}
+`;
+
+export function renderToolbarAudit(): string {
+  const states: ActionState[] = ["ready", "disabled", "loading"];
+  const examples = states.flatMap((state) => [
+    h(Example, { key: `before-${state}`, state, fixed: false }),
+    h(Example, { key: `after-${state}`, state, fixed: true }),
+  ]);
+
+  return "<!doctype html>" + renderToStaticMarkup(
+    h("html", { lang: "en" },
+      h("head", null,
+        h("meta", { charSet: "utf-8" }),
+        h("meta", { name: "viewport", content: "width=device-width, initial-scale=1" }),
+        h("title", null, "Export action audit"),
+        h("style", null, styles),
+      ),
+      h("body", null, h("main", null,
+        h("h1", null, "Export action audit"),
+        h("div", { className: "examples" }, examples),
+      )),
+    ),
+  );
+}
+
+if (import.meta.main) {
+  const output = process.argv[2];
+  if (!output) throw new Error("usage: node react-toolbar.mts <output.html>");
+
+  writeFileSync(output, renderToolbarAudit());
+}

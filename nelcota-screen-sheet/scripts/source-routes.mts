@@ -48,13 +48,28 @@ function projectFrameworks(root: string) {
   if (!existsSync(manifest)) return [];
 
   const value: unknown = JSON.parse(readFileSync(manifest, "utf8"));
-  if (!value || typeof value !== "object") return [];
 
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`Expected a JSON object in project manifest: ${manifest}`);
+  }
+
+  const entries: [string, unknown][] = Object.entries(value);
   const fields = ["dependencies", "devDependencies", "peerDependencies"];
-  const dependencies = Object.entries(value as Record<string, unknown>)
-    .filter(([key]) => fields.includes(key))
-    .flatMap(([, field]) => (field && typeof field === "object" ? Object.keys(field) : []));
-  return Object.keys(conventions).filter((name) => dependencies.includes(name));
+  const dependencies = new Set<string>();
+
+  for (const [key, field] of entries) {
+    if (!fields.includes(key)) continue;
+
+    if (field === null || typeof field !== "object" || Array.isArray(field)) {
+      throw new Error(`Expected a JSON object for "${key}" in project manifest: ${manifest}`);
+    }
+
+    for (const name of Object.keys(field)) {
+      dependencies.add(name);
+    }
+  }
+
+  return Object.keys(conventions).filter((name) => dependencies.has(name));
 }
 
 function* pageSegments(
