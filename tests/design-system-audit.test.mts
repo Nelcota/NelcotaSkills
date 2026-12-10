@@ -1,7 +1,25 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { chromium } from "playwright";
 import { renderToolbarAudit } from "../nelcota-design-system-audit/examples/react-toolbar.mts";
+
+test("the installed React example uses the working project's dependencies", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "nelcota-react-audit-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const script = join(folder, "react-toolbar.mts");
+  const output = join(folder, "toolbar.html");
+  copyFileSync(new URL("../nelcota-design-system-audit/examples/react-toolbar.mts", import.meta.url), script);
+  const result = spawnSync(process.execPath, [script, output], {
+    encoding: "utf8", env: { ...process.env, REACT_DIR: "" }, timeout: 15_000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(output, "utf8"), renderToolbarAudit());
+});
 
 test("the filter panel example traces token, breakpoint and variant changes", async (t) => {
   const executablePath = process.env.CHROMIUM_PATH;

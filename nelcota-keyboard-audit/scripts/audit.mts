@@ -34,7 +34,11 @@ async function main() {
     page.setDefaultTimeout(plan.timeoutMs);
     await page.goto(target.href, { waitUntil: "load", timeout: 30_000 });
     const audit = await auditModal(page, plan, { outDir, captureFocus: values["capture-focus"] ?? false });
-    const report = { url: target.href, ...audit };
+    const report = {
+      url: target.href,
+      ...audit,
+      focusVisibility: { status: "manual-review-required", screenshotsEnabled: values["capture-focus"] ?? false },
+    };
     const json = JSON.stringify(report, null, 2);
 
     writeFileSync(join(outDir, "keyboard-audit.json"), `${json}\n`);

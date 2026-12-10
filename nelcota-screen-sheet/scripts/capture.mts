@@ -21,6 +21,7 @@ export type Shot = {
   viewport: string;
   url: string;
   finalUrl?: string;
+  expectedUrl?: string;
   file: string | null;
   status: "ok" | "issues" | "skipped" | "failed";
   httpStatus?: number | null;
@@ -97,7 +98,10 @@ function collectIssues(
   return [...issues, ...pageErrors];
 }
 
-async function prepareScreen(page: Page, screen: Screen): Promise<void> {
+async function prepareScreen(page: Page, screen: Screen, url: string, expectedUrl: string): Promise<void> {
+  const startUrl = page.url();
+  if (startUrl !== url && startUrl !== expectedUrl) return;
+
   if (screen.click) {
     await page.locator(screen.click).click();
     await settle(page);
@@ -110,6 +114,7 @@ async function capture(
   plan: Plan,
   screen: Screen,
   url: string,
+  expectedUrl: string,
   viewport: Viewport,
   file: string,
   allowActions: boolean,
@@ -150,10 +155,11 @@ async function capture(
     const response = await page.goto(url, { waitUntil: "load" });
     await settle(page);
 
-    await prepareScreen(page, screen);
+    await prepareScreen(page, screen, url, expectedUrl);
 
     const finalUrl = page.url();
-    const canDiscover = !response || response.ok();
+    const unexpectedDestination = finalUrl !== expectedUrl;
+    const canDiscover = !unexpectedDestination && (!response || response.ok());
 
     if (canDiscover) await hooks.onLinks?.(page);
 
@@ -169,9 +175,13 @@ async function capture(
 
     const httpStatus = response?.status() ?? null;
     const issues = collectIssues(httpStatus, screen, overflow, pageErrors);
+    if (unexpectedDestination) {
+      issues.unshift(`Unexpected destination: ${finalUrl} (expected ${expectedUrl})`);
+    }
     return {
       ...shot,
       ...(finalUrl !== url && { finalUrl }),
+      ...(unexpectedDestination && { expectedUrl }),
       file,
       status: issues.length ? "issues" : "ok",
       httpStatus,
@@ -209,10 +219,11 @@ export async function captureScreens(
   // Discovery can append screens to this queue during a capture.
   for (const screen of screens) {
     const url = new URL(screen.path, base).href;
+    const expectedUrl = screen.expectPath === undefined ? url : new URL(screen.expectPath, base).href;
 
     for (const viewport of plan.viewports) {
       const file = join(outDir, shotFilename(screen, viewport, usedFiles));
-      const shot = await capture(browser, plan, screen, url, viewport, file, allowActions, hooks);
+      const shot = await capture(browser, plan, screen, url, expectedUrl, viewport, file, allowActions, hooks);
       shots.push(shot);
     }
   }

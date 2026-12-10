@@ -71,6 +71,7 @@ export function createSpacing(geometry: Geometry, tolerance: number) {
 
     const targets = new Map<Element, SpacingTargets>();
     const unmatchedSelectors: string[] = [];
+    const hiddenSelectors: string[] = [];
     const inputRules: unknown[] = rules;
 
     for (const rule of inputRules) {
@@ -79,14 +80,20 @@ export function createSpacing(geometry: Geometry, tolerance: number) {
 
       if (!matches.length) {
         unmatchedSelectors.push(selector);
+        continue;
       }
 
-      for (const container of matches) {
+      const visible = [...matches].filter((container) => {
+        const { width, height } = container.getBoundingClientRect();
+        return width > 0 && height > 0 && geometry.isVisible(container);
+      });
+      if (!visible.length) hiddenSelectors.push(selector);
+      for (const container of visible) {
         targets.set(container, { ...targets.get(container), ...expected });
       }
     }
 
-    return { targets, unmatchedSelectors };
+    return { targets, unmatchedSelectors, hiddenSelectors };
   }
 
   function remainingRanges(ranges: Range[], [start, end]: Range): Range[] {

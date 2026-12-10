@@ -16,11 +16,12 @@ export function buildCoverage(
     status: shot.status,
     file: shot.file,
     ...(shot.finalUrl && { finalUrl: shot.finalUrl }),
-    ...(shot.file === null && { reasons: shot.issues }),
+    ...(shot.expectedUrl && { expectedUrl: shot.expectedUrl }),
+    ...((shot.file === null || shot.expectedUrl) && { reasons: shot.issues }),
   }));
 
   const unresolved = discovery?.source?.unresolved ?? [];
-  const missing = screens.filter(({ file }) => file === null).length;
+  const missing = screens.filter(({ file, expectedUrl }) => file === null || expectedUrl !== undefined).length;
   const limitReached = discovery?.limitReached ?? false;
   const warnings = discovery?.warnings ?? [];
 

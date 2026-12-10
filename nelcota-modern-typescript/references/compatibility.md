@@ -9,7 +9,7 @@ The NelcotaSkills examples are checked with the repository lockfile. The baselin
 | Language and modules | `target: es2025`, `lib: ["es2025", "dom"]`, and `module: nodenext` |
 | Validation | The executable order handler uses the pinned Zod 4 release |
 
-Verify this baseline against [package.json](../../package.json), [tsconfig.json](../../tsconfig.json), and the lockfile in the source repository. Run `npm run check` there after updating versions.
+Verify this baseline against [package.json](https://github.com/Nelcota/NelcotaSkills/blob/317e9e8c1d64b4cb16f6feb845f27c5128550997/package.json), [tsconfig.json](https://github.com/Nelcota/NelcotaSkills/blob/317e9e8c1d64b4cb16f6feb845f27c5128550997/tsconfig.json), and the [lockfile](https://github.com/Nelcota/NelcotaSkills/blob/317e9e8c1d64b4cb16f6feb845f27c5128550997/package-lock.json) for this tested baseline. Run `npm run check` in the source checkout after updating versions.
 
 For another project, inspect the effective TypeScript configuration and the runtime actually used by CI and deployment. A compiler can recognize syntax or types for APIs that the deployment runtime still lacks. For example, verify runtime support independently before relying on `Temporal` or newer collection methods.
 

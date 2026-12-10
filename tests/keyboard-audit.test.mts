@@ -1,20 +1,26 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type { auditModal } from "../nelcota-keyboard-audit/scripts/modal.mts";
 
 const skill = new URL("../nelcota-keyboard-audit/", import.meta.url);
 
-function runExample(t: TestContext, broken: boolean, captureFocus = false) {
+function runExample(t: TestContext, broken: boolean, captureFocus = false, hideIndicator = false) {
   const output = mkdtempSync(join(tmpdir(), "nelcota-keyboard-test-"));
   t.after(() => rmSync(output, { recursive: true, force: true }));
 
-  const page = new URL("examples/modal.html", skill);
+  let page = new URL("examples/modal.html", skill);
+  if (hideIndicator) {
+    const html = readFileSync(page, "utf8").replace("</style>",
+      "*:focus, *:focus-visible { outline: none !important; box-shadow: none !important; }</style>");
+    page = pathToFileURL(join(output, "no-indicator.html"));
+    writeFileSync(page, html);
+  }
   if (broken) page.searchParams.set("variant", "broken");
 
   const script = fileURLToPath(new URL("scripts/audit.mts", skill));
@@ -24,7 +30,9 @@ function runExample(t: TestContext, broken: boolean, captureFocus = false) {
 
   assert.ifError(result.error);
   assert.equal(result.stderr, "");
-  const report: Awaited<ReturnType<typeof auditModal>> = JSON.parse(result.stdout);
+  const report: Awaited<ReturnType<typeof auditModal>> & {
+    focusVisibility: { status: string; screenshotsEnabled: boolean };
+  } = JSON.parse(result.stdout);
   assert.deepEqual(JSON.parse(readFileSync(join(output, "keyboard-audit.json"), "utf8")), report);
 
   return { status: result.status, ...report };
@@ -52,6 +60,15 @@ test("audits a correct native modal in Chromium using only the keyboard", (t) =>
 
   assert.equal(steps.find(({ phase }) => phase === "close-modal")?.key, "Escape");
   assert.equal(steps.at(-1)?.focused?.id, "open-settings");
+});
+
+test("passing focus order leaves visual focus pending when the indicator is hidden", (t) => {
+  const result = runExample(t, false, true, true);
+  assert.equal(result.passed, true);
+  assert.deepEqual(result.focusVisibility, { status: "manual-review-required", screenshotsEnabled: true });
+  const initial = result.steps.find(({ phase }) => phase === "initial-focus");
+  assert.match(initial?.focused?.outline ?? "", /none/);
+  assert.ok(initial?.screenshot && existsSync(initial.screenshot));
 });
 
 test("reports a modal that closes but sends focus to the wrong control", (t) => {

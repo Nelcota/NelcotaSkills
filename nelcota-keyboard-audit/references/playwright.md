@@ -27,6 +27,6 @@ Use unique CSS selectors in the main document. Keep the plan focused on the cont
 
 ## Report
 
-The runner prints JSON and saves `keyboard-audit.json` in the output folder. It saves a PNG for a failed check. Pass `--capture-focus` to also save captures of passing steps. Review those images for a perceivable indicator and for clipping or obscuration. A `:focus-visible` match shows that the element matches the selector. Visual verification still requires the rendered evidence.
+The runner prints JSON and saves `keyboard-audit.json` in the output folder. The `passed` field describes the keyboard sequence. The separate `focusVisibility` result reports `manual-review-required`. The runner saves a PNG for a failed step. Pass `--capture-focus` to also save captures of passing steps. Check the rendered indicator for visibility, clipping, and obscuration, using the recorded `:focus-visible` and computed styles as supporting evidence.
 
 Exit code `0` means the planned keyboard sequence passed. Code `1` means a step failed. Code `2` indicates an invalid plan or an execution error. Use separate output folders when comparing two runs.

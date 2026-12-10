@@ -114,6 +114,50 @@ test("writes coverage and optionally fails on a missing required state", (t) => 
   assert.deepEqual(manifest.screens[1].reasons, ["Clicking button needs --allow-actions"]);
 });
 
+test("counts a redirected capture only when its destination is expected", async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "nelcota-sheet-redirect-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const server = createServer((request, response) => {
+    if (request.url === "/private") {
+      response.writeHead(302, { Location: "/login" }).end();
+      return;
+    }
+    response.writeHead(200, { "Content-Type": "text/html" }).end("<!doctype html><h1>Sign in</h1>");
+  });
+  await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+  t.after(() => new Promise<void>((done) => server.close(() => done())));
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const origin = `http://127.0.0.1:${address.port}`;
+  const plan = join(folder, "plan.json");
+  writeFileSync(plan, JSON.stringify({
+    screens: [
+      { label: "Private page", path: "/private", waitFor: "#private-content" },
+      { label: "Sign-in required", path: "/private", expectPath: "/login" },
+    ],
+    viewports: { desktop: [800, 600] },
+  }));
+
+  const { stdout } = await execFileAsync(process.execPath, [
+    script, origin, plan, join(folder, "out"), "--require-coverage",
+  ]).catch((error: { code: unknown; stdout: string; stderr: string }) => {
+    assert.equal(error.code, 1);
+    assert.equal(error.stderr, "");
+    return { stdout: error.stdout };
+  });
+  const { shots, coverage } = parseReport(stdout);
+  const [unexpected, expected] = shots;
+  assert.equal(unexpected?.status, "issues");
+  assert.equal(unexpected.expectedUrl, origin + "/private");
+  assert.equal(unexpected.finalUrl, origin + "/login");
+  assert.ok(unexpected.file && existsSync(unexpected.file));
+  assert.equal(expected?.status, "ok");
+  assert.equal(expected.finalUrl, origin + "/login");
+  const manifest = JSON.parse(readFileSync(coverage, "utf8"));
+  assert.deepEqual([manifest.complete, manifest.missing, manifest.captured], [false, 1, 1]);
+  assert.match(manifest.screens[0].reasons[0], /Unexpected destination/);
+});
+
 test("uses custom viewports and splits rows across sheets", (t) => {
   const plan = {
     ...readPlan(),

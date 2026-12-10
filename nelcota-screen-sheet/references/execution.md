@@ -63,6 +63,7 @@ When a build is available, automatic discovery also reads concrete URLs from Nex
 - `waitFor` waits until a selector matches before the screenshot, such as an error message after a click.
 - `fullPage` captures the whole scrolling page instead of the viewport.
 - `expectStatus` is the HTTP status the screen should return. By default any status of 400 or above is an issue.
+- `expectPath` sets the expected URL after a redirect or planned interaction. It is resolved against the base URL, like `path`. For example, a signed-out screen with `"path": "/private"` can set `"expectPath": "/login"` when login itself is the state the plan intends to capture.
 - `storageState` points to a saved Playwright session for signed-in screens. `locale` and `colorScheme` (`light` or `dark`) apply to every screen. Capture each color scheme the product supports with its own plan.
 - `rowsPerSheet` sets how many screens go on one sheet, from 1 to 20. It defaults to 5.
 
@@ -79,6 +80,6 @@ The script writes one PNG per captured screen and size, one `sheet-N.html` and `
 
 The report's `coverage` property points to `coverage.json`. It records every queued screen and viewport, the requested and final URL, the screenshot path, the result, and reasons for missing captures. Origins describe how the URL was found, such as `plan`, `entry`, `link`, `sitemap`, `source`, `build`, `runtime`, or `index`. Interaction states are attributed to the plan. Discovery limits and unresolved patterns are recorded alongside the screen list.
 
-Pass `--require-coverage` to make a missing queued capture or unresolved pattern fail the run even when no shot raised an audit issue. Coverage describes the observed inventory. A matching capture resolves a dynamic pattern, and the project's route inventory establishes whether all relevant records and role-specific states were covered. Check final URLs and login redirects when comparing coverage across roles.
+Pass `--require-coverage` to make a missing queued capture or unresolved pattern fail the run even when no shot raised an audit issue. A screenshot taken at an unexpected destination is kept as evidence and leaves the requested screen missing in coverage. A matching capture resolves a dynamic pattern, and the project's route inventory establishes whether all relevant records and role-specific states were covered.
 
 Exit code `1` means a shot has `issues` or `failed`, discovery reported a warning or reached its screen limit, or the optional coverage requirement was not met. Exit code `2` means the plan is invalid or the run failed. Review the images for clipping, overlapping, and misalignment.
