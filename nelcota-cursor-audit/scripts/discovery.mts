@@ -1,12 +1,14 @@
 import type { Page } from "playwright";
 import type { Check, DiscoveryOptions } from "./plan.mts";
 
-export async function discoverChecks(page: Page, options: DiscoveryOptions) {
-  return page.evaluate(({ maxControls, expect }) => {
+export async function discoverChecks(page: Page, options: DiscoveryOptions, scope?: string) {
+  return page.evaluate(({ maxControls, expect, scope }) => {
     const interactive = [
       "a[href]", "button", "summary", "input:not([type=hidden])", "textarea", "select",
       "[contenteditable=true]", "[draggable=true]", '[role="button"]', '[role="link"]',
       '[role="slider"]', '[role="switch"]', '[role="checkbox"]', '[role="tab"]',
+      '[role="menuitem"]', '[role="menuitemcheckbox"]', '[role="menuitemradio"]',
+      '[role="combobox"]', '[role="option"]', '[aria-haspopup]:not([aria-haspopup="false"])',
     ].join(", ");
     const checks: Check[] = [];
     let controls = 0;
@@ -76,7 +78,10 @@ export async function discoverChecks(page: Page, options: DiscoveryOptions) {
       }
     }
 
-    for (const control of document.querySelectorAll(interactive)) {
+    const root = scope ? document.querySelector(scope) : document;
+    if (!root) throw new Error(`Menu disappeared before discovery: ${scope}`);
+
+    for (const control of root.querySelectorAll(interactive)) {
       const box = control.getBoundingClientRect();
       if (!box.width || !box.height || getComputedStyle(control).visibility !== "visible") continue;
 
@@ -111,9 +116,9 @@ export async function discoverChecks(page: Page, options: DiscoveryOptions) {
         if (check) checks.push(check);
       }
 
-      sampleCard(control, name);
+      if (!scope) sampleCard(control, name);
     }
 
     return { checks, controls, truncated };
-  }, options);
+  }, { ...options, scope });
 }

@@ -6,6 +6,8 @@ import { discoverChecks } from "./discovery.mts";
 import { hasFailed, measureChecks } from "./measurement.mts";
 import type { PointResult } from "./measurement.mts";
 import { parseDiscovery, parsePlan } from "./plan.mts";
+import type { Page } from "playwright";
+import type { CursorPlan, DiscoveryOptions, MenuPlan } from "./plan.mts";
 
 export type { PointResult } from "./measurement.mts";
 export type { CursorPlan } from "./plan.mts";
@@ -25,11 +27,35 @@ function readArguments(args: string[]) {
   return { url, planPath, allowDrag: values["allow-drag"] ?? false, discover: values.discover };
 }
 
+async function measureMenu(
+  page: Page,
+  menu: MenuPlan,
+  viewport: CursorPlan["viewport"],
+  options: DiscoveryOptions,
+  allowDrag: boolean,
+) {
+  const { selector } = menu;
+  try {
+    for (const step of menu.open) {
+      const trigger = page.locator(step.selector);
+      if (step.action === "click") await trigger.click();
+      else await trigger.hover();
+    }
+
+    await page.locator(selector).waitFor({ state: "visible" });
+    const { controls, truncated, checks: discovered } = await discoverChecks(page, options, selector);
+    const checks = await measureChecks(page, { viewport, checks: [...menu.checks, ...discovered] }, allowDrag);
+    return { selector, controls, truncated, checks };
+  } catch (error) {
+    return { selector, checks: [], error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
 async function main() {
   const { url, planPath, allowDrag, discover } = readArguments(process.argv.slice(2));
   const input: unknown = planPath === "-" ? {} : JSON.parse(readFileSync(planPath, "utf8"));
   const plan = parsePlan(input, discover);
-  const discoveryOptions = discover ? parseDiscovery(input) : undefined;
+  const discoveryOptions = discover || plan.menus ? parseDiscovery(input) : undefined;
 
   const playwrightDir = resolve(process.env.PW_DIR || process.cwd());
   const require = createRequire(join(playwrightDir, "package.json"));
@@ -39,6 +65,7 @@ async function main() {
   const browser = await chromium.launch(executablePath ? { executablePath } : {});
   let checks: PointResult[];
   let discovery: Awaited<ReturnType<typeof discoverChecks>> | undefined;
+  const menus: Awaited<ReturnType<typeof measureMenu>>[] = [];
 
   try {
     const page = await browser.newPage({ viewport: plan.viewport });
@@ -46,18 +73,26 @@ async function main() {
 
     await page.goto(url, { waitUntil: "load" });
 
-    if (discoveryOptions) discovery = await discoverChecks(page, discoveryOptions);
+    if (discover && discoveryOptions) discovery = await discoverChecks(page, discoveryOptions);
 
     checks = await measureChecks(page, {
       ...plan,
       checks: [...plan.checks, ...(discovery?.checks ?? [])],
     }, allowDrag);
+
+    if (discoveryOptions) {
+      for (const menu of plan.menus ?? []) {
+        await page.goto(url, { waitUntil: "load" });
+        menus.push(await measureMenu(page, menu, plan.viewport, discoveryOptions, allowDrag));
+      }
+    }
   } finally {
     await browser.close();
   }
 
   console.log(JSON.stringify({
     url, viewport: plan.viewport, checks,
+    ...(menus.length && { menus }),
     ...(discovery && {
       discovery: {
         controls: discovery.controls,
@@ -67,7 +102,9 @@ async function main() {
     }),
   }, null, 2));
 
-  if (!checks.length || discovery?.truncated || checks.some(hasFailed)) {
+  const allChecks = [...checks, ...menus.flatMap((menu) => menu.checks)];
+  const incompleteMenu = menus.some((menu) => menu.error || menu.truncated || !menu.checks.length);
+  if (!allChecks.length || discovery?.truncated || incompleteMenu || allChecks.some(hasFailed)) {
     process.exitCode = 1;
   }
 }

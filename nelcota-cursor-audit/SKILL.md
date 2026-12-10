@@ -1,6 +1,6 @@
 ---
 name: nelcota-cursor-audit
-description: Audit where the mouse cursor should change in a web interface. Use for cursor reviews, misleading clickable areas, inconsistent cursors on links and buttons, or feedback during dragging, moving, and resizing.
+description: Audit where the mouse cursor should change in a web interface. Use for misleading clickable areas, inconsistent cursors on links, buttons and dropdown menus, or feedback during dragging, moving, and resizing.
 ---
 
 # Nelcota Cursor Audit
@@ -23,11 +23,12 @@ For editing surfaces, check the active mode. A canvas can use `crosshair` in dra
 
 ## Verify in the browser
 
-Use [`scripts/audit.mts`](scripts/audit.mts) to repeat measurements in Chromium. Start with `- --discover` to sample visible controls and nearby static card regions, or supply a JSON plan for known controls and states. Apply the project's cursor conventions to assertions and leave uncertain points as observations. By default, the probe moves the mouse without pressing any buttons. See [how to run the audit and interpret the report](references/playwright.md).
+Use [`scripts/audit.mts`](scripts/audit.mts) to repeat measurements in Chromium. Pass `--discover` with `-` as the plan argument to sample visible controls and nearby static card regions. Supply a JSON plan for known controls and states. By default, the probe moves the mouse without pressing any buttons. See [how to run the audit and interpret the report](references/playwright.md).
 
 1. Move the pointer over the control, its label, its icon, and the edges of the actionable area. Check the surrounding area where the action stops responding. Include nested actions and overlays in lists, cards, and menus.
-2. Inspect the element under the point, the computed `cursor`, and the winning declaration in the Styles panel. If the cursor changes within a control, check inheritance, descendants, pseudo-elements, and overlapping layers.
-3. Reproduce drag and resize gestures with the mouse. Check the cursor before, during, and after the gesture, including when crossing descendants or canceling. During native drag-and-drop, observe feedback displayed by the browser or operating system.
+2. For each dropdown in scope, check its trigger and open it through the normal click or hover interaction. Sample enabled and disabled items, labels, icons, item edges, and static surfaces such as headers, separators, and padding. Open submenus and inspect options reached by scrolling. Use the plan's `menus` entries or audit the open state directly in the browser. Verify native `<select>` pickers manually when the browser renders them outside the document. Report any menu that could not be opened or measured as a coverage gap.
+3. Inspect the element under the point, the computed `cursor`, and the winning declaration in the Styles panel. If the cursor changes within a control, check inheritance, descendants, pseudo-elements, and overlapping layers.
+4. Reproduce drag and resize gestures with the mouse. Check the cursor before, during, and after the gesture, including when crossing descendants or canceling. During native drag-and-drop, observe feedback displayed by the browser or operating system.
 
 The probe below uses viewport coordinates. Replace them with the point being inspected.
 

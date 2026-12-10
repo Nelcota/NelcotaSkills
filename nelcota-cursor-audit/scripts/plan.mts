@@ -22,6 +22,13 @@ export type Check = {
 export type CursorPlan = {
   viewport: Viewport;
   checks: Check[];
+  menus?: MenuPlan[];
+};
+
+export type MenuPlan = {
+  selector: string;
+  open: { selector: string; action: "click" | "hover" }[];
+  checks: Check[];
 };
 
 const discoveryKinds = ["link", "button", "text", "disabled", "drag", "surface", "other"] as const;
@@ -105,6 +112,27 @@ function parseCheck(value: unknown, index: number): Check {
   return { ...check, drag: parseDrag(drag, checkNumber) };
 }
 
+function parseMenu(value: unknown, index: number): MenuPlan {
+  const message = `Invalid selector, open or checks in menu ${index + 1}`;
+  if (!isRecord(value)) throw new Error(message);
+
+  const { selector, open, checks = [] } = value;
+  if (!isText(selector) || !Array.isArray(open) || !open.length || !Array.isArray(checks)) {
+    throw new Error(message);
+  }
+
+  return {
+    selector,
+    open: open.map((step: unknown) => {
+      if (!isRecord(step) || !isText(step.selector) || (step.action !== "click" && step.action !== "hover")) {
+        throw new Error(message);
+      }
+      return { selector: step.selector, action: step.action };
+    }),
+    checks: checks.map(parseCheck),
+  };
+}
+
 export function parseDiscovery(value: unknown): DiscoveryOptions {
   if (!isRecord(value)) throw new Error("Plan must be an object");
 
@@ -130,18 +158,19 @@ export function parsePlan(value: unknown, allowEmpty = false): CursorPlan {
     throw new Error("Plan must be an object");
   }
 
-  const { checks = [], viewport = { width: 1440, height: 900 } } = value;
+  const { checks = [], menus = [], viewport = { width: 1440, height: 900 } } = value;
 
   if (!isRecord(viewport) || !isDimension(viewport.width) || !isDimension(viewport.height)) {
     throw new Error("viewport needs positive integer width and height");
   }
 
-  if (!Array.isArray(checks) || (!allowEmpty && !checks.length)) {
-    throw new Error("Plan needs at least one check");
+  if (!Array.isArray(checks) || !Array.isArray(menus) || (!allowEmpty && !checks.length && !menus.length)) {
+    throw new Error("Plan needs at least one check or menu");
   }
 
   return {
     viewport: { width: viewport.width, height: viewport.height },
     checks: checks.map(parseCheck),
+    ...(menus.length && { menus: menus.map(parseMenu) }),
   };
 }
