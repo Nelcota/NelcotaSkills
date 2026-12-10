@@ -1,10 +1,10 @@
 import type { AlignmentLines } from "./alignment.mts";
 import type { MeasuredGap } from "./spacing.mts";
 import type { ReferenceMeasurement } from "./references.mts";
+import type { Geometry } from "./geometry.mts";
 
-export function createGuideRenderer() {
-  document
-    .querySelectorAll("[data-gridline], [data-gridline-layer]")
+export function createGuideRenderer(geometry: Geometry) {
+  geometry.query("[data-gridline], [data-gridline-layer]")
     .forEach((guide) => guide.remove());
 
   const topLayerSelectors = [":modal", ":popover-open"]
@@ -38,7 +38,10 @@ export function createGuideRenderer() {
   }
 
   function guideLayer(container: Element): HTMLElement | null {
-    const overlay = topLayerSelectors && container.closest(topLayerSelectors);
+    let overlay: Element | null = container;
+    while (overlay && (!topLayerSelectors || !overlay.matches(topLayerSelectors))) {
+      overlay = geometry.composedParent(overlay);
+    }
 
     if (!(overlay instanceof HTMLElement)) {
       const root = document.documentElement;
@@ -73,12 +76,12 @@ export function createGuideRenderer() {
     for (const { gap, edge, nextStart, overlap } of measurements) {
       if (!gap.miss) continue;
 
-      const { axis, px } = gap;
+      const { physicalAxis, px } = gap;
       const start = Math.min(edge, nextStart);
       const crossPosition = (overlap[0] + overlap[1]) / 2;
       const length = Math.max(2, Math.abs(px));
 
-      if (axis === "row") {
+      if (physicalAxis === "y") {
         drawGuide(container, {
           top: `${start}px`,
           left: `${crossPosition}px`,

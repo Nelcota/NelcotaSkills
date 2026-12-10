@@ -1,4 +1,4 @@
-import type { MeasuredItem } from "./geometry.mts";
+import type { FlexLine, MeasuredItem } from "./geometry.mts";
 import type { Measurement } from "./measurement.mts";
 
 type FlexCentres = { x: number; y: number; key: string }[];
@@ -17,6 +17,8 @@ export type AlignmentLines = {
 
 type Outlier = { y: number; edge: string; px: number; line: number; item: string };
 type NumericEdge = "left" | "label" | "right" | "iconCentre" | "trailCentre";
+type Guide = { value: number; keys: string[] };
+type Guides = Record<keyof AlignmentLines, Guide | undefined>;
 
 type AlignmentRow = {
   y: number;
@@ -40,14 +42,10 @@ export function createAlignment(tolerance: number) {
     return (top + bottom) / 2;
   }
 
-  function groupRows(items: MeasuredItem[], flexCentres: FlexCentres): Row[] {
-    if (flexCentres.length > 1 && items.length) {
-      // A non-wrapping flex line is known even when its item centres are far apart.
-      return [{ centre: Math.min(...flexCentres.map(({ y }) => y)), flexCentres, items }];
-    }
-
+  function groupRows(items: MeasuredItem[], flexLines: FlexLine[]): Row[] {
     const rows: Row[] = [];
-    const ordered = items.toSorted(
+    const assigned = new Set(flexLines.flatMap((line) => line.items));
+    const ordered = items.filter((item) => !assigned.has(item)).toSorted(
       (first, second) => centreY(first.bounds) - centreY(second.bounds),
     );
 
@@ -63,7 +61,9 @@ export function createAlignment(tolerance: number) {
       rows.push({ centre, items: [item] });
     }
 
-    return rows;
+    return [...rows, ...flexLines.map((line) => ({
+      centre: Math.min(...line.centres.map(({ y }) => y)), flexCentres: line.centres, items: line.items,
+    }))].sort((a, b) => a.centre - b.centre);
   }
 
   function findLabel(items: MeasuredItem[], leftmost: MeasuredItem): MeasuredItem | undefined {
@@ -94,20 +94,20 @@ export function createAlignment(tolerance: number) {
 
     const values: AlignmentRow = {
       y: Math.round(row.centre - bounds.top),
-      left: Math.round(leftBounds.left - bounds.left),
+      left: leftBounds.left - bounds.left,
       leftKind: leftmost.kind,
       lt: leftmost.label,
       iconCentre:
         leftmost.kind === "icon"
-          ? Math.round((leftBounds.left + leftBounds.right) / 2 - bounds.left)
+          ? (leftBounds.left + leftBounds.right) / 2 - bounds.left
           : undefined,
-      label: label ? Math.round(label.bounds.left - bounds.left) : undefined,
+      label: label ? label.bounds.left - bounds.left : undefined,
       labelText: label?.label,
-      right: Math.round(bounds.right - rightBounds.right),
+      right: bounds.right - rightBounds.right,
       rightKind: rightmost.kind,
       rt: rightmost.label,
-      trailCentre: Math.round(bounds.right - (rightBounds.left + rightBounds.right) / 2),
-      centreSpread: +(bottom.y - top.y).toFixed(1),
+      trailCentre: bounds.right - (rightBounds.left + rightBounds.right) / 2,
+      centreSpread: bottom.y - top.y,
     };
     return { values, leftmost, rightmost, label, centres, top, bottom, source: row };
   }
@@ -118,31 +118,36 @@ export function createAlignment(tolerance: number) {
     return value !== undefined && line !== undefined && Math.abs(value - line) <= tolerance;
   }
 
-  function dominantEdge(rows: AlignmentRow[], key: NumericEdge): AlignmentLine {
-    const counts: Record<number, number> = {};
-
-    for (const row of rows) {
-      const value = row[key];
-      if (value === undefined) continue;
-
-      counts[value] = (counts[value] || 0) + 1;
+  function dominantEdge(rows: ReturnType<typeof measureRow>[], edge: NumericEdge, minimum = 1): Guide | undefined {
+    const samples = rows.flatMap(({ values, leftmost, rightmost, label }) => {
+      const value = values[edge];
+      const item = edge === "right" || edge === "trailCentre" ? rightmost : edge === "label" ? label : leftmost;
+      return value !== undefined && item ? [{ value, key: item.key }] : [];
+    }).sort((a, b) => a.value - b.value);
+    let best: { value: number; start: number; end: number; exact: number } | undefined;
+    let start = 0;
+    let end = 0;
+    let index = 0;
+    for (let sample = samples[index]; sample; sample = samples[index]) {
+      const { value } = sample;
+      let next = index + 1;
+      while (samples[next]?.value === value) next++;
+      while (start < index && !near(samples[start]?.value, value)) start++;
+      while (end < samples.length && near(samples[end]?.value, value)) end++;
+      const exact = next - index;
+      if (!best || end - start > best.end - best.start ||
+          (end - start === best.end - best.start && exact > best.exact)) {
+        best = { value, start, end, exact };
+      }
+      index = next;
     }
-
-    const first = Object.entries(counts).sort((left, right) => right[1] - left[1])[0];
-    return first ? Number(first[0]) : undefined;
-  }
-
-  function sharedCentre(rows: AlignmentRow[], key: NumericEdge): AlignmentLine {
-    const line = dominantEdge(rows, key);
-    const rowsOnLine = rows.filter((row) => near(row[key], line)).length;
-
-    // Two rows must share a centre before it is used as a guide.
-    return rowsOnLine >= 2 ? line : undefined;
+    if (!best || best.end - best.start < minimum) return;
+    return { value: best.value, keys: samples.slice(best.start, best.end).map(({ key }) => key).sort() };
   }
 
   function checkRow(
     { values: row, leftmost, rightmost, label, centres, top, bottom, source }: ReturnType<typeof measureRow>,
-    lines: AlignmentLines,
+    guides: Guides,
     reachesTrailing: RowFilter,
     bounds: DOMRect,
     container: { key: string; name: string },
@@ -150,10 +155,11 @@ export function createAlignment(tolerance: number) {
   ) {
     const checks: { outlier: Outlier; measurement: Measurement }[] = [];
     function add(
-      edge: string, item: MeasuredItem, px: number, line: number,
+      edge: string, item: MeasuredItem, px: number, guide: Guide,
       side: "left" | "right", matchesAnotherGuide = false,
     ) {
       const origin = bounds[side];
+      const line = guide.value;
       const direction = side === "left" ? 1 : -1;
       const y = centreY(item.bounds);
       checks.push({
@@ -163,29 +169,30 @@ export function createAlignment(tolerance: number) {
           location: `${container.name} / ${item.label} / ${edge}`,
           measuredPx: px,
           expectedPx: line,
+          referenceKeys: guide.keys.filter((key) => key !== item.key),
           miss: !matchesAnotherGuide && !near(px, line),
           point: { x: origin + direction * px, y },
           referencePoint: { x: origin + direction * line, y },
-          ...(ambiguous.has(item.key) && { ambiguous: true }),
+          ...((ambiguous.has(item.key) || guide.keys.some((key) => ambiguous.has(key))) && { ambiguous: true }),
         },
       });
     }
-    const leadingLine = row.leftKind === "box" ? lines.box : lines.lead;
-    const onKnownLine = [lines.lead, lines.box, lines.label].some((line) => near(row.left, line));
+    const leadingLine = row.leftKind === "box" ? guides.box : guides.lead;
+    const onKnownLine = [guides.lead, guides.box, guides.label].some((guide) => near(row.left, guide?.value));
 
     if (leadingLine !== undefined) {
       add("leading", leftmost, row.left, leadingLine, "left",
-        onKnownLine || near(row.iconCentre, lines.iconCentre));
+        onKnownLine || near(row.iconCentre, guides.iconCentre?.value));
     }
-    if (row.label !== undefined && label && lines.label !== undefined) {
-      add("label", label, row.label, lines.label, "left");
+    if (row.label !== undefined && label && guides.label !== undefined) {
+      add("label", label, row.label, guides.label, "left");
     }
-    if (row.iconCentre !== undefined && lines.iconCentre !== undefined) {
-      add("icon-column", leftmost, row.iconCentre, lines.iconCentre, "left");
+    if (row.iconCentre !== undefined && guides.iconCentre !== undefined) {
+      add("icon-column", leftmost, row.iconCentre, guides.iconCentre, "left");
     }
-    if (reachesTrailing(row) && lines.trailing !== undefined) {
-      add("trailing", rightmost, row.right, lines.trailing, "right",
-        near(row.trailCentre, lines.trailCentre));
+    if (reachesTrailing(row) && guides.trailing !== undefined) {
+      add("trailing", rightmost, row.right, guides.trailing, "right",
+        near(row.trailCentre, guides.trailCentre?.value));
     }
 
     if (centres.length > 1) {
@@ -213,33 +220,34 @@ export function createAlignment(tolerance: number) {
   return function measureAlignment(
     items: MeasuredItem[],
     bounds: DOMRect,
-    flexCentres: FlexCentres,
+    flexLines: FlexLine[],
     container: { key: string; name: string },
     ambiguous: Set<string>,
   ): Alignment & { measurements: Measurement[] } {
-    const measuredRows = groupRows(items, flexCentres).map((row) => measureRow(row, bounds));
+    const measuredRows = groupRows(items, flexLines).map((row) => measureRow(row, bounds));
     const rows = measuredRows.map(({ values }) => values);
     // Ragged-right text participates only when it reaches the trailing quarter.
     const reachesTrailing = (row: AlignmentRow) => row.right < bounds.width / 4;
-    const trailingRows = rows.filter(reachesTrailing);
-
-    const lines: AlignmentLines = {
-      lead: dominantEdge(
-        rows.filter((row) => row.leftKind !== "box"),
-        "left",
-      ),
-      iconCentre: sharedCentre(rows, "iconCentre"),
-      label: dominantEdge(rows, "label"),
-      box: dominantEdge(
-        rows.filter((row) => row.leftKind === "box"),
-        "left",
-      ),
+    const trailingRows = measuredRows.filter(({ values }) => reachesTrailing(values));
+    const guides: Guides = {
+      lead: dominantEdge(measuredRows.filter(({ values }) => values.leftKind !== "box"), "left"),
+      iconCentre: dominantEdge(measuredRows, "iconCentre", 2),
+      label: dominantEdge(measuredRows, "label"),
+      box: dominantEdge(measuredRows.filter(({ values }) => values.leftKind === "box"), "left"),
       trailing: dominantEdge(trailingRows, "right"),
-      trailCentre: sharedCentre(trailingRows, "trailCentre"),
+      trailCentre: dominantEdge(trailingRows, "trailCentre", 2),
+    };
+    const lines: AlignmentLines = {
+      lead: guides.lead?.value,
+      box: guides.box?.value,
+      label: guides.label?.value,
+      trailing: guides.trailing?.value,
+      iconCentre: guides.iconCentre?.value,
+      trailCentre: guides.trailCentre?.value,
     };
 
     const checks = measuredRows.flatMap((row) =>
-      checkRow(row, lines, reachesTrailing, bounds, container, ambiguous));
+      checkRow(row, guides, reachesTrailing, bounds, container, ambiguous));
     const outliers = checks.filter(({ measurement }) => measurement.miss).map(({ outlier }) => outlier);
     return { lines, outliers, rows, measurements: checks.map(({ measurement }) => measurement) };
   };

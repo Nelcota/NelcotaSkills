@@ -1,29 +1,76 @@
 export type MeasuredItem = {
+  element: Element;
   bounds: DOMRect;
   kind: "box" | "text" | "icon";
   label: string;
   key: string;
 };
 
+export type FlexLine = {
+  items: MeasuredItem[];
+  centres: { x: number; y: number; key: string }[];
+};
+
 export type Geometry = ReturnType<typeof createGeometry>;
 
 export function createGeometry() {
+  const roots: (Document | ShadowRoot)[] = [document];
+  for (const root of roots) {
+    for (const element of root.querySelectorAll("*")) {
+      if (element.shadowRoot) roots.push(element.shadowRoot);
+    }
+  }
+
+  function query(selector: string): Element[] {
+    return roots.flatMap((root) => [...root.querySelectorAll(selector)]);
+  }
+
+  function composedParent(element: Element): Element | null {
+    const root = element.getRootNode();
+    return element.assignedSlot ?? element.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+  }
+
+  function composedChildren(element: Element): Node[] {
+    if (element instanceof HTMLSlotElement) {
+      const assigned = element.assignedNodes();
+      if (assigned.length) return assigned;
+    }
+    return [...(element.shadowRoot ?? element).childNodes];
+  }
+
+  function* renderedNodes(container: Element): Generator<Node> {
+    for (const node of composedChildren(container)) {
+      if (node instanceof Element && (isIgnored(node) || getComputedStyle(node).display === "none")) continue;
+      yield node;
+      if (node instanceof Element) yield* renderedNodes(node);
+    }
+  }
+
+  function* flowChildren(container: Element): Generator<Element> {
+    for (const node of composedChildren(container)) {
+      if (!(node instanceof Element) || isIgnored(node)) continue;
+      if (getComputedStyle(node).display === "contents") yield* flowChildren(node);
+      else yield node;
+    }
+  }
+
   function isTransparent(color: string): boolean {
     return !color || /rgba\(0, 0, 0, 0\)|transparent/.test(color);
   }
 
   function isVisible(element: Element): boolean {
     if (getComputedStyle(element).visibility !== "visible") return false;
-    for (let ancestor: Element | null = element; ancestor;) {
+    for (let ancestor: Element | null = element; ancestor; ancestor = composedParent(ancestor)) {
       if (Number(getComputedStyle(ancestor).opacity) === 0) return false;
-      const root = ancestor.getRootNode();
-      ancestor = ancestor.assignedSlot ?? ancestor.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
     }
     return true;
   }
 
   function isIgnored(element: Element): boolean {
-    return element.closest(".sr-only, [data-gridline], canvas") !== null;
+    for (let ancestor: Element | null = element; ancestor; ancestor = composedParent(ancestor)) {
+      if (ancestor.matches(".sr-only, [data-gridline], [data-gridline-layer], canvas")) return true;
+    }
+    return false;
   }
 
   function elementName(element: Element): string {
@@ -35,10 +82,25 @@ export function createGeometry() {
     );
   }
 
-  function elementKey(element: Element, content = element.textContent?.trim()): string {
+  function localKey(element: Element, content = element.textContent?.trim()): string {
     if (element.id) return JSON.stringify(["id", element.id]);
     const label = element.getAttribute("aria-label") || content;
     return JSON.stringify([element.tagName, element.getAttribute("data-slot"), label || ""]);
+  }
+
+  function elementKey(element: Element, content = element.textContent?.trim()): string {
+    const key = localKey(element, content);
+    const hosts: string[] = [];
+    for (let root = element.getRootNode(); root instanceof ShadowRoot; root = root.host.getRootNode()) {
+      hosts.unshift(localKey(root.host, elementName(root.host)));
+    }
+    return hosts.length ? JSON.stringify(["shadow", hosts, key]) : key;
+  }
+
+  function visibleBounds(element: Element): DOMRect | undefined {
+    const bounds = element.getBoundingClientRect();
+    return bounds.width > 0 && bounds.height > 0 && isVisible(element) && !isIgnored(element)
+      ? bounds : undefined;
   }
 
   function ambiguousKeys(keys: Iterable<string>): Set<string> {
@@ -59,17 +121,20 @@ export function createGeometry() {
     try {
       const shape = element.getBBox();
       const matrix = element.getScreenCTM();
-      if (!matrix || !shape.width || !shape.height) return bounds;
+      if (!matrix) return bounds;
 
       const stroked = element.querySelector("[stroke-width]") || element;
       const style = getComputedStyle(stroked);
       const halfStroke = style.stroke === "none" ? 0 : (parseFloat(style.strokeWidth) || 0) / 2;
 
-      const left = matrix.a * (shape.x - halfStroke) + matrix.e;
-      const right = matrix.a * (shape.x + shape.width + halfStroke) + matrix.e;
-      const top = matrix.d * (shape.y - halfStroke) + matrix.f;
-      const bottom = matrix.d * (shape.y + shape.height + halfStroke) + matrix.f;
-
+      const xs = [shape.x - halfStroke, shape.x + shape.width + halfStroke];
+      const ys = [shape.y - halfStroke, shape.y + shape.height + halfStroke];
+      if (xs[0] === xs[1] || ys[0] === ys[1]) return bounds;
+      const corners = xs.flatMap((x) => ys.map((y) => new DOMPoint(x, y).matrixTransform(matrix)));
+      const left = Math.min(...corners.map(({ x }) => x));
+      const right = Math.max(...corners.map(({ x }) => x));
+      const top = Math.min(...corners.map(({ y }) => y));
+      const bottom = Math.max(...corners.map(({ y }) => y));
       return new DOMRect(left, top, right - left, bottom - top);
     } catch {
       return bounds;
@@ -99,11 +164,12 @@ export function createGeometry() {
     for (
       let ancestor = element;
       ancestor && ancestor !== container;
-      ancestor = ancestor.parentElement
+      ancestor = composedParent(ancestor)
     ) {
       const bounds = ancestor.getBoundingClientRect();
 
-      if (bounds.width < containerBounds.width - 4 && bounds.height <= 64 && isBox(ancestor)) {
+      if (bounds.width > 0 && bounds.width < containerBounds.width - 4 &&
+          bounds.height > 0 && bounds.height <= 64 && isBox(ancestor)) {
         box = ancestor;
       }
     }
@@ -115,20 +181,21 @@ export function createGeometry() {
     if (seen.has(box)) return;
 
     seen.add(box);
-    items.push({ bounds: box.getBoundingClientRect(), kind: "box", label, key: elementKey(box) });
+    items.push({ element: box, bounds: box.getBoundingClientRect(), kind: "box", label, key: elementKey(box) });
   }
 
   function readText(
+    nodes: Node[],
     container: Element,
     bounds: DOMRect,
     items: MeasuredItem[],
     seen: Set<Element>,
   ) {
-    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
-
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    for (const node of nodes) {
+      if (!(node instanceof Text)) continue;
       const text = node.textContent?.trim();
-      const element = node.parentElement;
+      const element = node.assignedSlot ?? node.parentElement ??
+        (node.parentNode instanceof ShadowRoot ? node.parentNode.host : null);
       if (!text || !element || isIgnored(element) || !isVisible(element)) continue;
 
       const box = outerBox(element, container, bounds);
@@ -144,27 +211,27 @@ export function createGeometry() {
 
       for (const textBounds of range.getClientRects()) {
         if (textBounds.width > 1) {
-          items.push({ bounds: textBounds, kind: "text", label, key: elementKey(element, text) });
+          items.push({ element, bounds: textBounds, kind: "text", label, key: elementKey(element, text) });
         }
       }
     }
   }
 
   function readIcons(
+    nodes: Node[],
     container: Element,
     bounds: DOMRect,
     items: MeasuredItem[],
     seen: Set<Element>,
   ) {
-    const icons = container.querySelectorAll("svg, img, input, [role='checkbox'], [role='switch']");
-
-    for (const icon of icons) {
+    for (const icon of nodes) {
+      if (!(icon instanceof Element) || !icon.matches("svg, img, input, [role='checkbox'], [role='switch']")) continue;
       if (isIgnored(icon) || !isVisible(icon) || icon.parentElement?.closest("svg")) continue;
 
       const iconBounds = icon.getBoundingClientRect();
       if (iconBounds.width < 6 || iconBounds.width > 64 || iconBounds.height > 64) continue;
 
-      const box = outerBox(icon.parentElement, container, bounds);
+      const box = outerBox(composedParent(icon), container, bounds);
 
       if (box) {
         rememberBox(box, "[icon]", items, seen);
@@ -172,6 +239,7 @@ export function createGeometry() {
       }
 
       items.push({
+        element: icon,
         bounds: inkBounds(icon),
         kind: "icon",
         label: `<${icon.tagName.toLowerCase()}>`,
@@ -184,8 +252,9 @@ export function createGeometry() {
     const items: MeasuredItem[] = [];
     const seen = new Set<Element>();
 
-    readText(container, bounds, items, seen);
-    readIcons(container, bounds, items, seen);
+    const nodes = [...renderedNodes(container)];
+    readText(nodes, container, bounds, items, seen);
+    readIcons(nodes, container, bounds, items, seen);
 
     return items.filter(
       ({ bounds: item }) =>
@@ -207,26 +276,60 @@ export function createGeometry() {
     return bounds;
   }
 
-  function flexRowCentres(container: Element): { x: number; y: number; key: string }[] {
-    const { display, flexDirection, flexWrap, writingMode } = getComputedStyle(container);
+  function flexRows(container: Element, items: MeasuredItem[]): FlexLine[] {
+    const { display, flexDirection, flexWrap, writingMode, direction } = getComputedStyle(container);
+    if ((display !== "flex" && display !== "inline-flex") || !flexDirection.startsWith("row") ||
+        writingMode !== "horizontal-tb") return [];
 
-    if (display !== "flex" && display !== "inline-flex") return [];
-    if (!flexDirection.startsWith("row") || flexWrap !== "nowrap") return [];
-    if (writingMode !== "horizontal-tb") return [];
-
-    const centres: { x: number; y: number; key: string }[] = [];
-
-    for (const child of container.children) {
+    const children = [...flowChildren(container)].flatMap((child) => {
       const bounds = inFlowBounds(child);
-      if (bounds) centres.push({
-        x: (bounds.left + bounds.right) / 2,
-        y: (bounds.top + bounds.bottom) / 2,
-        key: elementKey(child),
-      });
+      return bounds ? [{ child, bounds, order: Number(getComputedStyle(child).order) }] : [];
+    }).toSorted((a, b) => a.order - b.order);
+    const offsetParent = children[0]?.child instanceof HTMLElement ? children[0].child.offsetParent : undefined;
+    const sharedLayoutOrigin = offsetParent !== undefined &&
+      children.every(({ child }) => child instanceof HTMLElement && child.offsetParent === offsetParent);
+    const rtl = (direction === "rtl") !== (flexDirection === "row-reverse");
+    const lines: FlexLine[] = [];
+    const lineByChild = new Map<Element, FlexLine>();
+    let last: { start: number; end: number; low: number; high: number } | undefined;
+    let current: FlexLine | undefined;
+
+    for (const { child, bounds } of children) {
+      // Group in flex order using layout positions when available. Measure deviation on the rendered boxes.
+      const layout = sharedLayoutOrigin && child instanceof HTMLElement
+        ? new DOMRect(child.offsetLeft, child.offsetTop, child.offsetWidth, child.offsetHeight) : bounds;
+      const edges = { start: rtl ? -layout.right : layout.left, end: rtl ? -layout.left : layout.right,
+        low: layout.top, high: layout.bottom };
+      const wraps = flexWrap !== "nowrap" && last && (edges.start <= last.start ||
+        (edges.start < last.end && (edges.low >= last.high || edges.high <= last.low)));
+      if (!current || wraps) {
+        current = { items: [], centres: [] };
+        lines.push(current);
+      }
+      lineByChild.set(child, current);
+      current.centres.push({ x: (bounds.left + bounds.right) / 2, y: (bounds.top + bounds.bottom) / 2,
+        key: elementKey(child) });
+      last = edges;
     }
 
-    return centres;
+    for (const item of items) {
+      for (let element: Element | null = item.element; element && element !== container; element = composedParent(element)) {
+        const line = lineByChild.get(element);
+        if (!line) continue;
+        line.items.push(item);
+        break;
+      }
+    }
+    const withoutItems = new Set(lines.filter((line) => !line.items.length));
+    for (const { child, bounds } of children) {
+      const line = lineByChild.get(child);
+      if (line && withoutItems.has(line)) {
+        line.items.push({ element: child, bounds, kind: "box", label: elementName(child), key: elementKey(child) });
+      }
+    }
+    return lines;
   }
 
-  return { elementName, elementKey, ambiguousKeys, isVisible, readItems, inFlowBounds, flexRowCentres };
+  return { query, composedParent, flowChildren, elementName, elementKey, ambiguousKeys, visibleBounds,
+    readItems, inFlowBounds, flexRows };
 }

@@ -177,6 +177,122 @@ test("alignment in Chromium", async (t) => {
     assert.ok(report.outliers.every(({ edge }) => edge !== "vertical-centre"));
   });
 
+  await t.test("discovers shadow containers and measures slotted grid items through display contents", async () => {
+    await load(page, `
+      <x-gallery>
+        <template shadowrootmode="open">
+          <style>
+            section { display:grid; width:200px; gap:10px; }
+            .boxless { display:contents; }
+          </style>
+          <section id="inner" aria-label="Gallery">
+            <div class="boxless"><slot></slot></div>
+            <article id="last-card" style="height:30px">Third</article>
+          </section>
+        </template>
+        <article id="first-card" style="height:30px">First</article>
+        <article id="second-card" style="height:30px">Second</article>
+      </x-gallery>
+    `);
+    assert.ok((await measure(page, { draw: false })).some(({ container }) => container === "Gallery"));
+    const result = await page.evaluate(() => window.__gridlinesAudit({
+      containers: "#inner", draw: false,
+      spacing: [{ selector: "#inner", row: 10 }],
+      alignment: [{ selector: "#last-card", reference: "#first-card", edge: "left" }],
+    }));
+    const gallery = result.reports.find(({ container }) => container === "Gallery");
+    assert.equal(gallery?.rows.length, 3);
+    assert.deepEqual(gallery.spacing?.gaps.map(({ px, from, to }) => [px, from, to]), [
+      [10, "#first-card [1]", "#second-card [2]"], [10, "#second-card [2]", "#last-card [3]"],
+    ]);
+    assert.ok(result.reports.some(({ measurements }) =>
+      measurements.some(({ location, miss }) => location.includes("#last-card / left against #first-card") && !miss)));
+    assert.deepEqual(result.diagnostics, []);
+  });
+
+  await t.test("reports the vertical offset within a wrapped flex line", async () => {
+    await load(page, `
+      <style>
+        #toolbar { display:flex; flex-wrap:wrap; width:145px; gap:10px; align-items:center }
+        button { width:60px; height:32px }
+        #second { transform:translateY(8px) }
+      </style>
+      <section id="toolbar"><button id="first">First</button><button id="second">Second</button>
+      <button id="third">Third</button></section>
+    `);
+    const [report] = await measure(page, { containers: "#toolbar", draw: false });
+    assert.equal(report?.rows.length, 2);
+    assert.deepEqual(report.outliers.map(({ edge, px }) => [edge, px]), [["vertical-centre", 8]]);
+  });
+
+  await t.test("applies the tolerance before rounding inferred alignment", async () => {
+    await load(page, `
+      <style>section{width:240px}p{margin:0;height:24px;padding-left:10.5px}#target{padding-left:11.7px}</style>
+      <section id="container"><p id="a">Alpha</p><p id="b">Beta</p><p id="target">Target</p></section>
+    `);
+    const [report] = await measure(page, { containers: "#container", draw: false });
+    const target = report?.measurements.find(({ location }) => location.includes("Target / leading"));
+    assert.equal(target?.expectedPx, 10.5);
+    assert.ok(target.measuredPx - target.expectedPx > 1);
+    assert.equal(target.miss, true);
+  });
+
+  await t.test("keeps transformed SVG ink in the measurement", async () => {
+    await load(page, `
+      <style>
+        #icons{width:250px;padding:10px}.iconrow{height:40px}svg{display:block}#rotated{transform:rotate(90deg)}
+      </style>
+      <section id="icons">
+        <div class="iconrow"><svg id="straight" width="24" height="24" viewBox="0 0 24 24">
+          <rect x="2" y="4" width="10" height="6"/></svg></div>
+        <div class="iconrow"><svg id="rotated" width="24" height="24" viewBox="0 0 24 24">
+          <rect x="2" y="4" width="10" height="6"/></svg></div>
+      </section>`);
+    const inkOffset = await page.locator("#icons").evaluate((container) =>
+      (container.querySelector("#rotated rect")?.getBoundingClientRect().left ?? 0) -
+        container.getBoundingClientRect().left);
+    const [report] = await measure(page, { containers: "#icons", draw: false });
+    assert.equal(report?.rows.length, 2);
+    assert.equal(report.measurements.find(({ key }) => key.includes("rotated"))?.measuredPx, inkOffset);
+  });
+
+  await t.test("measures logical row and column gaps in a vertical writing mode", async () => {
+    await load(page, `
+      <style>
+        #grid { display:grid; writing-mode:vertical-rl; grid-template:30px 30px / 30px 30px;
+          gap:6px 12px; width:max-content }
+      </style>
+      <section id="grid"><i id="a">A</i><i id="b">B</i><i id="c">C</i><i id="d">D</i></section>
+    `);
+    const [report] = await measure(page, { containers: "#grid", spacing: [{ selector: "#grid", row: 6, column: 12 }],
+      draw: false });
+    assert.deepEqual(report?.spacing?.gaps.map(({ axis, physicalAxis, px, miss }) => [axis, physicalAxis, px, miss]),
+      [["row", "x", 6, false], ["row", "x", 6, false], ["column", "y", 12, false], ["column", "y", 12, false]]);
+  });
+
+  await t.test("verifies inferred guide identity independently of its coordinate", async () => {
+    async function capture(anchorIds: [string, string], padding: number): Promise<ViewportReport> {
+      await load(page, `
+        <style>section{width:200px}p{height:24px;margin:0;padding-left:10px}#target{padding-left:${padding}px}</style>
+        <section id="container"><p id="${anchorIds[0]}">Alpha</p><p id="${anchorIds[1]}">Beta</p>
+        <p id="target">Target</p></section>`);
+      const reports = await measure(page, { containers: "#container", draw: false });
+      const measurements = reports.flatMap((report) => report.measurements);
+      return { name: "desktop", width: 800, height: 600, report: "", screenshot: "", measured: measurements.length,
+        diagnostics: [], deviations: gridlineDeviations(measurements, new Map()), measurements };
+    }
+    const baseline = await capture(["a", "b"], 16);
+    const fixed = await capture(["a", "b"], 10);
+    const replaced = await capture(["c", "d"], 10);
+    const legacy = { ...baseline,
+      measurements: baseline.measurements?.map(({ referenceKeys: _, ...measurement }) => measurement) ?? [] };
+    assert.equal(compareManifests([baseline], [fixed]).comparisons[0]?.resolved.length, 1);
+    assert.deepEqual(compareManifests([baseline], [replaced]).comparisons[0]?.unverified.map(({ reason }) => reason),
+      ["reference-changed"]);
+    assert.deepEqual(compareManifests([legacy], [fixed]).comparisons[0]?.unverified.map(({ reason }) => reason),
+      ["reference-unrecorded"]);
+  });
+
   await t.test("measures a chosen border edge and reports unusable references", async () => {
     await load(page, `
       <div id="toolbar" style="position:absolute;left:40px;top:8px">Toolbar</div>
@@ -383,6 +499,103 @@ test("the headless audit distinguishes empty, clean and strict deviation results
   const strict = run("strict", "#target", spacing, true);
   assert.equal(strict.status, 1);
   assert.match(strict.stdout, /Deviations: [1-9]/);
+});
+
+test("strict mode reports partially measured selectors across containers, references and spacing", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "gridlines-partial-"));
+  t.after(() => {
+    for (const name of readdirSync(folder)) unlinkSync(join(folder, name));
+    rmdirSync(folder);
+  });
+  const html = join(folder, "partial.html");
+  const plan = join(folder, "plan.json");
+  writeFileSync(html, `
+    <style>.scope{display:grid;gap:10px}.scope[hidden]{display:none}p{margin:0}</style>
+    <div id="anchor">Reference</div>
+    <section class="scope" id="shown"><p class="check" id="visible">First</p><p>Second</p></section>
+    <section class="scope" id="hidden" hidden><p class="check" id="hidden-target">Hidden</p><p>Second</p></section>
+  `);
+  writeFileSync(plan, JSON.stringify({
+    containers: ".scope", spacing: [{ selector: ".scope", row: 10 }],
+    alignment: [{ selector: ".check", reference: "#anchor", edge: "left" }],
+    viewports: { desktop: { width: 800 } },
+  }));
+  const audit = fileURLToPath(new URL("../nelcota-gridlines/scripts/audit.mts", import.meta.url));
+  const result = spawnSync(process.execPath, [audit, pathToFileURL(html).href, folder, "--plan", plan, "--strict"], {
+    encoding: "utf8", timeout: 30_000, env: { ...process.env, SETTLE_MS: "0" },
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /CONTAINERS measured 1\/2/);
+  assert.match(result.stderr, /ALIGNMENT measured 1\/2/);
+  assert.match(result.stderr, /SPACING found 1\/2/);
+  const manifest = JSON.parse(readFileSync(join(folder, "gridlines.json"), "utf8"));
+  const [viewport] = manifest.viewports as ViewportReport[];
+  assert.ok(viewport?.coverageReport);
+  const report = JSON.parse(readFileSync(join(folder, viewport.coverageReport), "utf8"));
+  assert.equal(report.status, "partial");
+  assert.deepEqual(report.coverage, viewport.coverage);
+  assert.deepEqual(viewport.coverage?.map(({ source, matched, measured, skipped }) =>
+    [source, matched, measured, skipped[0]?.reason]), [
+    ["CONTAINERS", 2, 1, "hidden-or-boxless"], ["ALIGNMENT", 2, 1, "hidden-or-boxless"],
+    ["SPACING", 2, 1, "hidden-or-boxless"],
+  ]);
+});
+
+test("strict mode refuses conflicting gap expectations and still measures the independent axis", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "gridlines-conflict-"));
+  t.after(() => {
+    for (const name of readdirSync(folder)) unlinkSync(join(folder, name));
+    rmdirSync(folder);
+  });
+  const html = join(folder, "conflict.html");
+  writeFileSync(html, `
+    <style>#cards{display:grid;grid-template-columns:50px 50px;gap:20px 12px}</style>
+    <section id="cards" class="group"><div>A</div><div>B</div><div>C</div><div>D</div></section>
+  `);
+  const audit = fileURLToPath(new URL("../nelcota-gridlines/scripts/audit.mts", import.meta.url));
+  const result = spawnSync(process.execPath, [audit, pathToFileURL(html).href, folder, "800", "--strict"], {
+    encoding: "utf8", timeout: 30_000,
+    env: { ...process.env, SETTLE_MS: "0", CONTAINERS: "#cards",
+      SPACING: JSON.stringify([{ selector: "#cards", row: 10, column: 12 }, { selector: ".group", row: 20 }]) },
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /conflicting row expectations in #cards \(10px\), \.group \(20px\)/);
+  const reports: GridlinesReport[] = JSON.parse(readFileSync(join(folder, "conflict-html-800.json"), "utf8"));
+  assert.deepEqual(reports[0]?.spacing?.gaps.map(({ axis, px }) => [axis, px]), [["column", 12], ["column", 12]]);
+  const coverage = JSON.parse(readFileSync(join(folder, "conflict-html-800-coverage.json"), "utf8"));
+  assert.equal(coverage.status, "partial");
+  assert.deepEqual(coverage.coverage.filter(({ axis }: { axis?: string }) => axis === "row")
+    .map(({ expectedPx, measured, skipped }: { expectedPx: number; measured: number; skipped: { reason: string }[] }) =>
+      [expectedPx, measured, skipped[0]?.reason]), [
+    [10, 0, "conflicting-expectations"], [20, 0, "conflicting-expectations"],
+  ]);
+});
+
+test("uses bounded stable artifact names for distinct inline URLs", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "gridlines-artifacts-"));
+  t.after(() => {
+    for (const name of readdirSync(folder)) unlinkSync(join(folder, name));
+    rmdirSync(folder);
+  });
+  const audit = fileURLToPath(new URL("../nelcota-gridlines/scripts/audit.mts", import.meta.url));
+  const run = (marker: string) => {
+    const url = "data:text/html," + encodeURIComponent(`<!--${"a".repeat(600)}${marker}--><section id="layout">
+      <p>Alpha</p><p>Beta</p></section>`);
+    const result = spawnSync(process.execPath, [audit, url, folder, "800"], {
+      encoding: "utf8", timeout: 30_000, env: { ...process.env, SETTLE_MS: "0", CONTAINERS: "#layout" },
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+  };
+  run("first");
+  run("second");
+  run("first");
+  const files = readdirSync(folder);
+  assert.equal(files.length, 6);
+  assert.equal(files.filter((file) => /^inline-[a-f0-9]{12}-800\.png$/.test(file)).length, 2);
+  assert.equal(files.filter((file) => file.endsWith("-coverage.json")).length, 2);
 });
 
 test("strict mode ignores the audited page's console warnings", (t) => {

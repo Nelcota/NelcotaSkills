@@ -1,7 +1,8 @@
 import type { Measurement } from "./measurement.mts";
+import type { GridlinesCoverage } from "./probe.mts";
 
 export type ComparableMeasurement = Pick<
-  Measurement, "key" | "location" | "measuredPx" | "expectedPx" | "miss" | "ambiguous"
+  Measurement, "key" | "location" | "measuredPx" | "expectedPx" | "miss" | "ambiguous" | "referenceKeys" | "physicalAxis"
 >;
 
 type Deviation = {
@@ -21,6 +22,8 @@ export type ViewportReport = {
   diagnostics: string[];
   deviations: Deviation[];
   measurements?: ComparableMeasurement[];
+  coverage?: GridlinesCoverage[];
+  coverageReport?: string;
 };
 
 function viewportInfo({ name, width, height }: ViewportReport) {
@@ -46,7 +49,8 @@ function compareMeasurements(previous: ViewportReport, current: ViewportReport) 
   const unverified: {
     before: Deviation | ComparableMeasurement | undefined;
     after: Deviation | ComparableMeasurement | undefined;
-    reason: "legacy-manifest" | "not-remeasured" | "ambiguous" | "reference-changed" | "alternate-guide";
+    reason: "legacy-manifest" | "not-remeasured" | "ambiguous" | "reference-changed" | "reference-unrecorded" |
+      "alternate-guide";
   }[] = [];
 
   if (previous.measurements == null || current.measurements == null) {
@@ -77,9 +81,20 @@ function compareMeasurements(previous: ViewportReport, current: ViewportReport) 
       continue;
     }
 
-    if (before && after && before.expectedPx !== after.expectedPx) {
-      unverified.push({ before, after, reason: "reference-changed" });
-      continue;
+    if (before && after) {
+      const previousReferences = before.referenceKeys;
+      const currentReferences = after.referenceKeys;
+      if (before.expectedPx !== after.expectedPx ||
+          (before.physicalAxis && after.physicalAxis && before.physicalAxis !== after.physicalAxis) ||
+          (previousReferences && currentReferences &&
+            JSON.stringify(previousReferences.toSorted()) !== JSON.stringify(currentReferences.toSorted()))) {
+        unverified.push({ before, after, reason: "reference-changed" });
+        continue;
+      }
+      if ((!previousReferences?.length || !currentReferences?.length) && inferredGuide(key)) {
+        unverified.push({ before, after, reason: "reference-unrecorded" });
+        continue;
+      }
     }
 
     if (beforeMiss == null) {
@@ -105,6 +120,15 @@ function compareMeasurements(previous: ViewportReport, current: ViewportReport) 
     unverified.push({ before: beforeMiss, after, reason: "alternate-guide" });
   }
   return { added, resolved, persistent, unverified };
+}
+
+function inferredGuide(key: string): boolean {
+  try {
+    const parts: unknown = JSON.parse(key);
+    return Array.isArray(parts) && parts[1] === "inferred" && parts[2] !== "vertical-centre";
+  } catch {
+    return false;
+  }
 }
 
 export function compareManifests(before: ViewportReport[], after: ViewportReport[]) {

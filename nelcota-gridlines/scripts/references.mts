@@ -1,19 +1,15 @@
 import type { Geometry } from "./geometry.mts";
 import type { Measurement } from "./measurement.mts";
-import type { GridlinesDiagnostic } from "./probe.mts";
+import type { GridlinesCoverage, GridlinesDiagnostic } from "./probe.mts";
 
 export type ReferenceMeasurement = Measurement & { axis: "x" | "y" };
 
 export function measureReferences(input: unknown, geometry: Geometry, tolerance: number) {
   const diagnostics: GridlinesDiagnostic[] = [];
+  const coverage: GridlinesCoverage[] = [];
   const targets = new Map<Element, ReferenceMeasurement[]>();
-  if (input === undefined) return { targets, diagnostics };
+  if (input === undefined) return { targets, diagnostics, coverage };
   if (!Array.isArray(input)) throw new TypeError("alignment must be an array of rules");
-
-  function visibleBounds(element: Element) {
-    const bounds = element.getBoundingClientRect();
-    return bounds.width && bounds.height && geometry.isVisible(element) ? bounds : undefined;
-  }
 
   const rules: unknown[] = input;
   for (const rule of rules) {
@@ -29,11 +25,18 @@ export function measureReferences(input: unknown, geometry: Geometry, tolerance:
       throw new TypeError("Alignment needs two CSS selectors and a left, right, top, bottom, center-x or center-y edge");
     }
 
-    const anchors = document.querySelectorAll(reference);
+    const selected = geometry.query(selector);
+    const entry: GridlinesCoverage = {
+      source: "ALIGNMENT", selector, reference, edge, matched: selected.length, measured: 0, skipped: [],
+    };
+    coverage.push(entry);
+    const name = (element: Element) => element.id ? "#" + element.id : geometry.elementName(element);
+    const anchors = geometry.query(reference);
     const anchor = anchors.length === 1 ? anchors[0] : undefined;
-    const anchorBounds = anchor && visibleBounds(anchor);
+    const anchorBounds = anchor && geometry.visibleBounds(anchor);
     if (!anchor || !anchorBounds) {
       diagnostics.push({ source: "ALIGNMENT", selector: reference, reason: "reference must match exactly one visible element" });
+      entry.skipped = selected.map((element) => ({ target: name(element), reason: "reference-unavailable" }));
       continue;
     }
 
@@ -42,24 +45,32 @@ export function measureReferences(input: unknown, geometry: Geometry, tolerance:
       if (edge === "center-y") return bounds.top + bounds.height / 2;
       return bounds[edge];
     };
-    const expectedPx = Number(coordinate(anchorBounds).toFixed(2));
+    const expectedPx = coordinate(anchorBounds);
     const horizontal = edge === "left" || edge === "right" || edge === "center-x";
-    const matches = [...document.querySelectorAll(selector)]
-      .flatMap((element) => {
-        const bounds = visibleBounds(element);
-        return bounds && element !== anchor ? [{ element, bounds, key: geometry.elementKey(element) }] : [];
-      });
+    const matches = selected.flatMap((element) => {
+      const bounds = geometry.visibleBounds(element);
+      if (!bounds || element === anchor) {
+        entry.skipped.push({ target: name(element),
+          reason: element === anchor ? "same-as-reference" : "hidden-or-boxless" });
+        return [];
+      }
+      return [{ element, bounds, key: geometry.elementKey(element) }];
+    });
+    entry.measured = matches.length;
     if (!matches.length) {
       diagnostics.push({ source: "ALIGNMENT", selector, reason: "target matched no visible elements distinct from the reference" });
+    } else if (entry.skipped.length) {
+      diagnostics.push({ source: "ALIGNMENT", selector,
+        reason: `measured ${entry.measured}/${entry.matched} targets for ${edge} against ${reference} in` });
     }
 
     const ambiguous = geometry.ambiguousKeys(matches.map(({ key }) => key));
     const anchorKey = geometry.elementKey(anchor);
     for (const { element, bounds, key } of matches) {
-      const measuredPx = Number(coordinate(bounds).toFixed(2));
+      const measuredPx = coordinate(bounds);
       const x = bounds.left + bounds.width / 2;
       const y = bounds.top + bounds.height / 2;
-      const label = element.id ? `#${element.id}` : geometry.elementName(element);
+      const label = name(element);
       const measurement: ReferenceMeasurement = {
         axis: horizontal ? "x" : "y",
         key: JSON.stringify(["reference", selector, key, reference, anchorKey, edge]),
@@ -76,5 +87,5 @@ export function measureReferences(input: unknown, geometry: Geometry, tolerance:
       targets.set(element, checks);
     }
   }
-  return { targets, diagnostics };
+  return { targets, diagnostics, coverage };
 }

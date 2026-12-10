@@ -40,6 +40,7 @@ test("opt-in checks for rendered card gaps", async (t) => {
     assert.deepEqual(gapsFrom(reports, "Card gallery"), [
       {
         axis: "row",
+        physicalAxis: "y",
         px: 32,
         expected: 20,
         from: "First group [1]",
@@ -147,7 +148,7 @@ test("opt-in checks for rendered card gaps", async (t) => {
     const reports = await measure(page, { draw: false, spacing: [{ selector: "main", row: 20 }] });
 
     assert.deepEqual(gapsFrom(reports, "Overlapping cards"), [
-      { axis: "row", px: -30, expected: 20, from: "First [1]", to: "Second [2]", miss: true },
+      { axis: "row", physicalAxis: "y", px: -30, expected: 20, from: "First [1]", to: "Second [2]", miss: true },
     ]);
   });
 });
