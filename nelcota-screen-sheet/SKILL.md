@@ -11,7 +11,7 @@ Capture discoverable routes and planned states across viewports, then review the
 
 1. Use discovery to follow internal links across viewports, read the sitemap, and scan supported project source. Set `basePath` for applications mounted under a URL prefix when the entry URL does not identify the mount. Dynamic pages can be recovered from live app data or a matching build. Reconcile the captured instances with the project's route inventory. Include the error page with `expectStatus: 404`.
 2. Include distinct screens and states within a route, such as tabs without URLs, modal steps, validation errors, empty lists, and confirmations. Use a URL or fixture when available. Use `click` when the state needs an interaction. Choose a `waitFor` condition that distinguishes the intended state from loading or a previous state.
-3. Use an existing Playwright session for signed-in screens or have the user sign in and save a session with `npx playwright codegen --save-storage=state.json <url>`. Run a plan for each relevant role. Keep session files out of version control.
+3. For signed-in screens, use an existing Playwright session or have the user sign in with `npx playwright codegen --save-storage="<session-file>" <url>`. Choose an absolute path in a private temporary directory outside the project and set that path as `storageState` in the plan. Use a separate session and plan for each relevant role.
 4. Use the project's breakpoints when they differ from the defaults of 390, 768, and 1440 px wide. Add sizes around breakpoints where the layout changes.
 
 ## Capture
@@ -19,7 +19,7 @@ Capture discoverable routes and planned states across viewports, then review the
 Start discovery against the running app from its project directory. Find `scripts/sheet.mts` beside this skill's `SKILL.md` and use its absolute path. Use the app's Playwright installation or set `PW_DIR` as described in the [runner setup](references/execution.md).
 
 ```bash
-node "/absolute/path/to/nelcota-screen-sheet/scripts/sheet.mts" http://localhost:3000 - out/screens
+node "/absolute/path/to/nelcota-screen-sheet/scripts/sheet.mts" http://localhost:3000 - "/absolute/path/to/temporary/screens"
 ```
 
 The runner scans the current directory for project routes by default. When running from a different directory, including the root of a monorepo that contains the app, add `--project-root "/absolute/path/to/app"` and point it to the directory with the app's `package.json`.
