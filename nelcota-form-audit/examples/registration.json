@@ -2,6 +2,7 @@
   "form": "#registration",
   "submit": "#register",
   "endpoint": "/api/register",
+  "expectedJson": { "name": "Taylor Example", "email": "taylor@example.test" },
   "fields": [
     {
       "selector": "#name",

@@ -10,6 +10,7 @@ export type FormPlan = {
   success: Message;
   failureBody: unknown;
   successBody: unknown;
+  expectedJson?: Record<string, unknown>;
   timeoutMs: number;
   observationMs: number;
 };
@@ -61,7 +62,7 @@ export function parseFormPlan(value: unknown): FormPlan {
   if (!isRecord(value)) throw new Error("The form audit plan must be an object");
 
   const {
-    form, submit, endpoint, fields, serverError, success,
+    form, submit, endpoint, fields, serverError, success, expectedJson,
     failureBody = { error: "The service is temporarily unavailable." },
     successBody = { ok: true },
     timeoutMs = 2500,
@@ -80,6 +81,9 @@ export function parseFormPlan(value: unknown): FormPlan {
   if (!duration(timeoutMs, 100, 30_000) || !duration(observationMs, 100, 10_000)) {
     throw new Error("timeoutMs must be 100 to 30000 and observationMs must be 100 to 10000");
   }
+  if (expectedJson !== undefined && (!isRecord(expectedJson) || !Object.keys(expectedJson).length)) {
+    throw new Error("expectedJson must be a non-empty object of expected POST fields");
+  }
 
   return {
     form, submit, endpoint,
@@ -87,5 +91,6 @@ export function parseFormPlan(value: unknown): FormPlan {
     serverError: parseMessage(serverError, "serverError"),
     success: parseMessage(success, "success"),
     failureBody, successBody, timeoutMs, observationMs,
+    ...(expectedJson !== undefined && { expectedJson }),
   };
 }

@@ -15,6 +15,8 @@ description: Guide TypeScript implementation, review, and modernization, includi
 
 The repository's `npm run check` type-checks and tests the [order request handler](examples/order-request.mts), [route registry](examples/routes.mts), and [discriminated state renderer](examples/remote-data.mts). The order handler uses Zod 4. The other examples use TypeScript and Node.js alone.
 
+For a global installation, run the order example from its source checkout with the locked dependencies. See [how to run the examples](references/compatibility.md#run-the-examples).
+
 ## Principles
 
 1. **Validate at runtime boundaries.** Validate HTTP, environment variables, files, queues, `JSON.parse`, and `localStorage` with a schema library such as Zod 4, Valibot, or ArkType. Derive the type from the schema. Treat external data as untrusted until validation succeeds.

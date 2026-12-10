@@ -21,6 +21,7 @@ The [registration fixture](../examples/registration.html) supports both variants
 
 - `form` and `submit` select the form and its submit control. The submit and field selectors are scoped to the form.
 - `endpoint` is the same-origin path of the registration POST. The runner fulfills it in Chromium and blocks other write requests in the test context. Use a test page with synthetic values.
+- `expectedJson` optionally specifies the top-level fields a JSON POST must contain. Each specified value is compared exactly, including any nested object or array. Other top-level fields are allowed. The report lists missing and mismatched field names and omits submitted values.
 - `fields` lists the required text fields. Each field has a unique `selector`, a valid test `value`, and an `error` with a page-level `selector` and optional expected `text`. Use visible inline feedback and associate it with the control using `aria-describedby` or `aria-errormessage` with `aria-invalid="true"`.
 - `serverError` and `success` specify message selectors and optional expected text. Provide `failureBody` and `successBody` when the app expects a particular JSON response. The responses use HTTP 503 and 200.
 - `timeoutMs` defaults to 2500 and controls how long the runner waits for feedback, including on the empty form. `observationMs` defaults to 300 and controls how long it watches for extra requests. Increase the observation window for a known debounce or delayed retry.

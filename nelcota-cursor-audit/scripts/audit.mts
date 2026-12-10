@@ -27,7 +27,7 @@ function readArguments(args: string[]) {
   return { url, planPath, allowDrag: values["allow-drag"] ?? false, discover: values.discover, strict: values.strict };
 }
 
-async function openMenu(page: Page, { selector, ready, open }: MenuPlan): Promise<void> {
+async function openMenu(page: Page, { open }: MenuPlan): Promise<void> {
   for (const step of open) {
     const trigger = page.locator(step.selector);
     if (step.action === "click") {
@@ -36,11 +36,6 @@ async function openMenu(page: Page, { selector, ready, open }: MenuPlan): Promis
     }
     await trigger.hover();
   }
-
-  const container = page.locator(selector);
-  await container.waitFor({ state: "visible" });
-  if (ready !== undefined) await page.locator(ready).waitFor({ state: "visible" });
-  await container.and(page.locator(':not([aria-busy="true"])')).waitFor({ state: "visible" });
 }
 
 function menuCoverage(items: PointResult[], truncated: boolean) {

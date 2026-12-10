@@ -182,6 +182,7 @@ test("alignment in Chromium", async (t) => {
       <div id="toolbar" style="position:absolute;left:40px;top:8px">Toolbar</div>
       <div id="panel" class="duplicate" style="position:absolute;left:28px;top:100px">Results</div>
       <div class="duplicate" style="display:none">Other panel</div>
+      <div style="opacity:0"><div id="transparent-target">Transparent target</div></div>
     `);
     const result = await page.evaluate((source) => {
       window.eval(source);
@@ -192,6 +193,8 @@ test("alignment in Chromium", async (t) => {
         { selector: "#toolbar", reference: "#missing", edge: "left" },
         { selector: "#toolbar", reference: ".duplicate:last-child", edge: "left" },
         { selector: "#missing", reference: "#panel", edge: "left" },
+        { selector: "#transparent-target", reference: "#panel", edge: "left" },
+        { selector: "#toolbar", reference: "#transparent-target", edge: "left" },
       ] });
     }, probeSource("audit"));
     assert.equal(result.reports.length, 1);
@@ -200,6 +203,7 @@ test("alignment in Chromium", async (t) => {
     assert.deepEqual(result.diagnostics.map(({ source, selector }) => [source, selector]), [
       ["ALIGNMENT", ".duplicate"], ["ALIGNMENT", "#missing"], ["ALIGNMENT", ".duplicate:last-child"],
       ["ALIGNMENT", "#missing"],
+      ["ALIGNMENT", "#transparent-target"], ["ALIGNMENT", "#transparent-target"],
     ]);
     assert.equal(await page.locator('[data-gridline][style*="dashed"]').count(), 2);
   });

@@ -95,7 +95,7 @@ export async function auditModal(
 
   if (!opened) return { passed: false, steps };
 
-  await waitForFocus(page, plan.initialFocus, plan.timeoutMs);
+  await waitForFocus(page, plan.modal, plan.initialFocus, plan.timeoutMs);
   const initial = await focus(plan.initialFocus);
   const correctInitialFocus = initial.matchesExpected && initial.insideModal;
   await record({
@@ -107,8 +107,7 @@ export async function auditModal(
   if (!correctInitialFocus) return { passed: false, steps };
 
   const order = plan.tabOrder;
-  const start = await page.evaluate((order) =>
-    order.findIndex((selector) => document.querySelector(selector) === document.activeElement), order);
+  const { matchedIndex: start } = await inspectFocus(page, plan.modal, order);
 
   async function tabTo(key: "Tab" | "Shift+Tab", phase: "tab-forward" | "tab-backward", expected: string) {
     await page.keyboard.press(key);
@@ -167,7 +166,7 @@ export async function auditModal(
 
   if (!closed) return { passed: false, steps };
 
-  await waitForFocus(page, plan.returnFocus, plan.timeoutMs);
+  await waitForFocus(page, plan.modal, plan.returnFocus, plan.timeoutMs);
   const returned = await focus(plan.returnFocus);
   await record({
     phase: "return-focus", status: returned.matchesExpected ? "passed" : "failed",

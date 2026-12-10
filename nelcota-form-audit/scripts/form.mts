@@ -103,7 +103,7 @@ export async function auditForm(browser: Browser, url: URL, plan: FormPlan, outD
 
   async function run(mock: SubmissionMock, verify: (scenario: Case) => Promise<Check>) {
     const context = await browser.newContext({ serviceWorkers: "block" });
-    const probe = await interceptSubmissions(context, endpoint, mock);
+    const probe = await interceptSubmissions(context, endpoint, mock, plan.expectedJson);
 
     try {
       const page = await context.newPage();
@@ -189,6 +189,7 @@ export async function auditForm(browser: Browser, url: URL, plan: FormPlan, outD
       check: "preserve-on-error",
       expected: "An HTTP 503 shows the server error and preserves the values already entered.",
       passed: requests.posts === 1 && requests.blockedWrites === 0 &&
+        requests.jsonChecks?.every(({ passed }) => passed) !== false &&
         errorShown && fields.every(({ preserved }) => preserved),
       evidence: { ...requests, submitAttempt, errorShown, response, fields },
     };
@@ -215,7 +216,7 @@ export async function auditForm(browser: Browser, url: URL, plan: FormPlan, outD
       check: "duplicate-submit",
       expected: "A second attempt during a pending submission leaves a single POST and shows success.",
       passed: firstPost && verified && pendingPosts === 1 && requests.posts === 1 &&
-        requests.blockedWrites === 0 && successShown,
+        requests.blockedWrites === 0 && requests.jsonChecks?.every(({ passed }) => passed) !== false && successShown,
       evidence: { ...requests, submitAttempt, firstPost, secondAttempt, secondClick, pendingPosts, successShown, response },
     };
   });

@@ -10,15 +10,14 @@ import type { auditModal } from "../nelcota-keyboard-audit/scripts/modal.mts";
 
 const skill = new URL("../nelcota-keyboard-audit/", import.meta.url);
 
-function runExample(t: TestContext, broken: boolean, captureFocus = false, hideIndicator = false) {
+function runExample(t: TestContext, broken: boolean, captureFocus = false, customize?: (html: string) => string) {
   const output = mkdtempSync(join(tmpdir(), "nelcota-keyboard-test-"));
   t.after(() => rmSync(output, { recursive: true, force: true }));
 
   let page = new URL("examples/modal.html", skill);
-  if (hideIndicator) {
-    const html = readFileSync(page, "utf8").replace("</style>",
-      "*:focus, *:focus-visible { outline: none !important; box-shadow: none !important; }</style>");
-    page = pathToFileURL(join(output, "no-indicator.html"));
+  if (customize) {
+    const html = customize(readFileSync(page, "utf8"));
+    page = pathToFileURL(join(output, "custom.html"));
     writeFileSync(page, html);
   }
   if (broken) page.searchParams.set("variant", "broken");
@@ -63,12 +62,27 @@ test("audits a correct native modal in Chromium using only the keyboard", (t) =>
 });
 
 test("passing focus order leaves visual focus pending when the indicator is hidden", (t) => {
-  const result = runExample(t, false, true, true);
+  const result = runExample(t, false, true, (html) => html.replace("</style>",
+    "*:focus, *:focus-visible { outline: none !important; box-shadow: none !important; }</style>"));
   assert.equal(result.passed, true);
   assert.deepEqual(result.focusVisibility, { status: "manual-review-required", screenshotsEnabled: true });
   const initial = result.steps.find(({ phase }) => phase === "initial-focus");
   assert.match(initial?.focused?.outline ?? "", /none/);
   assert.ok(initial?.screenshot && existsSync(initial.screenshot));
+});
+
+test("keeps focus inside the modal across a nested open shadow tree", (t) => {
+  const result = runExample(t, false, false, (html) => html.replace(
+    /<input id="display-name"[^>]*>/,
+    '<div><template shadowrootmode="open"><span><template shadowrootmode="open">' +
+    '<input id="display-name" autofocus aria-label="Display name"></template></span></template></div>',
+  ));
+  assert.equal(result.status, 0);
+  const initial = result.steps.find(({ phase }) => phase === "initial-focus");
+  assert.equal(initial?.focused?.id, "display-name");
+  assert.equal(initial.insideModal, true);
+  assert.ok(result.steps.some(({ phase, focused, status }) =>
+    phase === "tab-backward" && focused?.id === "display-name" && status === "passed"));
 });
 
 test("reports a modal that closes but sends focus to the wrong control", (t) => {

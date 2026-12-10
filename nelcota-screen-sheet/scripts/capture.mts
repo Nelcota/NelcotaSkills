@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { Browser, Page } from "playwright";
+import type { Browser, Page, Response } from "playwright";
 import { screenSlug } from "./plan.mts";
 import type { Plan, Screen, Viewport } from "./plan.mts";
 
@@ -16,6 +16,7 @@ type CaptureOptions = {
 };
 
 type Overflow = { width: number; scrollWidth: number; offenders: string[] };
+type PageError = { text: string; resourceUrl?: string };
 export type Shot = {
   screen: string;
   viewport: string;
@@ -133,7 +134,14 @@ async function capture(
   }
 
   const context = await browser.newContext({ ...plan.context, viewport: { width, height } });
-  const pageErrors: string[] = [];
+  const pageErrors: PageError[] = [];
+  const documentResponses: Response[] = [];
+  const relevantErrors = () => {
+    const failedDocuments = new Set(documentResponses
+      .filter((response) => response.status() >= 400).map((response) => response.url()));
+    return pageErrors.filter(({ resourceUrl }) => !resourceUrl || !failedDocuments.has(resourceUrl))
+      .map(({ text }) => text);
+  };
 
   try {
     const page = await context.newPage();
@@ -141,23 +149,40 @@ async function capture(
 
     const collectRuntime = hooks.observeRuntime?.(page);
 
+    page.on("response", (response) => {
+      const request = response.request();
+      if (!request.isNavigationRequest() || request.resourceType() !== "document") return;
+      try {
+        if (response.frame() === page.mainFrame()) documentResponses.push(response);
+      } catch {
+        // An initial request for a new child frame can precede creation of its Playwright Frame.
+      }
+    });
     page.on("console", (message) => {
       if (message.type() !== "error") return;
-      // Chromium logs the document's own error status; the status check already covers it.
-      const isDocumentStatus =
-        message.location().url === url && message.text().startsWith("Failed to load resource");
-      if (!isDocumentStatus) pageErrors.push(`Console error: ${message.text().slice(0, 200)}`);
+      const text = message.text();
+      pageErrors.push({
+        text: `Console error: ${text.slice(0, 200)}`,
+        ...(text.startsWith("Failed to load resource") && { resourceUrl: message.location().url }),
+      });
     });
     page.on("pageerror", (error) =>
-      pageErrors.push(`Page error: ${errorText(error).slice(0, 200)}`),
+      pageErrors.push({ text: `Page error: ${errorText(error).slice(0, 200)}` }),
     );
 
-    const response = await page.goto(url, { waitUntil: "load" });
+    const initialResponse = await page.goto(url, { waitUntil: "load" });
     await settle(page);
 
     await prepareScreen(page, screen, url, expectedUrl);
 
-    const finalUrl = page.url();
+    // The navigation entry identifies the loaded document even after a history update.
+    const { finalUrl, documentUrl } = await page.evaluate(() => ({
+      finalUrl: location.href,
+      documentUrl: performance.getEntriesByType("navigation")[0]?.name.split("#")[0],
+    }));
+    const response = documentUrl
+      ? documentResponses.findLast((candidate) => candidate.url().split("#")[0] === documentUrl) ?? initialResponse
+      : documentResponses.at(-1) ?? initialResponse;
     const unexpectedDestination = finalUrl !== expectedUrl;
     const canDiscover = !unexpectedDestination && (!response || response.ok());
 
@@ -174,7 +199,7 @@ async function capture(
     if (canDiscover) await collectRuntime?.();
 
     const httpStatus = response?.status() ?? null;
-    const issues = collectIssues(httpStatus, screen, overflow, pageErrors);
+    const issues = collectIssues(httpStatus, screen, overflow, relevantErrors());
     if (unexpectedDestination) {
       issues.unshift(`Unexpected destination: ${finalUrl} (expected ${expectedUrl})`);
     }
@@ -189,7 +214,7 @@ async function capture(
       issues,
     };
   } catch (error) {
-    return { ...shot, file: null, status: "failed", issues: [errorText(error), ...pageErrors] };
+    return { ...shot, file: null, status: "failed", issues: [errorText(error), ...relevantErrors()] };
   } finally {
     await context.close();
   }
