@@ -1,19 +1,75 @@
 import type { Page } from "playwright";
 import type { Check, DiscoveryOptions, MenuPlan } from "./plan.mts";
 
+export type BrowserDiscovery = {
+  checks: Check[];
+  controls: number;
+  truncated: boolean;
+  declaredItems?: number;
+  renderedSetItems?: number;
+  unknownItemCount: boolean;
+  matches(index: number, element: Element): boolean;
+};
+
 export async function discoverChecks(
   page: Page,
   options: DiscoveryOptions,
   menu?: Pick<MenuPlan, "selector" | "itemSelector" | "ready">,
+  menuSelectors: string[] = [],
 ) {
-  const optionsWithMenu = { ...options, menu };
-  function sample({ maxControls, expect, menu }: typeof optionsWithMenu) {
+  const optionsWithMenu = { ...options, menu, menuSelectors };
+  function sample({ maxControls, expect, menu, menuSelectors }: typeof optionsWithMenu): BrowserDiscovery | null {
+    function* query(root: Document | ShadowRoot | Element, selector: string): Generator<Element> {
+      const matches = new Set<Element>();
+      const visited = new Set<Document | ShadowRoot | Element>();
+      function visit(scope: Document | ShadowRoot | Element) {
+        if (visited.has(scope)) return;
+        visited.add(scope);
+        for (const match of scope.querySelectorAll(selector)) matches.add(match);
+        const descendants = scope.querySelectorAll("*");
+        const elements = scope instanceof Element ? [scope, ...descendants] : descendants;
+        for (const element of elements) {
+          if (element.shadowRoot) visit(element.shadowRoot);
+          if (element instanceof HTMLSlotElement) {
+            for (const assigned of element.assignedElements({ flatten: true })) {
+              if (assigned.matches(selector)) matches.add(assigned);
+              visit(assigned);
+            }
+          }
+        }
+      }
+      visit(root);
+      yield* matches;
+    }
+
+    function composedParent(element: Element): Element | null {
+      const root = element.getRootNode();
+      return element.assignedSlot ?? element.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+    }
+
+    function contains(root: Element, item: Element): boolean {
+      for (let current: Element | null = item; current; current = composedParent(current)) {
+        if (current === root) return true;
+      }
+      return false;
+    }
+
+    function hitAt(x: number, y: number): Element | null {
+      let hit = document.elementFromPoint(x, y);
+      while (hit?.shadowRoot) {
+        const child = hit.shadowRoot.elementFromPoint(x, y);
+        if (!child || child === hit) break;
+        hit = child;
+      }
+      return hit;
+    }
+
     function oneVisible(selector: string): Element | undefined {
-      const matches = document.querySelectorAll(selector);
+      const matches = [...query(document, selector)];
       const element = matches.length === 1 ? matches[0] : undefined;
       if (!element) return;
       const { width, height } = element.getBoundingClientRect();
-      if (width && height && getComputedStyle(element).visibility === "visible") return element;
+      if (width && height && element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return element;
     }
 
     const root = menu ? oneVisible(menu.selector) : document;
@@ -28,20 +84,30 @@ export async function discoverChecks(
       '[role="combobox"]', '[role="option"]', '[aria-haspopup]:not([aria-haspopup="false"])',
     ].join(", ");
     const checks: Check[] = [];
+    const targets: { element: Element; identity: string }[] = [];
     let controls = 0;
     let truncated = false;
+    const idCounts = Map.groupBy(query(document, "[id]"), ({ id }) => id);
+
+    function fingerprint(element: Element): string {
+      return JSON.stringify([
+        element.localName, element.id, element.getAttribute("role"), element.getAttribute("aria-label"),
+        element.getAttribute("aria-labelledby"), element.getAttribute("href"), element.getAttribute("value"),
+        element.getAttribute("aria-posinset"), element.getAttribute("data-key"),
+        element.textContent?.trim().replace(/\s+/g, " "),
+      ]);
+    }
 
     function selectorFor(element: Element): string {
-      if (element.id) {
-        const id = `#${CSS.escape(element.id)}`;
-        if (document.querySelectorAll(id).length === 1) return id;
-      }
+      if (element.id && idCounts.get(element.id)?.length === 1) return `#${CSS.escape(element.id)}`;
 
-      const parent = element.parentElement;
+      const root = element.getRootNode();
+      const parent = element.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
       if (!parent) return ":root";
-
-      const position = [...parent.children].indexOf(element) + 1;
-      return `${selectorFor(parent)} > :nth-child(${position})`;
+      const siblings = element.parentElement?.children ?? (root instanceof ShadowRoot ? root.children : []);
+      const position = [...siblings].indexOf(element) + 1;
+      const segment = `${CSS.escape(element.localName)}:nth-child(${position})`;
+      return `${selectorFor(parent)} > ${segment}`;
     }
 
     function checkAt(
@@ -51,17 +117,25 @@ export async function discoverChecks(
       y: number,
       label: string,
       expected?: string,
-    ): Check | undefined {
-      if (!menu && (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight)) return;
+    ): boolean {
+      if (!menu && (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight)) return false;
 
       const at: [number, number] = [(x - box.left) / box.width, (y - box.top) / box.height];
-      if (at.some((offset) => offset < 0 || offset >= 1)) return;
+      if (at.some((offset) => offset < 0 || offset >= 1)) return false;
 
-      return { selector: selectorFor(element), label, at, ...(expected && { expect: expected }) };
+      const selector = selectorFor(element);
+      // Playwright pierces open roots. The live target is retained separately from the reusable selector.
+      const visibleSelector = element.getRootNode() instanceof ShadowRoot && selector.includes(" > ")
+        ? `${selector}:visible` : selector;
+      checks.push({ selector: visibleSelector, label, at, ...(expected && { expect: expected }) });
+      targets.push({ element, identity: fingerprint(element) });
+      return true;
     }
 
     function kindFor(control: Element): keyof DiscoveryOptions["expect"] {
-      if (control.closest(':disabled, [aria-disabled="true"]')) return "disabled";
+      for (let element: Element | null = control; element; element = composedParent(element)) {
+        if (element.matches(':disabled, [aria-disabled="true"]')) return "disabled";
+      }
       if (control.matches("[draggable=true]")) return "drag";
       if (control.matches('a[href], [role="link"]')) return "link";
       if (control.matches('button, [role="button"], input:is([type=button], [type=submit], [type=reset])')) {
@@ -83,22 +157,34 @@ export async function discoverChecks(
       for (const [dx, dy] of [[0.5, 0.5], [0.15, 0.5], [0.85, 0.5], [0.5, 0.85]] as const) {
         const x = box.left + box.width * dx;
         const y = box.top + box.height * dy;
-        const hit = document.elementFromPoint(x, y);
-        if (!hit || !card.contains(hit) || hit.closest(interactive)) continue;
+        const hit = hitAt(x, y);
+        if (!hit || !contains(card, hit) || hit.closest(interactive)) continue;
 
-        const check = checkAt(card, box, x, y, `${name} · surrounding card`, expect.surface);
-        if (!check) continue;
-
-        checks.push(check);
+        if (!checkAt(card, box, x, y, `${name} · surrounding card`, expect.surface)) continue;
         sampledCards.add(card);
         return;
       }
     }
 
     const candidates = menu?.itemSelector ? `${interactive}, ${menu.itemSelector}` : interactive;
-    for (const control of root.querySelectorAll(candidates)) {
+    const ownControls: Element[] = [];
+    for (const control of query(root, candidates)) {
+      if (menu && root instanceof Element) {
+        let belongs = false;
+        for (let ancestor: Element | null = control; ancestor; ancestor = composedParent(ancestor)) {
+          if (ancestor === root) {
+            belongs = true;
+            break;
+          }
+          if (ancestor.matches('[role="menu"], [role="listbox"]') ||
+              menuSelectors.some((selector) => ancestor?.matches(selector))) break;
+        }
+        if (!belongs) continue;
+      }
+
       const box = control.getBoundingClientRect();
       if (!box.width || !box.height || getComputedStyle(control).visibility !== "visible") continue;
+      if (menu) ownControls.push(control);
 
       const positions: [string, number, number][] = [
         ["center", box.left + box.width / 2, box.top + box.height / 2],
@@ -111,12 +197,13 @@ export async function discoverChecks(
       }
 
       if (!menu && !positions.some(([, x, y]) => {
-        const hit = document.elementFromPoint(x, y);
-        return hit && control.contains(hit);
+        const hit = hitAt(x, y);
+        return hit && contains(control, hit);
       })) continue;
 
       if (controls >= maxControls) {
         truncated = true;
+        if (menu) continue;
         break;
       }
 
@@ -127,29 +214,48 @@ export async function discoverChecks(
         control.getAttribute("name") || `${kind} ${controls}`;
 
       for (const [position, x, y] of positions) {
-        const check = checkAt(control, box, x, y, `${name} · ${position}`, expect[kind]);
-        if (check) checks.push(check);
+        checkAt(control, box, x, y, `${name} · ${position}`, expect[kind]);
       }
 
       if (!menu) sampleCard(control, name);
     }
 
-    return { checks, controls, truncated };
-  }
-
-  if (!menu) {
-    const result = await page.evaluate(sample, optionsWithMenu);
-    if (!result) throw new Error("The page was unavailable during discovery");
-    return result;
+    const sizes = ownControls.map((element) => Number(element.getAttribute("aria-setsize")));
+    const positives = sizes.filter((size) => Number.isSafeInteger(size) && size > 0);
+    const declaredItems = positives.length ? Math.max(...positives) : undefined;
+    const declaredElements = ownControls.filter((_, index) => sizes[index] === declaredItems);
+    const positionAttributes = declaredElements.map((element) => element.getAttribute("aria-posinset"));
+    const positions = new Set(positionAttributes.map(Number)
+      .filter((position) => Number.isSafeInteger(position) && position > 0 && position <= (declaredItems ?? 0)));
+    return {
+      checks, controls, truncated,
+      ...(declaredItems !== undefined && {
+        declaredItems,
+        renderedSetItems: positionAttributes.some((position) => position !== null)
+          ? positions.size : declaredElements.length,
+      }),
+      unknownItemCount: sizes.includes(-1),
+      matches(index, element) {
+        const target = targets[index];
+        return target?.element === element && target.identity === fingerprint(element);
+      },
+    };
   }
 
   // Wait for readiness and collect the candidates in the same browser evaluation.
-  const result = await page.waitForFunction(sample, optionsWithMenu);
+  const snapshot = menu
+    ? await page.waitForFunction(sample, optionsWithMenu)
+    : await page.evaluateHandle(sample, optionsWithMenu);
   try {
-    const sampled = await result.jsonValue();
-    if (!sampled) throw new Error(`Menu was unavailable during discovery: ${menu.selector}`);
-    return sampled;
-  } finally {
-    await result.dispose();
+    const data = await snapshot.evaluate((sampled) => {
+      if (!sampled) return null;
+      const { checks, controls, truncated, declaredItems, renderedSetItems, unknownItemCount } = sampled;
+      return { checks, controls, truncated, declaredItems, renderedSetItems, unknownItemCount };
+    });
+    if (!data) throw new Error("The page was unavailable during discovery");
+    return { ...data, snapshot };
+  } catch (error) {
+    await snapshot.dispose();
+    throw error;
   }
 }

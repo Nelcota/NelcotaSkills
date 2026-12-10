@@ -1,4 +1,5 @@
-import type { Locator, Page } from "playwright";
+import type { JSHandle, Locator, Page } from "playwright";
+import type { BrowserDiscovery } from "./discovery.mts";
 import { classifyInspection } from "./inspection.mts";
 import type { Inspection, Point, PointerHit } from "./inspection.mts";
 import type { Check, CursorPlan, Drag, Viewport } from "./plan.mts";
@@ -18,7 +19,7 @@ type DragResult = { status: "skipped" } | DragFailure | DragMeasurement;
 
 type PointFailure = {
   status: "unmeasured";
-  reasonCode: "outside-viewport" | "no-visible-box" | "inspection-error";
+  reasonCode: "outside-viewport" | "no-visible-box" | "inspection-error" | "target-changed";
   reason: string;
   point?: Point;
   hover?: never;
@@ -36,16 +37,21 @@ export type PointResult = {
   selector: string;
 } & (PointFailure | PointMeasurement);
 
+type TargetIdentity = { snapshot: BrowserDiscovery | null; index: number };
+type LiveTarget = { snapshot: JSHandle<BrowserDiscovery | null>; index: number };
+const targetChanged = "The measured control changed after discovery";
+
 export async function measureChecks(
   page: Page,
   plan: CursorPlan,
   allowDrag: boolean,
+  snapshot?: LiveTarget["snapshot"],
 ): Promise<PointResult[]> {
   const results: PointResult[] = [];
 
-  for (const check of plan.checks) {
+  for (const [index, check] of plan.checks.entries()) {
     try {
-      const result = await measurePoint(page, check, plan.viewport, allowDrag);
+      const result = await measurePoint(page, check, plan.viewport, allowDrag, snapshot && { snapshot, index });
       results.push(result);
     } catch (error) {
       results.push({
@@ -77,18 +83,33 @@ function inspectionFailed(inspection: Inspection): boolean {
   return inspection.status === "mismatch" || inspection.status === "unmeasured";
 }
 
+function matchesDiscoveredTarget(locator: Locator, identity: LiveTarget): Promise<boolean> {
+  return locator.evaluateAll((elements, { snapshot, index }) =>
+    elements.length === 1 && Boolean(elements[0] && snapshot?.matches(index, elements[0])), identity);
+}
+
 async function measurePoint(
   page: Page,
   check: Check,
   viewport: Viewport,
   allowDrag: boolean,
+  identity?: LiveTarget,
 ): Promise<PointResult> {
   const { selector, label = selector, expect, drag } = check;
   const locator = page.locator(selector);
 
+  if (identity && !await matchesDiscoveredTarget(locator, identity)) {
+    return { label, selector, status: "unmeasured", reasonCode: "target-changed", reason: targetChanged };
+  }
+
   await locator.scrollIntoViewIfNeeded();
 
   const box = await locator.boundingBox();
+
+  // Scrolling can recycle a row before the pointer moves.
+  if (identity && !await matchesDiscoveredTarget(locator, identity)) {
+    return { label, selector, status: "unmeasured", reasonCode: "target-changed", reason: targetChanged };
+  }
 
   if (!box || !box.width || !box.height) {
     return {
@@ -119,7 +140,7 @@ async function measurePoint(
 
   await page.mouse.move(point.x, point.y);
 
-  const hover = await inspectPoint(locator, point, expect);
+  const hover = await inspectPoint(locator, point, expect, true, identity);
   const result = { label, selector, hover };
 
   if (!drag) {
@@ -175,13 +196,25 @@ async function inspectPoint(
   point: Point,
   expected?: string,
   requireTarget = true,
+  identity?: LiveTarget,
 ): Promise<Inspection> {
-  const hit = await locator.evaluate(readPointerTarget, point);
+  const hit = await locator.evaluateAll(readPointerTarget, { point, identity });
+  if (hit === "target-changed") {
+    return { point, expected: expected ?? null, status: "unmeasured",
+      reasonCode: "target-changed", reason: targetChanged };
+  }
   return classifyInspection(hit, point, expected, requireTarget);
 }
 
 // Playwright serializes this function and runs it in the browser.
-function readPointerTarget(control: Element, { x, y }: Point): PointerHit | null {
+function readPointerTarget(
+  elements: Element[],
+  { point: { x, y }, identity }: { point: Point; identity: TargetIdentity | undefined },
+): PointerHit | "target-changed" | null {
+  const control = elements.length === 1 ? elements[0] : undefined;
+  if (identity && (!control || !identity.snapshot?.matches(identity.index, control))) return "target-changed";
+  if (!control) return null;
+
   let hit = document.elementFromPoint(x, y);
 
   if (!hit) {
@@ -224,6 +257,8 @@ function readPointerTarget(control: Element, { x, y }: Point): PointerHit | null
     cursor: getComputedStyle(hit).cursor,
     target: { tag: hit.localName, id: hit.id || null },
     withinSelector,
+    ...(withinSelector && !control.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+      { invisibleTarget: true }),
     ...(disabledPointerPassThrough && { disabledPointerPassThrough: true }),
     disabled,
   };

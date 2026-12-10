@@ -10,6 +10,7 @@ export type PointerHit = {
     id: string | null;
   };
   withinSelector: boolean;
+  invisibleTarget?: true;
   disabledPointerPassThrough?: true;
   disabled: "native" | "aria" | null;
 };
@@ -18,7 +19,7 @@ export type Inspection = Partial<PointerHit> & {
   point: Point;
   expected: string | null;
   status: "unmeasured" | "observed" | "match" | "mismatch";
-  reasonCode?: "no-hit" | "covered" | "iframe-content";
+  reasonCode?: "no-hit" | "covered" | "iframe-content" | "target-changed" | "invisible-target";
   reason?: string;
 };
 
@@ -54,6 +55,15 @@ export function classifyInspection(
       status: "unmeasured",
       reasonCode: "iframe-content",
       reason: "The sample point is inside an iframe; inspect its document separately",
+    };
+  }
+
+  if (hit.invisibleTarget) {
+    return {
+      ...sample,
+      status: "unmeasured",
+      reasonCode: "invisible-target",
+      reason: "The invisible selected control intercepts the pointer",
     };
   }
 
