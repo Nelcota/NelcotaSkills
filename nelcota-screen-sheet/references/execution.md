@@ -18,7 +18,7 @@ The example reports overflow on the Plans screen at phone width, on purpose. The
 
 ## Routes from project files
 
-For HTTP and HTTPS, automatic discovery also scans the project in the current directory. Use `--project-root <dir>` to select a different project or a monorepo package. Identification uses the project's `package.json`. The scanner reads file names and build metadata without executing project code.
+For HTTP and HTTPS, automatic discovery also scans the project in the current directory. Invoke the script by its absolute path when running from the app directory. Use `--project-root <dir>` to select an app in a different directory, such as a monorepo package. This flag selects the source scan root. Playwright still resolves from the current directory or `PW_DIR`. Identification uses the app's `package.json`. The scanner reads file names and build metadata without executing project code.
 
 | Framework | Standard locations |
 | --- | --- |
@@ -44,7 +44,7 @@ When a build is available, automatic discovery also reads concrete URLs from Nex
   "discover": true,
   "viewports": { "mobile": [390, 844], "tablet": [768, 1024], "desktop": [1440, 900] },
   "locale": "pt-BR",
-  "storageState": "state.json",
+  "storageState": "/absolute/path/to/temporary/screen-sheet-state.json",
   "rowsPerSheet": 5,
   "screens": [
     { "label": "Sign in", "path": "/sign-in" },
@@ -66,7 +66,7 @@ When a build is available, automatic discovery also reads concrete URLs from Nex
 - `fullPage` captures the whole scrolling page instead of the viewport.
 - `expectStatus` is the HTTP status of the document shown in the screenshot, including navigation triggered by a planned click. A URL change within the same document retains that document's HTTP status. By default any status of 400 or above is an issue.
 - `expectPath` sets the expected URL after a redirect or planned interaction. It is resolved against the base URL, like `path`. For example, a signed-out screen with `"path": "/private"` can set `"expectPath": "/login"` when login itself is the state the plan intends to capture.
-- `storageState` points to a saved Playwright session for signed-in screens. `locale` and `colorScheme` (`light` or `dark`) apply to every screen. Capture each color scheme the product supports with its own plan.
+- `storageState` points to a saved Playwright session for signed-in screens. Keep the file in a private temporary directory outside the project. Use its absolute path so the same plan works from different working directories. Relative paths resolve from the runner's working directory. `locale` and `colorScheme` (`light` or `dark`) apply to every screen. Capture each color scheme the product supports with its own plan.
 - `rowsPerSheet` sets how many screens go on one sheet, from 1 to 20. It defaults to 5.
 
 Every page loads with reduced motion. Each screenshot waits for fonts, two animation frames and up to 3 seconds of network idle, then disables animations and hides the text caret.

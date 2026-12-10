@@ -1,11 +1,15 @@
 ---
 name: nelcota-null-checks
-description: Implement or review JavaScript and TypeScript checks for null, undefined, empty or blank values, NaN, and numeric limits. Use for null checks, empty checks, greater-than or less-than conditions, and guards that may reject valid zero or false values.
+description: Implement or review JavaScript and TypeScript validation guards for missing or empty input, NaN, and numeric bounds. Use when defining what a field accepts, including whether zero or false is valid and whether bounds include their endpoints.
 ---
 
 # Nelcota Null Checks
 
 Read the field's types, schema, and callers to establish which values it accepts, what counts as missing or empty, and whether each bound includes equality. Reuse the project's validators and error handling. Keep changes to existing behavior tied to the requested rule.
+
+## Return early from validation guards
+
+Return as soon as a check determines the outcome. Handle missing values first and narrow the type before using it. Validate numeric input before comparing bounds, using its exact representation when the contract requires it. Group checks that express the same rule and return the successful result at the end. When refactoring existing validation, preserve which result or error takes precedence.
 
 ## Missing and empty values
 
@@ -25,7 +29,8 @@ Use truthiness when the rule genuinely groups every falsy value. A guard like `!
 
 - Use `Number.isNaN(value)` to detect `NaN` specifically. For a field that requires a finite number, use `typeof value === "number" && Number.isFinite(value)`. Add `Number.isInteger` or `Number.isSafeInteger` when the field requires that guarantee.
 - Check numeric type and validity before comparing bounds. Both comparisons in `value < min || value > max` evaluate to `false` for `NaN`, so that guard alone accepts it. When bounds come from runtime input, validate both and reject inverted bounds before checking the value. Equal endpoints allow a single value when both ends are inclusive. An exclusive endpoint makes that interval empty.
-- Parse strings only when the field accepts numeric text. Check for blanks first because `Number("")` and `Number(" ")` both return `0`. Validate the whole string against the accepted format before converting it. A prefix parser such as `Number.parseFloat("12px")` returns `12` even when the field requires a unitless value. When decimal bounds must be exact, use the project’s decimal type or validated minor units.
+- Parse strings only when the field accepts numeric text. Check for blanks first because `Number("")` and `Number(" ")` both return `0`. Validate the whole string against the accepted format before converting it. A prefix parser such as `Number.parseFloat("12px")` returns `12` even when the field requires a unitless value.
+- When a bound applies to the exact decimal input, compare it before converting the full value to `number`. Use integer units for a fixed decimal scale or the project's decimal validator for more general comparisons. Check representability when the returned type is `number`.
 
 | Accepted values | Acceptance check | Rejection check after number validation |
 | --- | --- | --- |
@@ -38,47 +43,7 @@ A finite or range check also rejects some numbers. If you extract one into a hel
 
 ## Optional quantity update
 
-For this update, `undefined` leaves the quantity unchanged and `null` clears it. A supplied quantity must be decimal text. The parsed number must be `> 0` and `<= 100`. Keep the validation outcomes distinct so the caller can apply the update or show the relevant field error. A field that allows `0` or `false` should preserve those values according to its own contract.
-
-```ts
-type QuantityUpdate =
-  | { kind: "unchanged" }
-  | { kind: "clear" }
-  | { kind: "invalid"; reason: "type" | "blank" | "format" | "range" }
-  | { kind: "set"; quantity: number };
-
-function parseQuantityUpdate(input: unknown): QuantityUpdate {
-  if (input === undefined) {
-    return { kind: "unchanged" };
-  }
-
-  if (input === null) {
-    return { kind: "clear" };
-  }
-
-  if (typeof input !== "string") {
-    return { kind: "invalid", reason: "type" };
-  }
-
-  const text = input.trim();
-
-  if (text === "") {
-    return { kind: "invalid", reason: "blank" };
-  }
-
-  if (!/^[+-]?\d+(?:\.\d+)?$/.test(text)) {
-    return { kind: "invalid", reason: "format" };
-  }
-
-  const quantity = Number(text);
-
-  if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 100) {
-    return { kind: "invalid", reason: "range" };
-  }
-
-  return { kind: "set", quantity };
-}
-```
+In the [optional quantity example](examples/quantity-update.mts), `undefined` leaves the quantity unchanged and `null` clears it. A supplied quantity must be decimal text in the interval `(0, 100]`. The upper bound is an integer, so the parser can compare the whole part first and reject a nonzero fraction when that part equals 100. It then converts the validated text to a `number` and rejects zero, including positive text that rounds to zero. If the caller needs the exact fractional digits after validation, keep the decimal representation. A field that allows `0` or `false` should preserve those values according to its own contract.
 
 | Input | Outcome |
 | --- | --- |
@@ -87,8 +52,10 @@ function parseQuantityUpdate(input: unknown): QuantityUpdate {
 | `0`, `false` | Reject the type |
 | `""`, `" "` | Reject as blank |
 | `"12abc"`, `"Infinity"`, `"NaN"`, `"1e2"` | Reject the format |
-| `"-0.01"`, `"0"`, `"100.01"` | Reject because the value is outside the interval |
-| `"0.01"`, `"99.99"`, `" 100 "` | Set the parsed quantity |
+| `"9".repeat(400)` | Reject because conversion produces infinity |
+| `"-0.01"`, `"0"`, `"100.01"`, `"100.000000000000001"` | Reject because the value is outside the interval |
+| `"0." + "0".repeat(323) + "1"` | Reject because conversion gives zero |
+| `"0.01"`, `"99.99"`, `" 100 "`, `"+0100.000"` | Set the parsed quantity |
 
 ## Verify the changed rule
 

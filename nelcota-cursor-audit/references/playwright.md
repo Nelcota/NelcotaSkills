@@ -2,7 +2,7 @@
 
 The script runs directly on Node.js 26 and reads the computed cursor of the element at the pointer position after moving the mouse. Use the project's Playwright installation. If Playwright is installed elsewhere, set `PW_DIR` to the directory containing `node_modules/playwright`. Set `CHROMIUM_PATH` to use an existing Chromium executable.
 
-Run this PowerShell example from the NelcotaSkills root.
+Run this PowerShell example from the NelcotaSkills root. The first audit samples hover points and reports the planned drag as skipped. The second runs the drag on the local fixture and requires it to be measured.
 
 ```powershell
 $env:PW_DIR = Join-Path ([IO.Path]::GetTempPath()) 'nelcota-cursor-pw'
@@ -12,6 +12,7 @@ $demo = Join-Path ([IO.Path]::GetTempPath()) ('nelcota-cursor-' + [Guid]::NewGui
 node ./nelcota-cursor-audit/examples/controls.mts $demo
 $page = [Uri]::new($demo).AbsoluteUri
 node ./nelcota-cursor-audit/scripts/audit.mts $page ./nelcota-cursor-audit/examples/controls.json
+node ./nelcota-cursor-audit/scripts/audit.mts $page ./nelcota-cursor-audit/examples/controls.json --allow-drag --strict
 ```
 
 In any shell, the command accepts an HTTP, HTTPS, or `file:` URL and the path to a JSON plan. For a personal installation, find the script and examples in the directory containing `SKILL.md`.
