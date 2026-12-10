@@ -191,9 +191,9 @@ Useful lint rules include `no-floating-promises`, `no-misused-promises`, `switch
 
 1. Check `npm view typescript dist-tags`. `latest` is stable, `beta` and `rc` are prereleases, and `next` is nightly.
 2. If migrating from TS 5 or earlier, first migrate to TS 6 and resolve deprecation warnings. Treat `ignoreDeprecations` as temporary.
-3. Replace `baseUrl` with relative `paths` or `"imports"`, choose `nodenext` or `bundler` instead of `moduleResolution: node`, set `"types": [...]` explicitly, and review `rootDir`.
+3. Remove every option listed under [Removed in TS 7](#removed-in-ts-7-the-build-fails), because TS 7 stops with an error. Replace `baseUrl` with relative `paths` or `"imports"`, choose `nodenext` or `bundler` instead of `moduleResolution: node`, raise `target` to at least `es2015`, use `verbatimModuleSyntax` instead of `importsNotUsedAsValues` or `preserveValueImports`, set `"types": [...]` explicitly, and review `rootDir`.
 4. Install a 7.x version compatible with the runtime and tools. Verify the version behind `rc` before running `npm i -D typescript@rc` to evaluate 7.1 RC.
-5. The profiles above use `es2025` for `target` and `lib` on TypeScript 7.0. With 7.1 or later, set both to `es2026` if that fits the execution and API support of the target runtime. Keep platform libraries such as `dom` where the project uses them.
+5. The profiles above use `es2025` for `target` and `lib` on TypeScript 7.0. With 7.1 or later, set both to `es2026` if that fits the execution and API support of the target runtime. Keep platform libraries such as `dom` where the project uses them. `es2026` still leaves out `Temporal` and the `using` types (`Symbol.dispose`, `DisposableStack`), which need `esnext` or, for disposables, `@types/node`.
 6. **Compiler API.** TS 7.1 introduces a new programmatic API through entry points including `typescript/sync`, `typescript/async`, `typescript/fs`, `typescript/ast`, and `typescript/ast/factory`. Its `API`, `Program`, and `Snapshot` objects are disposable. Check compatibility for typed linting, ts-morph, code generation, and Vue, Svelte, or Angular tooling. Tools that depend on the old API may need `@typescript/typescript6` alongside `tsc` 7.1.
 
 ```ts
@@ -206,10 +206,21 @@ const diagnostics = program.getSemanticDiagnostics();
 
 ## 8. Legacy options
 
-- `baseUrl` (removed in TS 7) and `moduleResolution: "node"`, `"node10"`, or `"classic"`
-- `target: "es5"`/`"es3"`, `downlevelIteration`
-- `module: "amd" | "umd" | "system"`, `outFile`
-- `experimentalDecorators` and `emitDecoratorMetadata`, except where required by an older framework
-- `esModuleInterop: false`, `allowSyntheticDefaultImports: false`
-- `importsNotUsedAsValues` and `preserveValueImports`, superseded by `verbatimModuleSyntax`
-- `suppressImplicitAnyIndexErrors`, `keyofStringsOnly`, `noStrictGenericChecks`
+### Removed in TS 7 (the build fails)
+
+TS 7.0 reports an error and does not check the project while any of these remain.
+
+| Option | TS 7.0 error |
+|---|---|
+| `baseUrl`, `downlevelIteration`, `outFile` | TS5102, option removed |
+| `moduleResolution: "node"`/`"node10"` or `"classic"` | TS5108, option value removed |
+| `target: "es5"` | TS5108, option value removed |
+| `target: "es3"` | TS6046, invalid `target` value |
+| `module: "amd"`, `"umd"`, or `"system"` | TS5108, option value removed |
+| `esModuleInterop: false`, `allowSyntheticDefaultImports: false` | TS5108, option value removed |
+| `importsNotUsedAsValues`, `preserveValueImports` | TS5023, unknown option; use `verbatimModuleSyntax` |
+| `suppressImplicitAnyIndexErrors`, `keyofStringsOnly`, `noStrictGenericChecks` | TS5023, unknown option |
+
+### Discouraged
+
+- `experimentalDecorators` and `emitDecoratorMetadata`. TS 7.0 still accepts them. Keep them only where an older framework requires legacy decorator behavior.

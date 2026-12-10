@@ -32,10 +32,12 @@ type PointMeasurement = {
   drag?: DragResult;
 };
 
-export type PointResult = {
+type PointOutcome = {
   label: string;
   selector: string;
 } & (PointFailure | PointMeasurement);
+
+export type PointResult = PointOutcome & { source: "planned" | "discovered" };
 
 type TargetIdentity = { snapshot: BrowserDiscovery | null; index: number };
 type LiveTarget = { snapshot: JSHandle<BrowserDiscovery | null>; index: number };
@@ -48,15 +50,17 @@ export async function measureChecks(
   snapshot?: LiveTarget["snapshot"],
 ): Promise<PointResult[]> {
   const results: PointResult[] = [];
+  const source = snapshot ? "discovered" : "planned";
 
   for (const [index, check] of plan.checks.entries()) {
     try {
       const result = await measurePoint(page, check, plan.viewport, allowDrag, snapshot && { snapshot, index });
-      results.push(result);
+      results.push({ ...result, source });
     } catch (error) {
       results.push({
         label: check.label ?? check.selector,
         selector: check.selector,
+        source,
         status: "unmeasured",
         reasonCode: "inspection-error",
         reason: error instanceof Error ? error.message : String(error),
@@ -94,7 +98,7 @@ async function measurePoint(
   viewport: Viewport,
   allowDrag: boolean,
   identity?: LiveTarget,
-): Promise<PointResult> {
+): Promise<PointOutcome> {
   const { selector, label = selector, expect, drag } = check;
   const locator = page.locator(selector);
 
@@ -172,12 +176,19 @@ async function measureDrag(
     return { status: "unmeasured", reason: "Drag end is outside the viewport" };
   }
 
+  // During native drag and drop, the browser or OS shows its own drag feedback instead of the CSS cursor.
+  const nativeDrag = await page.evaluate(startsNativeDrag, hover.point);
   let during: Inspection;
   await page.mouse.down();
 
   try {
     await page.mouse.move(end.x, end.y, { steps: 8 });
-    during = await inspectPoint(locator, end, drag.expectDuring, false);
+    during = nativeDrag
+      ? {
+        point: end, expected: drag.expectDuring ?? null, status: "unmeasured", reasonCode: "native-drag",
+        reason: "Native drag and drop shows browser or OS feedback; verify the cursor visually",
+      }
+      : await inspectPoint(locator, end, drag.expectDuring, false);
   } finally {
     await page.mouse.up();
   }
@@ -198,22 +209,51 @@ async function inspectPoint(
   requireTarget = true,
   identity?: LiveTarget,
 ): Promise<Inspection> {
-  const hit = await locator.evaluateAll(readPointerTarget, { point, identity });
+  const hit = await locator.evaluateAll(readPointerTarget, { point, identity, requireTarget });
+  const unmeasured = { point, expected: expected ?? null, status: "unmeasured" } as const;
   if (hit === "target-changed") {
-    return { point, expected: expected ?? null, status: "unmeasured",
-      reasonCode: "target-changed", reason: targetChanged };
+    return { ...unmeasured, reasonCode: "target-changed", reason: targetChanged };
+  }
+  if (hit && "missingTarget" in hit) {
+    const { selectorMatches } = hit;
+    return selectorMatches
+      ? { ...unmeasured, selectorMatches, reasonCode: "selector-count",
+        reason: `The selector matched ${selectorMatches} elements instead of one` }
+      : { ...unmeasured, selectorMatches, reasonCode: "target-missing",
+        reason: "The selected control left the document before the cursor was read" };
   }
   return classifyInspection(hit, point, expected, requireTarget);
 }
 
-// Playwright serializes this function and runs it in the browser.
+// Playwright serializes these functions and runs them in the browser.
+function startsNativeDrag({ x, y }: Point): boolean {
+  let hit = document.elementFromPoint(x, y);
+  while (hit?.shadowRoot) {
+    const inner = hit.shadowRoot.elementFromPoint(x, y);
+    if (!inner || inner === hit) break;
+    hit = inner;
+  }
+  for (let element: Element | null = hit; element;) {
+    if (element instanceof HTMLElement && element.draggable) return true;
+    const root: Node = element.getRootNode();
+    element = element.assignedSlot ?? element.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+  }
+  return false;
+}
+
 function readPointerTarget(
   elements: Element[],
-  { point: { x, y }, identity }: { point: Point; identity: TargetIdentity | undefined },
-): PointerHit | "target-changed" | null {
+  { point: { x, y }, identity, requireTarget }:
+    { point: Point; identity: TargetIdentity | undefined; requireTarget: boolean },
+): PointerHit | "target-changed" | { missingTarget: true; selectorMatches: number } | null {
   const control = elements.length === 1 ? elements[0] : undefined;
   if (identity && (!control || !identity.snapshot?.matches(identity.index, control))) return "target-changed";
-  if (!control) return null;
+  if (!control && requireTarget) return { missingTarget: true, selectorMatches: elements.length };
+
+  function composedParent(element: Element): Element | null {
+    const root: Node = element.getRootNode();
+    return element.assignedSlot ?? element.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+  }
 
   let hit = document.elementFromPoint(x, y);
 
@@ -232,24 +272,25 @@ function readPointerTarget(
   let withinSelector = false;
   let disabled: PointerHit["disabled"] = null;
 
-  for (let element: Element | null = hit; element;) {
+  for (let element: Element | null = hit; element; element = composedParent(element)) {
     if (element === control) withinSelector = true;
 
     if (!disabled && element.matches(":disabled")) disabled = "native";
     if (!disabled && element.matches('[aria-disabled="true"]')) disabled = "aria";
-
-    const root: Node = element.getRootNode();
-    const host: Element | null = root instanceof ShadowRoot ? root.host : null;
-    element = element.assignedSlot ?? element.parentElement ?? host;
   }
 
-  // A disabled item can pass hit testing through to the menu behind it.
+  // A disabled item can pass hit testing through to the menu or surface behind it.
   // Keep the actual cursor and hit target alongside the selected item's disabled state.
-  const disabledControl = control.closest(':disabled, [aria-disabled="true"]');
-  const disabledPointerPassThrough = disabledControl && !withinSelector &&
-    hit.contains(control) && getComputedStyle(control).pointerEvents === "none";
+  let disabledControl: Element | null = null;
+  let hitContainsControl = false;
+  for (let element: Element | null = control ?? null; element; element = composedParent(element)) {
+    disabledControl ??= element.matches(':disabled, [aria-disabled="true"]') ? element : null;
+    if (element === hit) hitContainsControl = true;
+  }
+  const disabledPointerPassThrough = Boolean(control && disabledControl && !withinSelector &&
+    hitContainsControl && getComputedStyle(control).pointerEvents === "none");
 
-  if (disabledPointerPassThrough) {
+  if (disabledPointerPassThrough && disabledControl) {
     disabled = disabledControl.matches(":disabled") ? "native" : "aria";
   }
 
@@ -257,9 +298,10 @@ function readPointerTarget(
     cursor: getComputedStyle(hit).cursor,
     target: { tag: hit.localName, id: hit.id || null },
     withinSelector,
-    ...(withinSelector && !control.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
-      { invisibleTarget: true }),
+    ...(withinSelector && control &&
+      !control.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && { invisibleTarget: true }),
     ...(disabledPointerPassThrough && { disabledPointerPassThrough: true }),
+    ...(!control && { selectorMatches: elements.length }),
     disabled,
   };
 }

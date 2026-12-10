@@ -1,56 +1,34 @@
 ---
 name: nelcota-code-readability
-description: Format React, JSX, and TypeScript for readability. Use when asked to review or improve blank lines, indentation, line wrapping, or the visual grouping of code in components, functions, and types.
+description: Improve the readability of existing React, JSX, and TypeScript. Use for formatting, readability reviews, small behavior-preserving refactors, or configuring Oxlint to enforce specific spacing rules.
 ---
 
 # Nelcota Code Readability
 
-## Choose the layout for the request
+## Decide what the request allows
 
-- For formatting edits, stay within the requested files or ranges. Preserve names, declarations, and control flow. For a review, point to the relevant location and show the proposed layout.
-- Check the applicable `AGENTS.md`, formatter and linter settings, package scripts, and nearby files. Use an explicit user preference where given, follow established project conventions for the remaining choices, and use this skill's defaults where the project leaves a choice open. Treat a repeated local convention as evidence of project style. A required formatter or linter check can constrain the final layout. If it conflicts with a requested layout, identify the rule and where it applies.
+- **Format** when the request is about layout, spacing, wrapping, or indentation. Stay within the requested files or ranges. Keep the same expressions, declarations, statement order, import order unless the configured formatter sorts imports, JSX tree, JSX prop and spread order, and template literal contents. Verify that any whitespace changes preserve the rendered text. Do not apply the refactor examples in this mode.
+- **Review** when asked how to improve a snippet. Point to the expression, decision, or group that is hard to follow and show the proposed edit. If an improvement depends on code outside the snippet, identify the contract to verify and give a version that preserves the visible behavior when one is useful.
+- **Refactor** when asked to improve the code itself. Start with what the reader needs to trace, such as which UI state wins, which arguments reach a callback, or which checks must pass before a calculation. Make the smallest change that clarifies that point. Keep the change local unless a helper or component can name a distinct responsibility and makes the original function easier to follow.
+- **Enforce with Oxlint** when requested. Follow the [Oxlint setup](references/oxlint.md) for checks the project's formatter can preserve.
 
-## Use blank lines to show related work
+Read the project's code-style guide, such as `AGENTS.md`, its effective formatter and lint configuration, and a nearby example of the same kind of code. Inspect package scripts before running a write or autofix command, and run it only on the requested files. Follow the user's requested style within the layout accepted by those checks. Use the defaults below where the project leaves a choice open. If a required check conflicts with the requested style, identify the check and use its accepted layout.
 
-- Add one blank line when the next group does a different job. Keep statements that form one step together.
-- In React, use the same rule between hooks, derived values, handlers, and the JSX return. Preserve hook order and placement relative to early returns. Separate peer declarations, such as a props type and its component, and keep comments with the code they describe.
+## Make the layout show the structure
 
-## Wrap TypeScript and JSX at natural boundaries
+- Group consecutive statements that do one job. Use a blank line at transitions such as validation to setup, setup to calculation, or calculation to the final return. Apply the same approach to hooks, derived values, handlers, and JSX. Keep related intermediate values together and preserve hook order.
+- Wrap a long declaration, call, destructuring pattern, union, or JSX opening tag at item boundaries. Keep short expressions and signatures compact. Use one parameter or prop per line when the list needs wrapping. Keep `return (` together when returning multiline JSX.
+- In JSX, separate siblings that have distinct jobs, such as the header, form, and back link or the field, form error, and submit action. Keep a checkbox next to its label and a heading next to its description. Apply the rule by role at every level, including inside custom components. Keep the existing tree and preserve significant whitespace in inline prose and whitespace-sensitive content. See the [auth form](references/examples.md#nested-auth-form-with-custom-components) and [inline text](references/examples.md#text-around-inline-jsx).
+- Start a block with its first statement and end it after its last statement, unless the project uses padding at block edges. Use blank lines between stages. For JSX container edges, callback openings, and action labels, follow the project's convention and keep the layout its formatter preserves. Let configured formatters own import and utility class ordering. Review any change to side-effect imports or ordered class composition.
 
-- Keep short signatures and calls on one line when they fit the project style. For a multiline TypeScript signature, put one parameter per line, keep those lines consecutive, and align the closing `)` with the start of the declaration. Use the project's punctuation conventions. Break long calls, object literals, and destructuring at item boundaries. In a long chain, wrap at method boundaries.
-- Put each member of a long union on its own line. Keep discriminants easy to spot in multiline object members. Keep compact unions inline when their members fit comfortably.
-- Use one prop per line when a JSX opening tag needs wrapping or the user asks for it. Indent multiline children by one level and align siblings. Start a multiline JSX return with `return (` on the same line.
-- Keep short guards inline, with their body indented beneath them. When a compound expression needs wrapping, place its `&&` or `||` clauses on separate lines at the same indentation level. Keep a callback's expression together and align the branches of multiline conditionals.
+## Simplify behavior-preserving code
 
-## Make guards and shared conditions easy to scan
+- **Forwarding callbacks.** Inspect the receiver or its documented contract before passing a prop directly. Verify the argument list, how the return value is used, binding, and any relevant dependency on callback identity. A callback typed as returning `void` can still return a value at runtime. Keep a visible adapter when it selects or normalizes arguments or discards the result, and keep the original wrapper when the contract is unknown. See the [checkbox field](references/examples.md#checkbox-field-with-a-forwarded-callback).
+- **JSX branches.** Keep a simple conditional at its point of use. When several alternatives obscure which state wins, use guard returns in the existing render path. If the alternatives sit inside a persistent wrapper, a local function with guard returns keeps the wrapper and its state in place. Never place a guard return before a hook call. Preserve hook order and lazy work. Select related props such as a progress number and its label together when they describe the same state. See the [results panel](references/examples.md#results-panel-with-prioritized-states) and [step progress](references/examples.md#step-progress-with-related-props).
+- **Validation guards.** Keep straightforward checks inline. Name a predicate when several checks express one domain rule and the name explains why they belong together. Evaluate it at the original location, preserve short-circuiting and error order, and confirm that TypeScript still narrows the values used after the guard. See the [inventory validation](references/examples.md#typescript-inventory-validation-inside-a-loop).
+- **Repeated conditions.** Group related assignments under one guard when the condition stays stable, evaluation order is preserved, and the defaults are easy to see. A short ternary is suitable for one value with two simple outcomes. See the [shared quiz condition](references/examples.md#typescript-quiz-summary-with-one-shared-condition).
+- Keep comments that explain a constraint or an intent the code cannot show. In a readability refactor, trim comments that restate an immediately visible operation. Keep directives attached to the code they affect. In form JSX, preserve field bindings, validation timing, focus and accessible name or description relationships when reorganizing code.
 
-- For a readability refactor or a before-and-after example that includes one, use a descriptive boolean for a guard that combines several checks to establish one domain rule. Name the invalid state the error describes, such as `hasInvalidReservedQuantity`, and follow it with a short `if` that uses the name. See [inventory validation inside a loop](references/examples.md#typescript-inventory-validation-inside-a-loop) and the [time summary](references/examples.md#typescript-time-summary-with-a-named-validation-condition).
-- Evaluate each named condition where the original guard ran. Keep it after any guard it depends on, and keep validation order, short-circuit evaluation, and error messages intact. For a whitespace-only request, keep the existing expressions and apply line wrapping in place.
-- Preserve TypeScript's narrowing after the guard. Keep the original inline guard if extracting a boolean loses narrowing, as can happen with an optional object property. If a local value already captures the property at the same point in the flow, check whether narrowing that value preserves the behavior. Run the project's type check after changing a guard that narrows a type.
-- In a readability refactor, group related calculations behind one `if` when the shared condition stays stable across those calculations and each result has a clear default. Keep the defaults together before the `if` and preserve evaluation order. A short ternary works well for a single result with two simple alternatives. See the [TypeScript quiz summary](references/examples.md#typescript-quiz-summary-with-one-shared-condition).
+## Verify the result
 
-## Apply the default TypeScript spacing
-
-Use the [summarizeTimeEntries `After`](references/examples.md#typescript-time-summary-with-a-named-validation-condition) wherever the project leaves TypeScript spacing open. Apply these blank lines automatically in the code being formatted.
-
-- Leave one blank line after the body's opening `{` when a multiline signature leads into validation.
-- Separate validation, setup, accumulation, final calculations, and the return with one blank line where those stages exist. Keep related assignments together and leave a blank line between distinct guards.
-- Leave one blank line immediately after the opening `{` of a `for` loop with a multiline body, before its first statement. Within the loop, use one blank line between different steps, such as an unconditional update and a separate conditional update. Keep a simple `if` next to its body and the final statement next to the loop's closing brace.
-
-## Apply the default JSX spacing
-
-Use the [ContactDirectory `After`](references/examples.md#react-component-with-hooks-derived-values-and-handlers) as the model whenever the project leaves JSX spacing open. Apply these placements automatically in the code being formatted.
-
-- Leave one blank line just inside both edges of a multiline JSX container with block content, such as `<section>`, `<div>`, or `<ul>`. Keep short elements such as headings, labels, and list items compact. Preserve existing text nodes wherever whitespace affects the rendered result, including inline prose, `<pre>`, and content styled with `white-space: pre-wrap`. Apply the spacing to the existing element tree.
-- Leave one blank line between sibling groups with different purposes, such as a heading and search controls, or a result count and its list. Keep closely related siblings on consecutive lines, such as a label and its input.
-- Keep opening tags for simple fields on one line when they fit comfortably. For a standalone action with several props, use one prop per line. Put one blank line after the opening `>` and before the button text, keeping the text next to the closing `</button>`.
-- When a multiline `map` callback returns JSX in parentheses, leave one blank line immediately after its opening `(` and before the returned JSX. Keep the returned element next to the callback's closing line, as in `))}`.
-
-## Preserve meaning and verify the diff
-
-- Keep statement and import order, public interfaces, and JSX prop and spread order. Preserve template literal contents and confirm that line-sensitive directives such as `@ts-expect-error` still apply to the intended code.
-- Use the existing formatter when it can run on the requested scope. Inspect package scripts before running write or autofix commands. Review the diff for unrelated edits and check syntax-sensitive boundaries such as a newline after `return` or before a line starting with `(` or `[`. Verify the final blank lines. Where spacing is left open, restore the default TypeScript or JSX blank lines if an optional formatter removed them.
-- Use the relevant lint or type check when changes touch syntax-sensitive boundaries. If edits move text across JSX lines, check the rendered text as well. Use an explicit space where a newline would remove one. See [text around inline JSX](references/examples.md#text-around-inline-jsx).
-- After grouping calculations under an `if`, verify a case that uses the defaults and a case that runs the calculations.
-
-See [all before-and-after examples](references/examples.md), including TypeScript unions.
+Use the project's scoped formatter, then inspect the final diff. For formatting, check JSX text and syntax-sensitive line breaks: start a returned expression on the same line as `return`, and check any line that starts with `(`, `[`, or a template literal after a statement without a semicolon. Confirm that directives such as `@ts-expect-error` still apply to the intended line. For a refactor, check types and exercise the boundary that changed. For branches, cover competing conditions and verify that the skipped branches stay unevaluated. For callbacks, verify the arguments and result at the call site. For lint configuration, verify a representative violation, its fix, and the lint result after formatting. Report any verification that was limited by the available source.

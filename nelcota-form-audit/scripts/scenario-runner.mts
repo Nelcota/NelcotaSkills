@@ -32,8 +32,21 @@ export type Scenario = {
   subsequentMock?: SubmissionMock;
 };
 
+const validationChecks = new Set<Definition["check"]>(["empty-submit", "field-message"]);
+
+// Playwright fills text-like inputs, textareas, and contenteditable elements.
+function unsupportedControl(element: Element): string | null {
+  if (element instanceof HTMLInputElement) {
+    return ["checkbox", "radio", "file", "submit", "button", "reset", "image", "hidden"].includes(element.type)
+      ? `input[type=${element.type}]` : null;
+  }
+  if (element instanceof HTMLTextAreaElement || (element instanceof HTMLElement && element.isContentEditable)) return null;
+  return element.localName;
+}
+
 export function createScenarioRunner(browser: Browser, url: URL, plan: FormPlan, outDir: string) {
   const endpoint = new URL(plan.endpoint, url);
+  const ignoreWrites = plan.ignoreWrites.map((prefix) => new URL(prefix, url).href);
 
   return async function runScenario(
     { definition, mock, verify, subsequentMock }: Scenario,
@@ -44,7 +57,9 @@ export function createScenarioRunner(browser: Browser, url: URL, plan: FormPlan,
 
     try {
       const page = await context.newPage();
-      const interception = await interceptSubmissions(page, endpoint, mock, plan.expectedJson, subsequentMock);
+      const interception = await interceptSubmissions(
+        page, endpoint, mock, plan.expectedJson, subsequentMock, ignoreWrites,
+      );
       probe = interception;
       const capture = await captureActivations(page);
       page.setDefaultTimeout(plan.timeoutMs);
@@ -64,18 +79,31 @@ export function createScenarioRunner(browser: Browser, url: URL, plan: FormPlan,
         ? await Promise.all(plan.fields.map(({ selector }) => locate(form.locator(selector), selector)))
         : [formMatch];
       const unavailable = controls.filter(({ matches }) => matches !== 1);
+      const unsupported = unavailable.length ? [] : (await Promise.all(plan.fields.map(async ({ selector }) => ({
+        selector, control: await form.locator(selector).evaluate(unsupportedControl),
+      })))).filter(({ control }) => control !== null);
       let outcome: Outcome;
       try {
         outcome = unavailable.length
           ? { status: "unmeasured", evidence: { reason: "form-or-field-unavailable", unavailable, ...interception.counts() } }
-          : await verify({ page, form, submit: form.locator(plan.submit), probe: interception, capture });
+          : unsupported.length
+            ? { status: "unmeasured", evidence: { reason: "unsupported-control", unsupported, ...interception.counts() } }
+            : await verify({ page, form, submit: form.locator(plan.submit), probe: interception, capture });
       } catch (error) {
-        if (!(error instanceof Error) ||
+        if (!interception.navigations() && (!(error instanceof Error) ||
             (error.name !== "TimeoutError" && !/strict mode violation|element is not an? |element is neither|not attached|execution context was destroyed/i
-              .test(error.message))) throw error;
+              .test(error.message)))) throw error;
         outcome = {
           status: "unmeasured",
           evidence: { reason: "scenario-interrupted", ...interception.counts() },
+        };
+      }
+      // Validation checks still fail on any write. Response checks need a page that stays loaded.
+      if (interception.navigations() && (outcome.status !== "failed" || !validationChecks.has(definition.check))) {
+        outcome = {
+          status: "unmeasured",
+          evidence: { reason: "native-submission-unsupported", navigations: interception.navigations(),
+            ...interception.counts() },
         };
       }
       const result = { ...definition, ...outcome, passed: outcome.status === "passed" };

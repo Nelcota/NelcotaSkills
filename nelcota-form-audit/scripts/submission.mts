@@ -76,6 +76,7 @@ export async function interceptSubmissions(
   mock: SubmissionMock,
   expectedJson?: Record<string, unknown>,
   subsequentMock = mock,
+  ignoreWrites: readonly string[] = [],
 ) {
   const context = page.context();
   const session = await context.newCDPSession(page);
@@ -113,6 +114,8 @@ export async function interceptSubmissions(
     json?: ReturnType<typeof checkJson>;
   }[] = [];
   const blockedWrites: (() => number | undefined)[] = [];
+  let ignoredWrites = 0;
+  let navigations = 0;
   let finished = false;
 
   await context.route("**/*", async (route) => {
@@ -126,7 +129,16 @@ export async function interceptSubmissions(
 
     const time = requestStart(request);
     const url = new URL(request.url());
-    if (method !== "POST" || url.origin !== endpoint.origin || url.pathname !== endpoint.pathname) {
+    const submission = method === "POST" && url.origin === endpoint.origin && url.pathname === endpoint.pathname;
+    // A native form submission navigates the page and cannot render a mocked JSON response.
+    const navigation = request.isNavigationRequest();
+    if (navigation) navigations++;
+    if (!submission && ignoreWrites.some((prefix) => url.href.startsWith(prefix))) {
+      ignoredWrites++;
+      await route.abort();
+      return;
+    }
+    if (!submission) {
       blockedWrites.push(time);
       await route.abort();
       return;
@@ -141,7 +153,8 @@ export async function interceptSubmissions(
       waitForDelivery: (timeout) => Promise.race([delivered.promise, delay(timeout, false, { ref: false })]),
       ...(expectedJson && { json: checkJson(request, expectedJson) }),
     });
-    if (!response.hold || finished) gate.resolve();
+    // Holding a navigation would also block every page read until the release.
+    if (!response.hold || finished || navigation) gate.resolve();
     await gate.promise;
     try {
       await route.fulfill({
@@ -167,8 +180,10 @@ export async function interceptSubmissions(
         blockedWrites: since === undefined ? blockedWrites.length :
           blockedWrites.filter((time) => (time() ?? -Infinity) >= since).length,
         ...(expectedJson && { jsonChecks: selected.flatMap(({ json }) => json ? [json] : []) }),
+        ...(ignoreWrites.length > 0 && since === undefined && { ignoredWrites }),
       };
     },
+    navigations: () => navigations,
     unattributed() {
       return { posts: posts.filter(({ time }) => time() === undefined).length,
         blockedWrites: blockedWrites.filter((time) => time() === undefined).length };

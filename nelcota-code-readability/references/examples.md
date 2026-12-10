@@ -1,15 +1,21 @@
-# Formatting examples
+# Readability examples
 
-The examples use blank lines and wrapping to make the existing structure visible. `ContactDirectory` shows the default JSX spacing and `summarizeTimeEntries` shows the default TypeScript spacing when the project leaves those choices open.
+Every `After` is the output of Oxfmt 0.82.0 with its default configuration: a print width of 100 columns, double quotes, and trailing commas. If the target project uses another formatter or configuration, keep the grouping shown here and let that formatter decide line breaks and punctuation.
 
-- [Profile card](#react-component-with-content-and-an-action) separates content from a button.
-- [Contact directory](#react-component-with-hooks-derived-values-and-handlers) groups hooks, derived values, handlers, and JSX.
-- [Inline JSX text](#text-around-inline-jsx) preserves rendered spaces when wrapping prose.
-- [Order state](#typescript-union-and-function) wraps a union and separates a guard from its fallback.
-- [Pagination](#typescript-function-with-validation-calculations-and-a-return-value) formats a function signature, guards, calculations, and the return.
-- [Time summary](#typescript-time-summary-with-a-named-validation-condition) shows the default TypeScript spacing and a named condition using `some`.
-- [Inventory report](#typescript-inventory-validation-inside-a-loop) shows named validations inside a `for`.
-- [Quiz summary](#typescript-quiz-summary-with-one-shared-condition) groups two calculations under one `if`.
+Format examples change only whitespace and line breaks. Refactor examples change expressions and belong in a code improvement request, not a formatting request.
+
+- [Profile card](#react-component-with-content-and-an-action) (format) separates content from a button.
+- [Contact directory](#react-component-with-hooks-derived-values-and-handlers) (format) groups hooks, derived values, handlers, and JSX.
+- [Nested auth form](#nested-auth-form-with-custom-components) (format) shows sibling grouping that survives Oxfmt.
+- [Inline JSX text](#text-around-inline-jsx) (format) preserves rendered spaces when the formatter wraps prose.
+- [Order state](#typescript-union-and-function) (format) wraps a union and separates a guard from its fallback.
+- [Pagination](#typescript-function-with-validation-calculations-and-a-return-value) (format) separates guards, calculations, and the return.
+- [Checkbox field](#checkbox-field-with-a-forwarded-callback) (refactor) simplifies a forwarding callback while preserving its contract.
+- [Results panel](#results-panel-with-prioritized-states) (refactor) makes state priority visible and preserves lazy rendering work.
+- [Step progress](#step-progress-with-related-props) (refactor) chooses related props together.
+- [Time summary](#typescript-time-summary-with-a-named-validation-condition) (refactor) names a duration check that uses `some`.
+- [Inventory report](#typescript-inventory-validation-inside-a-loop) (refactor) moves named item checks into a helper called inside the loop.
+- [Quiz summary](#typescript-quiz-summary-with-one-shared-condition) (refactor) groups two calculations under one `if`.
 
 ## React component with content and an action
 
@@ -49,34 +55,27 @@ export function ProfileCard({ name, plan, onManage }: ProfileCardProps) {
 
   return (
     <section aria-label={title}>
-
       <h2>{title}</h2>
       <p>Current plan: {plan}</p>
 
-      <button
-        type="button"
-        aria-label={`Manage ${name}'s plan`}
-        onClick={onManage}
-      >
-
+      <button type="button" aria-label={`Manage ${name}'s plan`} onClick={onManage}>
         Manage plan
       </button>
-
     </section>
   );
 }
 ```
 
-The heading and description stay together because both describe the subscription. The blank line before `<button>` makes the action easy to find. The section has one blank line just inside each edge, and the button has one before its text.
+The heading and description stay together because both describe the subscription. The blank line before `<button>` makes the action easy to find. The opening tag fits within the print width, so the formatter keeps its props on one line.
 
 ## React component with hooks, derived values, and handlers
 
-The `After` is the default when the project leaves JSX spacing open. It shows where to leave blank lines inside containers, before button text, and before the list item returned by `map`.
+The `After` groups the declarations and JSX by responsibility. Blank lines mark transitions between groups of siblings.
 
 Before
 
 ```tsx
-import { useId, useState, type ChangeEvent } from 'react';
+import { useId, useState, type ChangeEvent } from "react";
 
 type Contact = {
   id: string;
@@ -85,7 +84,7 @@ type Contact = {
 
 export function ContactDirectory({ contacts }: { contacts: Contact[] }) {
   const searchId = useId();
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState("");
   const normalizedQuery = query.trim().toLowerCase();
   const matchingContacts = contacts.filter((contact) =>
     contact.name.toLowerCase().includes(normalizedQuery),
@@ -94,7 +93,7 @@ export function ContactDirectory({ contacts }: { contacts: Contact[] }) {
     setQuery(event.currentTarget.value);
   }
   function handleClearSearch() {
-    setQuery('');
+    setQuery("");
   }
   return (
     <section>
@@ -120,7 +119,7 @@ export function ContactDirectory({ contacts }: { contacts: Contact[] }) {
 After
 
 ```tsx
-import { useId, useState, type ChangeEvent } from 'react';
+import { useId, useState, type ChangeEvent } from "react";
 
 type Contact = {
   id: string;
@@ -129,10 +128,9 @@ type Contact = {
 
 export function ContactDirectory({ contacts }: { contacts: Contact[] }) {
   const searchId = useId();
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState("");
 
   const normalizedQuery = query.trim().toLowerCase();
-
   const matchingContacts = contacts.filter((contact) =>
     contact.name.toLowerCase().includes(normalizedQuery),
   );
@@ -142,85 +140,120 @@ export function ContactDirectory({ contacts }: { contacts: Contact[] }) {
   }
 
   function handleClearSearch() {
-    setQuery('');
+    setQuery("");
   }
 
   return (
     <section>
-
       <h2>Contact directory</h2>
 
       <div>
-
         <label htmlFor={searchId}>Search by name</label>
         <input id={searchId} value={query} onChange={handleQueryChange} />
 
-        <button
-          type="button"
-          onClick={handleClearSearch}
-          disabled={!query}
-        >
-
+        <button type="button" onClick={handleClearSearch} disabled={!query}>
           Clear search
         </button>
-
       </div>
 
       <p>{matchingContacts.length} contacts found</p>
 
       <ul>
-
         {matchingContacts.map((contact) => (
-
           <li key={contact.id}>{contact.name}</li>
         ))}
-
       </ul>
-
     </section>
   );
 }
 ```
 
 - Keep `useId` and `useState` together. One blank line marks the transition to the search calculation.
-- Leave a blank line after `normalizedQuery` to separate preparing the search term from filtering the contacts.
+- Keep `normalizedQuery` next to `matchingContacts` because both lines are part of calculating the search results.
 - Separate the derived values from the first handler. Leave a blank line between the two handler declarations and another before the JSX return.
-- In JSX, leave a blank line just inside each edge of `<section>` and separate the heading, search controls, and results. The search controls also have a blank line just inside each edge of their `<div>`. Keep the field label and input together. The clear button uses one prop per line and a blank line before its text.
-- In the results, leave a blank line between the count and the list and around the `map` expression inside `<ul>`. The line after `map((contact) => (` separates the callback opening from the returned `<li>`.
+- In JSX, separate the heading, search controls, and results. Keep the field label and input together, then separate the clear action.
+- In the results, leave a blank line between the count and the list. Keep the `map` callback next to the element it returns.
+
+## Nested auth form with custom components
+
+This form uses the layout produced by Oxfmt with its default configuration. The stack separates the mascot, header, form, and back navigation. Inside the form, the field, server error, and submit action are sibling groups. The container edges, render callback, and button label use the tighter spacing produced by the formatter. Check the target project's formatter configuration before applying this layout.
+
+```tsx
+return (
+  <AuthStack>
+    <Mascot />
+
+    <div className={screenHeaderVariants()}>
+      <AuthHeading>{m.auth_forgot_title()}</AuthHeading>
+      <AuthText align="center">{m.auth_forgot_description()}</AuthText>
+    </div>
+
+    <AuthForm onSubmit={() => form.handleSubmit()}>
+      <form.Field name="email" listeners={KEEP_EMAIL}>
+        {(field) => (
+          <TextField
+            field={field}
+            id="email"
+            label={m.auth_email_label()}
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            placeholder={m.auth_email_placeholder()}
+          />
+        )}
+      </form.Field>
+
+      {serverError != null && <AuthText tone="error">{serverError}</AuthText>}
+
+      <AuthButton type="submit" pending={isSubmitting}>
+        {m.auth_send_link()}
+      </AuthButton>
+    </AuthForm>
+
+    <div className="flex justify-center">
+      <BackLink to="/sign-in" state={{ email: typedEmail }}>
+        {m.auth_back_to_sign_in()}
+      </BackLink>
+    </div>
+  </AuthStack>
+);
+```
 
 ## Text around inline JSX
+
+The paragraph exceeds the print width, so the formatter must wrap it.
 
 Before
 
 ```tsx
-export function PlanMessage({ plan }: { plan: string }) {
-  return <p>Your current plan is <strong>{plan}</strong>. Manage it in Settings.</p>;
+export function PlanMessage({ plan, renewalDate }: { plan: string; renewalDate: string }) {
+  return <p>Your subscription includes priority support, shared workspaces, and exports in the <strong>{plan}</strong> plan. It renews on {renewalDate}.</p>;
 }
 ```
 
 After
 
 ```tsx
-export function PlanMessage({ plan }: { plan: string }) {
+export function PlanMessage({ plan, renewalDate }: { plan: string; renewalDate: string }) {
   return (
     <p>
-      Your current plan is{' '}
-      <strong>{plan}</strong>. Manage it in Settings.
+      Your subscription includes priority support, shared workspaces, and exports in the{" "}
+      <strong>{plan}</strong> plan. It renews on {renewalDate}.
     </p>
   );
 }
 ```
 
-The explicit space preserves `is Pro` across the newline. The period stays next to the plan name.
+JSX renders a line break between two words as one space but removes a line break next to an element or expression. The line ends before `<strong>`, so the formatter adds `{" "}` to keep the space in `the {plan}`. Add `{" "}` in the same places when you wrap prose by hand. React renders the explicit space as a separate text node, and the visible text stays the same.
 
 ## TypeScript union and function
 
 Before
 
 ```ts
-type OrderState = { status: 'pending' } | { status: 'shipped'; trackingNumber: string } | { status: 'cancelled'; reason: string };
+type OrderState = { status: "pending" } | { status: "shipped"; trackingNumber: string } | { status: "cancelled"; reason: string };
 export function orderLabel(order: OrderState): string {
-  if (order.status === 'shipped') { return `Tracking ${order.trackingNumber}`; }
+  if (order.status === "shipped") { return `Tracking ${order.trackingNumber}`; }
   return order.status;
 }
 ```
@@ -229,12 +262,12 @@ After
 
 ```ts
 type OrderState =
-  | { status: 'pending' }
-  | { status: 'shipped'; trackingNumber: string }
-  | { status: 'cancelled'; reason: string };
+  | { status: "pending" }
+  | { status: "shipped"; trackingNumber: string }
+  | { status: "cancelled"; reason: string };
 
 export function orderLabel(order: OrderState): string {
-  if (order.status === 'shipped') {
+  if (order.status === "shipped") {
     return `Tracking ${order.trackingNumber}`;
   }
 
@@ -246,22 +279,20 @@ The union variants are easy to scan by status. The blank line separates the spec
 
 ## TypeScript function with validation, calculations, and a return value
 
+This format example changes only blank lines and keeps every expression.
+
 Before
 
 ```ts
-export function getPageWindow(
-  totalItems: number,
-  requestedPage: number,
-  pageSize: number,
-) {
+export function getPageWindow(totalItems: number, requestedPage: number, pageSize: number) {
   if (!Number.isSafeInteger(totalItems) || totalItems < 0) {
-    throw new RangeError('Total items must be a non-negative integer.');
+    throw new RangeError("Total items must be a non-negative integer.");
   }
   if (!Number.isSafeInteger(requestedPage) || requestedPage < 1) {
-    throw new RangeError('Requested page must be a positive integer.');
+    throw new RangeError("Requested page must be a positive integer.");
   }
   if (!Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) {
-    throw new RangeError('Page size must be an integer from 1 to 100.');
+    throw new RangeError("Page size must be an integer from 1 to 100.");
   }
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const currentPage = Math.min(requestedPage, totalPages);
@@ -280,27 +311,17 @@ export function getPageWindow(
 After
 
 ```ts
-export function getPageWindow(
-  totalItems: number,
-  requestedPage: number,
-  pageSize: number,
-) {
-
+export function getPageWindow(totalItems: number, requestedPage: number, pageSize: number) {
   if (!Number.isSafeInteger(totalItems) || totalItems < 0) {
-    throw new RangeError('Total items must be a non-negative integer.');
+    throw new RangeError("Total items must be a non-negative integer.");
   }
 
   if (!Number.isSafeInteger(requestedPage) || requestedPage < 1) {
-    throw new RangeError('Requested page must be a positive integer.');
+    throw new RangeError("Requested page must be a positive integer.");
   }
 
-  const hasInvalidPageSize =
-    !Number.isSafeInteger(pageSize) ||
-    pageSize < 1 ||
-    pageSize > 100;
-
-  if (hasInvalidPageSize) {
-    throw new RangeError('Page size must be an integer from 1 to 100.');
+  if (!Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+    throw new RangeError("Page size must be an integer from 1 to 100.");
   }
 
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
@@ -319,15 +340,118 @@ export function getPageWindow(
 }
 ```
 
-- Keep one parameter per line, on consecutive lines, and align `) {` with the declaration. The blank line after `) {` separates the signature from the validation guards. Separate the guards so each parameter and its error are easy to scan.
-- Keep the short guards inline. The `After` also names the three page-size checks with `hasInvalidPageSize`, leaving the guard free to show the error path.
+- The signature fits within the print width, so it stays on one line. When a signature exceeds the width, the formatter puts one parameter per line and aligns `) {` with the declaration.
+- Keep the short guards inline and unchanged. Separate them so each parameter and its error are easy to scan.
 - Leave a blank line after the guards. Keep `totalPages` and `currentPage` together because they establish which page to show.
 - Separate those values from the index calculations. Keep `startIndex`, `itemsOnPage`, and the exclusive `endIndex` together because they define the range for `slice`.
 - Leave a blank line before the final `return` so the result is easy to find.
 
+## Checkbox field with a forwarded callback
+
+This refactor removes a wrapper callback only when the receiver contract allows it.
+
+Before
+
+```tsx
+<Checkbox
+  id={id}
+  checked={checked}
+  onCheckedChange={(value) => {
+    onCheckedChange(value);
+  }}
+  className="size-5"
+/>
+```
+
+Confirm how `Checkbox` invokes its handler. If it supplies only the checked boolean and ignores the result, and changing callback identity is safe, pass the prop directly.
+
+After
+
+```tsx
+<Checkbox id={id} checked={checked} onCheckedChange={onCheckedChange} className="size-5" />
+```
+
+For a Base UI checkbox, `onCheckedChange` receives the checked boolean and change-event details. A field that exposes only the boolean keeps the original block callback. Verify the UI wrapper forwards the primitive's props, then trace the callback supplied by the field's callers. A function accepting one argument can type-check as an assignment to a callback type with two arguments, so a passing type check does not prove that the extra argument is harmless.
+
+## Results panel with prioritized states
+
+This refactor moves nested ternaries into a local function with guard returns.
+
+Before
+
+```tsx
+return (
+  <section aria-label="Results">
+    {isLoading ? (
+      <LoadingIndicator />
+    ) : error != null ? (
+      <ErrorMessage message={error} />
+    ) : items.length === 0 ? (
+      <EmptyResults />
+    ) : (
+      renderResults(items)
+    )}
+  </section>
+);
+```
+
+After
+
+```tsx
+function renderContent() {
+  if (isLoading) {
+    return <LoadingIndicator />;
+  }
+
+  if (error != null) {
+    return <ErrorMessage message={error} />;
+  }
+
+  if (items.length === 0) {
+    return <EmptyResults />;
+  }
+
+  return renderResults(items);
+}
+
+return <section aria-label="Results">{renderContent()}</section>;
+```
+
+Loading still takes precedence over errors and results. `renderResults` runs only when there are items and neither loading nor an error applies. Calling `renderContent()` keeps the existing section and element positions. If the component has hooks, keep them in the outer function in their original order.
+
+## Step progress with related props
+
+This refactor selects two related props with one condition.
+
+Before
+
+```tsx
+const verifying = step.name === "verify";
+
+return (
+  <StepProgress
+    current={verifying ? 2 : 1}
+    label={verifying ? confirmEmailLabel() : accountDetailsLabel()}
+  />
+);
+```
+
+After
+
+```tsx
+const progress =
+  step.name === "verify"
+    ? { current: 2, label: confirmEmailLabel() }
+    : { current: 1, label: accountDetailsLabel() };
+
+return <StepProgress current={progress.current} label={progress.label} />;
+```
+
+Each branch keeps a progress number next to its label. Only the selected label is evaluated. A simple ternary works because both alternatives are small and select one value together.
+
 ## TypeScript time summary with a named validation condition
 
-The `After` shows the default TypeScript spacing, including the first blank line inside the `for` body. It also demonstrates a readability refactor using `hasInvalidDuration`, which is evaluated after the target guard and immediately before the duration guard.
+This refactor names the duration check with `hasInvalidDuration`. It is a code improvement, not a formatting change. The predicate, is evaluated after the target guard and immediately before the duration guard.
 
 Before
 
@@ -335,10 +459,10 @@ Before
 type TimeEntry = { minutes: number; billable: boolean };
 export function summarizeTimeEntries(entries: readonly TimeEntry[], targetMinutes: number) {
   if (!Number.isSafeInteger(targetMinutes) || targetMinutes < 1) {
-    throw new RangeError('Target must be a positive integer.');
+    throw new RangeError("Target must be a positive integer.");
   }
   if (entries.some(({ minutes }) => !Number.isInteger(minutes) || minutes < 0 || minutes > 1440)) {
-    throw new RangeError('Entry duration must be between 0 and 1440 minutes.');
+    throw new RangeError("Entry duration must be between 0 and 1440 minutes.");
   }
   let totalMinutes = 0;
   let billableMinutes = 0;
@@ -366,30 +490,23 @@ After
 ```ts
 type TimeEntry = { minutes: number; billable: boolean };
 
-export function summarizeTimeEntries(
-  entries: readonly TimeEntry[],
-  targetMinutes: number,
-) {
-
+export function summarizeTimeEntries(entries: readonly TimeEntry[], targetMinutes: number) {
   if (!Number.isSafeInteger(targetMinutes) || targetMinutes < 1) {
-    throw new RangeError('Target must be a positive integer.');
+    throw new RangeError("Target must be a positive integer.");
   }
 
-  const hasInvalidDuration = entries.some(({ minutes }) =>
-    !Number.isInteger(minutes) ||
-    minutes < 0 ||
-    minutes > 1440
+  const hasInvalidDuration = entries.some(
+    ({ minutes }) => !Number.isInteger(minutes) || minutes < 0 || minutes > 1440,
   );
 
   if (hasInvalidDuration) {
-    throw new RangeError('Entry duration must be between 0 and 1440 minutes.');
+    throw new RangeError("Entry duration must be between 0 and 1440 minutes.");
   }
 
   let totalMinutes = 0;
   let billableMinutes = 0;
 
   for (const entry of entries) {
-
     totalMinutes += entry.minutes;
 
     if (entry.billable) {
@@ -414,11 +531,11 @@ export function summarizeTimeEntries(
 ```
 
 - Keep the duration rules in the predicate and use the named boolean in the guard.
-- Leave one blank line after the `for` opening brace and another between the unconditional total and the conditional billable total.
+- Leave a blank line between the unconditional total and the conditional billable total.
 
 ## TypeScript inventory validation inside a loop
 
-The `After` includes a readability refactor. Each named invalid state is evaluated immediately before its guard. The opening blank line in the `for` follows the default TypeScript spacing.
+This refactor moves the item checks into `checkStockItem`. It is a code improvement, not a formatting change. Each named invalid state is evaluated immediately before its guard.
 
 Before
 
@@ -430,17 +547,17 @@ type StockItem = {
 };
 export function summarizeInventory(items: readonly StockItem[], lowStockThreshold: number) {
   if (!Number.isSafeInteger(lowStockThreshold) || lowStockThreshold < 0) {
-    throw new RangeError('Low-stock threshold must be a non-negative integer.');
+    throw new RangeError("Low-stock threshold must be a non-negative integer.");
   }
   let totalOnHand = 0;
   let totalReserved = 0;
   const lowStockSkus: string[] = [];
   for (const item of items) {
     if (!Number.isInteger(item.onHand) || item.onHand < 0 || item.onHand > 1_000_000) {
-      throw new RangeError('Invalid on-hand quantity.');
+      throw new RangeError("Invalid on-hand quantity.");
     }
     if (!Number.isInteger(item.reserved) || item.reserved < 0 || item.reserved > item.onHand) {
-      throw new RangeError('Invalid reserved quantity.');
+      throw new RangeError("Invalid reserved quantity.");
     }
     const available = item.onHand - item.reserved;
     totalOnHand += item.onHand;
@@ -471,13 +588,25 @@ type StockItem = {
   reserved: number;
 };
 
-export function summarizeInventory(
-  items: readonly StockItem[],
-  lowStockThreshold: number,
-) {
+function checkStockItem(item: StockItem): void {
+  const hasInvalidOnHandQuantity =
+    !Number.isInteger(item.onHand) || item.onHand < 0 || item.onHand > 1_000_000;
 
+  if (hasInvalidOnHandQuantity) {
+    throw new RangeError("Invalid on-hand quantity.");
+  }
+
+  const hasInvalidReservedQuantity =
+    !Number.isInteger(item.reserved) || item.reserved < 0 || item.reserved > item.onHand;
+
+  if (hasInvalidReservedQuantity) {
+    throw new RangeError("Invalid reserved quantity.");
+  }
+}
+
+export function summarizeInventory(items: readonly StockItem[], lowStockThreshold: number) {
   if (!Number.isSafeInteger(lowStockThreshold) || lowStockThreshold < 0) {
-    throw new RangeError('Low-stock threshold must be a non-negative integer.');
+    throw new RangeError("Low-stock threshold must be a non-negative integer.");
   }
 
   let totalOnHand = 0;
@@ -485,24 +614,7 @@ export function summarizeInventory(
   const lowStockSkus: string[] = [];
 
   for (const item of items) {
-
-    const hasInvalidOnHandQuantity =
-      !Number.isInteger(item.onHand) ||
-      item.onHand < 0 ||
-      item.onHand > 1_000_000;
-
-    if (hasInvalidOnHandQuantity) {
-      throw new RangeError('Invalid on-hand quantity.');
-    }
-
-    const hasInvalidReservedQuantity =
-      !Number.isInteger(item.reserved) ||
-      item.reserved < 0 ||
-      item.reserved > item.onHand;
-
-    if (hasInvalidReservedQuantity) {
-      throw new RangeError('Invalid reserved quantity.');
-    }
+    checkStockItem(item);
 
     const available = item.onHand - item.reserved;
     totalOnHand += item.onHand;
@@ -514,8 +626,7 @@ export function summarizeInventory(
   }
 
   const totalAvailable = totalOnHand - totalReserved;
-  const reservedPercent =
-    totalOnHand === 0 ? 0 : Math.round((totalReserved / totalOnHand) * 100);
+  const reservedPercent = totalOnHand === 0 ? 0 : Math.round((totalReserved / totalOnHand) * 100);
 
   return {
     totalOnHand,
@@ -527,148 +638,47 @@ export function summarizeInventory(
 }
 ```
 
-Keep each boolean with its guard. Check the on-hand quantity before comparing it with the reserved quantity, then group the calculations and totals before the conditional low-stock update.
+Keep item validation in one function. Call it inside the original loop before accumulating that item so the first failing item and error stay the same. Keep the on-hand guard before the reserved quantity check.
 
 ## TypeScript quiz summary with one shared condition
 
-The `Before` shows two calculations gated by `hasAttempts`. The `After` keeps their zero defaults together and calculates both metrics in one `if`.
+This refactor replaces two ternaries with one `if`. The fragments run after scoring has produced the attempt count, sum of scores, and list of passing student IDs. The refactor keeps the zero defaults together and calculates both metrics under one condition.
 
 Before
 
 ```ts
-type QuizAttempt = {
-  studentId: string;
-  questionCount: number;
-  correctCount: number;
+const hasAttempts = attemptCount !== 0;
+
+const averageScore = hasAttempts ? Math.round(totalScore / attemptCount) : 0;
+const passRate = hasAttempts ? Math.round((passedStudentIds.length / attemptCount) * 100) : 0;
+
+return {
+  attemptCount,
+  averageScore,
+  passRate,
+  passedStudentIds,
 };
-
-export function summarizeQuizAttempts(
-  attempts: readonly QuizAttempt[],
-  passingScore: number,
-) {
-
-  const hasInvalidPassingScore =
-    !Number.isInteger(passingScore) ||
-    passingScore < 0 ||
-    passingScore > 100;
-
-  if (hasInvalidPassingScore) {
-    throw new RangeError('Passing score must be an integer from 0 to 100.');
-  }
-
-  let totalScore = 0;
-  const passedStudentIds: string[] = [];
-
-  for (const attempt of attempts) {
-
-    if (!Number.isSafeInteger(attempt.questionCount) || attempt.questionCount < 1) {
-      throw new RangeError('Question count must be a positive integer.');
-    }
-
-    const hasInvalidCorrectCount =
-      !Number.isInteger(attempt.correctCount) ||
-      attempt.correctCount < 0 ||
-      attempt.correctCount > attempt.questionCount;
-
-    if (hasInvalidCorrectCount) {
-      throw new RangeError('Correct count must be between zero and the question count.');
-    }
-
-    const score = Math.round((attempt.correctCount / attempt.questionCount) * 100);
-    totalScore += score;
-
-    if (score >= passingScore) {
-      passedStudentIds.push(attempt.studentId);
-    }
-  }
-
-  const attemptCount = attempts.length;
-  const hasAttempts = attemptCount !== 0;
-
-  const averageScore = hasAttempts
-    ? Math.round(totalScore / attemptCount)
-    : 0;
-
-  const passRate = hasAttempts
-    ? Math.round((passedStudentIds.length / attemptCount) * 100)
-    : 0;
-
-  return {
-    attemptCount,
-    averageScore,
-    passRate,
-    passedStudentIds,
-  };
-}
 ```
 
 After
 
 ```ts
-type QuizAttempt = {
-  studentId: string;
-  questionCount: number;
-  correctCount: number;
-};
+const hasAttempts = attemptCount !== 0;
 
-export function summarizeQuizAttempts(
-  attempts: readonly QuizAttempt[],
-  passingScore: number,
-) {
+let averageScore = 0;
+let passRate = 0;
 
-  const hasInvalidPassingScore =
-    !Number.isInteger(passingScore) ||
-    passingScore < 0 ||
-    passingScore > 100;
-
-  if (hasInvalidPassingScore) {
-    throw new RangeError('Passing score must be an integer from 0 to 100.');
-  }
-
-  let totalScore = 0;
-  const passedStudentIds: string[] = [];
-
-  for (const attempt of attempts) {
-
-    if (!Number.isSafeInteger(attempt.questionCount) || attempt.questionCount < 1) {
-      throw new RangeError('Question count must be a positive integer.');
-    }
-
-    const hasInvalidCorrectCount =
-      !Number.isInteger(attempt.correctCount) ||
-      attempt.correctCount < 0 ||
-      attempt.correctCount > attempt.questionCount;
-
-    if (hasInvalidCorrectCount) {
-      throw new RangeError('Correct count must be between zero and the question count.');
-    }
-
-    const score = Math.round((attempt.correctCount / attempt.questionCount) * 100);
-    totalScore += score;
-
-    if (score >= passingScore) {
-      passedStudentIds.push(attempt.studentId);
-    }
-  }
-
-  const attemptCount = attempts.length;
-  const hasAttempts = attemptCount !== 0;
-
-  let averageScore = 0;
-  let passRate = 0;
-
-  if (hasAttempts) {
-    averageScore = Math.round(totalScore / attemptCount);
-    passRate = Math.round((passedStudentIds.length / attemptCount) * 100);
-  }
-
-  return {
-    attemptCount,
-    averageScore,
-    passRate,
-    passedStudentIds,
-  };
+if (hasAttempts) {
+  averageScore = Math.round(totalScore / attemptCount);
+  passRate = Math.round((passedStudentIds.length / attemptCount) * 100);
 }
+
+return {
+  attemptCount,
+  averageScore,
+  passRate,
+  passedStudentIds,
+};
 ```
 
-The single `if` shows that both calculations need the same nonzero attempt count. With an empty list, both metrics stay at zero.
+The single guard shows that both calculations need a nonzero attempt count. With an empty list, both metrics stay at zero.

@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Orders</title>
+    <style>
+      *, *::before, *::after { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        color: #202832;
+        background: #f4f6f8;
+        font: 1rem/1.5 system-ui, sans-serif;
+      }
+
+      main {
+        max-inline-size: 42rem;
+        margin-inline: auto;
+        padding: 24px 16px;
+      }
+
+      form, section {
+        padding: 16px;
+        border: 1px solid #b8c2cd;
+        border-radius: 8px;
+        background: #fff;
+      }
+
+      form {
+        display: grid;
+        gap: 12px;
+        justify-items: start;
+      }
+
+      label[for="order-search"] { display: block; }
+      button, input { font: inherit; }
+
+      input[type="search"] {
+        inline-size: min(100%, 25rem);
+        min-block-size: 2.5rem;
+        padding-inline: 8px;
+      }
+
+      .search-field { inline-size: 100%; }
+
+      fieldset {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 16px;
+        min-inline-size: 0;
+        margin: 0;
+      }
+
+      button {
+        padding: 6px 12px;
+        border: 1px solid #647587;
+        border-radius: 4px;
+        color: inherit;
+        background: #fff;
+        cursor: pointer;
+      }
+
+      button[type="submit"] {
+        border-color: #174b86;
+        color: #fff;
+        background: #174b86;
+      }
+
+      section { margin-block-start: 16px; }
+
+      .filter-actions, .results-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .results-header { justify-content: space-between; }
+
+      h2 { margin: 0; }
+      #request-status:empty { margin: 0; }
+
+      #pending:not([hidden]) {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-block-start: 12px;
+      }
+
+      ul { padding-inline-start: 24px; }
+      li + li { margin-block-start: 8px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Orders</h1>
+      <search>
+        <form id="order-filters" method="get" action="/api/orders">
+          <div class="search-field">
+            <label for="order-search">Order number or customer</label>
+            <input type="search" id="order-search" name="q" />
+          </div>
+          <fieldset>
+            <legend>Order status</legend>
+            <label><input type="radio" name="status" value="all" checked /> All statuses</label>
+            <label><input type="radio" name="status" value="preparing" /> Preparing</label>
+            <label><input type="radio" name="status" value="shipped" /> Shipped</label>
+          </fieldset>
+          <label><input type="checkbox" name="pickup" value="yes" /> Local pickup only</label>
+          <div class="filter-actions">
+            <button type="submit">Apply filters</button>
+            <span id="unapplied-filters" hidden>Unapplied changes</span>
+          </div>
+        </form>
+      </search>
+
+      <section>
+        <div class="results-header">
+          <h2>Results</h2>
+          <button type="button" id="refresh">Refresh results</button>
+        </div>
+        <div id="pending" hidden>
+          <label for="orders-progress">Loading orders…</label>
+          <progress id="orders-progress"></progress>
+        </div>
+        <p id="request-status" role="status"></p>
+        <button type="button" id="retry" hidden>Try again</button>
+        <ul id="orders" aria-busy="false" hidden></ul>
+      </section>
+    </main>
+
+    <script type="module">
+      const filters = document.querySelector("#order-filters");
+      const unappliedFilters = document.querySelector("#unapplied-filters");
+      const refresh = document.querySelector("#refresh");
+      const retry = document.querySelector("#retry");
+      const pending = document.querySelector("#pending");
+      const progressLabel = pending.querySelector("label");
+      const feedback = document.querySelector("#request-status");
+      const results = document.querySelector("#orders");
+
+      function readFilters() {
+        const data = new FormData(filters);
+        return new URLSearchParams({
+          q: data.get("q").trim(),
+          status: data.get("status"),
+          pickup: data.get("pickup") ?? "no",
+        }).toString();
+      }
+
+      function orderRow(order) {
+        const row = document.createElement("li");
+        const identity = document.createElement("strong");
+        identity.textContent = `#${order.id} · ${order.customer}`;
+        row.append(identity, ` — ${order.status}, ${order.fulfillment}`);
+        return row;
+      }
+
+      let activeQuery = readFilters();
+      let displayedQuery;
+      let latestRequest = 0;
+
+      function updateFilterFeedback() {
+        unappliedFilters.hidden = readFilters() === activeQuery;
+      }
+
+      async function loadOrders(query) {
+        activeQuery = query;
+        updateFilterFeedback();
+        const request = ++latestRequest;
+        const keepPrevious = displayedQuery === query && results.childElementCount > 0;
+
+        if (!keepPrevious) {
+          results.replaceChildren();
+          results.hidden = true;
+          displayedQuery = undefined;
+        }
+
+        progressLabel.textContent = keepPrevious ? "Refreshing orders…" : "Loading orders…";
+        pending.hidden = false;
+        results.setAttribute("aria-busy", "true");
+        feedback.textContent = "";
+        retry.hidden = true;
+
+        try {
+          const response = await fetch(`${filters.action}?${query}`);
+          if (!response.ok) throw new Error(`Orders request failed with status ${response.status}`);
+          const orders = await response.json();
+          if (request !== latestRequest) return;
+
+          results.replaceChildren(...orders.map(orderRow));
+          results.hidden = orders.length === 0;
+          displayedQuery = query;
+          feedback.textContent = orders.length === 0
+            ? "No orders match your search and filters."
+            : `${orders.length} ${orders.length === 1 ? "order" : "orders"} found.`;
+        } catch {
+          if (request !== latestRequest) return;
+
+          feedback.textContent = keepPrevious
+            ? "Could not refresh orders. Showing previous results."
+            : "Could not load orders.";
+          retry.hidden = false;
+        } finally {
+          if (request === latestRequest) {
+            pending.hidden = true;
+            results.setAttribute("aria-busy", "false");
+          }
+        }
+      }
+
+      filters.addEventListener("input", updateFilterFeedback);
+      filters.addEventListener("submit", (event) => {
+        event.preventDefault();
+        void loadOrders(readFilters());
+      });
+
+      refresh.addEventListener("click", () => void loadOrders(activeQuery));
+      retry.addEventListener("click", () => {
+        refresh.focus();
+        void loadOrders(activeQuery);
+      });
+
+      void loadOrders(activeQuery);
+    </script>
+  </body>
+</html>

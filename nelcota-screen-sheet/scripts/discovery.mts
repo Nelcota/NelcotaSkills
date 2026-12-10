@@ -2,7 +2,33 @@ import type { Browser, BrowserContextOptions } from "playwright";
 
 const ignoredFile =
   /\.(?:avif|css|csv|gif|ico|jpeg|jpg|js|json|mjs|mp[34]|pdf|png|svg|txt|webm|webp|woff2?|xml|zip)$/i;
-const sessionAction = /(?:^|\/)(?:log[-_]?out|sign[-_]?out)(?:\/|$)/i;
+// A path segment, hash route segment or query value that names a session or destructive action.
+const sessionAction =
+  /(?:^|[-_.])(?:log[-_]?(?:out|off)|sign[-_]?(?:out|off)|destroy|delete|unsubscribe|deactivate)(?:[-_.]|$)/i;
+
+function isSessionAction(url: URL): boolean {
+  const [hashPath = "", hashQuery = ""] = url.hash.replace(/^#!?/, "").split("?");
+  const parts = [
+    ...url.pathname.split("/"),
+    ...hashPath.split("/"),
+    ...url.searchParams.values(),
+    ...new URLSearchParams(hashQuery).values(),
+  ];
+  return parts.some((part) => sessionAction.test(part));
+}
+
+// Treats /settings and /settings/ as the same screen.
+export function screenKey(url: URL): string {
+  const key = new URL(url);
+  if (key.pathname.length > 1) key.pathname = key.pathname.replace(/\/+$/, "") || "/";
+  return key.href;
+}
+
+export function sameScreen(a: string, b: string): boolean {
+  const first = URL.parse(a);
+  const second = URL.parse(b);
+  return first && second ? screenKey(first) === screenKey(second) : a === b;
+}
 
 export function inApplication(path: string, basePath: string): boolean {
   return !basePath || path === basePath || path.startsWith(`${basePath}/`);
@@ -26,11 +52,11 @@ export function screenUrl(value: string, base: URL, basePath = "", ignoreQueryPa
   )
     return;
   if (url.protocol === "file:" && !url.pathname.startsWith(new URL(".", base).pathname)) return;
-  if (ignoredFile.test(url.pathname) || sessionAction.test(url.pathname)) return;
+  if (ignoredFile.test(url.pathname)) return;
 
   // Keep hash-router URLs and discard ordinary in-page anchors.
   if (!/^#!?\//.test(url.hash)) url.hash = "";
-  if (sessionAction.test(url.hash.replace(/^#!?/, "").split("?")[0] ?? "")) return;
+  if (isSessionAction(url)) return;
   for (const name of new Set(url.searchParams.keys())) {
     if (ignoreQueryParams.some((rule) => rule.endsWith("*") ? name.startsWith(rule.slice(0, -1)) : name === rule)) {
       url.searchParams.delete(name);
@@ -68,6 +94,8 @@ export async function sitemapScreens(
     const page = await context.newPage();
     const root = new URL(`${basePath}/sitemap.xml`, base);
     const queue = new Set([root.href]);
+    // The root sitemap is optional, and so are the locations it redirects to.
+    const optional = new Set([root.href]);
     let visited = 0;
 
     for (const href of queue) {
@@ -76,20 +104,33 @@ export async function sitemapScreens(
         break;
       }
       visited++;
+      const isOptional = optional.has(href);
 
       try {
         const response = await context.request.get(href, { timeout: 5_000, maxRedirects: 0 });
         try {
-          if (href === root.href && response.status() === 404) continue;
+          const status = response.status();
+          if (status >= 300 && status < 400) {
+            const target = URL.parse(response.headers().location ?? "", href);
+            if (target && target.origin === base.origin && inApplication(target.pathname, basePath)) {
+              if (isOptional) optional.add(target.href);
+              queue.add(target.href);
+            } else if (!isOptional) {
+              warnings.push(`Sitemap redirected outside the application: ${href}`);
+            }
+            continue;
+          }
+          // Sign-in walls and missing files mean the app has no readable sitemap.
+          if (isOptional && [401, 403, 404].includes(status)) continue;
           if (!response.ok()) {
-            warnings.push(`Sitemap returned HTTP ${response.status()}: ${href}`);
+            warnings.push(`Sitemap returned HTTP ${status}: ${href}`);
             continue;
           }
 
           const sitemap = await page.evaluate(parseSitemap, await response.text());
           if (!sitemap) {
             // Some SPA hosts serve their HTML shell for any path, including /sitemap.xml.
-            if (href !== root.href || !response.headers()["content-type"]?.includes("text/html")) {
+            if (!isOptional || !response.headers()["content-type"]?.includes("text/html")) {
               warnings.push(`Invalid XML sitemap: ${href}`);
             }
             continue;

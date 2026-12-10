@@ -92,7 +92,19 @@ async function measureMenu(
     return { selector, controls, truncated, coverage, checks: [...planned, ...items] };
   } catch (error) {
     const coverage = sampleCoverage([]);
-    return { selector, coverage, checks: [], error: error instanceof Error ? error.message : String(error) };
+    const message = error instanceof Error ? error.message : String(error);
+    return { selector, coverage, checks: [], error: `${message}${await describeMatches(page, menu)}` };
+  }
+}
+
+// Discovery waits for exactly one visible menu container and readiness marker.
+async function describeMatches(page: Page, { selector, ready }: MenuPlan): Promise<string> {
+  try {
+    const counts = [`selector matched ${await page.locator(selector).count()}`];
+    if (ready !== undefined) counts.push(`ready matched ${await page.locator(ready).count()}`);
+    return ` (${counts.join(", ")}; each needs exactly one visible element)`;
+  } catch {
+    return "";
   }
 }
 

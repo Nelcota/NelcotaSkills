@@ -1,16 +1,16 @@
 # Application Patterns
 
 ## Contents
-1. Boundary validation with Standard Schema
+1. Boundary validation
 2. Typed configuration and environment variables
 3. Exceptions and `Result`
-4. Domain modeling with unions and pure functions
+4. Domain modeling
 5. Dependency injection without a framework
-6. Cancellation, timeouts, and concurrency
+6. Asynchronous work
 7. Resource management with `using`
-8. Iterators, generators, and streams
+8. Iterators and generators
 9. Dates with `Temporal`
-10. Native collection APIs
+10. Native collections
 11. Module organization
 12. When to use classes
 
@@ -64,7 +64,7 @@ function applyCoupon(cart: Cart, code: string): Result<Cart, ApplyCouponError> {
 
 const r = applyCoupon(cart, code);
 if (!r.ok) {
-  switch (r.error.type) { /* exaustivo */ }
+  switch (r.error.type) { /* exhaustive */ }
 }
 ```
 
@@ -96,7 +96,7 @@ type Order =
   | { status: "cancelled"; id: OrderId; reason: string };
 
 function place(order: Extract<Order, { status: "draft" }>, now: Temporal.Instant): Order {
-  if (order.items.length === 0) throw new Error("Pedido vazio");
+  if (order.items.length === 0) throw new Error("Empty order");
   return { ...order, status: "placed", placedAt: now };
 }
 ```
@@ -178,7 +178,7 @@ const { promise, resolve, reject } = Promise.withResolvers<string>();
 // Normalize a sync or async function that may throw.
 const value = await Promise.try(() => maybeSyncOrAsync());
 
-// Collect an async iterable into an array.
+// Collect an async iterable into an array (lib esnext on TS 7.0, es2026 on TS 7.1+).
 const rows = await Array.fromAsync(db.stream("select * from t"));
 ```
 
@@ -190,7 +190,7 @@ Keep the following rules when coordinating asynchronous work.
 
 ## 7. Resource management with `using`
 
-Use `using` for automatic resource cleanup. `lib: es2026` types `DisposableStack` and `AsyncDisposableStack`. Verify support in Node and target browsers.
+Use `using` for automatic resource cleanup. `lib: esnext` (or `esnext.disposable`) types `Symbol.dispose`, `DisposableStack`, and `AsyncDisposableStack` on TS 7.0 and 7.1; `es2026` does not include them. In Node projects, `@types/node` also declares them. Verify support in Node and target browsers.
 
 ```ts
 function openTempDir(): AsyncDisposable & { path: string } {
@@ -208,7 +208,7 @@ async function runJob() {
 // Register multiple resources discovered at runtime.
 await using stack = new AsyncDisposableStack();
 const a = stack.use(await connectA());
-stack.defer(() => console.log("limpo"));
+stack.defer(() => console.log("cleaned up"));
 ```
 
 ## 8. Iterators and generators
@@ -265,15 +265,15 @@ items.findLast((i) => i.active);
 new Set(a).union(new Set(b));                 // intersection, difference, isSubsetOf…
 structuredClone(deep);                       // Clones without a JSON round trip.
 crypto.randomUUID();
-Uint8Array.fromBase64(b64); bytes.toBase64(); // Works in cross-platform code.
 RegExp.escape(userInput);
-Math.sumPrecise(values);                      // Sum without accumulating floating-point rounding error.
 
-// ES2026 (lib es2026, TS 7.1+)
+// ES2026 (lib es2026, TS 7.1+; on TS 7.0, lib esnext types only the Map, WeakMap, and Uint8Array methods)
 cache.getOrInsertComputed(key, (k) => expensive(k)); // Compute missing values in a Map or WeakMap.
 counts.getOrInsert(word, 0);
 Iterator.concat(listA, listB, genC()).filter(isActive).toArray();
+Uint8Array.fromBase64(b64); bytes.toBase64(); // Works in cross-platform code.
 bytes.toHex(); Uint8Array.fromHex(hex);
+Math.sumPrecise(values);                      // Not available in Node 26: use a polyfill or keep the existing sum.
 JSON.parse(text, (key, value, { source }) => (key === "id" && source ? BigInt(source) : value)); // Primitive source text preserves precision.
 JSON.rawJSON("12345678901234567890");        // Serialize a large number without quotes.
 ```

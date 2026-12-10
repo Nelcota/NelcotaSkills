@@ -10,7 +10,7 @@ function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function dimension(value: unknown): value is number {
+export function dimension(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 200 && value <= 4000;
 }
 

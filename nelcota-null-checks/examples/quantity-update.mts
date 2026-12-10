@@ -27,6 +27,10 @@ export function parseQuantityUpdate(input: unknown): QuantityUpdate {
     return { kind: "invalid", reason: "format" };
   }
 
+  if (text.startsWith("-")) {
+    return { kind: "invalid", reason: "range" };
+  }
+
   const [whole, fraction = ""] = text.split(".");
   const wholeQuantity = Number(whole);
 

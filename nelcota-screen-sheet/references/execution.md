@@ -1,12 +1,12 @@
 # Run the Screen Sheet in Chromium
 
-The script runs directly on Node.js 26. Use the project's Playwright installation. If Playwright is installed elsewhere, set `PW_DIR` to the directory containing `node_modules/playwright`. Set `CHROMIUM_PATH` to use an existing Chromium executable.
+The script runs directly on Node.js 26 and was verified with Playwright 1.65.2. Use the project's Playwright installation. If Playwright is installed elsewhere, set `PW_DIR` to the directory containing `node_modules/playwright`. Set `CHROMIUM_PATH` to use an existing Chromium executable.
 
 Run this PowerShell example from the NelcotaSkills root.
 
 ```powershell
 $env:PW_DIR = Join-Path ([IO.Path]::GetTempPath()) 'nelcota-sheet-pw'
-npm.cmd install --prefix $env:PW_DIR playwright
+npm.cmd install --prefix $env:PW_DIR playwright@1.65.2
 node (Join-Path $env:PW_DIR 'node_modules/playwright/cli.js') install chromium
 $site = Join-Path ([IO.Path]::GetTempPath()) ('nelcota-sheet-' + [Guid]::NewGuid().ToString('N'))
 node ./nelcota-screen-sheet/examples/site.mts $site
@@ -14,7 +14,19 @@ $base = [Uri]::new($site + '/').AbsoluteUri
 node ./nelcota-screen-sheet/scripts/sheet.mts $base ./nelcota-screen-sheet/examples/site.json (Join-Path $site 'out') --allow-actions
 ```
 
-The example reports overflow on the Plans screen at phone width, on purpose. The command takes a base URL (HTTP, HTTPS or `file:`), a JSON plan path or `-` for automatic discovery, and an output folder. For a personal installation, find the script and examples in the directory containing `SKILL.md`.
+The same steps in Bash:
+
+```bash
+export PW_DIR="${TMPDIR:-/tmp}/nelcota-sheet-pw"
+npm install --prefix "$PW_DIR" playwright@1.65.2
+node "$PW_DIR/node_modules/playwright/cli.js" install chromium
+site="$(mktemp -d)"
+node ./nelcota-screen-sheet/examples/site.mts "$site"
+base="$(node -p 'require("node:url").pathToFileURL(process.argv[1]).href + "/"' "$site")"
+node ./nelcota-screen-sheet/scripts/sheet.mts "$base" ./nelcota-screen-sheet/examples/site.json "$site/out" --allow-actions
+```
+
+The example reports overflow on the Plans screen at phone width, on purpose. The command takes a base URL (HTTP, HTTPS or `file:`), a JSON plan path or `-` for automatic discovery, and an output folder. Automatic discovery from a `file:` directory starts at its `index.html` and fails when the directory has none. For a personal installation, find the script and examples in the directory containing `SKILL.md`.
 
 ## Routes from project files
 
@@ -56,18 +68,19 @@ When a build is available, automatic discovery also reads concrete URLs from Nex
 ```
 
 - `screens` lists explicit routes and states. Each unique `label` names the row and screenshots. `path` is resolved against the base URL.
-- `discover` defaults to `true` when `screens` is empty or omitted. Set it to `true` alongside explicit screens to add discovered URLs from the entry page, the sitemap, and internal links rendered at each viewport. Discovery keeps same-origin URLs and hash-router paths such as `/#/settings`, skips ordinary fragment anchors, and avoids sign-out links and links marked as downloads. File URLs stay under the starting directory. Discovery follows links by visiting their URLs and does not click buttons.
+- `discover` defaults to `true` when `screens` is empty or omitted. Set it to `true` alongside explicit screens to add discovered URLs from the entry page, the sitemap, and internal links rendered at each viewport. Discovery keeps same-origin URLs and hash-router paths such as `/#/settings`, skips ordinary fragment anchors, and avoids links marked as downloads. It also skips URLs whose path segment, hash route or query value names a session or destructive action, such as `logout.php`, `sign_off`, `?action=logout`, `destroy`, `delete`, `unsubscribe` or `deactivate`. File URLs stay under the starting directory. Discovery follows links by visiting their URLs with the plan's session and does not click buttons. Any other same-origin link is requested with GET, including links whose server handler changes data, so run discovery against a local or test environment with a disposable session. `/settings` and `/settings/` count as one screen, and a redirect that only adds or removes the trailing slash reaches the expected destination.
 - `basePath` scopes HTTP discovery to the application's URL prefix, such as `/app`. When omitted, a base URL ending in a slash such as `https://example.test/app/` supplies that prefix. Set `"basePath": "/"` to discover across the origin. The prefix is applied to source and build paths and to the locations of `sitemap.xml` and the optional route index. Explicit screen paths still resolve against the supplied base URL.
 - `ignoreQueryParams` removes named parameters from discovered URLs before they enter the queue. A trailing `*` matches a name prefix. The default `["utm_*"]` removes tracking variants while leaving query parameters such as filters and page numbers available for discovery. Pass `[]` to retain all parameters. Explicit screen paths retain their original query.
-- `maxDiscoveredScreens` defaults to 100 and accepts values from 1 through 1000. Reaching the limit is reported. XML sitemap discovery starts at `/sitemap.xml` and follows up to 25 same-origin sitemap files, including index entries.
+- `maxDiscoveredScreens` defaults to 100 and accepts values from 1 through 1000. Reaching the limit is reported. XML sitemap discovery starts at `/sitemap.xml` and follows up to 25 same-origin sitemap files, including index entries and redirects within the application. A root sitemap that is missing, requires sign-in (401 or 403), redirects outside the application, or returns the app's HTML shell is treated as absent without a warning.
 - `viewports` maps a name to `[width, height]` in CSS pixels, from 200 to 4000. It defaults to the three sizes above.
 - `click` requires exactly one match after the page settles. Multiple matches fail the capture. It requires `--allow-actions`.
-- `waitFor` accepts a selector string for visibility or an object for a more specific state. For example, `{"selector":"#status","text":"Ready","attribute":{"name":"data-state","value":"done"}}` waits for a visible element whose text and attribute value both match. Text comparison normalizes whitespace. Use `{"selector":"#spinner","state":"hidden"}` to wait until the indicator is hidden or removed.
+- `waitFor` accepts a selector string for visibility or an object for a more specific state. For example, `{"selector":"#status","text":"Ready","attribute":{"name":"data-state","value":"done"}}` waits for a visible element whose text and attribute value both match. Text comparison normalizes whitespace. Use `{"selector":"#spinner","state":"hidden"}` to wait until the indicator is hidden or removed. A string or a visible-state object must match exactly one element. A hidden-state object waits until no match is visible. The wait lasts up to 10 seconds.
 - `fullPage` captures the whole scrolling page instead of the viewport.
 - `expectStatus` is the HTTP status of the document shown in the screenshot, including navigation triggered by a planned click. A URL change within the same document retains that document's HTTP status. By default any status of 400 or above is an issue.
 - `expectPath` sets the expected URL after a redirect or planned interaction. It is resolved against the base URL, like `path`. For example, a signed-out screen with `"path": "/private"` can set `"expectPath": "/login"` when login itself is the state the plan intends to capture.
 - `storageState` points to a saved Playwright session for signed-in screens. Keep the file in a private temporary directory outside the project. Use its absolute path so the same plan works from different working directories. Relative paths resolve from the runner's working directory. `locale` and `colorScheme` (`light` or `dark`) apply to every screen. Capture each color scheme the product supports with its own plan.
 - `rowsPerSheet` sets how many screens go on one sheet, from 1 to 20. It defaults to 5.
+- `navigationTimeout` sets how long each page load may take, in milliseconds from 1000 to 300000. It defaults to 30000. Raise it for development servers that compile a route on its first request.
 
 Every page loads with reduced motion. Each screenshot waits for fonts, two animation frames and up to 3 seconds of network idle, then disables animations and hides the text caret.
 

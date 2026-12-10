@@ -1,4 +1,4 @@
-import type { Page } from "playwright";
+import type { JSHandle, Page } from "playwright";
 import type { Check, DiscoveryOptions, MenuPlan } from "./plan.mts";
 
 export type BrowserDiscovery = {
@@ -72,17 +72,20 @@ export async function discoverChecks(
       if (width && height && element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return element;
     }
 
-    const root = menu ? oneVisible(menu.selector) : document;
-    if (!root) return null;
-    if (root instanceof Element && root.getAttribute("aria-busy") === "true") return null;
+    const container = menu ? oneVisible(menu.selector) : document;
+    if (!container) return null;
+    if (container instanceof Element && container.getAttribute("aria-busy") === "true") return null;
     if (menu?.ready !== undefined && !oneVisible(menu.ready)) return null;
+    const editable = "[contenteditable]:not([contenteditable=false])";
     const interactive = [
       "a[href]", "button", "summary", "input:not([type=hidden])", "textarea", "select",
-      "[contenteditable=true]", "[draggable=true]", '[role="button"]', '[role="link"]',
-      '[role="slider"]', '[role="switch"]', '[role="checkbox"]', '[role="tab"]',
+      editable, "[draggable=true]", '[role="button"]', '[role="link"]',
+      '[role="slider"]', '[role="switch"]', '[role="checkbox"]', '[role="radio"]', '[role="tab"]',
+      '[role="textbox"]', '[role="searchbox"]', '[role="spinbutton"]', '[role="treeitem"]', '[role="gridcell"]',
       '[role="menuitem"]', '[role="menuitemcheckbox"]', '[role="menuitemradio"]',
       '[role="combobox"]', '[role="option"]', '[aria-haspopup]:not([aria-haspopup="false"])',
     ].join(", ");
+    const itemContainer = '[role="menu"], [role="listbox"]';
     const checks: Check[] = [];
     const targets: { element: Element; identity: string }[] = [];
     let controls = 0;
@@ -141,7 +144,7 @@ export async function discoverChecks(
       if (control.matches('button, [role="button"], input:is([type=button], [type=submit], [type=reset])')) {
         return "button";
       }
-      if (control.matches('textarea, [contenteditable=true], input:is(:not([type]), [type=text], [type=search], [type=email], [type=number], [type=tel], [type=url], [type=password])')) {
+      if (control.matches(`textarea, ${editable}, [role="textbox"], [role="searchbox"], input:is(:not([type]), [type=text], [type=search], [type=email], [type=number], [type=tel], [type=url], [type=password])`)) {
         return "text";
       }
       return "other";
@@ -167,21 +170,37 @@ export async function discoverChecks(
     }
 
     const candidates = menu?.itemSelector ? `${interactive}, ${menu.itemSelector}` : interactive;
-    const ownControls: Element[] = [];
-    for (const control of query(root, candidates)) {
-      if (menu && root instanceof Element) {
-        let belongs = false;
-        for (let ancestor: Element | null = control; ancestor; ancestor = composedParent(ancestor)) {
-          if (ancestor === root) {
-            belongs = true;
-            break;
-          }
-          if (ancestor.matches('[role="menu"], [role="listbox"]') ||
-              menuSelectors.some((selector) => ancestor?.matches(selector))) break;
-        }
-        if (!belongs) continue;
-      }
 
+    function owns(scope: Element, control: Element): boolean {
+      for (let ancestor: Element | null = control; ancestor; ancestor = composedParent(ancestor)) {
+        if (ancestor === scope) return true;
+        if (ancestor.matches(itemContainer) || menuSelectors.some((selector) => ancestor?.matches(selector))) {
+          return false;
+        }
+      }
+      return false;
+    }
+
+    function candidatesIn(scope: Document | Element): Element[] {
+      const found = [...query(scope, candidates)];
+      return menu && scope instanceof Element ? found.filter((control) => owns(scope, control)) : found;
+    }
+
+    let root = container;
+    let found = candidatesIn(root);
+    // A portal wrapper can contain the menu element that owns the items.
+    if (menu && root instanceof Element && !found.length && !root.matches(itemContainer)) {
+      const inner = [...query(root, itemContainer)]
+        .find((element) => !menuSelectors.some((selector) => element.matches(selector)));
+      if (inner) {
+        if (inner.getAttribute("aria-busy") === "true") return null;
+        root = inner;
+        found = candidatesIn(inner);
+      }
+    }
+
+    const ownControls: Element[] = [];
+    for (const control of found) {
       const box = control.getBoundingClientRect();
       if (!box.width || !box.height || getComputedStyle(control).visibility !== "visible") continue;
       if (menu) ownControls.push(control);
@@ -196,9 +215,12 @@ export async function discoverChecks(
         positions.push(["icon", icon.left + icon.width / 2, icon.top + icon.height / 2]);
       }
 
+      const kind = kindFor(control);
+      // A disabled control without pointer events shows the cursor of the element behind it.
+      const passesThrough = kind === "disabled" && getComputedStyle(control).pointerEvents === "none";
       if (!menu && !positions.some(([, x, y]) => {
         const hit = hitAt(x, y);
-        return hit && contains(control, hit);
+        return hit && (contains(control, hit) || (passesThrough && contains(hit, control)));
       })) continue;
 
       if (controls >= maxControls) {
@@ -208,7 +230,6 @@ export async function discoverChecks(
       }
 
       controls++;
-      const kind = kindFor(control);
       const name = control.getAttribute("aria-label")?.trim() ||
         control.textContent?.trim().replace(/\s+/g, " ").slice(0, 60) ||
         control.getAttribute("name") || `${kind} ${controls}`;
@@ -253,9 +274,28 @@ export async function discoverChecks(
       return { checks, controls, truncated, declaredItems, renderedSetItems, unknownItemCount };
     });
     if (!data) throw new Error("The page was unavailable during discovery");
-    return { ...data, snapshot };
+    return { ...data, checks: await uniqueSelectors(page, snapshot, data.checks), snapshot };
   } catch (error) {
     await snapshot.dispose();
     throw error;
   }
+}
+
+// A DOM path can also match an element on the other side of a shadow boundary.
+// Playwright resolves the selector, so its own match order selects the discovered element.
+async function uniqueSelectors(
+  page: Page,
+  snapshot: JSHandle<BrowserDiscovery | null>,
+  checks: Check[],
+): Promise<Check[]> {
+  const unique: Check[] = [];
+  for (const [index, check] of checks.entries()) {
+    const position = await page.locator(check.selector).evaluateAll(
+      (elements, target) => elements.length > 1
+        ? elements.findIndex((element) => target.snapshot?.matches(target.index, element)) : -1,
+      { snapshot, index },
+    );
+    unique.push(position < 0 ? check : { ...check, selector: `${check.selector} >> nth=${position}` });
+  }
+  return unique;
 }

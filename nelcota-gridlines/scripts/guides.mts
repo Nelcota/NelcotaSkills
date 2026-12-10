@@ -1,4 +1,4 @@
-import type { AlignmentLines } from "./alignment.mts";
+import type { AlignmentLines, Direction } from "./alignment.mts";
 import type { MeasuredGap } from "./spacing.mts";
 import type { ReferenceMeasurement } from "./references.mts";
 import type { Geometry } from "./geometry.mts";
@@ -6,6 +6,7 @@ import type { Geometry } from "./geometry.mts";
 export type GuideTarget = {
   container: Element;
   bounds: DOMRect;
+  direction: Direction;
   lines: AlignmentLines;
   gaps: MeasuredGap[] | undefined;
   references: ReferenceMeasurement[];
@@ -19,9 +20,11 @@ export function createGuideRenderer(geometry: Pick<Geometry, "query" | "composed
     .filter((selector) => CSS.supports(`selector(${selector})`))
     .join(", ");
   const guideLayers = new Map<HTMLElement, HTMLDivElement>();
+  // Page guides stay below an open modal and its backdrop.
+  const modalOpen = topLayerSelectors.includes(":modal") && geometry.query(":modal").length > 0;
 
   function createSurface(overlay: HTMLElement): HTMLDivElement {
-    // A fixed top-layer popover uses viewport coordinates even inside a transformed modal.
+    // A fixed top-layer popover uses viewport coordinates even inside a transformed modal or body.
     const surface = document.createElement("div");
     surface.dataset.gridlineLayer = "";
     surface.setAttribute("popover", "manual");
@@ -51,15 +54,12 @@ export function createGuideRenderer(geometry: Pick<Geometry, "query" | "composed
       overlay = geometry.composedParent(overlay);
     }
 
-    if (!(overlay instanceof HTMLElement)) {
-      const root = document.documentElement;
+    const page = !(overlay instanceof HTMLElement);
+    const host = overlay instanceof HTMLElement ? overlay : document.body ?? document.documentElement;
+    if (!(host instanceof HTMLElement)) return null;
+    if (typeof host.showPopover !== "function" || (page && modalOpen)) return host;
 
-      return document.body ?? (root instanceof HTMLElement ? root : null);
-    }
-
-    if (typeof overlay.showPopover !== "function") return overlay;
-
-    return guideLayers.get(overlay) ?? createSurface(overlay);
+    return guideLayers.get(host) ?? createSurface(host);
   }
 
   function drawGuide(container: Element, style: Partial<CSSStyleDeclaration>): void {
@@ -108,7 +108,11 @@ export function createGuideRenderer(geometry: Pick<Geometry, "query" | "composed
     }
   }
 
-  function drawAlignment(container: Element, bounds: DOMRect, lines: AlignmentLines): void {
+  function drawAlignment(container: Element, bounds: DOMRect, direction: Direction, lines: AlignmentLines): void {
+    const rtl = direction === "rtl";
+    const fromStart = (offset: number) => rtl ? bounds.right - offset : bounds.left + offset;
+    const fromEnd = (offset: number) => rtl ? bounds.left + offset : bounds.right - offset;
+
     function verticalGuide(x: number, color: string): void {
       drawGuide(container, {
         left: `${x}px`,
@@ -119,19 +123,19 @@ export function createGuideRenderer(geometry: Pick<Geometry, "query" | "composed
       });
     }
 
-    if (lines.lead !== undefined) verticalGuide(bounds.left + lines.lead, "rgba(255,90,90,0.95)");
+    if (lines.lead !== undefined) verticalGuide(fromStart(lines.lead), "rgba(255,90,90,0.95)");
     if (lines.box !== undefined && lines.box !== lines.lead) {
-      verticalGuide(bounds.left + lines.box, "rgba(255,90,90,0.5)");
+      verticalGuide(fromStart(lines.box), "rgba(255,90,90,0.5)");
     }
     if (lines.iconCentre !== undefined) {
-      verticalGuide(bounds.left + lines.iconCentre, "rgba(255,90,90,0.35)");
+      verticalGuide(fromStart(lines.iconCentre), "rgba(255,90,90,0.35)");
     }
-    if (lines.label !== undefined) verticalGuide(bounds.left + lines.label, "rgba(255,90,90,0.95)");
+    if (lines.label !== undefined) verticalGuide(fromStart(lines.label), "rgba(255,90,90,0.95)");
     if (lines.trailing !== undefined) {
-      verticalGuide(bounds.right - lines.trailing, "rgba(90,200,255,0.95)");
+      verticalGuide(fromEnd(lines.trailing), "rgba(90,200,255,0.95)");
     }
     if (lines.trailCentre !== undefined) {
-      verticalGuide(bounds.right - lines.trailCentre, "rgba(255,190,60,0.6)");
+      verticalGuide(fromEnd(lines.trailCentre), "rgba(255,190,60,0.6)");
     }
   }
 
@@ -152,9 +156,9 @@ export function createGuideRenderer(geometry: Pick<Geometry, "query" | "composed
   }
 
   return function renderGuides(targets: readonly GuideTarget[]): void {
-    for (const { container, bounds, lines, gaps, references } of targets) {
+    for (const { container, bounds, direction, lines, gaps, references } of targets) {
       if (gaps) drawSpacing(container, gaps);
-      drawAlignment(container, bounds, lines);
+      drawAlignment(container, bounds, direction, lines);
       for (const reference of references) drawReference(container, bounds, reference);
     }
 

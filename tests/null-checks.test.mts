@@ -21,7 +21,7 @@ test("preserves the quantity update outcomes for missing values, invalid text an
     [["", " "], "blank"],
     [["12abc", "Infinity", "NaN", "1e2"], "format"],
     [["9".repeat(400)], "non-finite"],
-    [["-0.01", "0", "-0.0", "0." + "0".repeat(323) + "1"], "range"],
+    [["-0.01", "0", "-0.0", "-" + "9".repeat(400), "0." + "0".repeat(323) + "1"], "range"],
   ] as const) {
     for (const input of inputs) {
       assert.deepEqual(parseQuantityUpdate(input), { kind: "invalid", reason }, String(input));

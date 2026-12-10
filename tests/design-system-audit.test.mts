@@ -301,3 +301,42 @@ test("opens both overlays and measures tokens at their actual DOM mounts", async
   await page.keyboard.press("Escape");
   assert.equal((await read(mounted)).open, false);
 });
+
+test("the panel override starts at the 640 px boundary and the important layer rule hides the screen rule", async (t) => {
+  const executablePath = process.env.CHROMIUM_PATH;
+  const browser = await chromium.launch(executablePath ? { executablePath } : {});
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(new URL("../nelcota-design-system-audit/examples/filter-panel.html", import.meta.url).href);
+
+  const panels = () => page.locator("[data-example] .panel").evaluateAll((elements) =>
+    elements.map((element) => {
+      const style = getComputedStyle(element);
+      return [style.paddingInlineStart, style.paddingBlockStart];
+    }));
+  await page.setViewportSize({ width: 639, height: 800 });
+  assert.deepEqual(await panels(), [["12px", "12px"], ["12px", "12px"]]);
+  await page.setViewportSize({ width: 640, height: 800 });
+  assert.deepEqual(await panels(), [["14px", "16px"], ["16px", "16px"]]);
+
+  const layered = page.locator("#layered-button");
+  const inset = () => layered.evaluate((element) => getComputedStyle(element).paddingInlineStart);
+  assert.equal(await inset(), "12px");
+  const winning = await page.evaluate(() => {
+    const find = (rules: CSSRuleList): CSSStyleRule | undefined => {
+      for (const rule of rules) {
+        if (rule instanceof CSSStyleRule && rule.selectorText === ":where(.layered-button)") return rule;
+        const nested = rule instanceof CSSGroupingRule ? find(rule.cssRules) : undefined;
+        if (nested) return nested;
+      }
+      return undefined;
+    };
+    const rule = [...document.styleSheets].map((sheet) => find(sheet.cssRules)).find(Boolean);
+    if (!rule) return "";
+    const value = rule.style.getPropertyValue("padding-inline");
+    rule.style.removeProperty("padding-inline");
+    return value;
+  });
+  assert.equal(winning, "var(--space-3)");
+  assert.equal(await inset(), "24px");
+});

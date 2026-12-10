@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { inspectFieldError, waitForFeedback } from "./feedback.mts";
+import { inspectFieldError, waitForFeedback, withinTimeout } from "./feedback.mts";
 import type { Field, FormPlan } from "./plan.mts";
 import {
   attemptSubmit, enterWhilePending, fill, inspectResponseFeedback, network, observeClick, readField, submitAndWait,
@@ -8,7 +8,7 @@ import {
   duplicateSubmissionStatus, hasWrites, inspectableSubmit, preservationStatus, retryStatus, validationStatus,
 } from "./scenario-outcomes.mts";
 import type { Outcome } from "./scenario-outcomes.mts";
-import type { Case, Scenario } from "./scenario-runner.mts";
+import type { Case, Probe, Scenario } from "./scenario-runner.mts";
 import type { SubmissionMock } from "./submission.mts";
 
 export function* formScenarios(plan: FormPlan): Generator<Scenario> {
@@ -28,6 +28,13 @@ export function* formScenarios(plan: FormPlan): Generator<Scenario> {
   yield duplicateSubmit(plan, successMock, "Enter");
 }
 
+// Writes blocked before the activation, such as page-load analytics, are reported without failing.
+function writesSince(probe: Probe, baseline: { blockedWrites: number }) {
+  const counts = probe.counts();
+  return { ...counts, blockedWrites: counts.blockedWrites - baseline.blockedWrites,
+    blockedWritesBeforeActivation: baseline.blockedWrites };
+}
+
 function emptySubmit(plan: FormPlan, mock: SubmissionMock): Scenario {
   return {
     definition: {
@@ -38,17 +45,18 @@ function emptySubmit(plan: FormPlan, mock: SubmissionMock): Scenario {
     verify: async ({ page, form, submit, probe }) => {
       await fill(form, plan, "empty");
 
+      const baseline = probe.counts();
       const submitAttempt = await attemptSubmit(submit);
       const expected = new Set(plan.emptySubmitFields);
       const fields = plan.fields.filter(({ selector }) => expected.has(selector));
       const read = () => Promise.all(fields.map((field) => inspectFieldError(page, form, field)));
       if (inspectableSubmit(submitAttempt)) {
-        await waitForFeedback(read, (items) => items.every(({ passed }) => passed) || hasWrites(probe.counts()),
-          plan.timeoutMs);
+        await waitForFeedback(read, (items) => items.every(({ passed }) => passed) ||
+          hasWrites(writesSince(probe, baseline)), plan.timeoutMs);
         await delay(plan.observationMs);
       }
       const feedback = await read();
-      const requests = probe.counts();
+      const requests = writesSince(probe, baseline);
 
       return {
         status: validationStatus(feedback, feedback.every(({ passed }) => passed), submitAttempt, hasWrites(requests)),
@@ -69,10 +77,11 @@ function fieldMessage(plan: FormPlan, mock: SubmissionMock, field: Field, value:
     mock,
     verify: async ({ page, form, submit, probe }) => {
       await fill(form, plan, { field: field.selector, value });
+      const baseline = probe.counts();
       const submitAttempt = await attemptSubmit(submit);
       const read = () => inspectFieldError(page, form, field);
       if (inspectableSubmit(submitAttempt)) {
-        await waitForFeedback(read, ({ passed }) => passed || hasWrites(probe.counts()), plan.timeoutMs);
+        await waitForFeedback(read, ({ passed }) => passed || hasWrites(writesSince(probe, baseline)), plan.timeoutMs);
         await delay(plan.observationMs);
       }
       const [feedback, ...otherFields] = await Promise.all([
@@ -81,7 +90,7 @@ function fieldMessage(plan: FormPlan, mock: SubmissionMock, field: Field, value:
       ]);
       const unrelatedErrors = otherFields.filter(({ invalid, visible, textMatches }) => invalid || (visible && textMatches))
         .map(({ field }) => field);
-      const requests = probe.counts();
+      const requests = writesSince(probe, baseline);
 
       return {
         status: validationStatus([feedback, ...otherFields], feedback.passed && !unrelatedErrors.length,
@@ -144,8 +153,7 @@ async function retrySubmission(scenario: Case, plan: FormPlan, previousPosts: nu
   if (response?.delivered) await delay(plan.observationMs);
   const traffic = network(probe, time);
   const requests = probe.counts(time ?? Infinity);
-  const status = retryStatus({ submitAttempt, time, requests, traffic, response }, previousPosts,
-    probe.counts().blockedWrites);
+  const status = retryStatus({ submitAttempt, time, requests, traffic, response }, previousPosts);
   return { status, evidence: { submitAttempt, previousPosts, ...requests, response,
     ...(time !== null && { network: traffic }) } };
 }
@@ -162,8 +170,10 @@ function duplicateSubmit(plan: FormPlan, mock: SubmissionMock, trigger: "click" 
       await fill(form, plan);
       const { submitAttempt, time, post } = await submitAndWait(scenario, plan.timeoutMs);
       const beforeSecond = probe.counts();
-      const keyboard = post && trigger === "Enter" ? await enterWhilePending(scenario, plan) : null;
-      const pointer = post && trigger === "click" ? await observeClick(scenario) : null;
+      // The bound covers the control's own timeout and keeps a held response from stalling the run.
+      const bound = plan.timeoutMs * 2;
+      const keyboard = post && trigger === "Enter" ? await withinTimeout(enterWhilePending(scenario, plan), bound) : null;
+      const pointer = post && trigger === "click" ? await withinTimeout(observeClick(scenario), bound) : null;
       const secondAttempt = keyboard?.attempt ?? pointer?.result ?? "not-attempted";
       const secondClick = secondAttempt === "clicked";
       const secondTime = keyboard?.time ?? pointer?.time ?? null;

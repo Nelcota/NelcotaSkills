@@ -28,6 +28,8 @@ Use a [plan with `"discover": true`](references/execution.md) to combine discove
 
 `--allow-actions` lets the script click. Use a selector that matches exactly one element and run actions on a local or test environment. States with `click` are skipped without the flag. Use `--require-coverage` when missing captures or unresolved route patterns must fail the run.
 
+Discovery requests every same-origin link it finds with GET and the plan's session, even without `--allow-actions`. It skips sign-out and destructive-looking URLs, but a link whose handler changes data still runs. Discover against a local or test environment with a disposable session. Raise `navigationTimeout` when a development server compiles routes on first load.
+
 Write output to a temporary or ignored folder. The screenshots can show user data and should not be committed.
 
 ## Review

@@ -1,5 +1,5 @@
 import type { Locator, Page } from "playwright";
-import { matchesText, readMessage, waitForFeedback } from "./feedback.mts";
+import { matchesText, readMessage, waitForFeedback, withinTimeout } from "./feedback.mts";
 import type { FormPlan, Message } from "./plan.mts";
 import type { Case, Probe } from "./scenario-runner.mts";
 import type { SubmitAttempt } from "./scenario-outcomes.mts";
@@ -15,9 +15,11 @@ export async function fill(form: Locator, plan: FormPlan, invalid?: { field: str
 export async function readField(form: Locator, selector: string): Promise<string | null> {
   return form.locator(selector).evaluateAll((elements) => {
     const [element] = elements;
-    return elements.length === 1 &&
-      (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement)
-      ? element.value : null;
+    if (elements.length !== 1) return null;
+    if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement) {
+      return element.value;
+    }
+    return element instanceof HTMLElement && element.isContentEditable ? element.innerText : null;
   });
 }
 
@@ -60,7 +62,7 @@ export async function attemptSubmit(submit: Locator): Promise<SubmitAttempt> {
     if (await submit.isDisabled()) return await clickAriaDisabled(submit);
 
     // Playwright scrolls the control into view and checks that it receives the click.
-    // The runner releases held responses after the click, including for form navigations.
+    // The runner releases held responses after the click and never holds a form navigation.
     await submit.click({ noWaitAfter: true });
     return "clicked";
   } catch (error) {
@@ -72,7 +74,7 @@ export async function attemptSubmit(submit: Locator): Promise<SubmitAttempt> {
 export async function inspectResponseFeedback(
   page: Page, post: Post, message: Message, timeout: number, sampleFields?: () => Promise<unknown>,
 ) {
-  const read = () => readMessage(page, message);
+  const read = () => withinTimeout(readMessage(page, message), timeout);
   const pending = await read();
   let changed = pending.visibility === "hidden";
   let shown = false;
@@ -81,7 +83,7 @@ export async function inspectResponseFeedback(
     post.waitForDelivery(timeout),
     waitForFeedback(async () => {
       const sample = await read();
-      await sampleFields?.();
+      if (sampleFields) await withinTimeout(sampleFields(), timeout);
       return sample;
     }, (sample) => {
       changed ||= sample.visibility === "hidden" || (sample.visibility === "visible" && sample.text !== pending.text);
@@ -120,15 +122,22 @@ export async function submitAndWait(scenario: Case, timeout: number) {
 export async function enterWhilePending({ form, page, capture }: Case, plan: FormPlan) {
   // The last single-line field is the default implicit-submit target.
   const candidates = plan.enterTarget ? [plan.enterTarget] : plan.fields.map(({ selector }) => selector).toReversed();
+  let disabled: string | undefined;
   for (const selector of candidates) {
     const target = form.locator(selector);
-    if (await target.count() !== 1 || !await target.isVisible() || await target.isDisabled()) continue;
+    if (await target.count() !== 1 || !await target.isVisible()) continue;
     if (!plan.enterTarget && !await target.evaluate((element) => element instanceof HTMLInputElement &&
       ["text", "search", "tel", "url", "email", "password", "number"].includes(element.type))) continue;
+    // A natively disabled control cannot receive Enter, which blocks this duplicate path.
+    if (await target.evaluate((element) => element.matches(":disabled"))) {
+      disabled ??= selector;
+      continue;
+    }
     await target.focus();
     if (!await target.evaluate((element) => element.matches(":focus"))) continue;
     const { time } = await capture(target, "keydown", () => page.keyboard.press("Enter"));
     return { target: selector, attempt: time === null ? "unreachable" as const : "pressed" as const, time };
   }
+  if (disabled) return { target: disabled, attempt: "disabled" as const, time: null };
   return { target: plan.enterTarget ?? null, attempt: "unreachable" as const, time: null };
 }

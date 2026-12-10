@@ -50,7 +50,7 @@ test("alignment in Chromium", async (t) => {
     const [report] = await measure(page, { containers: "main" });
 
     assert.equal(report?.rows.length, 2);
-    assert.ok(await page.locator("html > [data-gridline]").count());
+    assert.ok(await page.locator("html > [data-gridline-layer] > [data-gridline]").count());
   });
 
   await t.test("rejects null options at the browser boundary", async () => {
@@ -354,6 +354,7 @@ test("alignment in Chromium", async (t) => {
     assert.equal(result.reports.length, 1);
     assert.deepEqual(result.reports[0]?.measurements.map(({ measuredPx, expectedPx, miss }) =>
       [measuredPx, expectedPx, miss]), [[40, 28, true], [8, 100, true]]);
+    assert.match(result.diagnostics[0]?.reason ?? "", /exactly one element, and that element must be visible/);
     assert.deepEqual(result.diagnostics.map(({ source, selector }) => [source, selector]), [
       ["ALIGNMENT", ".duplicate"], ["ALIGNMENT", "#missing"], ["ALIGNMENT", ".duplicate:last-child"],
       ["ALIGNMENT", "#missing"],
@@ -404,6 +405,46 @@ test("alignment in Chromium", async (t) => {
       assert.deepEqual(result?.resolved, []);
       assert.deepEqual(result?.unverified.map((issue) => issue.reason), [reason]);
     }
+  });
+
+  await t.test("measures RTL rows from the inline start and draws mirrored guides", async () => {
+    const icon = '<svg width="16" height="16"><rect width="16" height="16"/></svg>';
+    const row = (label: string, inset = 12) =>
+      `<div style="display:flex;align-items:center;gap:8px;height:32px;padding:0 ${inset}px">${icon}<span>${label}</span></div>`;
+    const capture = async (direction: "ltr" | "rtl") => {
+      await load(page, `<nav dir="${direction}" id="menu" style="width:300px">
+        ${row("Home")}${row("Settings and preferences")}${row("Help", 15)}<p style="margin:0 12px">Ragged words</p></nav>`);
+      const [report] = await measure(page, { containers: "#menu" });
+      assert.ok(report);
+      const guides = await page.locator("[data-gridline]").evaluateAll((marks) =>
+        marks.map((mark) => mark.getBoundingClientRect().left));
+      return { report, guides };
+    };
+
+    const ltr = await capture("ltr");
+    const rtl = await capture("rtl");
+    assert.equal(rtl.report.direction, "rtl");
+    assert.deepEqual(rtl.report.lines, ltr.report.lines);
+    assert.deepEqual(rtl.report.outliers, ltr.report.outliers);
+    assert.deepEqual(rtl.report.outliers.map(({ edge, px }) => [edge, px]),
+      [["leading", 15], ["label", 39], ["icon-column", 23]]);
+    const right = rtl.report.x + rtl.report.w;
+    const leading = rtl.report.measurements.find(({ location, miss }) => miss && location.endsWith("/ leading"));
+    assert.deepEqual([leading?.point.x, leading?.referencePoint?.x], [right - 15, right - 12]);
+    assert.deepEqual(rtl.guides, ltr.guides.map((x) => rtl.report.x + right - x));
+  });
+
+  await t.test("keeps guides on the measured edges under a transformed body", async () => {
+    await load(page, `<style>body { margin:30px; transform:translateZ(0) }</style>
+      <nav id="offset" style="width:300px;margin-left:50px"><p style="margin:0">One</p><p style="margin:0">Two</p></nav>`);
+    const [report] = await measure(page, { containers: "#offset" });
+    assert.ok(report?.lines.lead !== undefined);
+    const top = await page.locator("#offset").evaluate((nav) => nav.getBoundingClientRect().top);
+    const guide = await page.locator("[data-gridline]").first().evaluate((mark) => {
+      const { left, top } = mark.getBoundingClientRect();
+      return [left, top];
+    });
+    assert.deepEqual(guide, [report.x + report.lines.lead, top]);
   });
 });
 
@@ -456,7 +497,7 @@ test("headless audit identifies a prep module with a null default export", (t) =
   });
 
   assert.ifError(result.error);
-  assert.equal(result.status, 1);
+  assert.equal(result.status, 2);
   assert.ok(result.stderr.includes(`Expected a default-exported function in prep module: ${prep}`));
   assert.equal(existsSync(output), false);
 });
@@ -794,4 +835,87 @@ test("comparison separates an unmatched selector from a resolved deviation", () 
   assert.deepEqual(comparison.incomplete, [{
     name: "desktop", width: 1440, height: 900, before: [], after: changed.diagnostics,
   }]);
+});
+
+test("the headless audit rejects invalid input with exit code 2 before capturing", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "gridlines-input-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const audit = fileURLToPath(new URL("../nelcota-gridlines/scripts/audit.mts", import.meta.url));
+  const page = "data:text/html," + encodeURIComponent("<main><p>One</p><p>Two</p></main>");
+  const output = join(folder, "out");
+  const cases: [string[], Record<string, string>, RegExp][] = [
+    [[page, output, "abc"], {}, /Width must be an integer from 200 to 4000 CSS px, got: abc/],
+    [[page, output, "390px"], {}, /Width must be an integer/],
+    [[page, output, "800", "--nope"], {}, /Unknown option '--nope'[\s\S]*usage:/],
+    [[page, output, "800"], { SCHEME: "blue" }, /SCHEME must be light, dark or no-preference, got: blue/],
+    [[page, output, "800"], { SETTLE_MS: "soon" }, /SETTLE_MS must be a non-negative number/],
+    [[page, output, "800"], { SPACING: "{" }, /SPACING must be valid JSON/],
+    [[page, output, "800"], { ALIGNMENT: "[" }, /ALIGNMENT must be valid JSON/],
+    [[page, output, "800"], { CONTAINERS: "[[" }, /Invalid Gridlines options: SyntaxError: .*'\[\[' is not a valid selector/],
+    [[page, output, "800"], { SPACING: '[{"selector":"main"}]' }, /Invalid Gridlines options: TypeError: Each spacing rule needs/],
+    [["C:\\pages\\index.html", output, "800"], {}, /Pass a file URL instead of a Windows path/],
+    [["not a url", output, "800"], {}, /Invalid URL: not a url/],
+  ];
+
+  for (const [args, env, message] of cases) {
+    const result = spawnSync(process.execPath, [audit, ...args], {
+      encoding: "utf8", timeout: 30_000,
+      env: { ...process.env, SETTLE_MS: "0", CONTAINERS: "", SPACING: "", ALIGNMENT: "", SCHEME: "", ...env },
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 2, `${args.join(" ")} ${JSON.stringify(env)}\n${result.stderr}`);
+    assert.match(result.stderr, message);
+    assert.doesNotMatch(result.stderr, /\n\s+at /, "input errors should not print a stack trace");
+    assert.equal(existsSync(output), false);
+  }
+});
+
+test("the documented gallery plan compares both viewports without diagnostics", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "gridlines-documented-plan-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const guide = readFileSync(new URL("../nelcota-gridlines/references/execution.md", import.meta.url), "utf8");
+  const section = guide.slice(guide.indexOf("## Responsive plans and comparison"));
+  const [, documentedPlan] = /```json\n([\s\S]*?)```/.exec(section) ?? [];
+  assert.ok(documentedPlan, "execution.md should contain the responsive plan");
+  const plan = join(folder, "plan.json");
+  writeFileSync(plan, documentedPlan);
+
+  const audit = fileURLToPath(new URL("../nelcota-gridlines/scripts/audit.mts", import.meta.url));
+  const compare = fileURLToPath(new URL("../nelcota-gridlines/scripts/compare.mts", import.meta.url));
+  const gallery = new URL("../nelcota-gridlines/examples/card-gallery.html", import.meta.url).href;
+  const run = (output: string) => {
+    const result = spawnSync(process.execPath, [audit, gallery, join(folder, output), "--plan", plan], {
+      encoding: "utf8", timeout: 30_000,
+      env: { ...process.env, SETTLE_MS: "0", TAG: "", CONTAINERS: "main", SPACING: "", ALIGNMENT: "" },
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr.trim(), "[gridlines] --plan ignores CONTAINERS. Put these settings in the plan.");
+    return join(folder, output, "gridlines.json");
+  };
+
+  const result = spawnSync(process.execPath, [compare, run("before"), run("after")], { encoding: "utf8", timeout: 30_000 });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  const { comparisons, incomplete, unmeasured } = JSON.parse(result.stdout);
+  assert.deepEqual([incomplete, unmeasured], [[], []]);
+  assert.deepEqual(comparisons.map(({ name, persistent }: { name: string; persistent: unknown[] }) =>
+    [name, persistent.length]), [["phone", 0], ["desktop", 1]]);
+});
+
+test("documented commands point at existing scripts for their working directory", () => {
+  const skill = fileURLToPath(new URL("../nelcota-gridlines/", import.meta.url));
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  const sources = [
+    ["SKILL.md", skill],
+    ["references/execution.md", root],
+    ["examples/sidebar.html", root],
+  ] as const;
+
+  for (const [file, cwd] of sources) {
+    const text = readFileSync(join(skill, file), "utf8");
+    const scripts = [...text.matchAll(/node\s+([\w./-]*scripts\/\w+\.mts)/g)].flatMap(([, path]) => path ? [path] : []);
+    assert.ok(scripts.length, `${file} should document a script command`);
+    for (const script of scripts) assert.ok(existsSync(join(cwd, script)), `${file}: ${script} from ${cwd}`);
+  }
 });

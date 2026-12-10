@@ -138,8 +138,10 @@ function measureGridlines(options: GridlinesOptions, geometry: Geometry) {
     const context = { key: containerKey, name: container.id ? "#" + container.id : containerName };
     const items = inferredContainers.has(container) ? geometry.readItems(container, bounds) : [];
     const flexLines = inferredContainers.has(container) ? geometry.flexRows(container, items) : [];
+    const { direction, writingMode } = getComputedStyle(container);
     const { measurements, ...alignment } = measureAlignment(
       items, bounds, flexLines, context, geometry.ambiguousKeys(items.map(({ key }) => key)),
+      direction === "rtl" && writingMode === "horizontal-tb" ? "rtl" : "ltr",
     );
     if (measurements.length) inferredMeasured.add(container);
     const expected = spacingTargets.get(container);
@@ -184,7 +186,8 @@ function measureGridlines(options: GridlinesOptions, geometry: Geometry) {
     });
 
     if (options.draw !== false) {
-      guideTargets.push({ container, bounds, lines: alignment.lines, gaps, references: explicit });
+      guideTargets.push({ container, bounds, direction: alignment.direction, lines: alignment.lines, gaps,
+        references: explicit });
     }
   }
 

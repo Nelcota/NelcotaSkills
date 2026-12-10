@@ -10,6 +10,7 @@ type RequestCounts = {
 
 type Traffic = {
   beforeActivation: { posts: number };
+  afterActivation: { blockedWrites: number };
   unattributed: { posts: number };
 };
 
@@ -57,7 +58,10 @@ function initialSubmissionIssue(
   { submitAttempt, time, requests, traffic, response }: SubmissionObservation,
   missingSecondAttempt = false,
 ): Status | undefined {
-  if (requests.posts > 1 || requests.blockedWrites > 0 || traffic.beforeActivation.posts > 0) return "failed";
+  // Writes blocked before the activation, such as page-load analytics, are reported without failing.
+  if (requests.posts > 1 || traffic.afterActivation.blockedWrites > 0 || traffic.beforeActivation.posts > 0) {
+    return "failed";
+  }
   if (submitAttempt !== "clicked" || time === null || traffic.unattributed.posts || missingSecondAttempt ||
     response?.messageMatches || response?.delivered === false) return "unmeasured";
   if (response?.visibility === "manual-review") return "manual-review";
@@ -71,7 +75,7 @@ export function preservationStatus(observation: SubmissionObservation, fieldsPre
   return requests.posts === 1 && payloadValid(requests) && response?.shown && fieldsPreserved ? "passed" : "failed";
 }
 
-export function retryStatus(observation: SubmissionObservation, previousPosts: number, blockedWrites: number): Status {
+export function retryStatus(observation: SubmissionObservation, previousPosts: number): Status {
   const { submitAttempt, time, requests, traffic, response } = observation;
   if (response?.messageMatches || response?.delivered === false ||
     (time !== null && traffic.unattributed.posts) ||
@@ -80,7 +84,7 @@ export function retryStatus(observation: SubmissionObservation, previousPosts: n
   if (response?.visibility === "manual-review") return "manual-review";
 
   return traffic.beforeActivation.posts === previousPosts && requests.posts === 1 &&
-    !blockedWrites && payloadValid(requests) && response?.shown ? "passed" : "failed";
+    !traffic.afterActivation.blockedWrites && payloadValid(requests) && response?.shown ? "passed" : "failed";
 }
 
 export function duplicateSubmissionStatus(

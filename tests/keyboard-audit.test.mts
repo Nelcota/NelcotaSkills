@@ -40,13 +40,13 @@ function runExample(
   const result = spawnSync(process.execPath, args, { encoding: "utf8", timeout: 30_000 });
 
   assert.ifError(result.error);
-  assert.equal(result.stderr, "");
+  if (result.status !== 2) assert.equal(result.stderr, "");
   const report: Awaited<ReturnType<typeof auditModal>> & {
-    focusVisibility: { status: string; screenshotsEnabled: boolean };
+    focusVisibility: { status: string; passingStepCaptures: boolean; screenshots: string[] };
   } = JSON.parse(result.stdout);
   assert.deepEqual(JSON.parse(readFileSync(join(output, "keyboard-audit.json"), "utf8")), report);
 
-  return { status: result.status, ...report };
+  return { status: result.status, stderr: result.stderr, ...report };
 }
 
 test("audits a correct native modal in Chromium using only the keyboard", (t) => {
@@ -81,10 +81,12 @@ test("passing focus order leaves visual focus pending when the indicator is hidd
   const result = runExample(t, false, true, (html) => html.replace("</style>",
     "*:focus, *:focus-visible { outline: none !important; box-shadow: none !important; }</style>"));
   assert.equal(result.passed, true);
-  assert.deepEqual(result.focusVisibility, { status: "manual-review-required", screenshotsEnabled: true });
+  assert.equal(result.focusVisibility.status, "manual-review-required");
+  assert.equal(result.focusVisibility.passingStepCaptures, true);
   const initial = result.steps.find(({ phase }) => phase === "initial-focus");
   assert.match(initial?.focused?.outline ?? "", /none/);
   assert.ok(initial?.screenshot && existsSync(initial.screenshot));
+  assert.deepEqual(result.focusVisibility.screenshots, result.steps.flatMap(({ screenshot }) => screenshot ?? []));
 });
 
 test("keeps focus inside the modal across a nested open shadow tree", (t) => {
@@ -115,6 +117,8 @@ test("reports a modal that closes but sends focus to the wrong control", (t) => 
   assert.equal(failure.expected, "#open-settings");
   assert.equal(failure.focused?.id, "unrelated-action");
   assert.ok(failure.screenshot && existsSync(failure.screenshot));
+  assert.equal(result.focusVisibility.passingStepCaptures, false);
+  assert.deepEqual(result.focusVisibility.screenshots, [failure.screenshot]);
 });
 
 test("inventories slotted controls and distinguishes programmatic, disabled and inert candidates", (t) => {
@@ -275,4 +279,112 @@ test("reports an already visible modal before pressing Enter", (t) => {
   assert.equal(last?.key, undefined);
   assert.match(last?.detail ?? "", /already open/);
   assert.equal(result.coverage.phases.find(({ phase }) => phase === "initial-focus")?.unexecuted, 1);
+});
+
+test("accepts a native dialog's browser boundary wherever the planned cycle starts, including positive tabindex", (t) => {
+  const rotated = runExample(t, false, false, undefined,
+    { tabOrder: ["#cancel-settings", "#done-settings", "#display-name"] });
+  assert.equal(rotated.status, 0);
+
+  const result = runExample(t, false, false,
+    (html) => html.replace('id="cancel-settings"', 'id="cancel-settings" tabindex="1"'),
+    { tabOrder: ["#display-name", "#done-settings", "#cancel-settings"] });
+  assert.equal(result.status, 0);
+  assert.deepEqual(result.steps.filter(({ phase, status }) => phase === "tab-forward" && status === "passed")
+    .map(({ focused }) => focused?.id), ["done-settings", "cancel-settings", "display-name"]);
+  assert.ok(result.coverage.inventories[0]?.candidates.some(({ id, tabIndex }) => id === "cancel-settings" && tabIndex === 1));
+});
+
+test("reports an ambiguous opener selector without pressing Tab", (t) => {
+  const result = runExample(t, false, false, undefined, { opener: "button" });
+
+  assert.equal(result.status, 1);
+  assert.equal(result.steps.length, 1);
+  assert.equal(result.steps[0]?.key, undefined);
+  assert.match(result.steps[0]?.detail ?? "", /opener selector matched [2-9] elements/);
+});
+
+test("fails when the opener is not reached within maxOpenerTabs", (t) => {
+  const result = runExample(t, false, false,
+    (html) => html.replace('id="open-settings"', 'id="open-settings" tabindex="-1"'), { maxOpenerTabs: 3 });
+
+  assert.equal(result.status, 1);
+  assert.equal(result.steps.length, 3);
+  assert.match(result.steps.at(-1)?.detail ?? "", /Tab limit/);
+  assert.equal(result.coverage.phases.find(({ phase }) => phase === "open-modal")?.unexecuted, 1);
+});
+
+test("reports an Escape key that leaves the modal open", (t) => {
+  const result = runExample(t, false, false, () => staticHeadingDialog(false)
+    .replace("if (event.key === 'Escape') { modal.hidden = true; opener.focus(); }", ""),
+  { initialFocus: "#heading", tabOrder: ["#cancel-settings", "#done-settings"] });
+
+  assert.equal(result.status, 1);
+  const last = result.steps.at(-1);
+  assert.equal(last?.phase, "close-modal");
+  assert.equal(last?.status, "failed");
+  assert.match(last?.detail ?? "", /Escape did not close/);
+  assert.equal(result.coverage.phases.find(({ phase }) => phase === "return-focus")?.unexecuted, 1);
+});
+
+test("fails when the opener is removed on close and focus falls to the body", (t) => {
+  const result = runExample(t, false, false, (html) => html.replace("</script>", `
+    document.querySelector('#settings-dialog').addEventListener('close', () => {
+      document.querySelector('#open-settings').remove();
+    });
+    </script>`));
+
+  assert.equal(result.status, 1);
+  const last = result.steps.at(-1);
+  assert.equal(last?.phase, "return-focus");
+  assert.equal(last?.status, "failed");
+  assert.equal(last?.focused?.tag, "body");
+});
+
+test("reports focus entering a frame during Tab as unmeasured", (t) => {
+  const result = runExample(t, false, false, (html) => html.replace(/(<input id="display-name"[^>]*>)/,
+    '$1<iframe id="frame" title="Embedded controls" srcdoc="<button>Inside</button>"></iframe>'));
+
+  assert.equal(result.status, 1);
+  const step = result.steps.find(({ phase }) => phase === "tab-forward");
+  assert.equal(step?.status, "unmeasured");
+  assert.match(step?.detail ?? "", /uninspected frame/);
+  assert.equal(result.coverage.status, "partial");
+  assert.deepEqual(result.coverage.uninspectedFrames.map(({ id }) => id), ["frame"]);
+});
+
+test("writes a partial report when Enter navigates to another document", (t) => {
+  const result = runExample(t, false, false, () => `<!doctype html>
+    <a id="open-settings" href="?open=1">Open settings</a>
+    <dialog id="settings-dialog">
+      <input id="display-name" autofocus>
+      <button id="cancel-settings">Cancel</button>
+      <button id="done-settings">Done</button>
+    </dialog>
+    <script>
+      if (location.search.includes('open')) document.querySelector('#settings-dialog').showModal();
+    </script>`);
+
+  assert.equal(result.status, 2);
+  assert.equal(result.passed, false);
+  assert.match(result.error ?? "", /navigated during the audit/);
+  assert.match(result.stderr, /navigated during the audit/);
+  assert.equal(result.coverage.phases.find(({ phase }) => phase === "reach-opener")?.passed, 1);
+  assert.equal(result.coverage.phases.find(({ phase }) => phase === "return-focus")?.unexecuted, 1);
+});
+
+test("rejects an invalid plan with exit code 2", (t) => {
+  const output = mkdtempSync(join(tmpdir(), "nelcota-keyboard-test-"));
+  t.after(() => rmSync(output, { recursive: true, force: true }));
+  const plan = join(output, "plan.json");
+  writeFileSync(plan, JSON.stringify({ opener: "#open-settings", modal: "#settings-dialog",
+    initialFocus: "#display-name", tabOrder: [] }));
+  const page = new URL("examples/modal.html", skill).href;
+  const script = fileURLToPath(new URL("scripts/audit.mts", skill));
+  const result = spawnSync(process.execPath, [script, page, plan, output], { encoding: "utf8", timeout: 30_000 });
+
+  assert.ifError(result.error);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /tabOrder must contain/);
+  assert.equal(existsSync(join(output, "keyboard-audit.json")), false);
 });

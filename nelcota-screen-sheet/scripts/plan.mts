@@ -29,6 +29,7 @@ export type SheetPlan = {
   locale?: string;
   colorScheme?: "light" | "dark";
   rowsPerSheet?: number;
+  navigationTimeout?: number;
 };
 
 export type Plan = {
@@ -40,6 +41,7 @@ export type Plan = {
   maxDiscoveredScreens: number;
   basePath?: string;
   ignoreQueryParams: string[];
+  navigationTimeout: number;
 };
 
 const DEFAULT_VIEWPORTS: Record<string, Size> = {
@@ -48,12 +50,16 @@ const DEFAULT_VIEWPORTS: Record<string, Size> = {
   desktop: [1440, 900],
 };
 
+// Keeps letters and digits from every script. Labels without any, such as emoji, use their code points.
 export function screenSlug(text: string): string {
-  return text
+  const slug = text
     .toLowerCase()
     .normalize("NFKD")
-    .replace(/[^\w]+/g, "-")
+    .replace(/\p{M}+/gu, "")
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
     .replace(/^-|-$/g, "");
+  if (slug || !text.trim()) return slug;
+  return [...text.trim()].map((character) => character.codePointAt(0)?.toString(16)).join("-");
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -169,6 +175,7 @@ export function parsePlan(value: unknown): Plan {
     maxDiscoveredScreens = 100,
     basePath,
     ignoreQueryParams = ["utm_*"],
+    navigationTimeout = 30_000,
   } = value;
 
   const sizes = parseViewports(viewports);
@@ -212,6 +219,10 @@ export function parsePlan(value: unknown): Plan {
     throw new Error("rowsPerSheet must be an integer from 1 to 20");
   }
 
+  if (!isIntegerIn(navigationTimeout, 1_000, 300_000)) {
+    throw new Error("navigationTimeout must be an integer from 1000 to 300000 milliseconds");
+  }
+
   return {
     viewports: sizes,
     screens: parseScreens(screens),
@@ -220,6 +231,7 @@ export function parsePlan(value: unknown): Plan {
     maxDiscoveredScreens,
     ...(basePath !== undefined && { basePath: new URL(basePath, "https://screen-sheet.invalid").pathname.replace(/\/+$/, "") }),
     ignoreQueryParams,
+    navigationTimeout,
     context: {
       reducedMotion: "reduce",
       ...(storageState === undefined ? {} : { storageState: resolve(storageState) }),

@@ -19,15 +19,15 @@ The [correct example](../examples/modal.html) uses the browser's native modal be
 
 Focus selectors can match controls in the document or in open shadow roots. Use CSS selectors that identify a unique element across those roots. The runner follows shadow hosts and assigned slots when checking whether the focused control belongs to the modal.
 
-- `opener` is the modal trigger. The runner looks for it using up to `maxOpenerTabs` Tab presses, or 30 by default, then presses Enter.
-- `modal` identifies the dialog. It must open after Enter. For a native `<dialog>`, the runner verifies that it opens as a modal. `initialFocus` identifies the expected element after opening.
+- `opener` is the modal trigger and must match exactly one element. The runner looks for it using up to `maxOpenerTabs` Tab presses, or 30 by default, then presses Enter. Enter must open the modal in the same document. A full page navigation is unsupported and ends the run with an execution error.
+- `modal` identifies the dialog. It must open after Enter and then match exactly one element. For a native `<dialog>`, the runner verifies that it opens as a modal. `initialFocus` identifies the expected element after opening.
 - `tabOrder` lists distinct elements inside the modal in cyclic forward order. Include the initial target when it is a tab stop. If initial focus is outside the sequence, list the first stop reached by Tab first and the first reached by Shift+Tab last. The runner verifies the first key press from the initial focus in each direction and a full cycle. It opens the page again in the same browser context for the reverse check when the initial element is outside the sequence.
 - `returnFocus` defaults to the original opener, checked by its DOM identity. Set a different selector when focus should move to another target after Escape.
 - `timeoutMs` defaults to 1500 ms. It bounds the waits for opening, initial focus, closing, and the first return to the expected target.
 - `tabTimeoutMs` defaults to 150 ms per key. It lets an asynchronous focus update settle. A recorded transition to an element outside the dialog fails even if focus returns before the final sample.
 - `returnFocusStableMs` defaults to 350 ms. After Escape, focus must remain on the expected destination for that window. Increase it for a known delayed focus change.
 
-Chromium can briefly move focus to browser UI at the edge of a native dialog. At an expected wrap, the runner records that observation and uses the same key once more to verify re-entry at the expected edge. Use separate runs or manual checks for other dismissal paths and for focus inside closed shadow roots or frame documents.
+Chromium can briefly move focus to browser UI at the edge of a native dialog. Once per cycle in each direction, the runner records that observation and uses the same key once more to verify re-entry at the expected stop. The plan can start its cycle at any stop. Use separate runs or manual checks for other dismissal paths and for focus inside closed shadow roots or frame documents.
 
 ## Report
 
@@ -35,6 +35,6 @@ The runner prints JSON and saves `keyboard-audit.json` in the output folder. The
 
 `coverage.inventories` lists possible focus targets in the initially opened state for each run, with a marker for candidates actually observed by the keyboard probe. Candidate order is based on traversal through the DOM and its open shadow roots and slots. Use the recorded Tab steps for actual focus order, including how Chromium handles radio groups, positive `tabindex`, and custom widgets. Frame interiors are listed as uninspected. An observed frame focus is an unmeasured step. A run can pass the planned sequence while reporting partial coverage for a frame present in the inventory.
 
-The separate `focusVisibility` result reports `manual-review-required`. The runner saves a PNG for a failed or unmeasured step. Pass `--capture-focus` to also save captures of passing steps. Check the rendered indicator for visibility, clipping, and obscuration, using the recorded `:focus-visible` and computed styles as supporting evidence.
+The separate `focusVisibility` result reports `manual-review-required` and lists every saved PNG in `screenshots`. The runner always saves a PNG for a failed or unmeasured step. Pass `--capture-focus` to also save captures of passing steps, reported as `passingStepCaptures`. Check the rendered indicator for visibility, clipping, and obscuration, using the recorded `:focus-visible` and computed styles as supporting evidence.
 
-Exit code `0` means the planned keyboard sequence passed. Code `1` means a planned step failed, was unmeasured, or could not run. Code `2` indicates an invalid plan or an execution error. Use separate output folders when comparing two runs.
+Exit code `0` means the planned keyboard sequence passed. Code `1` means a planned step failed, was unmeasured, or could not run. Code `2` indicates an invalid plan or an execution error. When the error happens after the page opens, the report still lists the steps recorded so far, the message in `error`, and the remaining checks as unexecuted. Use separate output folders when comparing two runs.

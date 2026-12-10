@@ -30,9 +30,9 @@ Use the [filter-panel audit](references/worked-example.md) for cascade, token re
 
 Report a coverage row for each planned combination. Mark it browser verified, code only, blocked, unverified, or not applicable with a reason. Keep coverage separate from the finding so a verified deviation still counts as verified. Report browser-verified rows against applicable planned rows and disclose any gaps.
 
-For each deviation, show where it appears, the current value or variant, the expected reference with evidence, and the proposed fix. Identify whether the reference comes from shared code, documented guidance, or an inferred convention. Cite files and line numbers for the source and the reference. Group occurrences caused by the same rule and retain the affected conditions.
+For each deviation, show where it appears, the current value or variant, the expected reference, and the proposed fix. Cite the file and line of the rule or prop that produces the current value in **Source**, and of the expected token, variant, or guidance in **Reference**. Set **Evidence** to shared code, documented guidance, or inferred convention, and add computed styles when the browser confirmed the finding. Group occurrences caused by the same rule and retain the affected conditions in **Location**.
 
-| Location | Current | Project reference | Proposed fix |
-|---|---|---|---|
-| Desktop filter panel | `padding-inline: 14px` in the screen CSS | The shared panel sets its inset through `--panel-inset` | Remove the override so the panel uses its own inset |
-| Export action in the toolbar | A local style gives it the primary button fill | The button guide specifies `secondary` for auxiliary actions in this toolbar | Use the shared button's `secondary` variant |
+| Location | Current | Source | Reference | Evidence | Proposed fix |
+|---|---|---|---|---|---|
+| Before filter panel, 640 px and wider | `padding-inline: 14px` | `examples/filter-panel.html:106` | `.panel` uses `--panel-inset`, `examples/filter-panel.html:41` | Shared code, computed styles | Remove the override so the panel uses its own inset |
+| Export action in the Before toolbar | Primary fill from the default variant | `examples/filter-panel.html:128` | `secondary` for auxiliary actions, `references/worked-example.md:3`; variant at `examples/filter-panel.html:58` | Documented guidance | Use the shared button's `secondary` variant |

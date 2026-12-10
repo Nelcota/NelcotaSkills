@@ -1,8 +1,10 @@
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "playwright";
 import type { CaptureHooks, Shot } from "./capture.mts";
 import type { DiscoveryProgress, DiscoveryReport, ScreenOrigin } from "./coverage.mts";
 import { buildDiscoveryReport, meetsCaptureExpectation } from "./coverage.mts";
-import { discoveryBasePath, inApplication, screenUrl, sitemapScreens } from "./discovery.mts";
+import { discoveryBasePath, inApplication, screenKey, screenUrl, sitemapScreens } from "./discovery.mts";
 import { generatedRoutes } from "./generated-routes.mts";
 import { screenSlug } from "./plan.mts";
 import type { Plan, Screen } from "./plan.mts";
@@ -72,7 +74,7 @@ function createScreenQueue(
     if (planned?.click) return ["plan"];
 
     const url = discoverUrl(shot.url);
-    const found = url && discoveredOrigins.get(url.href);
+    const found = url && discoveredOrigins.get(screenKey(url));
     return [...(planned ? ["plan"] as const : []), ...(found ?? [])];
   }
 
@@ -82,14 +84,14 @@ function createScreenQueue(
     if (screen.click) continue;
 
     const url = discoverUrl(screen.path);
-    if (url) discoveredOrigins.set(url.href, new Set());
+    if (url) discoveredOrigins.set(screenKey(url), new Set());
   }
 
   function add(location: string, origin: ScreenOrigin): boolean {
     const url = discoverUrl(location);
     if (!url) return false;
 
-    const previousOrigins = discoveredOrigins.get(url.href);
+    const previousOrigins = discoveredOrigins.get(screenKey(url));
     if (previousOrigins) {
       previousOrigins.add(origin);
       return false;
@@ -100,7 +102,7 @@ function createScreenQueue(
       return false;
     }
 
-    discoveredOrigins.set(url.href, new Set([origin]));
+    discoveredOrigins.set(screenKey(url), new Set([origin]));
 
     const name = `Route ${url.pathname}${url.search}${url.hash}`;
     let label = name;
@@ -122,6 +124,18 @@ function createScreenQueue(
     origins,
   };
   return { pending, add, counts: () => ({ added, limitReached }) };
+}
+
+// Chromium renders a file: directory as a listing, so discovery starts at its index.html.
+function discoveryEntry(base: URL, basePath: string): string {
+  if (base.protocol !== "file:") return inApplication(base.pathname, basePath) ? base.href : `${basePath}/`;
+  if (!base.pathname.endsWith("/")) return base.href;
+
+  const index = new URL("index.html", base);
+  if (!existsSync(fileURLToPath(index))) {
+    throw new Error(`Point the file URL at an HTML file or a directory with index.html: ${base.href}`);
+  }
+  return index.href;
 }
 
 export async function prepareScreens(
@@ -157,8 +171,7 @@ export async function prepareScreens(
     }
   }
 
-  const entry = inApplication(base.pathname, basePath) ? base.href : `${basePath}/`;
-  add(entry, "entry");
+  add(discoveryEntry(base, basePath), "entry");
 
   for (const screen of plan.screens) {
     if (screen.click) add(screen.path, "plan");

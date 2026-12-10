@@ -13,7 +13,8 @@ import { promisify } from "node:util";
 import { chromium } from "playwright";
 import { writeSite } from "../nelcota-screen-sheet/examples/site.mts";
 import { generatedRoutes } from "../nelcota-screen-sheet/scripts/generated-routes.mts";
-import { parsePlan } from "../nelcota-screen-sheet/scripts/plan.mts";
+import { screenUrl } from "../nelcota-screen-sheet/scripts/discovery.mts";
+import { parsePlan, screenSlug } from "../nelcota-screen-sheet/scripts/plan.mts";
 import { createRouteMatcher } from "../nelcota-screen-sheet/scripts/route-patterns.mts";
 import { createRuntimeRouteInference } from "../nelcota-screen-sheet/scripts/runtime-route-inference.mts";
 import { prepareScreens, readDiscoverySources } from "../nelcota-screen-sheet/scripts/screen-queue.mts";
@@ -1008,6 +1009,9 @@ test("matches only concrete dynamic page paths in rendered HTML output", (t) => 
     "dist/news/[slug]/index.html",
     "dist/help/setup/windows/index.html",
     "dist/unrelated/index.html",
+    "dist/404.html",
+    "dist/500.html",
+    "dist/200.html",
   ]);
   const source = sourceRoutes(project);
   const matcher = createRouteMatcher(source.paths, source.parameterized);
@@ -1072,30 +1076,163 @@ test("infers runtime URLs from JSON without a browser or build", () => {
   ]);
 });
 
-test("reads the standard SvelteKit, Nuxt and Astro page conventions", (t) => {
+test("reads the standard Next.js MDX, SvelteKit, Nuxt and Astro page conventions", (t) => {
   const projects = [
     {
+      framework: "next",
+      files: ["app/docs/page.mdx", "pages/guide.mdx"],
+      paths: ["/docs", "/guide"],
+    },
+    {
       framework: "@sveltejs/kit",
-      files: ["src/routes/(group)/team/+page.svelte", "src/routes/api/+server.ts"],
-      path: "/team",
+      files: ["src/routes/(group)/team/+page.svelte", "src/routes/admin/+page@.svelte", "src/routes/api/+server.ts"],
+      paths: ["/admin", "/team"],
     },
     {
       framework: "nuxt",
       files: ["app/pages/(group)/settings/index.vue", "app/pages/ignored.ts"],
-      path: "/settings",
+      paths: ["/settings"],
     },
     {
       framework: "astro",
       files: ["src/pages/about.md", "src/pages/feed.xml.ts", "src/pages/404.astro"],
-      path: "/about",
+      paths: ["/about"],
     },
   ];
-  for (const { framework, files, path } of projects) {
+  for (const { framework, files, paths } of projects) {
     const project = writeProject(t, framework, files);
     assert.deepEqual(sourceRoutes(project), {
       frameworks: [framework],
-      paths: [path],
+      paths,
       parameterized: [],
     });
   }
+});
+
+test("accepts a trailing-slash redirect and captures both spellings once", async (t) => {
+  const project = writeProject(t, "next", ["app/page.tsx", "app/settings/page.tsx"]);
+  const { code, report, coverage } = await runHttpFixture(t, (request, response) => {
+    const path = request.url ?? "/";
+    if (path === "/sitemap.xml") {
+      response.writeHead(404).end();
+      return;
+    }
+    if (path !== "/" && !path.endsWith("/")) {
+      response.writeHead(308, { Location: `${path}/` }).end();
+      return;
+    }
+    response.writeHead(200, { "Content-Type": "text/html" }).end(path === "/"
+      ? '<a href="/settings/">Settings</a><a href="/about/">About</a>'
+      : "<p>Page</p>");
+  }, "/", {}, "--project-root", project, "--require-coverage");
+
+  assert.equal(code, 0);
+  assert.equal(coverage.complete, true);
+  assert.deepEqual(report.shots.map(({ url }) => new URL(url).pathname).sort(), ["/", "/about/", "/settings"]);
+  const settings = report.shots.find(({ url }) => new URL(url).pathname === "/settings");
+  assert.equal(settings?.status, "ok");
+  assert.match(settings.finalUrl ?? "", /\/settings\/$/);
+});
+
+test("follows sitemap redirects and treats a protected or missing root sitemap as absent", async (t) => {
+  const page = (response: Parameters<RequestListener>[1]) =>
+    response.writeHead(200, { "Content-Type": "text/html" }).end("<p>Page</p>");
+  const redirected = await runHttpFixture(t, (request, response) => {
+    if (request.url === "/sitemap.xml") {
+      response.writeHead(301, { Location: "/sitemap_index.xml" }).end();
+    } else if (request.url === "/sitemap_index.xml") {
+      response.writeHead(200, { "Content-Type": "application/xml" })
+        .end("<urlset><url><loc>/from-sitemap</loc></url></urlset>");
+    } else {
+      page(response);
+    }
+  }, "/", {}, "--require-coverage");
+
+  assert.equal(redirected.code, 0);
+  assert.deepEqual(redirected.report.discovery?.warnings, []);
+  assert.deepEqual(redirected.report.shots.map(({ url }) => new URL(url).pathname), ["/", "/from-sitemap"]);
+
+  const rootResponses: [number, Record<string, string>][] = [
+    [401, {}],
+    [403, {}],
+    [307, { Location: "/login" }],
+    [302, { Location: "https://outside.invalid/sitemap.xml" }],
+  ];
+  for (const [status, headers] of rootResponses) {
+    const { code, report } = await runHttpFixture(t, (request, response) => {
+      if (request.url === "/sitemap.xml") {
+        response.writeHead(status, headers).end();
+      } else {
+        page(response);
+      }
+    }, "/", {}, "--require-coverage");
+
+    assert.equal(code, 0, `root sitemap HTTP ${status}`);
+    assert.deepEqual(report.discovery?.warnings, []);
+  }
+});
+
+test("skips session and destructive links in paths, hash routes and query values", () => {
+  const base = new URL("https://app.example/");
+  const skipped = [
+    "/logout", "/logout.php", "/auth/logoff", "/users/sign_out", "/signoff", "/wp-login.php?action=logout",
+    "/session/destroy", "/account/delete", "/newsletter/unsubscribe", "/account/deactivate", "/#/logout",
+  ];
+  for (const path of skipped) assert.equal(screenUrl(path, base), undefined, path);
+
+  for (const path of ["/settings", "/deleted-items", "/catalog?sort=price", "/#/settings"]) {
+    assert.ok(screenUrl(path, base), path);
+  }
+});
+
+test("applies the plan's navigation timeout to each page load", async (t) => {
+  assert.equal(parsePlan({}).navigationTimeout, 30_000);
+  assert.throws(() => parsePlan({ navigationTimeout: 500 }), /navigationTimeout/);
+
+  const slow: RequestListener = (_request, response) => {
+    setTimeout(() => response.writeHead(200, { "Content-Type": "text/html" }).end("<p>Slow</p>"), 1_500);
+  };
+  const screens = [{ label: "Slow", path: "/" }];
+  const short = await runHttpFixture(t, slow, "/", { screens, navigationTimeout: 1_000 });
+  assert.equal(short.code, 1);
+  assert.equal(short.report.shots[0]?.status, "failed");
+  assert.match(short.report.shots[0]?.issues[0] ?? "", /Timeout 1000ms/);
+
+  const long = await runHttpFixture(t, slow, "/", { screens, navigationTimeout: 5_000 });
+  assert.equal(long.code, 0);
+  assert.equal(long.report.shots[0]?.status, "ok");
+});
+
+test("starts file discovery at a directory's index.html", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "nelcota-sheet-file-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const site = join(folder, "site");
+  const empty = join(folder, "empty");
+  writeSite(site);
+  mkdirSync(empty);
+  const plan = join(folder, "plan.json");
+  writeFileSync(plan, JSON.stringify({ viewports: { desktop: [800, 600] } }));
+  const run = (directory: string) => spawnSync(
+    process.execPath,
+    [script, pathToFileURL(`${directory}/`).href, plan, join(folder, "out")],
+    { encoding: "utf8", timeout: 60_000 },
+  );
+
+  const result = run(site);
+  assert.equal(result.status, 0, result.stderr);
+  const [shot] = parseReport(result.stdout).shots;
+  assert.match(shot?.url ?? "", /\/site\/index\.html$/);
+  assert.equal(shot?.status, "ok");
+
+  const missing = run(empty);
+  assert.equal(missing.status, 2);
+  assert.match(missing.stderr, /directory with index\.html/);
+});
+
+test("gives labels in any script their own slug", () => {
+  assert.equal(screenSlug("Página inicial"), "pagina-inicial");
+  assert.equal(screenSlug("設定"), "設定");
+  assert.notEqual(screenSlug("🚀"), screenSlug("🎉"));
+  assert.ok(screenSlug("🚀"));
+  assert.doesNotThrow(() => parsePlan({ screens: [{ label: "設定", path: "/a" }, { label: "ホーム", path: "/b" }] }));
 });

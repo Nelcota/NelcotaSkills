@@ -71,7 +71,7 @@ test("an observed duplicate write fails even when feedback cannot be measured", 
     submitAttempt: "clicked",
     time: 0,
     requests: { posts: 1, blockedWrites: 0 },
-    traffic: { beforeActivation: { posts: 0 }, unattributed: { posts: 0 } },
+    traffic: { beforeActivation: { posts: 0 }, afterActivation: { blockedWrites: 0 }, unattributed: { posts: 0 } },
     response: { delivered: false, shown: false, visibility: "hidden" },
   } as const;
 
@@ -240,6 +240,20 @@ test("form audit regressions in Chromium", async (t) => {
         setTimeout(() => { serverError.hidden = false; }, 100);
       `),
     "ambiguous-field": html.replace(/<input\s+id="email"/, '<input id="email" hidden>$&'),
+    "native-submit": html.replace('form.addEventListener("submit", async', 'if (false) form.addEventListener("submit", async'),
+    "page-load-beacon": html.replace("</script>", 'navigator.sendBeacon("/analytics", "pageview");</script>'),
+    "click-analytics": html.replace("event.preventDefault();",
+      'event.preventDefault(); navigator.sendBeacon("/analytics", "submit");'),
+    "disabled-fieldset": html
+      .replace('action="/api/register">', 'action="/api/register"><fieldset id="fields">')
+      .replace("</form>", "</fieldset></form>")
+      // Disable after fetch reads the FormData, because disabled controls are not submitted.
+      .replace("if (!broken) submit.disabled = true;", "queueMicrotask(() => { form.elements.fields.disabled = true; });")
+      .replace("submit.disabled = false;", "form.elements.fields.disabled = false;"),
+    "unsupported-controls": html.replace('<button type="submit"',
+      '<input type="checkbox" id="terms" name="terms"><select id="plan" name="plan"><option>pro</option></select>$&'),
+    "contenteditable": html.replace('<button type="submit"',
+      '<div id="bio" contenteditable="true" aria-invalid="false"></div><p id="bio-error" hidden>Add a bio.</p>$&'),
   };
   const fixtures = new Map(Object.entries(variants));
   const server = createServer((request, response) => {
@@ -458,5 +472,67 @@ test("form audit regressions in Chromium", async (t) => {
     assert.equal(duplicate.evidence.secondAttempt, "clicked");
     assert.equal(duplicate.evidence.pendingPosts, 1);
     assert.equal(duplicate.evidence.posts, 2);
+  });
+
+  // Each runner has a 30-second process limit, so a hang fails these tests instead of stalling the suite.
+  const bounded = { timeout: 60_000 };
+
+  await t.test("reports a native form submission as unsupported instead of holding the navigation", bounded, async (t) => {
+    const { checks } = await runExample(t, `${origin}/native-submit`, 1, timing);
+    assert.deepEqual(checks.filter(({ passed }) => passed).map(({ check }) => check),
+      ["empty-submit", "field-message", "field-message"]);
+    for (const { status, evidence } of checks.filter(({ passed }) => !passed)) {
+      assert.equal(status, "unmeasured");
+      assert.equal(evidence.reason, "native-submission-unsupported");
+    }
+  });
+
+  await t.test("ignores writes blocked before activation and configured analytics writes", bounded, async (t) => {
+    const pageLoad = await runExample(t, `${origin}/page-load-beacon`, 0, timing);
+    const empty = pageLoad.checks.find(({ check }) => check === "empty-submit");
+    assert.equal(empty?.evidence.blockedWritesBeforeActivation, 1);
+    assert.partialDeepStrictEqual(pageLoad.checks.find(({ check }) => check === "preserve-on-error")?.evidence.network,
+      { beforeActivation: { blockedWrites: 1 }, afterActivation: { blockedWrites: 0 } });
+
+    const unlisted = await runExample(t, `${origin}/click-analytics`, 1, timing);
+    assert.equal(unlisted.checks.find(({ check }) => check === "preserve-on-error")?.status, "failed");
+    const listed = await runExample(t, `${origin}/click-analytics`, 0, { ...timing, ignoreWrites: ["/analytics"] });
+    const recovery = listed.checks.find(({ check }) => check === "preserve-on-error");
+    assert.equal(recovery?.evidence.blockedWrites, 0);
+    assert.ok(Number(recovery.evidence.ignoredWrites) >= 1);
+  });
+
+  await t.test("treats a disabled Enter target during submission as a blocked duplicate", bounded, async (t) => {
+    const { checks } = await runExample(t, `${origin}/disabled-fieldset`, 0, timing);
+    const enter = checks.find(({ check }) => check === "duplicate-submit-enter");
+    assert.equal(enter?.evidence.secondAttempt, "disabled");
+    assert.equal(enter.evidence.enterTarget, "#email");
+    assert.equal(enter.evidence.pendingPosts, 1);
+  });
+
+  await t.test("reports unsupported controls without running the scenarios", bounded, async (t) => {
+    const report = await runExample(t, `${origin}/unsupported-controls`, 1, {
+      ...timing,
+      fields: [...planFields, { selector: "#terms", value: "on", error: { selector: "#terms-error" } },
+        { selector: "#plan", value: "pro", error: { selector: "#plan-error" } }],
+    });
+    assert.equal(report.coverage.unmeasured, report.coverage.planned);
+    for (const { evidence } of report.checks) {
+      assert.equal(evidence.reason, "unsupported-control");
+      assert.deepEqual(evidence.unsupported, [
+        { selector: "#terms", control: "input[type=checkbox]" }, { selector: "#plan", control: "select" },
+      ]);
+    }
+  });
+
+  await t.test("reads contenteditable fields when checking preserved values", bounded, async (t) => {
+    const { checks } = await runExample(t, `${origin}/contenteditable`, 1, {
+      ...timing, fields: [...planFields, { selector: "#bio", value: "Synthetic bio", error: { selector: "#bio-error" } }],
+    });
+    const recovery = checks.find(({ check }) => check === "preserve-on-error");
+    assert.equal(recovery?.passed, true);
+    assert.deepEqual(recovery.evidence.fields, [
+      { field: "#name", preserved: true }, { field: "#email", preserved: true }, { field: "#bio", preserved: true },
+    ]);
   });
 });

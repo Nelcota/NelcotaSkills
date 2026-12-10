@@ -13,4 +13,4 @@ Audit one form and its submission flow in Chromium. Use synthetic values and a l
 
 When the request includes a JSON payload contract, add the expected fields to the audit plan.
 
-Use the [Playwright runner and registration example](references/playwright.md). Report the failed or unmeasured check, field or request, expected behavior, observed evidence, and screenshot when available. Repeat the same plan after changing the form.
+Use the [Playwright runner and registration example](references/playwright.md). The runner supports text fields and `fetch` or `XMLHttpRequest` submissions. Report the failed, unmeasured, or manual-review check, field or request, expected behavior, observed evidence, and screenshot when available. Repeat the same plan after changing the form.

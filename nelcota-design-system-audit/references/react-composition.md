@@ -8,7 +8,7 @@ For a global skill installation, run the bundled example by absolute path from a
 
 1. Compare the two `ExportAction` compositions. The shared `Button` defaults to `primary` and `regular`. The example's toolbar convention gives Apply filters the primary treatment and uses `secondary` for the auxiliary Export action.
 2. In DevTools, expand the `padding` shorthand and trace the block and inline longhands independently. The block inset for both buttons follows `--button-block-inset` to `--space-2`. Before, the screen layer sets the inline inset with a literal `12px`. After, the compact button consumes `--button-compact-inset`, which resolves to `--space-3` on `:root`. Change `--space-2` to `10px` and `--space-3` to `20px` on `:root`. Both block insets become `10px`, only the After inline inset becomes `20px`, and the toolbar gap becomes `20px` through its own alias.
-3. Restore the root values and set `--space-3: 20px` on the After toolbar. The button sees the new primitive and inherits the alias value of `12px`. Redeclare `--button-compact-inset: var(--space-3)` on the toolbar and the inline inset becomes `20px`. The toolbar gap stays at `12px` because its alias still resolves on `:root`. For this exercise, the compact inset is the supported density customization point. A screen rule that assigns `padding-inline` bypasses that contract. Remove the temporary declarations when finished. [CSS custom property resolution](https://www.w3.org/TR/css-variables-1/#cycles)
+3. Restore the root values and set `--space-3: 20px` on the **After · ready** toolbar. The button sees the new primitive and inherits the alias value of `12px`. Redeclare `--button-compact-inset: var(--space-3)` on the toolbar and the inline inset becomes `20px`. The toolbar gap stays at `12px` because its alias still resolves on `:root`. For this exercise, the compact inset is the supported density customization point. A screen rule that assigns `padding-inline` bypasses that contract. Remove the temporary declarations when finished. [var() substitution](https://www.w3.org/TR/css-variables-1/#substitute-a-var)
 
 ## Compare the rendered variant
 
@@ -48,10 +48,12 @@ This matrix has seven browser-verified rows out of nine applicable planned rows.
 
 ## Report the evidence
 
-| Location | Observation | Expected reference | Evidence |
-| --- | --- | --- | --- |
-| Export, Before snapshots | The screen rule hardcodes the inline inset | Use the shared compact variant and its token alias | Shared code and computed styles |
-| Export, Before snapshots | The wrapper uses the primary treatment | The toolbar convention assigns secondary to Export | Documented convention for this example and the shared variant |
-| Export comparison, dark loading at 640–699 px in a container up to 320 px | Screen rule overrides the compact inset and secondary fill | Keep the secondary compact button's shared padding and fill in this condition | Matching DOM attributes, divergent computed styles, winning screen rule |
+Use the report columns from the skill. Paths are relative to the skill folder.
+
+| Location | Current | Source | Reference | Evidence | Proposed fix |
+| --- | --- | --- | --- | --- | --- |
+| Export, Before snapshots | Literal `padding-inline: 12px` | `examples/react-toolbar.mts:157` | Compact size through `--button-compact-inset`, `examples/react-toolbar.mts:105` and `:131` | Shared code, computed styles | Use `size: "compact"` and remove `screen-export` |
+| Export, Before snapshots | Primary treatment | `examples/react-toolbar.mts:56` | Toolbar convention in step 1 above; `secondary` variant at `examples/react-toolbar.mts:132` | Documented guidance | Use `intent: "secondary"` |
+| Export comparison, dark loading at 640–699 px in a container up to 320 px | `24px` inline inset and `rgb(33, 71, 132)` fill | `examples/react-toolbar.mts:160-165` | Shared reference in the same condition, `12px` and `rgb(44, 69, 104)`, `examples/react-toolbar.mts:131-140` | Shared code, matching DOM attributes, computed styles | Remove the screen rule so the shared variant applies |
 
 If an application has only comparable examples, label the convention as inferred and cite those examples. If the source leaves the intended role uncertain, record the observation and the open question.

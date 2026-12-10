@@ -9,6 +9,7 @@ export type FormPlan = {
   fields: Field[];
   emptySubmitFields: string[];
   enterTarget?: string;
+  ignoreWrites: string[];
   retryAfterError: boolean;
   serverError: Message;
   success: Message;
@@ -77,7 +78,7 @@ export function parseFormPlan(value: unknown): FormPlan {
 
   const {
     form, submit, endpoint, fields, serverError, success, expectedJson, emptySubmitFields,
-    enterTarget, retryAfterError = true,
+    enterTarget, ignoreWrites = [], retryAfterError = true,
     failureBody = { error: "The service is temporarily unavailable." },
     successBody = { ok: true },
     timeoutMs = 2500,
@@ -102,6 +103,10 @@ export function parseFormPlan(value: unknown): FormPlan {
   if ((enterTarget !== undefined && !isText(enterTarget)) || typeof retryAfterError !== "boolean") {
     throw new Error("enterTarget must be a non-empty selector and retryAfterError must be a boolean");
   }
+  if (!Array.isArray(ignoreWrites) || !ignoreWrites.every((prefix) =>
+    isText(prefix) && (/^\/(?![\/\\])/.test(prefix) || /^https?:\/\/[^/]/i.test(prefix)))) {
+    throw new Error("ignoreWrites must list same-origin paths or absolute HTTP URLs");
+  }
   const parsedFields = parseFields(fields);
   const selectors = parsedFields.map(({ selector }) => selector);
   const expectedEmpty = emptySubmitFields === undefined ? selectors : emptySubmitFields;
@@ -116,6 +121,7 @@ export function parseFormPlan(value: unknown): FormPlan {
     fields: parsedFields,
     emptySubmitFields: expectedEmpty,
     ...(enterTarget !== undefined && { enterTarget }),
+    ignoreWrites,
     retryAfterError,
     serverError: parseMessage(serverError, "serverError"),
     success: parseMessage(success, "success"),

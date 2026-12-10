@@ -113,6 +113,22 @@ export function matchesText(text: string, expected?: string): boolean {
   return expected === undefined ? text.length > 0 : text.includes(expected);
 }
 
+// Page reads have no Playwright timeout, so bound them while a response is held.
+export async function withinTimeout<T>(operation: Promise<T>, timeout: number): Promise<T> {
+  operation.catch(() => {});
+  const expired = Promise.withResolvers<never>();
+  const timer = setTimeout(() => {
+    const error = new Error(`Page operation exceeded ${timeout} ms while a response was held`);
+    error.name = "TimeoutError";
+    expired.reject(error);
+  }, timeout);
+  try {
+    return await Promise.race([operation, expired.promise]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function waitForFeedback<T>(
   read: () => Promise<T>,
   ready: (sample: T) => boolean,

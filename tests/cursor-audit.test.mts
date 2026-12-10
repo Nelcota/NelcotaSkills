@@ -50,18 +50,18 @@ test("classifies cursor samples without Playwright", () => {
 
 function runAudit(
   t: TestContext,
-  value: CursorPlan & { discovery?: unknown },
+  value: (CursorPlan & { discovery?: unknown }) | "-",
   options: { html?: string; allowDrag?: boolean; discover?: boolean; strict?: boolean } = {},
 ) {
   const folder = mkdtempSync(join(tmpdir(), "nelcota-cursor-test-"));
   const planFile = join(folder, "plan.json");
   const exampleFile = join(folder, "controls.html");
 
-  writeFileSync(planFile, JSON.stringify(value));
+  if (value !== "-") writeFileSync(planFile, JSON.stringify(value));
   writeFileSync(exampleFile, options.html ?? renderControls());
 
   t.after(() => {
-    unlinkSync(planFile);
+    if (value !== "-") unlinkSync(planFile);
     unlinkSync(exampleFile);
     rmdirSync(folder);
   });
@@ -71,7 +71,7 @@ function runAudit(
     ...(options.discover ? ["--discover"] : []),
     ...(options.strict ? ["--strict"] : []),
   ];
-  const result = spawnSync(process.execPath, [script, example.href, planFile, ...flags], {
+  const result = spawnSync(process.execPath, [script, example.href, value === "-" ? "-" : planFile, ...flags], {
     encoding: "utf8",
     timeout: 30_000,
   });
@@ -82,6 +82,7 @@ function runAudit(
     discovery?: { controls: number; truncated: boolean; plan: CursorPlan; coverage: Coverage };
     menus?: {
       selector: string;
+      error?: string;
       coverage: Coverage;
       checks: PointResult[];
     }[];
@@ -563,4 +564,155 @@ test("distinguishes covered, offscreen and iframe samples", (t) => {
   assert.equal(checks[2]?.hover?.reasonCode, "iframe-content");
   assert.equal(checks[2]?.hover?.status, "unmeasured");
   assert.equal(checks[3]?.hover?.status, "match");
+});
+
+test("rejects a discovery placeholder plan without --discover as a usage error", () => {
+  const result = spawnSync(process.execPath, [script, "about:blank", "-"], { encoding: "utf8", timeout: 30_000 });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /^usage: node audit\.mts/);
+});
+
+test("discovers with - as the plan and keeps selectors unique across shadow boundaries", (t) => {
+  const { code, checks, discovery } = runAudit(t, "-", { discover: true, html: `<!doctype html>
+    <div><x-host>
+      <template shadowrootmode="open"><button style="cursor:pointer">Shadow</button><slot></slot></template>
+      <button style="cursor:pointer">Light</button>
+    </x-host></div>` });
+
+  assert.equal(code, 0);
+  assert.equal(discovery?.controls, 2);
+  assert.equal(discovery.coverage.status, "sampled");
+  assert.deepEqual(new Set(discovery.plan.checks.map(({ selector }) => selector.match(/>> nth=\d$/)?.[0])),
+    new Set([">> nth=0", ">> nth=1"]));
+  assert.ok(checks.every(({ source, hover }) => source === "discovered" && hover?.withinSelector));
+});
+
+test("discovers editable regions and additional ARIA widget roles", (t) => {
+  const { checks } = runAudit(t, "-", { discover: true, html: `<!doctype html>
+    <div contenteditable>Empty attribute</div>
+    <div contenteditable="plaintext-only">Plain text</div>
+    <div contenteditable="false">Read only</div>
+    <div role="textbox">Text box</div>
+    <div role="searchbox">Search box</div>
+    <div role="radio" aria-checked="false">Radio</div>
+    <div role="spinbutton">Spin button</div>
+    <div role="treeitem">Tree item</div>
+    <div role="gridcell">Grid cell</div>` });
+
+  const names = new Set(checks.map(({ label }) => label.split(" · ")[0]));
+  assert.deepEqual(names, new Set([
+    "Empty attribute", "Plain text", "Text box", "Search box", "Radio", "Spin button", "Tree item", "Grid cell",
+  ]));
+});
+
+test("samples disabled controls whose pointer events pass through in the initial viewport", (t) => {
+  const { code, checks, discovery } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [],
+    discovery: { expect: { disabled: "not-allowed", button: "pointer" } },
+  }, { discover: true, html: `<!doctype html>
+    <div id="surface" style="cursor:default">
+      <button id="save" disabled style="pointer-events:none;cursor:not-allowed">Save</button>
+      <button style="cursor:pointer">Continue</button>
+    </div>` });
+
+  assert.equal(code, 1);
+  assert.equal(discovery?.controls, 2);
+  assert.equal(discovery.coverage.mismatchedSamples, 3);
+  assert.ok(checks.filter(({ selector }) => selector === "#save").every(({ hover }) =>
+    hover?.status === "mismatch" && hover.cursor === "default" && hover.target?.id === "surface" &&
+    hover.disabled === "native" && hover.disabledPointerPassThrough));
+});
+
+test("reports a missing or duplicated planned control instead of an empty point", (t) => {
+  const { code, checks } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [{ selector: "#replaced", expect: "pointer" }, { selector: ".copied", expect: "pointer" }],
+  }, { html: `<!doctype html>
+    <button id="replaced" style="cursor:pointer"
+      onpointerenter="this.replaceWith(Object.assign(document.createElement('span'), {textContent:'Done'}))">Go</button>
+    <button class="copied" style="cursor:pointer" onpointerenter="this.after(this.cloneNode(true))">Copy</button>` });
+
+  assert.equal(code, 1);
+  assert.deepEqual(checks.map(({ source, hover }) => [source, hover?.reasonCode, hover?.selectorMatches]),
+    [["planned", "target-missing", 0], ["planned", "selector-count", 2]]);
+});
+
+test("reads the destination cursor when the drag duplicates the selected element", (t) => {
+  const { code, checks } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [{ selector: ".handle", expect: "grab", drag: { by: [100, 0], expectDuring: "grabbing" } }],
+  }, { allowDrag: true, html: `<!doctype html>
+    <style>
+      .handle { position:absolute; left:50px; top:50px; width:60px; height:30px; cursor:grab; user-select:none }
+      .handle.overlay { cursor:grabbing }
+    </style>
+    <div class="handle">Drag</div>
+    <script>
+      const handle = document.querySelector(".handle");
+      let overlay;
+      handle.addEventListener("pointerdown", (event) => {
+        overlay = handle.cloneNode(true);
+        overlay.classList.add("overlay");
+        document.body.append(overlay);
+        handle.setPointerCapture(event.pointerId);
+      });
+      handle.addEventListener("pointermove", (event) => {
+        if (overlay) Object.assign(overlay.style, { left: event.clientX - 30 + "px", top: event.clientY - 15 + "px" });
+      });
+      handle.addEventListener("pointerup", () => overlay?.remove());
+    </script>` });
+
+  assert.equal(code, 0);
+  const drag = checks[0]?.drag;
+  assert.ok(drag?.status === "measured");
+  assert.equal(drag.during.status, "match");
+  assert.equal(drag.during.selectorMatches, 2);
+});
+
+test("marks the cursor during native drag and drop as unmeasured", (t) => {
+  const { code, checks } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [{ selector: "#card", expect: "grab", drag: { by: [100, 0], expectDuring: "grabbing" } }],
+  }, { allowDrag: true, html: `<!doctype html>
+    <div id="card" draggable="true" style="width:80px;height:40px;cursor:grab">Card</div>` });
+
+  assert.equal(code, 1);
+  const drag = checks[0]?.drag;
+  assert.ok(drag?.status === "measured");
+  assert.equal(drag.during.reasonCode, "native-drag");
+  assert.equal(drag.during.status, "unmeasured");
+  assert.notEqual(drag.after.status, "unmeasured");
+});
+
+test("measures the menu inside a portal wrapper and reports readiness match counts", (t) => {
+  const { code, menus } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [],
+    menus: [
+      { selector: "#wrapper", open: [{ selector: "#open", action: "click" }], checks: [] },
+      {
+        selector: "#loaded-menu",
+        ready: "#loaded-menu [data-state=loaded]",
+        open: [{ selector: "#open", action: "click" }],
+        checks: [],
+      },
+    ],
+    discovery: { expect: { other: "pointer" } },
+  }, { html: `<!doctype html>
+    <button id="open" onclick="document.querySelectorAll('[hidden]').forEach((element) => element.hidden = false)">
+      Open
+    </button>
+    <div id="wrapper" hidden>
+      <div role="menu"><div id="portal-item" role="menuitem" style="cursor:pointer">Rename</div></div>
+    </div>
+    <div id="loaded-menu" role="menu" hidden>
+      <div role="menuitem" data-state="loaded" style="cursor:pointer">First</div>
+      <div role="menuitem" data-state="loaded" style="cursor:pointer">Second</div>
+    </div>` });
+
+  assert.equal(code, 1);
+  assert.equal(menus?.[0]?.coverage.status, "sampled");
+  assert.ok(menus[0].checks.every(({ selector, hover }) => selector === "#portal-item" && hover?.status === "match"));
+  assert.match(menus[1]?.error ?? "", /selector matched 1, ready matched 2/);
 });

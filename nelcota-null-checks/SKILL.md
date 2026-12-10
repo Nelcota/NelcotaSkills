@@ -43,7 +43,7 @@ A finite or range check also rejects some numbers. If you extract one into a hel
 
 ## Optional quantity update
 
-In the [optional quantity example](examples/quantity-update.mts), `undefined` leaves the quantity unchanged and `null` clears it. A supplied quantity must be decimal text in the interval `(0, 100]`. The upper bound is an integer, so the parser can compare the whole part first and reject a nonzero fraction when that part equals 100. It then converts the validated text to a `number` and rejects zero, including positive text that rounds to zero. If the caller needs the exact fractional digits after validation, keep the decimal representation. A field that allows `0` or `false` should preserve those values according to its own contract.
+In the [optional quantity example](examples/quantity-update.mts), `undefined` leaves the quantity unchanged and `null` clears it. A supplied quantity must be decimal text in the interval `(0, 100]`. Signed negative text is outside the interval, so the parser rejects it before converting any part. The upper bound is an integer, so the parser can compare the whole part first and reject a nonzero fraction when that part equals 100. It then converts the validated text to a `number` and rejects zero, including positive text that rounds to zero. If the caller needs the exact fractional digits after validation, keep the decimal representation. A field that allows `0` or `false` should preserve those values according to its own contract.
 
 | Input | Outcome |
 | --- | --- |
@@ -53,7 +53,7 @@ In the [optional quantity example](examples/quantity-update.mts), `undefined` le
 | `""`, `" "` | Reject as blank |
 | `"12abc"`, `"Infinity"`, `"NaN"`, `"1e2"` | Reject the format |
 | `"9".repeat(400)` | Reject because conversion produces infinity |
-| `"-0.01"`, `"0"`, `"100.01"`, `"100.000000000000001"` | Reject because the value is outside the interval |
+| `"-0.01"`, `"-" + "9".repeat(400)`, `"0"`, `"100.01"`, `"100.000000000000001"` | Reject because the value is outside the interval |
 | `"0." + "0".repeat(323) + "1"` | Reject because conversion gives zero |
 | `"0.01"`, `"99.99"`, `" 100 "`, `"+0100.000"` | Set the parsed quantity |
 
