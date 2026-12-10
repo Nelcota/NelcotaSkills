@@ -3,6 +3,10 @@ import type { DiscoveryReport } from "./screen-queue.mts";
 
 export type ScreenOrigin = "plan" | "entry" | "link" | "sitemap" | "source" | "build" | "runtime" | "index";
 
+export function meetsCaptureExpectation({ file, expectedUrl, expectedHttpStatus }: Shot): boolean {
+  return file !== null && expectedUrl === undefined && expectedHttpStatus === undefined;
+}
+
 export function buildCoverage(
   shots: Shot[],
   origins: (shot: Shot) => ScreenOrigin[],
@@ -17,20 +21,24 @@ export function buildCoverage(
     file: shot.file,
     ...(shot.finalUrl && { finalUrl: shot.finalUrl }),
     ...(shot.expectedUrl && { expectedUrl: shot.expectedUrl }),
-    ...((shot.file === null || shot.expectedUrl) && { reasons: shot.issues }),
+    ...(shot.expectedHttpStatus !== undefined && { expectedHttpStatus: shot.expectedHttpStatus }),
+    ...(shot.httpStatus !== undefined && { httpStatus: shot.httpStatus }),
+    ...(!meetsCaptureExpectation(shot) && { reasons: shot.issues }),
   }));
 
   const unresolved = discovery?.source?.unresolved ?? [];
-  const missing = screens.filter(({ file, expectedUrl }) => file === null || expectedUrl !== undefined).length;
+  const ambiguous = discovery?.source?.ambiguous ?? [];
+  const missing = shots.filter((shot) => !meetsCaptureExpectation(shot)).length;
   const limitReached = discovery?.limitReached ?? false;
   const warnings = discovery?.warnings ?? [];
 
   return {
-    complete: missing === 0 && unresolved.length === 0 && !limitReached && !warnings.length,
+    complete: missing === 0 && unresolved.length === 0 && !ambiguous.length && !limitReached && !warnings.length,
     requested: screens.length,
     captured: screens.length - missing,
     missing,
     unresolved,
+    ...(ambiguous.length > 0 && { ambiguous }),
     limitReached,
     warnings,
     screens,

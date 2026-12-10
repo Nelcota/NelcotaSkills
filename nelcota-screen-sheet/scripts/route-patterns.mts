@@ -30,9 +30,28 @@ export function routePattern(path: string) {
   return new RegExp(`^${expression.join("")}/?$`);
 }
 
+function nextPriority(pattern: string): number[] | undefined {
+  const ranks = pattern.slice(1).split("/").map((segment) => {
+    if (/^\[\[\.\.\..+\]\]$/.test(segment)) return 3;
+    if (/^\[\.\.\..+\]$/.test(segment)) return 2;
+    if (/^\[[^\[\]]+\]$/.test(segment)) return 1;
+    if (!/[\[\]]/.test(segment)) return 0;
+  });
+  if (ranks.every((rank) => rank !== undefined)) return ranks;
+}
+
+function comparePriority(a: number[], b: number[]): number {
+  for (let index = 0; index < Math.min(a.length, b.length); index++) {
+    const difference = (a[index] ?? 0) - (b[index] ?? 0);
+    if (difference) return difference;
+  }
+  return a.length - b.length;
+}
+
 export function createRouteMatcher(
   staticRoutes: readonly string[],
   parameterizedPaths: readonly string[],
+  framework?: string,
 ) {
   const patterns = parameterizedPaths.map((pattern) => ({
     pattern,
@@ -48,13 +67,36 @@ export function createRouteMatcher(
     return path !== undefined && patterns.some(({ matcher }) => matcher.test(path));
   };
 
+  function coverage(captured: readonly string[]) {
+    const paths = new Set(captured.map(dynamicPath).filter((path) => path !== undefined));
+    const resolved = new Set<string>();
+    const ambiguous: { path: string; patterns: string[] }[] = [];
+    for (const path of paths) {
+      const candidates = patterns.filter(({ matcher }) => matcher.test(path)).map(({ pattern }) => pattern);
+      const [single] = candidates;
+      if (candidates.length < 2) {
+        if (single) resolved.add(single);
+        continue;
+      }
+
+      const ranked = candidates.map((pattern) => ({ pattern, priority: nextPriority(pattern) }));
+      if (framework === "next" &&
+          ranked.every((candidate): candidate is { pattern: string; priority: number[] } =>
+            candidate.priority !== undefined)) {
+        const [first, second] = ranked.toSorted((a, b) => comparePriority(a.priority, b.priority));
+        if (first && second && comparePriority(first.priority, second.priority) < 0) {
+          resolved.add(first.pattern);
+          continue;
+        }
+      }
+      ambiguous.push({ path, patterns: candidates });
+    }
+    return { unresolved: parameterizedPaths.filter((pattern) => !resolved.has(pattern)), ambiguous };
+  }
+
   return {
     matches,
-    unmatched(captured: string[]) {
-      const paths = captured.map(dynamicPath).filter((path) => path !== undefined);
-      return patterns
-        .filter(({ matcher }) => !paths.some((path) => matcher.test(path)))
-        .map(({ pattern }) => pattern);
-    },
+    coverage,
+    unmatched: (captured: string[]) => coverage(captured).unresolved,
   };
 }

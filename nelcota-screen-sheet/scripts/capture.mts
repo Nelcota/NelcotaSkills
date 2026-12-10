@@ -1,7 +1,8 @@
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import type { Browser, Page, Response } from "playwright";
 import { screenSlug } from "./plan.mts";
-import type { Plan, Screen, Viewport } from "./plan.mts";
+import type { CaptureCondition, Plan, Screen, Viewport } from "./plan.mts";
 
 export type CaptureHooks = {
   onLinks?: ((page: Page) => Promise<void>) | undefined;
@@ -17,6 +18,7 @@ type CaptureOptions = {
 
 type Overflow = { width: number; scrollWidth: number; offenders: string[] };
 type PageError = { text: string; resourceUrl?: string };
+const stateTimeoutMs = 10_000;
 export type Shot = {
   screen: string;
   viewport: string;
@@ -26,6 +28,7 @@ export type Shot = {
   file: string | null;
   status: "ok" | "issues" | "skipped" | "failed";
   httpStatus?: number | null;
+  expectedHttpStatus?: number;
   overflow?: Overflow;
   issues: string[];
 };
@@ -80,13 +83,11 @@ function httpStatusIssue(httpStatus: number | null, expected: number | undefined
 }
 
 function collectIssues(
-  httpStatus: number | null,
-  screen: Screen,
+  statusIssue: string | undefined,
   overflow: Overflow,
   pageErrors: string[],
 ) {
   const issues: string[] = [];
-  const statusIssue = httpStatusIssue(httpStatus, screen.expectStatus);
   if (statusIssue !== undefined) issues.push(statusIssue);
 
   if (overflow.scrollWidth > overflow.width + 1) {
@@ -99,15 +100,50 @@ function collectIssues(
   return [...issues, ...pageErrors];
 }
 
+async function waitForCondition(page: Page, condition: CaptureCondition, leftExpectedPath: () => boolean) {
+  const locator = page.locator(condition.selector);
+  const deadline = performance.now() + stateTimeoutMs;
+  while (!leftExpectedPath()) {
+    const ready = await locator.evaluateAll((elements, condition) => {
+      const visible = elements.filter((element) => {
+        const bounds = element.getBoundingClientRect();
+        return bounds.width > 0 && bounds.height > 0 &&
+          element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+      });
+      if (condition.state === "hidden") return visible.length === 0;
+      const [element] = visible;
+      if (elements.length !== 1 || !element) return false;
+      const text = (element instanceof HTMLElement ? element.innerText : element.textContent)
+        ?.replace(/\s+/g, " ").trim() ?? "";
+      return (condition.text === undefined || text === condition.text.replace(/\s+/g, " ").trim()) &&
+        (condition.attribute === undefined ||
+          element.getAttribute(condition.attribute.name) === condition.attribute.value);
+    }, condition);
+    if (ready) return;
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) throw new Error(`Timed out waiting for screen state: ${JSON.stringify(condition)}`);
+    await delay(Math.min(50, remaining));
+  }
+}
+
 async function prepareScreen(page: Page, screen: Screen, url: string, expectedUrl: string): Promise<void> {
-  const startUrl = page.url();
-  if (startUrl !== url && startUrl !== expectedUrl) return;
+  const leftExpectedPath = () => page.url() !== url && page.url() !== expectedUrl;
+  if (leftExpectedPath()) return;
 
   if (screen.click) {
     await page.locator(screen.click).click();
     await settle(page);
   }
-  if (screen.waitFor) await page.locator(screen.waitFor).waitFor();
+  if (!screen.waitFor || leftExpectedPath()) return;
+  try {
+    if (typeof screen.waitFor === "string") {
+      await page.locator(screen.waitFor).waitFor();
+    } else {
+      await waitForCondition(page, screen.waitFor, leftExpectedPath);
+    }
+  } catch (error) {
+    if (page.url() === expectedUrl) throw error;
+  }
 }
 
 async function capture(
@@ -145,7 +181,7 @@ async function capture(
 
   try {
     const page = await context.newPage();
-    page.setDefaultTimeout(10_000);
+    page.setDefaultTimeout(stateTimeoutMs);
 
     const collectRuntime = hooks.observeRuntime?.(page);
 
@@ -199,7 +235,8 @@ async function capture(
     if (canDiscover) await collectRuntime?.();
 
     const httpStatus = response?.status() ?? null;
-    const issues = collectIssues(httpStatus, screen, overflow, relevantErrors());
+    const statusIssue = httpStatusIssue(httpStatus, screen.expectStatus);
+    const issues = collectIssues(statusIssue, overflow, relevantErrors());
     if (unexpectedDestination) {
       issues.unshift(`Unexpected destination: ${finalUrl} (expected ${expectedUrl})`);
     }
@@ -207,6 +244,7 @@ async function capture(
       ...shot,
       ...(finalUrl !== url && { finalUrl }),
       ...(unexpectedDestination && { expectedUrl }),
+      ...(statusIssue && { expectedHttpStatus: screen.expectStatus ?? 200 }),
       file,
       status: issues.length ? "issues" : "ok",
       httpStatus,
