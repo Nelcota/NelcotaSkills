@@ -30,7 +30,7 @@ The default cap is 30 controls per run. A truncated discovery or a run with no c
 
 ## Measure open dropdowns
 
-Add a `menus` entry for each dropdown or submenu state. Each entry starts from a fresh navigation to the supplied URL and runs the explicit `open` steps in order. Target triggers only. A step can `click` or `hover`, using the same interaction that opens the menu in the app. The script waits for the menu and samples its visible controls, including ARIA menu items and listbox options, without selecting an item. This runs with or without `--discover`, which controls discovery of the initial viewport.
+Add a `menus` entry for each dropdown or submenu state. Each entry starts from a fresh navigation to the supplied URL and runs the explicit `open` steps in order. Target triggers only. A step can `click` or `hover`, using the same interaction that opens the menu in the app. The script waits for the menu and for `aria-busy="true"` to clear on its container. It samples the rendered controls, including ARIA menu items and listbox options, and scrolls each discovered item into view. It does not select an item. If an item with `pointer-events: none` is disabled and the pointer hits its ancestor, the report records the cursor of that ancestor and sets `disabledPointerPassThrough`. This runs with or without `--discover`, which controls discovery of the initial viewport.
 
 ```json
 {
@@ -38,6 +38,7 @@ Add a `menus` entry for each dropdown or submenu state. Each entry starts from a
   "menus": [
     {
       "selector": "#actions-menu",
+      "ready": "#actions-menu [data-state=loaded]",
       "open": [{ "selector": "#actions-trigger", "action": "click" }],
       "checks": [{ "selector": "#actions-heading", "expect": "default" }]
     },
@@ -52,7 +53,9 @@ Add a `menus` entry for each dropdown or submenu state. Each entry starts from a
 }
 ```
 
-Use a unique CSS selector for each menu container, including menus rendered in a portal. Optional menu `checks` can sample static surfaces, offscreen items, or custom controls with the same fields as top-level checks. The `discovery` cap and expectations also apply to each menu. The report records opening errors, truncation, and samples per menu. A menu with no samples, failed samples, or incomplete discovery returns exit code `1`. Inspect native browser pickers and any open states that require a different setup directly in the browser.
+Use a unique CSS selector for each menu container, including menus rendered in a portal. For asynchronously populated menus, set `ready` to a unique selector that becomes visible when the items have loaded, unless the container already exposes `aria-busy` during loading. Use `itemSelector` to add custom actionable descendants to discovery. Optional menu `checks` can sample static surfaces or specific coordinates with the same fields as top-level checks. These extra checks do not count toward item coverage. The `discovery` cap and expectations also apply to each menu.
+
+Each menu reports its item coverage. `sampled` means all generated points for the rendered items at discovery time were measured. `partial` means some item points were unmeasured or discovery hit its cap. `unmeasured` means no item point was measured. Partial or unmeasured coverage and cursor mismatches return exit code `1`. A readiness failure includes an error in the menu report. Inspect native browser pickers directly in the browser and review virtualized or paginated options across all loaded states.
 
 ## Plan and report
 

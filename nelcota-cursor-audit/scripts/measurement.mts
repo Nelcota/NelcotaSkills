@@ -210,10 +210,21 @@ function readPointerTarget(control: Element, { x, y }: Point): PointerHit | null
     element = element.assignedSlot ?? element.parentElement ?? host;
   }
 
+  // A disabled item can pass hit testing through to the menu behind it.
+  // Keep the actual cursor and hit target alongside the selected item's disabled state.
+  const disabledControl = control.closest(':disabled, [aria-disabled="true"]');
+  const disabledPointerPassThrough = disabledControl && !withinSelector &&
+    hit.contains(control) && getComputedStyle(control).pointerEvents === "none";
+
+  if (disabledPointerPassThrough) {
+    disabled = disabledControl.matches(":disabled") ? "native" : "aria";
+  }
+
   return {
     cursor: getComputedStyle(hit).cursor,
     target: { tag: hit.localName, id: hit.id || null },
     withinSelector,
+    ...(disabledPointerPassThrough && { disabledPointerPassThrough: true }),
     disabled,
   };
 }

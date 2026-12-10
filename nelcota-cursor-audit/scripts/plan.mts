@@ -27,6 +27,8 @@ export type CursorPlan = {
 
 export type MenuPlan = {
   selector: string;
+  ready?: string | undefined;
+  itemSelector?: string | undefined;
   open: { selector: string; action: "click" | "hover" }[];
   checks: Check[];
 };
@@ -113,16 +115,21 @@ function parseCheck(value: unknown, index: number): Check {
 }
 
 function parseMenu(value: unknown, index: number): MenuPlan {
-  const message = `Invalid selector, open or checks in menu ${index + 1}`;
+  const message = `Invalid selector, ready, itemSelector, open or checks in menu ${index + 1}`;
   if (!isRecord(value)) throw new Error(message);
 
-  const { selector, open, checks = [] } = value;
-  if (!isText(selector) || !Array.isArray(open) || !open.length || !Array.isArray(checks)) {
+  const { selector, ready, itemSelector, open, checks = [] } = value;
+  if (!isText(selector) || !isOptionalText(ready) || !isOptionalText(itemSelector)) {
+    throw new Error(message);
+  }
+  if (!Array.isArray(open) || !open.length || !Array.isArray(checks)) {
     throw new Error(message);
   }
 
   return {
     selector,
+    ready,
+    itemSelector,
     open: open.map((step: unknown) => {
       if (!isRecord(step) || !isText(step.selector) || (step.action !== "click" && step.action !== "hover")) {
         throw new Error(message);

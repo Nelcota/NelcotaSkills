@@ -42,12 +42,25 @@ async function measureMenu(
       else await trigger.hover();
     }
 
-    await page.locator(selector).waitFor({ state: "visible" });
-    const { controls, truncated, checks: discovered } = await discoverChecks(page, options, selector);
-    const checks = await measureChecks(page, { viewport, checks: [...menu.checks, ...discovered] }, allowDrag);
-    return { selector, controls, truncated, checks };
+    const container = page.locator(selector);
+    await container.waitFor({ state: "visible" });
+    if (menu.ready) await page.locator(menu.ready).waitFor({ state: "visible" });
+    await container.and(page.locator(':not([aria-busy="true"])')).waitFor({ state: "visible" });
+
+    const { controls, truncated, checks: discovered } = await discoverChecks(page, options, menu);
+    const items = await measureChecks(page, { viewport, checks: discovered }, allowDrag);
+    const planned = await measureChecks(page, { viewport, checks: menu.checks }, allowDrag);
+    const measuredSamples = items.filter(({ hover }) => hover && hover.status !== "unmeasured").length;
+    const coverage = {
+      status: measuredSamples === 0 ? "unmeasured" :
+        truncated || measuredSamples < items.length ? "partial" : "sampled",
+      measuredSamples,
+      itemSamples: items.length,
+    };
+    return { selector, controls, truncated, coverage, checks: [...planned, ...items] };
   } catch (error) {
-    return { selector, checks: [], error: error instanceof Error ? error.message : String(error) };
+    const coverage = { status: "unmeasured", measuredSamples: 0, itemSamples: 0 };
+    return { selector, coverage, checks: [], error: error instanceof Error ? error.message : String(error) };
   }
 }
 
@@ -103,7 +116,7 @@ async function main() {
   }, null, 2));
 
   const allChecks = [...checks, ...menus.flatMap((menu) => menu.checks)];
-  const incompleteMenu = menus.some((menu) => menu.error || menu.truncated || !menu.checks.length);
+  const incompleteMenu = menus.some((menu) => menu.coverage.status !== "sampled");
   if (!allChecks.length || discovery?.truncated || incompleteMenu || allChecks.some(hasFailed)) {
     process.exitCode = 1;
   }

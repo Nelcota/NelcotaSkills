@@ -66,7 +66,11 @@ function runAudit(
   const { checks, discovery, menus }: {
     checks: PointResult[];
     discovery?: { controls: number; truncated: boolean; plan: CursorPlan };
-    menus?: { selector: string; checks: PointResult[]; error?: string }[];
+    menus?: {
+      selector: string;
+      coverage: { status: string; measuredSamples: number; itemSamples: number };
+      checks: PointResult[];
+    }[];
   } = JSON.parse(result.stdout);
   return { code: result.status, checks, discovery, menus };
 }
@@ -161,6 +165,101 @@ test("opens planned dropdowns and samples portaled menu and submenu items", (t) 
     selector === "#unavailable" && hover?.disabled === "aria" && hover.status === "match"));
   assert.ok(menus[1]?.checks.length);
   assert.ok(menus[1].checks.every(({ selector, hover }) => selector === "#pdf" && hover?.status === "match"));
+});
+
+test("measures rendered menu options below the scroll area and reports the underlying cursor on disabled items", (t) => {
+  const { code, menus } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [],
+    menus: [{ selector: "#menu", open: [{ selector: "#trigger", action: "click" }], checks: [] }],
+    discovery: { expect: { other: "pointer", disabled: "default" } },
+  }, { html: `<!doctype html>
+    <button id="trigger" onclick="document.querySelector('#menu').hidden=false">Open</button>
+    <div id="menu" role="listbox" hidden style="height:30px;overflow:auto;width:150px;cursor:pointer">
+      <div id="first" role="option" style="height:30px">First</div>
+      <div id="below" role="option" style="height:30px;cursor:wait">Below the fold</div>
+      <div id="disabled" role="option" aria-disabled="true"
+        style="height:30px;pointer-events:none;cursor:not-allowed">Disabled</div>
+    </div>` });
+
+  assert.equal(code, 1);
+  assert.deepEqual(menus?.[0]?.coverage, { status: "sampled", measuredSamples: 9, itemSamples: 9 });
+  assert.ok(menus?.[0]?.checks.some(({ selector, hover }) =>
+    selector === "#below" && hover?.cursor === "wait" && hover.status === "mismatch"));
+  assert.ok(menus?.[0]?.checks.some(({ selector, hover }) =>
+    selector === "#disabled" && hover?.status === "mismatch" && hover.cursor === "pointer" &&
+    hover.target?.id === "menu" && hover.disabled === "aria" &&
+    hover.withinSelector === false && hover.disabledPointerPassThrough));
+});
+
+test("waits for both ARIA busy state and configured readiness before discovering menu items", (t) => {
+  const html = `<!doctype html>
+    <button id="busy-trigger" onclick="openMenu('busy')">Open ARIA busy menu</button>
+    <button id="async-trigger" onclick="openMenu('async')">Open async menu</button>
+    <div id="busy" role="menu" aria-busy="true" hidden><div role="menuitem" style="cursor:pointer">First</div></div>
+    <div id="async" role="menu" hidden><div role="menuitem" style="cursor:pointer">First</div></div>
+    <script>
+      function openMenu(id) {
+        const menu = document.getElementById(id);
+        menu.hidden = false;
+        setTimeout(() => {
+          menu.insertAdjacentHTML("beforeend",
+            '<div id="' + id + '-later" role="menuitem" style="cursor:wait">Loaded item</div>');
+          if (id === "busy") menu.setAttribute("aria-busy", "false");
+        }, 300);
+      }
+    </script>`;
+  const { code, menus } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [],
+    menus: [
+      { selector: "#busy", open: [{ selector: "#busy-trigger", action: "click" }], checks: [] },
+      { selector: "#async", ready: "#async-later", open: [{ selector: "#async-trigger", action: "click" }], checks: [] },
+    ],
+    discovery: { expect: { other: "pointer" } },
+  }, { html });
+
+  assert.equal(code, 1);
+  for (const id of ["busy", "async"]) {
+    const menu = menus?.find(({ selector }) => selector === `#${id}`);
+    assert.equal(menu?.coverage.status, "sampled");
+    assert.ok(menu?.checks.some(({ selector, hover }) =>
+      selector === `#${id}-later` && hover?.status === "mismatch"));
+  }
+});
+
+test("reports unmeasured and partial item coverage independently of static checks", (t) => {
+  const { code, menus } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [],
+    menus: [
+      {
+        selector: "#menu",
+        open: [{ selector: "#trigger", action: "click" }],
+        checks: [{ selector: "#outside", expect: "default" }],
+      },
+      {
+        selector: "#menu",
+        open: [{ selector: "#trigger", action: "click" }],
+        itemSelector: ".custom",
+        checks: [],
+      },
+    ],
+    discovery: { maxControls: 1, expect: { other: "pointer" } },
+  }, { html: `<!doctype html>
+    <button id="trigger" onclick="document.querySelector('#menu').hidden=false">Open</button>
+    <div id="menu" hidden>
+      <div id="custom" class="custom" style="cursor:pointer">Custom action</div>
+      <div class="custom" style="cursor:pointer">Another action</div>
+    </div>
+    <p id="outside" style="cursor:default">Outside</p>` });
+
+  assert.equal(code, 1);
+  assert.deepEqual(menus?.[0]?.coverage, { status: "unmeasured", measuredSamples: 0, itemSamples: 0 });
+  assert.equal(menus?.[0]?.checks[0]?.hover?.status, "match");
+  assert.deepEqual(menus?.[1]?.coverage, { status: "partial", measuredSamples: 3, itemSamples: 3 });
+  assert.ok(menus?.[1]?.checks.every(({ selector, hover }) =>
+    selector === "#custom" && hover?.status === "match"));
 });
 
 test("with explicit permission, measures the handle during and after dragging", (t) => {
