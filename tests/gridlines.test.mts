@@ -226,6 +226,12 @@ test("alignment in Chromium", async (t) => {
     const repeated = await capture(32, 20, ["One", "One"]);
     const repeatedFixed = await capture(20, 20, ["One", "One"]);
     const { measurements: _, ...legacy } = before;
+    assert.ok(before.measurements);
+    const alternateGuide: ViewportReport = {
+      ...before,
+      deviations: [],
+      measurements: before.measurements.map((check) => ({ ...check, miss: false })),
+    };
 
     const [confirmed] = compareManifests([before], [fixed]).comparisons;
     assert.deepEqual(confirmed?.resolved.map(({ after }) => [after.measuredPx, after.expectedPx]), [[20, 20]]);
@@ -234,6 +240,7 @@ test("alignment in Chromium", async (t) => {
       [before, changed, "reference-changed"],
       [repeated, repeatedFixed, "ambiguous"],
       [legacy, fixed, "legacy-manifest"],
+      [before, alternateGuide, "alternate-guide"],
     ] as const) {
       const [result] = compareManifests([baseline], [current]).comparisons;
       assert.deepEqual(result?.resolved, []);

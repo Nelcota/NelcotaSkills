@@ -27,6 +27,31 @@ function readArguments(args: string[]) {
   return { url, planPath, allowDrag: values["allow-drag"] ?? false, discover: values.discover };
 }
 
+async function openMenu(page: Page, { selector, ready, open }: MenuPlan): Promise<void> {
+  for (const step of open) {
+    const trigger = page.locator(step.selector);
+    if (step.action === "click") {
+      await trigger.click();
+      continue;
+    }
+    await trigger.hover();
+  }
+
+  const container = page.locator(selector);
+  await container.waitFor({ state: "visible" });
+  if (ready !== undefined) await page.locator(ready).waitFor({ state: "visible" });
+  await container.and(page.locator(':not([aria-busy="true"])')).waitFor({ state: "visible" });
+}
+
+function menuCoverage(items: PointResult[], truncated: boolean) {
+  const itemSamples = items.length;
+  const measuredSamples = items.filter(({ hover }) => hover != null && hover.status !== "unmeasured").length;
+  const counts = { measuredSamples, itemSamples };
+  if (measuredSamples === 0) return { ...counts, status: "unmeasured" as const };
+  if (truncated || measuredSamples < itemSamples) return { ...counts, status: "partial" as const };
+  return { ...counts, status: "sampled" as const };
+}
+
 async function measureMenu(
   page: Page,
   menu: MenuPlan,
@@ -36,30 +61,15 @@ async function measureMenu(
 ) {
   const { selector } = menu;
   try {
-    for (const step of menu.open) {
-      const trigger = page.locator(step.selector);
-      if (step.action === "click") await trigger.click();
-      else await trigger.hover();
-    }
-
-    const container = page.locator(selector);
-    await container.waitFor({ state: "visible" });
-    if (menu.ready) await page.locator(menu.ready).waitFor({ state: "visible" });
-    await container.and(page.locator(':not([aria-busy="true"])')).waitFor({ state: "visible" });
+    await openMenu(page, menu);
 
     const { controls, truncated, checks: discovered } = await discoverChecks(page, options, menu);
     const items = await measureChecks(page, { viewport, checks: discovered }, allowDrag);
     const planned = await measureChecks(page, { viewport, checks: menu.checks }, allowDrag);
-    const measuredSamples = items.filter(({ hover }) => hover && hover.status !== "unmeasured").length;
-    const coverage = {
-      status: measuredSamples === 0 ? "unmeasured" :
-        truncated || measuredSamples < items.length ? "partial" : "sampled",
-      measuredSamples,
-      itemSamples: items.length,
-    };
+    const coverage = menuCoverage(items, truncated);
     return { selector, controls, truncated, coverage, checks: [...planned, ...items] };
   } catch (error) {
-    const coverage = { status: "unmeasured", measuredSamples: 0, itemSamples: 0 };
+    const coverage = menuCoverage([], false);
     return { selector, coverage, checks: [], error: error instanceof Error ? error.message : String(error) };
   }
 }

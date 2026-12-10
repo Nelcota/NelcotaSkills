@@ -49,7 +49,7 @@ function compareMeasurements(previous: ViewportReport, current: ViewportReport) 
     reason: "legacy-manifest" | "not-remeasured" | "ambiguous" | "reference-changed" | "alternate-guide";
   }[] = [];
 
-  if (!previous.measurements || !current.measurements) {
+  if (previous.measurements == null || current.measurements == null) {
     // Version 1 only records failing checks, so a missing deviation proves nothing.
     unverified.push(
       ...previous.deviations.map((before) => ({ before, after: undefined, reason: "legacy-manifest" as const })),
@@ -74,21 +74,35 @@ function compareMeasurements(previous: ViewportReport, current: ViewportReport) 
 
     if (beforeChecks.length > 1 || afterChecks.length > 1 || before?.ambiguous || after?.ambiguous) {
       unverified.push({ before: before ?? beforeMiss, after: after ?? afterMiss, reason: "ambiguous" });
-    } else if (beforeMiss && !after) {
-      unverified.push({ before: beforeMiss, after, reason: "not-remeasured" });
-    } else if (before && after && before.expectedPx !== after.expectedPx) {
-      unverified.push({ before, after, reason: "reference-changed" });
-    } else if (beforeMiss && afterMiss) {
-      persistent.push({ before: beforeMiss, after: afterMiss });
-    } else if (beforeMiss && after) {
-      if (Math.abs(after.measuredPx - after.expectedPx) <= 1) {
-        resolved.push({ ...beforeMiss, after });
-      } else {
-        unverified.push({ before: beforeMiss, after, reason: "alternate-guide" });
-      }
-    } else if (afterMiss) {
-      added.push(afterMiss);
+      continue;
     }
+
+    if (before && after && before.expectedPx !== after.expectedPx) {
+      unverified.push({ before, after, reason: "reference-changed" });
+      continue;
+    }
+
+    if (beforeMiss == null) {
+      if (afterMiss) added.push(afterMiss);
+      continue;
+    }
+
+    if (after == null) {
+      unverified.push({ before: beforeMiss, after, reason: "not-remeasured" });
+      continue;
+    }
+
+    if (afterMiss) {
+      persistent.push({ before: beforeMiss, after: afterMiss });
+      continue;
+    }
+
+    if (Math.abs(after.measuredPx - after.expectedPx) <= 1) {
+      resolved.push({ ...beforeMiss, after });
+      continue;
+    }
+
+    unverified.push({ before: beforeMiss, after, reason: "alternate-guide" });
   }
   return { added, resolved, persistent, unverified };
 }

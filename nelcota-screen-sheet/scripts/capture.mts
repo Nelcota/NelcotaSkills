@@ -67,32 +67,42 @@ function measureOverflow(): Overflow {
   return { width, scrollWidth, offenders: innermost.slice(0, 3).map(describe) };
 }
 
+function httpStatusIssue(httpStatus: number | null, expected: number | undefined): string | undefined {
+  if (expected !== undefined) {
+    if (httpStatus === expected) return;
+    return `HTTP ${httpStatus ?? "status unavailable"}, expected ${expected}`;
+  }
+
+  if (httpStatus === null || httpStatus < 400) return;
+  return `HTTP ${httpStatus}, expected 200`;
+}
+
 function collectIssues(
   httpStatus: number | null,
   screen: Screen,
   overflow: Overflow,
   pageErrors: string[],
 ) {
-  const expected = screen.expectStatus;
   const issues: string[] = [];
-
-  if (expected !== undefined && httpStatus !== expected) {
-    issues.push(`HTTP ${httpStatus ?? "status unavailable"}, expected ${expected}`);
-  }
-
-  if (expected === undefined && httpStatus !== null && httpStatus >= 400) {
-    issues.push(`HTTP ${httpStatus}, expected 200`);
-  }
-
-  const where = overflow.offenders.join(", ") || "no single element";
+  const statusIssue = httpStatusIssue(httpStatus, screen.expectStatus);
+  if (statusIssue !== undefined) issues.push(statusIssue);
 
   if (overflow.scrollWidth > overflow.width + 1) {
+    const where = overflow.offenders.join(", ") || "no single element";
     issues.push(
       `Horizontal overflow: ${overflow.scrollWidth}px of content in ${overflow.width}px (${where})`,
     );
   }
 
   return [...issues, ...pageErrors];
+}
+
+async function prepareScreen(page: Page, screen: Screen): Promise<void> {
+  if (screen.click) {
+    await page.locator(screen.click).click();
+    await settle(page);
+  }
+  if (screen.waitFor) await page.locator(screen.waitFor).waitFor();
 }
 
 async function capture(
@@ -140,11 +150,7 @@ async function capture(
     const response = await page.goto(url, { waitUntil: "load" });
     await settle(page);
 
-    if (screen.click) {
-      await page.locator(screen.click).click();
-      await settle(page);
-    }
-    if (screen.waitFor) await page.locator(screen.waitFor).waitFor();
+    await prepareScreen(page, screen);
 
     const finalUrl = page.url();
     const canDiscover = !response || response.ok();

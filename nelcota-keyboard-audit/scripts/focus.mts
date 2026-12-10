@@ -35,7 +35,8 @@ export function inspectFocus(page: Page, modalSelector: string, expected?: strin
       actual,
       matchesExpected: documentFocused && targets.length === 1 && targets[0] === focused,
       insideModal: documentFocused && Boolean(modal?.contains(focused)),
-      browserBoundary: !documentFocused && (focused === document.body || focused === document.documentElement),
+      browserBoundary: !documentFocused && focused !== null &&
+        (focused === document.body || focused === document.documentElement),
       nativeModal: modal?.matches("dialog:modal") ?? false,
     };
   }, { modalSelector, expected });
