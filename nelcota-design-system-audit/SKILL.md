@@ -11,22 +11,26 @@ Audit one screen at a time. Use the requested route or screen and the states and
 
 1. Find the screen's entry point and follow the components and styles it uses. Locate the spacing scale and shared component variants in the project documentation, theme, aliases, variant definitions, and defaults.
 2. Choose the reference based on the element's purpose. Use the documented rule for that context or the API of a shared component that serves the same purpose. When comparable usages are the only evidence, cite them and identify the convention as inferred. Mark findings as inconclusive when the evidence is insufficient.
+3. Plan coverage from the conditions in the source. List the components, properties or variant dimensions, and relevant combinations of state, theme or density, viewport, container, and mount. Include the boundaries and interactions that could change the winning rule.
 
 ## Audit the screen
 
-- **Spacing tokens.** Trace `padding`, `margin`, and `gap` to the declarations that win on the screen. For each relevant alias, identify where the primitive is declared, where the alias resolves, and where the component consumes it. Check inherited values, conditional overrides, and fallbacks in the active theme or component scope. A literal that equals a token may still violate project rules requiring token references, even without a visual difference. Choose an existing token by purpose and context. Document the gap when no equivalent exists.
-- **Component variants.** Compare props, defaults, and applied styles with the shared definition. Check whether an override changes the size, visual treatment, or hierarchy expected for the component's role. Account for composition, states, and responsive variants. Recommend an existing variant if it serves the same purpose. Describe the missing requirement if the shared component does not cover the case.
-- **Portals.** Open portaled menus or dialogs in the active theme. Inspect the actual DOM mount and compare the computed tokens there with the triggering component's scope. Check the project's portal target or theme provider when an overlay loses its scoped values.
+- **Spacing tokens.** Expand `padding`, `margin`, and `gap` into their relevant longhands. Identify the winning declaration, alias resolution scope, primitive, and computed value per side or axis. Trace the branch actually used, including a `var()` fallback, an invalid substituted value, or the initial value and inheritance rules of a registered property. A literal equal to a token may still violate the project rule for token use.
+- **Rendered variants.** Follow the requested props through defaults, wrappers, slots, class merging, and state to the DOM node that renders each property. Compare its computed size, spacing, or visual treatment with the shared component in the same state, theme, and responsive conditions. Treat variant props and DOM attributes as evidence of the selected variant.
+- **Overrides.** Identify the winning declaration in the browser and its source. Classify the override as an effective deviation, an inactive rule in the inspected condition, or a supported customization backed by the component contract. Account for layer order, importance, specificity, inline styles, shorthands, and conditional rules.
+- **Overlays.** Open the overlay through its real trigger. Identify the live DOM mount and token scope. Compare the trigger, mounted content, and intended theme provider. For a native top-layer overlay, check its actual DOM ancestors to determine inheritance.
 - **Verification.** If the cascade, breakpoint, or state could change the finding, inspect the applied rule and computed value in the browser. Near a layout change, measure between rendered edges along the axis where the items are adjacent. Record the actual distance and the computed gap when they differ. Treat documented exceptions as project decisions.
 - **State transitions.** When the request includes behavior, trigger the action in the real flow and check the relevant sequence, such as ready, pending, and success or failure. Verify that the shared variant and required feedback are applied at each step. Report which states were inspected as snapshots and which transitions were exercised. For code-only audits, record which conditions still need browser verification.
 
 Use `nelcota-gridlines` if available to measure a visual difference. Trace the rule back to its source to identify the token or variant responsible.
 
-Use the [filter-panel audit](references/worked-example.md) for the cascade and breakpoints. Use the [React composition audit](references/react-composition.md) for scoped aliases, wrapped spacing, and evidence for component states and transitions.
+Use the [filter-panel audit](references/worked-example.md) for cascade, token resolution, and live overlay mounts. Use the [React composition audit](references/react-composition.md) for rendered variants, wrapped spacing, and the coverage matrix.
 
 ## Report findings
 
-For each deviation, show where it appears, the current value or variant, the expected reference with evidence, and the proposed fix. Identify whether the reference comes from shared code, documented guidance, or an inferred convention. Cite files and line numbers for the source and the reference. Group occurrences caused by the same rule. Include the screen, states, and viewport widths checked, along with any inconclusive findings.
+Report a coverage row for each planned combination. Mark it browser verified, code only, blocked, unverified, or not applicable with a reason. Keep coverage separate from the finding so a verified deviation still counts as verified. Report browser-verified rows against applicable planned rows and disclose any gaps.
+
+For each deviation, show where it appears, the current value or variant, the expected reference with evidence, and the proposed fix. Identify whether the reference comes from shared code, documented guidance, or an inferred convention. Cite files and line numbers for the source and the reference. Group occurrences caused by the same rule and retain the affected conditions.
 
 | Location | Current | Project reference | Proposed fix |
 |---|---|---|---|
