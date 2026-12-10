@@ -18,7 +18,7 @@ The repository's `npm run check` type-checks and tests the [order request handle
 ## Principles
 
 1. **Validate at runtime boundaries.** Validate HTTP, environment variables, files, queues, `JSON.parse`, and `localStorage` with a schema library such as Zod 4, Valibot, or ArkType. Derive the type from the schema. Treat external data as untrusted until validation succeeds.
-2. **Use erasable syntax.** Enable `erasableSyntaxOnly: true` and avoid `enum`, namespaces with runtime values, parameter properties such as `constructor(private x)`, and `import x = require()`. This lets Node, Bun, and Deno run TypeScript directly without transformation.
+2. **Use erasable syntax for type stripping.** Enable `erasableSyntaxOnly: true` to catch constructs such as `enum`, namespaces with runtime values, parameter properties, and `import x = require()`. Check the target runtime's JavaScript syntax and APIs separately.
 3. **Use ESM.** Set `"type": "module"` and `verbatimModuleSyntax: true`. Use `import` and `export` for values and `import type` for types. Use CommonJS when required by a system you cannot change.
 4. **Infer locally and annotate boundaries.** Annotate parameters, return types of exported functions, and central data structures. Let the compiler infer the rest. Prefer `satisfies` when you need to check a shape while preserving narrower types.
 5. **Model valid states explicitly.** Use discriminated unions and exhaustive `never` checks to express state transitions.
@@ -37,7 +37,7 @@ The repository's `npm run check` type-checks and tests the [order request handle
 - Use `using` or `await using` with `Symbol.dispose` or `Symbol.asyncDispose` to close files, locks, connections, and spans.
 - Use `Temporal` for calendar logic. Use `temporal-polyfill` where the runtime lacks support. Avoid `moment` and `Date` for new calendar logic.
 - In Node projects that run TypeScript directly, use the real extension, such as `./user.ts`. Configure `rewriteRelativeImportExtensions` when emitting JavaScript from the same sources. Preserve an existing `.js` import convention when it points to the emitted files. Follow the project's resolution settings when using a bundler.
-- Use TC39 standard decorators (TS 5.0+). Reserve `experimentalDecorators` and `emitDecoratorMetadata` for legacy integrations.
+- Use TC39 decorators with a compiler or bundler that transforms them, or with a runtime that supports them natively. Node 26 rejects decorator syntax when running TypeScript directly. Reserve `experimentalDecorators` and `emitDecoratorMetadata` for integrations that require legacy behavior.
 
 ## Reference files
 

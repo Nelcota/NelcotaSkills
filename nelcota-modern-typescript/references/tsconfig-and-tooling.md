@@ -5,7 +5,7 @@
 2. tsconfig for a Node app that runs TypeScript directly
 3. tsconfig for a published library
 4. tsconfig for a bundled frontend
-5. Modern package.json
+5. package.json for direct execution and publication
 6. Run, test, and lint
 7. Migrate to TS 7.x
 8. Legacy options
@@ -28,8 +28,8 @@ Node executes TypeScript by stripping types. Use `tsc` separately for type check
 // tsconfig.json
 {
   "compilerOptions": {
-    "target": "es2026",           // TS 7.1 example. Use ES2025 if the project is on 7.0.
-    "lib": ["esnext"],             // ES2026 plus Temporal, which is not in the ES2026 lib.
+    "target": "es2025",
+    "lib": ["es2025"],
     "module": "nodenext",
     "types": ["node"],            // TS 6+ defaults types to [].
     "noEmit": true,
@@ -54,8 +54,9 @@ Node executes TypeScript by stripping types. Use `tsc` separately for type check
 }
 ```
 
-These options enforce runtime-compatible syntax and stricter types.
+These options check type-stripping constraints and enforce stricter types.
 - `erasableSyntaxOnly` rejects constructs that require transformation, such as `enum`, namespaces with values, and parameter properties. Check that Node also supports the JavaScript syntax, APIs, and imports you use.
+- TypeScript can accept standard decorators with `erasableSyntaxOnly` enabled, while Node 26 rejects the syntax at startup. For decorated code, use a build that transforms decorators and run the emitted JavaScript. [Node.js TypeScript support](https://nodejs.org/api/typescript.html#typescript-features)
 - `verbatimModuleSyntax` requires `import type` for type-only imports and preserves other imports in JavaScript. This matches Node's type-stripping behavior.
 - `noUncheckedIndexedAccess` makes indexed access such as `arr[i]` or `record[key]` include `undefined` when applicable.
 - `exactOptionalPropertyTypes` distinguishes an absent property from a property set to `undefined`.
@@ -65,8 +66,8 @@ These options enforce runtime-compatible syntax and stricter types.
 ```jsonc
 {
   "compilerOptions": {
-    "target": "es2026",           // TS 7.1 example. Use ES2025 if the project is on 7.0.
-    "lib": ["es2026"],             // Prefer the stable lib for publication. Use esnext if you need Temporal.
+    "target": "es2025",
+    "lib": ["es2025"],
     "module": "nodenext",
     "types": ["node"],
     "rootDir": "src",
@@ -89,13 +90,15 @@ These options enforce runtime-compatible syntax and stricter types.
 
 Use `tsc` for a typical build, or `tsdown` for bundling and multiple output formats. Publish ESM, adding CJS when consumers require it. Node 22.12+ and Node 24 support `require(esm)`.
 
+With `rewriteRelativeImportExtensions`, a source export such as `export { order } from "./domain/order.ts"` becomes `export { order } from "./domain/order.js"` in the emitted JavaScript. The rewrite applies to relative specifiers. For an internal alias in a published package, configure the package's `imports` so the emitted specifier resolves to compiled JavaScript, then test it from an installed tarball.
+
 ## 4. Frontend with a bundler
 
 ```jsonc
 {
   "compilerOptions": {
-    "target": "es2026",           // TS 7.1 example. Use ES2025 if the project is on 7.0.
-    "lib": ["esnext", "dom"],     // TS 6 folds DOM iterable and async iterable declarations into dom.
+    "target": "es2025",
+    "lib": ["es2025", "dom"],
     "module": "preserve",        // Uses bundler module resolution.
     "noEmit": true,
     "jsx": "react-jsx",           // Include when applicable.
@@ -111,16 +114,42 @@ Use `tsc` for a typical build, or `tsdown` for bundling and multiple output form
 }
 ```
 
-## 5. Modern package.json
+## 5. package.json for direct execution and publication
+
+For a Node app that runs source files directly, keep source aliases private to the package.
+
+```jsonc
+{
+  "name": "@acme/orders-app",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=26" },
+  "imports": {
+    "#internal/*": "./src/*" // import { order } from "#internal/domain/order.ts"
+  },
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=.env src/main.ts",
+    "start": "node src/main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2",
+    "@types/node": "^26"
+  }
+}
+```
+
+When targeting Node 24, the `#/` form requires Node 24.14 or later. Use a named prefix such as `#internal/` to support earlier Node 24 releases, and verify native type stripping against the minimum Node version you support. [Node.js subpath imports](https://nodejs.org/download/release/v24.22.2/docs/api/packages.html#subpath-imports)
+
+For an ESM library that emits JavaScript, pair this manifest with the library profile above and use relative imports within `src`.
 
 ```jsonc
 {
   "name": "@acme/orders",
+  "version": "1.0.0",
   "type": "module",
-  "engines": { "node": ">=26" }, // Use >=24 when supporting the maintenance LTS line.
-  "imports": {
-    "#/*": "./src/*"                // import { x } from "#/domain/order.ts"
-  },
+  "files": ["dist", "src"],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -128,20 +157,17 @@ Use `tsc` for a typical build, or `tsdown` for bundling and multiple output form
     }
   },
   "scripts": {
-    "dev": "node --watch --env-file-if-exists=.env src/main.ts",
-    "start": "node src/main.ts",
-    "typecheck": "tsc",
-    "test": "node --test",        // Or vitest.
-    "lint": "eslint ."            // Or Biome or Oxlint.
+    "build": "tsc -p tsconfig.json",
+    "prepack": "npm run build"
   },
   "devDependencies": {
-    "typescript": "7.1.1-rc",     // Reproduces the TS 7.1 RC examples.
-    "@types/node": "^26"          // Match the target Node major version.
+    "typescript": "7.0.2",
+    "@types/node": "^26"
   }
 }
 ```
 
-- Use package.json `"imports"` for internal aliases. Node and TypeScript resolve these subpath imports without a bundler plugin.
+- The package includes `src` so consumers can navigate from declaration maps to the corresponding TypeScript files. The public entry point uses `dist`.
 - Put the `"types"` condition first in `"exports"`.
 - Use the project's package manager, or consider pnpm with `catalog:` for monorepos.
 
@@ -149,7 +175,7 @@ Use `tsc` for a typical build, or `tsdown` for bundling and multiple output form
 
 | Task | Modern | Legacy to avoid |
 |---|---|---|
-| Run `.ts` | `node file.ts`, or `tsx` for features such as enums, legacy decorators, or path aliases | `ts-node`, `ts-node-dev`, `babel-node` |
+| Run `.ts` | `node file.ts` for syntax supported by native type stripping. Use a compiler or runner configured to transform features such as decorators when needed. | `ts-node`, `ts-node-dev`, `babel-node` |
 | Watch | `node --watch` | `nodemon` |
 | Env | `node --env-file=.env` / `process.loadEnvFile()` | `dotenv` |
 | CLI arguments | `util.parseArgs` | `yargs` or `commander` for simple CLIs |
@@ -167,7 +193,7 @@ Useful lint rules include `no-floating-promises`, `no-misused-promises`, `switch
 2. If migrating from TS 5 or earlier, first migrate to TS 6 and resolve deprecation warnings. Treat `ignoreDeprecations` as temporary.
 3. Replace `baseUrl` with relative `paths` or `"imports"`, choose `nodenext` or `bundler` instead of `moduleResolution: node`, set `"types": [...]` explicitly, and review `rootDir`.
 4. Install a 7.x version compatible with the runtime and tools. Verify the version behind `rc` before running `npm i -D typescript@rc` to evaluate 7.1 RC.
-5. With 7.1, use `es2026` for `target` and `lib` where appropriate.
+5. The profiles above use `es2025` for `target` and `lib` on TypeScript 7.0. With 7.1 or later, set both to `es2026` if that fits the execution and API support of the target runtime. Keep platform libraries such as `dom` where the project uses them.
 6. **Compiler API.** TS 7.1 introduces a new programmatic API through entry points including `typescript/sync`, `typescript/async`, `typescript/fs`, `typescript/ast`, and `typescript/ast/factory`. Its `API`, `Program`, and `Snapshot` objects are disposable. Check compatibility for typed linting, ts-morph, code generation, and Vue, Svelte, or Angular tooling. Tools that depend on the old API may need `@typescript/typescript6` alongside `tsc` 7.1.
 
 ```ts

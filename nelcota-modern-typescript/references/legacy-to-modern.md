@@ -19,7 +19,7 @@ Use this table during reviews and refactors. Fix issues in scope and list the re
 | `catch (e: any)` | `catch (e)` with `Error.isError(e)` or `instanceof` | Narrows the `unknown` error |
 | `throw new Error(msg + e.message)` | `throw new Error(msg, { cause: e })` | Preserves the error chain |
 | Flags such as `isLoading/isError/data?` | Discriminated union | Makes impossible states unrepresentable |
-| `experimentalDecorators` and `reflect-metadata` | TC39 decorators or dependency injection through parameters | Uses standard behavior or explicit dependencies |
+| `experimentalDecorators` and `reflect-metadata` | TC39 decorators where the compiler or runtime supports them, or dependency injection through parameters | Check the integration's metadata requirements before changing decorator semantics |
 | `/// <reference ... />` | `import type` or `types` in tsconfig | Expresses the dependency directly |
 | Extension-based declarations such as `declare module "*.css"` | `declare module "*" with { type: "css" \| "text" \| "bytes" }` (TS 7.1+) | The type follows the attribute used by the runtime |
 | `if (!map.has(k)) map.set(k, v); map.get(k)!` | `map.getOrInsertComputed(k, () => v)` | Handles the operation without a non-null assertion |
@@ -35,7 +35,7 @@ Use this table during reviews and refactors. Fix issues in scope and list the re
 | `import x = require("x")` or `export =` | `import x from "x"` or named exports |
 | `__dirname`, `__filename` | `import.meta.dirname`, `import.meta.filename` |
 | `JSON.parse(fs.readFileSync("x.json"))` | `import data from "./x.json" with { type: "json" }` |
-| `baseUrl` and `paths` for aliases | `"imports": { "#/*": "./src/*" }` in package.json |
+| `baseUrl` and `paths` for aliases | For direct Node execution, use package.json `"imports": { "#internal/*": "./src/*" }`. For libraries, use relative imports or map emitted specifiers to compiled output. |
 | `moduleResolution: "node"` | `nodenext` for Node, or `bundler` with `module: preserve` for frontend bundlers |
 | `importsNotUsedAsValues` or relying solely on `isolatedModules` | `verbatimModuleSyntax: true` |
 | `target: "es5"` + `downlevelIteration` | `target: "es2026"` (TS 7.1+) |
@@ -52,8 +52,11 @@ Use this table during reviews and refactors. Fix issues in scope and list the re
 | `axios`, `node-fetch`, `request` | Native `fetch` with `AbortSignal.timeout` |
 | `moment`, or `date-fns` and `dayjs` in new code | `Temporal` |
 | `uuid` | `crypto.randomUUID()` |
-| `lodash` (`groupBy`, `cloneDeep`, `uniq`, `isEqual`) | `Object.groupBy`, `structuredClone`, `new Set`, and `Set` methods. Consider `es-toolkit` or `remeda` for other helpers |
-| `JSON.parse(JSON.stringify(x))` | `structuredClone(x)` |
+| `lodash.groupBy` | `Object.groupBy` when callers can use a null-prototype object, or `Map.groupBy` when keys should retain their identity |
+| `lodash.cloneDeep` | `structuredClone` for structured-cloneable data. Keep the existing clone strategy when inputs contain functions or callers depend on custom prototypes. |
+| `lodash.uniq` | `[...new Set(values)]` for value or object-identity deduplication in input order |
+| `lodash.isEqual` | Keep a deep-equality function that supports the data types and comparison behavior the callers expect |
+| `JSON.parse(JSON.stringify(x))` | Use `structuredClone(x)` for cloning supported values. Preserve JSON serialization when callers rely on JSON's coercion or omission rules. |
 | `arr.sort()` on a shared array | `arr.toSorted()` |
 | `rimraf`, `mkdirp` | `fs.rm({ recursive: true })`, `fs.mkdir({ recursive: true })` |
 | `glob` or `fast-glob` for simple cases | `fs.glob` |

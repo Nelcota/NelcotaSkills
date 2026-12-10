@@ -24,7 +24,7 @@ For library-agnostic code, such as a framework, accept `StandardSchemaV1` from `
 
 ## 2. Typed configuration and environment variables
 
-Validate `process.env` at startup and export a frozen object. Report invalid configuration early.
+Validate `process.env` at startup and export a frozen object. This example defaults an unset `PORT` to 3000 and requires a decimal port from 1 to 65535 when it is set.
 
 ```ts
 // src/config.ts
@@ -32,7 +32,10 @@ import * as z from "zod";
 
 const Env = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  PORT: z.coerce.number().int().default(3000),
+  PORT: z.string().trim().regex(/^[0-9]+$/)
+    .transform(Number)
+    .pipe(z.number().int().min(1).max(65535))
+    .prefault("3000"),
   DATABASE_URL: z.url(),
 });
 
@@ -290,7 +293,7 @@ Check native APIs before adding `lodash`. Consider the typed, tree-shakeable uti
 - Organize by feature or domain, such as `src/orders/` and `src/billing/`.
 - Use named exports for predictable refactoring and auto-imports.
 - Limit barrel files to public library entry points to reduce dependency cycles and support tree shaking.
-- Define aliases with package.json `"imports"`, such as `#/orders/place.ts`.
+- For a Node app that runs TypeScript directly, define source aliases with package.json `"imports"`, such as `#internal/orders/place.ts`. Use relative imports or aliases that resolve to compiled output in published libraries.
 - Give each module a single responsibility and keep related code together.
 - Keep types next to the code that uses them. Reserve shared type modules for types with multiple consumers.
 
@@ -326,4 +329,4 @@ Use a class for encapsulated mutable state with identity and a lifecycle, such a
 - Mark overrides explicitly with `noImplicitOverride`.
 - Declare fields explicitly to keep TypeScript syntax erasable.
 - Use `static` blocks for complex initialization.
-- Use TC39 standard decorators.
+- Use TC39 decorators when the build transforms them or the target runtime supports them natively.
