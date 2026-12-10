@@ -1,7 +1,60 @@
 import type { Shot } from "./capture.mts";
-import type { DiscoveryReport } from "./screen-queue.mts";
 
 export type ScreenOrigin = "plan" | "entry" | "link" | "sitemap" | "source" | "build" | "runtime" | "index";
+
+type RouteCoverage = {
+  unresolved: string[];
+  ambiguous: { path: string; patterns: string[] }[];
+};
+
+type SourceDiscovery = {
+  frameworks: string[];
+  added: number;
+  parameterized: string[];
+  generated: number;
+  runtime: number;
+};
+
+export type DiscoveryProgress = {
+  warnings: string[];
+  source?: SourceDiscovery;
+};
+
+type QueueProgress = {
+  added: number;
+  limitReached: boolean;
+};
+
+export type DiscoveryReport = QueueProgress & {
+  warnings: string[];
+  source?: SourceDiscovery & {
+    unresolved: string[];
+    ambiguous?: RouteCoverage["ambiguous"];
+  };
+};
+
+export function buildDiscoveryReport(
+  progress: DiscoveryProgress,
+  queue: QueueProgress,
+  runtimeLimited: boolean,
+  basePath: string,
+  routes?: RouteCoverage,
+): DiscoveryReport {
+  const warnings = [...progress.warnings];
+  if (runtimeLimited) {
+    warnings.push("Runtime discovery skipped JSON responses at its response count or size limit.");
+  }
+  const source = progress.source && {
+    ...progress.source,
+    frameworks: [...progress.source.frameworks],
+    parameterized: [...progress.source.parameterized],
+    unresolved: [...(routes?.unresolved ?? [])],
+    ...(routes?.ambiguous.length && {
+      ambiguous: routes.ambiguous.map(({ path, patterns }) => ({ path: basePath + path, patterns: [...patterns] })),
+    }),
+  };
+  return { ...queue, warnings, ...(source && { source }) };
+}
 
 export function meetsCaptureExpectation({ file, expectedUrl, expectedHttpStatus }: Shot): boolean {
   return file !== null && expectedUrl === undefined && expectedHttpStatus === undefined;

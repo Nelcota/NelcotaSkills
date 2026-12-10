@@ -1,7 +1,9 @@
 import { createAlignment } from "./alignment.mts";
 import type { Alignment } from "./alignment.mts";
 import { createGeometry } from "./geometry.mts";
+import type { Geometry } from "./geometry.mts";
 import { createGuideRenderer } from "./guides.mts";
+import type { GuideTarget } from "./guides.mts";
 import { measureReferences } from "./references.mts";
 import type { Measurement } from "./measurement.mts";
 import { createSpacing } from "./spacing.mts";
@@ -78,7 +80,7 @@ export function formatDiagnostic({ source, selector, reason = "selector matched 
   return `[gridlines] ${source} ${reason}: ${selector}`;
 }
 
-function inspectGridlines(options: GridlinesOptions = {}): GridlinesAudit {
+function validateOptions(options: GridlinesOptions): void {
   if (options === null || typeof options !== "object" || Array.isArray(options)) {
     throw new TypeError("Gridlines options must be an object.");
   }
@@ -90,12 +92,10 @@ function inspectGridlines(options: GridlinesOptions = {}): GridlinesAudit {
   if (options.containers !== undefined && typeof options.containers !== "string") {
     throw new TypeError("Gridlines containers option must be a selector string.");
   }
+}
 
-  const draw = options.draw !== false;
+function measureGridlines(options: GridlinesOptions, geometry: Geometry) {
   const tolerance = 1;
-
-  const geometry = createGeometry();
-  const guides = createGuideRenderer(geometry);
   const spacing = createSpacing(geometry, tolerance);
   const measureAlignment = createAlignment(tolerance);
 
@@ -124,6 +124,7 @@ function inspectGridlines(options: GridlinesOptions = {}): GridlinesAudit {
   ];
 
   const reports: GridlinesReport[] = [];
+  const guideTargets: GuideTarget[] = [];
   const inferredMeasured = new Set<Element>();
   const spacingMeasured = new Map<Element, Set<"row" | "column">>();
   const name = (element: Element) => element.id ? "#" + element.id : geometry.elementName(element);
@@ -182,11 +183,9 @@ function inspectGridlines(options: GridlinesOptions = {}): GridlinesAudit {
       ...(expected && gaps && { spacing: { expected, gaps: gaps.map(({ gap }) => gap) } }),
     });
 
-    if (!draw) continue;
-
-    if (gaps) guides.drawSpacing(container, gaps);
-    guides.drawAlignment(container, bounds, alignment.lines);
-    for (const check of explicit) guides.drawReference(container, bounds, check);
+    if (options.draw !== false) {
+      guideTargets.push({ container, bounds, lines: alignment.lines, gaps, references: explicit });
+    }
   }
 
   if (!explicitOnly) {
@@ -229,8 +228,17 @@ function inspectGridlines(options: GridlinesOptions = {}): GridlinesAudit {
     }
   }
 
-  guides.showLayers();
-  return { reports, diagnostics, coverage };
+  return { audit: { reports, diagnostics, coverage }, guideTargets };
+}
+
+function inspectGridlines(options: GridlinesOptions = {}): GridlinesAudit {
+  validateOptions(options);
+  const geometry = createGeometry();
+  // Clear the previous overlay before taking any new measurements.
+  const renderGuides = createGuideRenderer(geometry);
+  const { audit, guideTargets } = measureGridlines(options, geometry);
+  renderGuides(guideTargets);
+  return audit;
 }
 
 export function gridlines(options?: GridlinesOptions): GridlinesReport[] {
@@ -252,6 +260,8 @@ export function probeSource(entry: "console" | "audit" = "console"): string {
     createGuideRenderer,
     measureReferences,
     defaultContainers,
+    validateOptions,
+    measureGridlines,
     inspectGridlines,
     ...(entry === "console" ? [formatDiagnostic, gridlines] : []),
   ];

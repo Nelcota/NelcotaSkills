@@ -273,14 +273,14 @@ function shotFilename(screen: Screen, viewport: Viewport, usedFiles: Set<string>
 export async function captureScreens(
   browser: Browser,
   plan: Plan,
-  screens: Screen[],
+  takeScreen: () => Screen | undefined,
   { base, outDir, allowActions, hooks = {} }: CaptureOptions,
 ): Promise<Shot[]> {
   const shots: Shot[] = [];
   const usedFiles = new Set<string>();
 
-  // Discovery can append screens to this queue during a capture.
-  for (const screen of screens) {
+  // Discovery can enqueue screens while the current screen is being captured.
+  for (let screen = takeScreen(); screen; screen = takeScreen()) {
     const url = new URL(screen.path, base).href;
     const expectedUrl = screen.expectPath === undefined ? url : new URL(screen.expectPath, base).href;
 

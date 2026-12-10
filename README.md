@@ -3,9 +3,15 @@
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.svg">
     <img alt="Nelcota logo" src=".github/assets/logo-light.svg" width="88" height="88">
   </picture>
+
   <h1>Nelcota Skills</h1>
   <p>Skills for coding agents that audit web interfaces and work with modern TypeScript.</p>
-  <p><a href="#quick-start">Quick start</a> · <a href="#skill-catalog">Skill catalog</a> · <a href="#contributing">Contributing</a></p>
+
+  <p>
+    <a href="#quick-start">Quick start</a> ·
+    <a href="#skill-catalog">Skill catalog</a> ·
+    <a href="#contributing">Contributing</a>
+  </p>
 </div>
 
 ## Quick start

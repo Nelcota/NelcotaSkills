@@ -1,43 +1,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-type Convention = {
-  roots: string[];
-  page: RegExp;
-  directoryPage?: boolean;
-  groups?: boolean;
-  skipDirectory?: RegExp;
-  skipPage?: RegExp;
-};
-
-const conventions: Record<string, Convention[]> = {
-  next: [
-    {
-      roots: ["app", "src/app"],
-      page: /^page\.(?:[jt]sx?)$/,
-      directoryPage: true,
-      groups: true,
-      skipDirectory: /^(?:_|@|\(\.{1,3}\))/,
-    },
-    {
-      roots: ["pages", "src/pages"],
-      page: /\.(?:[jt]sx?)$/,
-      skipPage: /^(?:api\/|(?:_app|_document|_error|404|500)$)/,
-    },
-  ],
-  "@sveltejs/kit": [
-    { roots: ["src/routes"], page: /^\+page\.svelte$/, directoryPage: true, groups: true },
-  ],
-  nuxt: [{ roots: ["app/pages", "pages"], page: /\.vue$/, groups: true }],
-  astro: [
-    {
-      roots: ["src/pages"],
-      page: /\.(?:astro|html|md|mdx)$/,
-      skipDirectory: /^_/,
-      skipPage: /^(?:_|.*\/_|(?:404|500)$)/,
-    },
-  ],
-};
+import { routeAdapters } from "./route-adapters.mts";
+import type { Convention } from "./route-adapters.mts";
 
 function isDirectory(path: string) {
   return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
@@ -69,7 +34,7 @@ function projectFrameworks(root: string) {
     }
   }
 
-  return Object.keys(conventions).filter((name) => dependencies.has(name));
+  return [...routeAdapters.keys()].filter((name) => dependencies.has(name));
 }
 
 function* pageSegments(
@@ -103,7 +68,10 @@ export function sourceRoutes(root: string) {
   const parameterized = new Set<string>();
 
   for (const framework of frameworks) {
-    for (const convention of conventions[framework] ?? []) {
+    const adapter = routeAdapters.get(framework);
+    if (!adapter) continue;
+
+    for (const convention of adapter.conventions) {
       const directory = convention.roots.map((path) => join(root, path)).find(isDirectory);
       if (!directory) continue;
 
@@ -117,7 +85,7 @@ export function sourceRoutes(root: string) {
         }
 
         const urlParts = parts.map((part) =>
-          encodeURIComponent(framework === "next" ? part.replace(/^%5f/i, "_") : part),
+          encodeURIComponent(adapter.normalizeSegment?.(part) ?? part),
         );
         paths.add(`/${urlParts.join("/")}`);
       }

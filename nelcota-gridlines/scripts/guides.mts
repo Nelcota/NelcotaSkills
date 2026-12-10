@@ -3,7 +3,15 @@ import type { MeasuredGap } from "./spacing.mts";
 import type { ReferenceMeasurement } from "./references.mts";
 import type { Geometry } from "./geometry.mts";
 
-export function createGuideRenderer(geometry: Geometry) {
+export type GuideTarget = {
+  container: Element;
+  bounds: DOMRect;
+  lines: AlignmentLines;
+  gaps: MeasuredGap[] | undefined;
+  references: ReferenceMeasurement[];
+};
+
+export function createGuideRenderer(geometry: Pick<Geometry, "query" | "composedParent">) {
   geometry.query("[data-gridline], [data-gridline-layer]")
     .forEach((guide) => guide.remove());
 
@@ -143,11 +151,15 @@ export function createGuideRenderer(geometry: Geometry) {
     });
   }
 
-  function showLayers(): void {
+  return function renderGuides(targets: readonly GuideTarget[]): void {
+    for (const { container, bounds, lines, gaps, references } of targets) {
+      if (gaps) drawSpacing(container, gaps);
+      drawAlignment(container, bounds, lines);
+      for (const reference of references) drawReference(container, bounds, reference);
+    }
+
     for (const layer of guideLayers.values()) {
       layer.showPopover();
     }
-  }
-
-  return { drawSpacing, drawAlignment, drawReference, showLayers };
+  };
 }

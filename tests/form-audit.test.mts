@@ -9,6 +9,7 @@ import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createExampleServer } from "../nelcota-form-audit/examples/site.mts";
 import type { auditForm } from "../nelcota-form-audit/scripts/form.mts";
+import { duplicateSubmissionStatus } from "../nelcota-form-audit/scripts/scenario-outcomes.mts";
 
 type Audit = Awaited<ReturnType<typeof auditForm>>;
 const skill = new URL("../nelcota-form-audit/", import.meta.url);
@@ -64,6 +65,21 @@ function assertValidation({ checks }: Audit) {
     },
   ]);
 }
+
+test("an observed duplicate write fails even when feedback cannot be measured", () => {
+  const observation = {
+    submitAttempt: "clicked",
+    time: 0,
+    requests: { posts: 1, blockedWrites: 0 },
+    traffic: { beforeActivation: { posts: 0 }, unattributed: { posts: 0 } },
+    response: { delivered: false, shown: false, visibility: "hidden" },
+  } as const;
+
+  assert.equal(duplicateSubmissionStatus(observation, true, true, 1), "unmeasured");
+  assert.equal(duplicateSubmissionStatus({
+    ...observation, requests: { ...observation.requests, posts: 2 },
+  }, true, true, 1), "failed");
+});
 
 test("registration form audit in Chromium", async (t) => {
   const server = createExampleServer();
@@ -138,7 +154,7 @@ test("form audit regressions in Chromium", async (t) => {
       'JSON.stringify({email:"incorrect@example.test", extra:true})',
     ),
     "transparent-messages": html
-      .replace(".field-error { margin-block:", "#name-error { opacity: 0; } .field-error { margin-block:")
+      .replace("</style>", "#name-error { opacity: 0; }</style>")
       .replace(transparentEmail, `<div style="opacity: 0">${transparentEmail}</div>`),
     "disabled-submit": html
       .replace('id="register">', 'id="register" disabled>')
@@ -223,7 +239,7 @@ test("form audit regressions in Chromium", async (t) => {
         serverError.hidden = true;
         setTimeout(() => { serverError.hidden = false; }, 100);
       `),
-    "ambiguous-field": html.replace('<input id="email"', '<input id="email" hidden><input id="email"'),
+    "ambiguous-field": html.replace(/<input\s+id="email"/, '<input id="email" hidden>$&'),
   };
   const fixtures = new Map(Object.entries(variants));
   const server = createServer((request, response) => {

@@ -1,28 +1,81 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cursor audit example</title>
-<style>
-  body { margin: 24px; font: 16px system-ui, sans-serif; }
-  article { max-width: 24rem; padding: 16px; border: 1px solid; border-radius: 8px; }
-  h1 { margin-block-start: 0; }
-  button { padding: 8px 12px; }
-  #details:hover { cursor: pointer; }
-  #unavailable:disabled { cursor: not-allowed; }
-  #handle { cursor: grab; touch-action: none; user-select: none; }
-  #handle[data-dragging] { cursor: grabbing; }
-  #mouse-events { cursor: default; }
-  html[data-mouse-press] #mouse-events { cursor: progress; }
-  html[data-mouse-click] #mouse-events { cursor: wait; }
-</style>
-<article id="card">
-  <h1 id="card-title">Report</h1>
-  <p>The audit measures each area of the card separately.</p>
-  <button id="details" type="button"><span id="details-label">View details</span></button>
-  <button id="unavailable" type="button" disabled>Export</button>
-  <p><button id="handle" type="button" aria-label="Move handle with the left and right arrow keys">Drag</button></p>
-</article>
-<p id="mouse-events">Mouse event indicator for the test.</p>
-<!-- controls-script -->
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>Cursor audit example</title>
+
+    <style>
+      body {
+        margin: 24px;
+        font: 16px system-ui, sans-serif;
+      }
+
+      article {
+        max-width: 24rem;
+        padding: 16px;
+        border: 1px solid;
+        border-radius: 8px;
+      }
+
+      h1 {
+        margin-block-start: 0;
+      }
+
+      button {
+        padding: 8px 12px;
+      }
+
+      #details:hover {
+        cursor: pointer;
+      }
+
+      #unavailable:disabled {
+        cursor: not-allowed;
+      }
+
+      #handle {
+        cursor: grab;
+        touch-action: none;
+        user-select: none;
+      }
+
+      #handle[data-dragging] {
+        cursor: grabbing;
+      }
+
+      #mouse-events {
+        cursor: default;
+      }
+
+      html[data-mouse-press] #mouse-events {
+        cursor: progress;
+      }
+
+      html[data-mouse-click] #mouse-events {
+        cursor: wait;
+      }
+    </style>
+  </head>
+
+  <body>
+    <article id="card">
+      <h1 id="card-title">Report</h1>
+      <p>The audit measures each area of the card separately.</p>
+
+      <button id="details" type="button">
+        <span id="details-label">View details</span>
+      </button>
+      <button id="unavailable" type="button" disabled>Export</button>
+
+      <p>
+        <button id="handle" type="button" aria-label="Move handle with the left and right arrow keys">Drag</button>
+      </p>
+    </article>
+
+    <p id="mouse-events">Mouse event indicator for the test.</p>
+
+    <!-- controls-script -->
+  </body>
 </html>
