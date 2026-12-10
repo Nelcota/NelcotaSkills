@@ -1,10 +1,12 @@
-# Formatting examples
+# Readability examples
 
-The examples use blank lines and wrapping to make the existing structure visible. `ContactDirectory` shows the default JSX spacing and `summarizeTimeEntries` shows the default TypeScript spacing when the project leaves those choices open.
+The layout examples show where to break lines and group related code. Use the JSX and TypeScript spacing preferences where the formatter leaves those placements open. The callback, named guard, and shared condition examples include refactors that belong in a code improvement request.
 
 - [Profile card](#react-component-with-content-and-an-action) separates content from a button.
 - [Contact directory](#react-component-with-hooks-derived-values-and-handlers) groups hooks, derived values, handlers, and JSX.
 - [Nested auth form](#nested-auth-form-with-custom-components) shows sibling grouping that survives Oxfmt.
+- [Checkbox field](#checkbox-field-with-a-forwarded-callback) simplifies a forwarding callback while preserving its contract.
+- [Results panel](#results-panel-with-prioritized-states) makes state priority visible and preserves lazy rendering work.
 - [Inline JSX text](#text-around-inline-jsx) preserves rendered spaces when wrapping prose.
 - [Order state](#typescript-union-and-function) wraps a union and separates a guard from its fallback.
 - [Pagination](#typescript-function-with-validation-calculations-and-a-return-value) formats a function signature, guards, calculations, and the return.
@@ -133,7 +135,6 @@ export function ContactDirectory({ contacts }: { contacts: Contact[] }) {
   const [query, setQuery] = useState('');
 
   const normalizedQuery = query.trim().toLowerCase();
-
   const matchingContacts = contacts.filter((contact) =>
     contact.name.toLowerCase().includes(normalizedQuery),
   );
@@ -184,7 +185,7 @@ export function ContactDirectory({ contacts }: { contacts: Contact[] }) {
 ```
 
 - Keep `useId` and `useState` together. One blank line marks the transition to the search calculation.
-- Leave a blank line after `normalizedQuery` to separate preparing the search term from filtering the contacts.
+- Keep `normalizedQuery` next to `matchingContacts` because both lines are part of calculating the search results.
 - Separate the derived values from the first handler. Leave a blank line between the two handler declarations and another before the JSX return.
 - In JSX, leave a blank line just inside each edge of `<section>` and separate the heading, search controls, and results. The search controls also have a blank line just inside each edge of their `<div>`. Keep the field label and input together. The clear button uses one prop per line and a blank line before its text.
 - In the results, leave a blank line between the count and the list and around the `map` expression inside `<ul>`. The line after `map((contact) => (` separates the callback opening from the returned `<li>`.
@@ -233,6 +234,69 @@ return (
   </AuthStack>
 );
 ```
+
+## Checkbox field with a forwarded callback
+
+Before
+
+```tsx
+<Checkbox
+  id={id}
+  checked={checked}
+  onCheckedChange={(value) => {
+    onCheckedChange(value);
+  }}
+  className="size-5"
+/>
+```
+
+For a readability refactor, confirm how `Checkbox` invokes its handler. If it supplies only the checked boolean and ignores the result, and changing callback identity is safe, pass the prop directly.
+
+```tsx
+<Checkbox id={id} checked={checked} onCheckedChange={onCheckedChange} className="size-5" />
+```
+
+If `Checkbox` also passes event details and the field should expose only the boolean, keep the original block callback. It selects the first argument and discards the result. The block is also the conservative choice when only the screenshot is available. Keep the checkbox next to its associated label and let the project's formatter wrap the props.
+
+## Results panel with prioritized states
+
+Before
+
+```tsx
+return (
+  <section aria-label="Results">
+    {isLoading ? (
+      <LoadingIndicator />
+    ) : error != null ? (
+      <ErrorMessage message={error} />
+    ) : items.length === 0 ? (
+      <EmptyResults />
+    ) : (
+      renderResults(items)
+    )}
+  </section>
+);
+```
+
+After
+
+```tsx
+let content: ReactNode;
+
+if (isLoading) {
+  content = <LoadingIndicator />;
+} else if (error != null) {
+  content = <ErrorMessage message={error} />;
+} else if (items.length === 0) {
+  content = <EmptyResults />;
+} else {
+  content = renderResults(items);
+}
+
+return <section aria-label="Results">{content}</section>;
+```
+
+Use the project's type-only import convention for `ReactNode`. Loading still takes precedence over errors and results. `renderResults` runs only when there are items and neither loading nor an error applies. Keeping the `section` in the final return preserves the wrapper across all four states.
 
 ## Text around inline JSX
 
