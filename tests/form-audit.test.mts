@@ -15,15 +15,15 @@ const skill = new URL("../nelcota-form-audit/", import.meta.url);
 
 async function runExample(
   t: TestContext, url: string, expectedCode: number,
-  timing?: { timeoutMs: number; observationMs: number },
+  overrides?: Record<string, unknown>,
 ): Promise<Audit> {
   const output = mkdtempSync(join(tmpdir(), "nelcota-form-audit-test-"));
   t.after(() => rmSync(output, { recursive: true, force: true }));
 
   const script = fileURLToPath(new URL("scripts/audit.mts", skill));
   const examplePlan = fileURLToPath(new URL("examples/registration.json", skill));
-  const plan = timing ? join(output, "plan.json") : examplePlan;
-  if (timing) writeFileSync(plan, JSON.stringify({ ...JSON.parse(readFileSync(examplePlan, "utf8")), ...timing }));
+  const plan = overrides ? join(output, "plan.json") : examplePlan;
+  if (overrides) writeFileSync(plan, JSON.stringify({ ...JSON.parse(readFileSync(examplePlan, "utf8")), ...overrides }));
   const processResult = await new Promise<{ code: number | null; stdout: string; stderr: string }>(
     (resolve, reject) => {
       const child = spawn(process.execPath, [script, url, plan, output], { timeout: 30_000 });
@@ -95,6 +95,9 @@ test("registration form audit in Chromium", async (t) => {
     assert.equal(duplicate.evidence.secondClick, false);
     assert.equal(duplicate.evidence.pendingPosts, 1);
     assert.equal(duplicate.evidence.successShown, true);
+    assert.equal(report.checks.find(({ check }) => check === "duplicate-submit-enter")?.evidence.secondAttempt, "pressed");
+    assert.equal(report.coverage.retryAfterError, "passed");
+    assert.equal(report.coverage.status, "measured");
   });
 
   await t.test("broken variant loses both values and issues two pending POSTs", async (t) => {
@@ -103,7 +106,7 @@ test("registration form audit in Chromium", async (t) => {
     assertValidation(report);
 
     const failures = report.checks.filter(({ passed }) => !passed);
-    assert.deepEqual(failures.map(({ check }) => check), ["preserve-on-error", "duplicate-submit"]);
+    assert.deepEqual(failures.map(({ check }) => check), ["preserve-on-error", "duplicate-submit", "duplicate-submit-enter"]);
     assert.ok(failures.every(({ screenshot }) => screenshot && existsSync(screenshot)));
 
     const [recovery, duplicate] = failures;
@@ -127,6 +130,8 @@ test("form audit regressions in Chromium", async (t) => {
   const prefilled = html
     .replace('id="server-error" role="alert"></p>', `id="server-error" role="alert">${errorText}</p>`)
     .replace('id="success" role="status"></p>', `id="success" role="status">${successText}</p>`);
+  const planFields = JSON.parse(readFileSync(new URL("examples/registration.json", skill), "utf8")).fields as
+    { selector: string; value: string; error: { selector: string; text: string } }[];
   const variants = {
     "incomplete-json": html.replace(
       "JSON.stringify(Object.fromEntries(new FormData(form)))",
@@ -169,6 +174,56 @@ test("form audit regressions in Chromium", async (t) => {
       .replace("if (broken) form.reset();", ""),
     "delayed-validation": html.replace("() => showFieldError(field, true)",
       "() => setTimeout(() => showFieldError(field, true), 350)"),
+    "pre-click-post": html
+      .replace('form.addEventListener("submit", async (event) => {', `
+        form.addEventListener("submit", event => event.preventDefault());
+        form.addEventListener("input", async (event) => {
+          if ([...form.elements].some(control => control.validity && !control.validity.valid)) return;
+      `)
+      .replace("if (!broken) submit.disabled = true;", ""),
+    "late-reset": html.replace("if (broken) form.reset();", "setTimeout(() => form.reset(), 140);"),
+    "retry-blocked": html.replace("submit.disabled = false;", "submit.disabled = Boolean(serverError.textContent);"),
+    "keyboard-duplicate": html.replace("</script>", `
+      form.elements.email.addEventListener("keydown", event => {
+        if (event.key !== "Enter" || !pending) return;
+        event.preventDefault();
+        fetch(form.action, {
+          method: "POST",
+          headers: {"Content-Type":"application/json"},
+          body: JSON.stringify(Object.fromEntries(new FormData(form))),
+        });
+      });
+      </script>`),
+    "empty-only-one": html.replace("() => showFieldError(field, true)",
+      '() => { if (field.id !== "email" || form.elements.name.value) showFieldError(field, true); }'),
+    "unrelated-error": html.replace("() => showFieldError(field, true)", `
+      () => {
+        showFieldError(field, true);
+        if (field.id === "email") showFieldError(form.elements.name, true);
+      }`),
+    "accepts-bad-email": html.replace('type="email"', 'type="text"'),
+    "ambiguously-linked-error": html
+      .replace('<p id="email-error"', '<p data-visible-error id="email-error"')
+      .replace("</script>", `
+        form.elements.email.addEventListener("invalid", () => {
+          if (form.querySelector("[data-decoy]")) return;
+          const decoy = document.createElement("span");
+          decoy.id = "email-error";
+          decoy.dataset.decoy = "true";
+          decoy.hidden = true;
+          form.prepend(decoy);
+        });
+        </script>`),
+    "overflow-clipped-error": html.replace(transparentEmail,
+      `<div style="height:0;overflow:hidden">${transparentEmail}</div>`),
+    "message-reappears": html
+      .replace('id="server-error" role="alert"></p>', `id="server-error" role="alert">${errorText}</p>`)
+      .replace('serverError.textContent = "";', "")
+      .replace(`serverError.textContent = "${errorText}";`, `
+        serverError.hidden = true;
+        setTimeout(() => { serverError.hidden = false; }, 100);
+      `),
+    "ambiguous-field": html.replace('<input id="email"', '<input id="email" hidden><input id="email"'),
   };
   const fixtures = new Map(Object.entries(variants));
   const server = createServer((request, response) => {
@@ -190,10 +245,107 @@ test("form audit regressions in Chromium", async (t) => {
   const origin = `http://127.0.0.1:${address.port}`;
   const timing = { timeoutMs: 1500, observationMs: 100 };
 
+  await t.test("separates an automatic POST before the first click from submission requests", async (t) => {
+    const report = await runExample(t, `${origin}/pre-click-post`, 1, { ...timing, timeoutMs: 500 });
+    const networkChecks = report.checks.filter(({ check }) =>
+      check === "preserve-on-error" || check.startsWith("duplicate-submit"));
+    assert.equal(networkChecks.length, 3);
+    for (const { status, evidence } of networkChecks) {
+      assert.equal(status, "failed");
+      assert.equal(evidence.submitAttempt, "clicked");
+      assert.deepEqual(evidence.network, {
+        beforeActivation: { posts: 1, blockedWrites: 0 },
+        afterActivation: { posts: 0, blockedWrites: 0 },
+        unattributed: { posts: 0, blockedWrites: 0 },
+        ...("pendingPosts" in evidence && {
+          beforeSecondAttemptPosts: 1, postsSinceSecondActivation: null, afterResponseReleasePosts: 0,
+          observationWindowMs: 100,
+        }),
+      });
+    }
+  });
+
+  await t.test("detects late data loss and checks that a preserved form can actually retry", async (t) => {
+    const delayed = await runExample(t, `${origin}/late-reset`, 1, { ...timing, observationMs: 300 });
+    const loss = delayed.checks.find(({ check }) => check === "preserve-on-error");
+    assert.equal(loss?.evidence.errorShown, true);
+    assert.deepEqual(loss.evidence.fields, [
+      { field: "#name", preserved: false }, { field: "#email", preserved: false },
+    ]);
+    assert.equal(delayed.coverage.retryAfterError, "not-executed");
+    const blocked = await runExample(t, `${origin}/retry-blocked`, 1, timing);
+    const recovery = blocked.checks.find(({ check }) => check === "preserve-on-error");
+    assert.deepEqual(recovery?.evidence.fields, [
+      { field: "#name", preserved: true }, { field: "#email", preserved: true },
+    ]);
+    assert.equal(blocked.coverage.retryAfterError, "failed");
+  });
+
+  await t.test("checks Enter separately when a disabled button blocks the second click", async (t) => {
+    const report = await runExample(t, `${origin}/keyboard-duplicate`, 1, { ...timing, enterTarget: "#email" });
+    const click = report.checks.find(({ check }) => check === "duplicate-submit");
+    const enter = report.checks.find(({ check }) => check === "duplicate-submit-enter");
+    assert.equal(click?.passed, true);
+    assert.equal(click.evidence.secondAttempt, "disabled");
+    assert.equal(enter?.passed, false);
+    assert.equal(enter.evidence.secondAttempt, "pressed");
+    assert.equal(enter.evidence.enterTarget, "#email");
+    assert.equal(enter.evidence.pendingPosts, 2);
+  });
+
+  await t.test("checks the configured empty errors, unrelated field state and malformed values", async (t) => {
+    const overrides = { ...timing, timeoutMs: 500 };
+    const all = await runExample(t, `${origin}/empty-only-one`, 1, overrides);
+    assert.equal(all.checks.find(({ check }) => check === "empty-submit")?.passed, false);
+    const configured = await runExample(t, `${origin}/empty-only-one`, 0, { ...overrides, emptySubmitFields: ["#name"] });
+    assert.equal(configured.checks.find(({ check }) => check === "empty-submit")?.passed, true);
+    const unrelated = await runExample(t, `${origin}/unrelated-error`, 1, overrides);
+    assert.deepEqual(unrelated.checks.find(({ field }) => field === "#email")?.evidence.unrelatedErrors, ["#name"]);
+    const malformed = await runExample(t, `${origin}/accepts-bad-email`, 1, {
+      ...overrides,
+      fields: planFields.map((field) => field.selector === "#email"
+        ? { ...field, invalidCases: [{ value: "malformed-synthetic-value" }] } : field),
+    });
+    const check = malformed.checks.find(({ invalidCase }) => invalidCase === 1);
+    assert.equal(check?.status, "failed");
+    assert.equal(check.evidence.posts, 1);
+    assert.doesNotMatch(JSON.stringify(malformed), /malformed-synthetic-value/);
+  });
+
+  await t.test("verifies the actual ARIA reference and rejects text clipped by overflow", async (t) => {
+    const overrides = { ...timing, timeoutMs: 450 };
+    const wrongLink = await runExample(t, `${origin}/ambiguously-linked-error`, 1, {
+      ...overrides,
+      fields: planFields.map((field) => field.selector === "#email"
+        ? { ...field, error: { ...field.error, selector: "[data-visible-error]" } } : field),
+    });
+    const clipped = await runExample(t, `${origin}/overflow-clipped-error`, 1, overrides);
+    const linkFeedback = wrongLink.checks.find(({ field }) => field === "#email")?.evidence.feedback;
+    const clipFeedback = clipped.checks.find(({ field }) => field === "#email")?.evidence.feedback;
+    assert.partialDeepStrictEqual(linkFeedback, { visible: true, associated: false, passed: false });
+    assert.partialDeepStrictEqual(clipFeedback, { visible: false, passed: false });
+  });
+
+  await t.test("recognizes a visibility transition when the server repeats the same message", async (t) => {
+    const report = await runExample(t, `${origin}/message-reappears`, 0, timing);
+    assert.deepEqual(report.checks.find(({ check }) => check === "preserve-on-error")?.evidence.response,
+      { delivered: true, shown: true, visibility: "visible", changed: true });
+  });
+
+  await t.test("writes coverage and selector diagnostics when an ambiguous field blocks measurement", async (t) => {
+    const report = await runExample(t, `${origin}/ambiguous-field`, 1, timing);
+    assert.equal(report.coverage.status, "partial");
+    assert.equal(report.coverage.unmeasured, report.coverage.planned);
+    assert.equal(report.coverage.retryAfterError, "not-executed");
+    assert.ok(report.checks.every(({ evidence, screenshot }) => evidence.reason === "form-or-field-unavailable" &&
+      screenshot && existsSync(screenshot)));
+    assert.deepEqual(report.checks[0]?.evidence.unavailable, [{ selector: "#email", matches: 2 }]);
+  });
+
   await t.test("checks JSON fields without exposing submitted values", async (t) => {
     const report = await runExample(t, `${origin}/incomplete-json`, 1, timing);
     const failures = report.checks.filter(({ passed }) => !passed);
-    assert.deepEqual(failures.map(({ check }) => check), ["preserve-on-error", "duplicate-submit"]);
+    assert.deepEqual(failures.map(({ check }) => check), ["preserve-on-error", "duplicate-submit", "duplicate-submit-enter"]);
     assert.ok(failures.every(({ evidence }) => evidence.posts === 1));
     for (const failure of failures) {
       assert.deepEqual(failure.evidence.jsonChecks, [{ passed: false, missing: ["name"], mismatched: ["email"] }]);
@@ -207,8 +359,8 @@ test("form audit regressions in Chromium", async (t) => {
     const duplicate = stale.checks.find(({ check }) => check === "duplicate-submit");
     assert.equal(recovery?.evidence.errorShown, false);
     assert.equal(duplicate?.evidence.successShown, false);
-    assert.deepEqual(recovery?.evidence.response, { delivered: true, shown: false, visibility: "visible" });
-    assert.deepEqual(duplicate?.evidence.response, { delivered: true, shown: false, visibility: "visible" });
+    assert.deepEqual(recovery?.evidence.response, { delivered: true, shown: false, visibility: "visible", changed: false });
+    assert.deepEqual(duplicate?.evidence.response, { delivered: true, shown: false, visibility: "visible", changed: false });
     assert.equal((await runExample(t, `${origin}/fresh-responses`, 0, timing)).passed, true);
   });
 

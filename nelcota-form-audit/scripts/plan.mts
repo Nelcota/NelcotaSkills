@@ -1,11 +1,15 @@
 export type Message = { selector: string; text?: string };
-export type Field = { selector: string; value: string; error: Message };
+export type InvalidCase = { value: string; error: Message };
+export type Field = { selector: string; value: string; error: Message; invalidCases: InvalidCase[] };
 
 export type FormPlan = {
   form: string;
   submit: string;
   endpoint: string;
   fields: Field[];
+  emptySubmitFields: string[];
+  enterTarget?: string;
+  retryAfterError: boolean;
   serverError: Message;
   success: Message;
   failureBody: unknown;
@@ -50,10 +54,20 @@ function parseFields(entries: unknown[]): Field[] {
     if (used.has(entry.selector)) throw new Error(`Duplicate field selector: ${entry.selector}`);
 
     used.add(entry.selector);
+    const error = parseMessage(entry.error, `Field ${index + 1} error`);
+    const invalid = entry.invalidCases === undefined ? [] : entry.invalidCases;
+    if (!Array.isArray(invalid)) throw new Error(`Field ${index + 1} invalidCases must be an array`);
+    const invalidCases = invalid.map((item, caseIndex) => {
+      if (!isRecord(item) || typeof item.value !== "string" || !item.value.length || item.value === entry.value) {
+        throw new Error(`Field ${index + 1} invalid case ${caseIndex + 1} needs a distinct non-empty value`);
+      }
+      return { value: item.value, error: item.error === undefined
+        ? error : parseMessage(item.error, `Field ${index + 1} invalid case ${caseIndex + 1} error`) };
+    });
     return {
       selector: entry.selector,
       value: entry.value,
-      error: parseMessage(entry.error, `Field ${index + 1} error`),
+      error, invalidCases,
     };
   });
 }
@@ -62,7 +76,8 @@ export function parseFormPlan(value: unknown): FormPlan {
   if (!isRecord(value)) throw new Error("The form audit plan must be an object");
 
   const {
-    form, submit, endpoint, fields, serverError, success, expectedJson,
+    form, submit, endpoint, fields, serverError, success, expectedJson, emptySubmitFields,
+    enterTarget, retryAfterError = true,
     failureBody = { error: "The service is temporarily unavailable." },
     successBody = { ok: true },
     timeoutMs = 2500,
@@ -84,10 +99,24 @@ export function parseFormPlan(value: unknown): FormPlan {
   if (expectedJson !== undefined && (!isRecord(expectedJson) || !Object.keys(expectedJson).length)) {
     throw new Error("expectedJson must be a non-empty object of expected POST fields");
   }
+  if ((enterTarget !== undefined && !isText(enterTarget)) || typeof retryAfterError !== "boolean") {
+    throw new Error("enterTarget must be a non-empty selector and retryAfterError must be a boolean");
+  }
+  const parsedFields = parseFields(fields);
+  const selectors = parsedFields.map(({ selector }) => selector);
+  const expectedEmpty = emptySubmitFields === undefined ? selectors : emptySubmitFields;
+  if (!Array.isArray(expectedEmpty) || !expectedEmpty.length ||
+      !expectedEmpty.every((selector) => typeof selector === "string" && selectors.includes(selector)) ||
+      new Set(expectedEmpty).size !== expectedEmpty.length) {
+    throw new Error("emptySubmitFields must contain distinct selectors listed in fields");
+  }
 
   return {
     form, submit, endpoint,
-    fields: parseFields(fields),
+    fields: parsedFields,
+    emptySubmitFields: expectedEmpty,
+    ...(enterTarget !== undefined && { enterTarget }),
+    retryAfterError,
     serverError: parseMessage(serverError, "serverError"),
     success: parseMessage(success, "success"),
     failureBody, successBody, timeoutMs, observationMs,

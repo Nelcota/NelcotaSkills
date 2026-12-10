@@ -7,10 +7,10 @@ description: Audit feedback and submission on a web form. Use to check empty sub
 
 Audit one form and its submission flow in Chromium. Use synthetic values and a local or test page. Set the expected field errors and the server-error and success messages from the product's behavior.
 
-1. Submit the empty form. Then fill every other required field and check each field error in isolation. Verify that the error text is visible, linked to the field, and gives enough information to correct it.
-2. Submit valid data against a mocked server error. Check the error message and compare the field values before and after it appears.
-3. Hold a valid submission pending and try the submit button again. Check that one POST was sent and that the first request produces the expected confirmation.
+1. Submit the empty form and verify the expected errors. Check each field in isolation, including product-specific malformed values. Verify that the visible message is linked to the actual field, gives enough information to correct it, and leaves valid fields free of errors.
+2. Submit valid data against a mocked server error. Verify that the POST followed the activation, the response produces new feedback, and the values survive the post-response observation window. Exercise a retry when the workflow allows one.
+3. In separate runs, hold a valid submission pending and try a second click and Enter from a relevant field. Verify that only the original POST is sent and that the user sees the expected confirmation.
 
 When the request includes a JSON payload contract, add the expected fields to the audit plan.
 
-Use the [Playwright runner and registration example](references/playwright.md). Report the failed check, field or request, expected behavior, observed evidence, and screenshot when available. Repeat the same plan after changing the form.
+Use the [Playwright runner and registration example](references/playwright.md). Report the failed or unmeasured check, field or request, expected behavior, observed evidence, and screenshot when available. Repeat the same plan after changing the form.
