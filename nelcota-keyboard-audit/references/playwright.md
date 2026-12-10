@@ -17,6 +17,8 @@ The [correct example](../examples/modal.html) uses the browser's native modal be
 
 ## Plan
 
+Focus selectors can match controls in the document or in open shadow roots. Use selectors that identify a unique control across those roots. The runner follows shadow hosts and assigned slots when checking whether the focused control belongs to the modal.
+
 - `opener` is the modal trigger. The runner looks for it using up to `maxOpenerTabs` Tab presses, or 30 by default, then presses Enter.
 - `modal` identifies the dialog. `initialFocus` identifies the expected element after opening.
 - `tabOrder` lists the expected tab stops inside the dialog in forward order. Include the initial target when it is a tab stop. If the initial target is a static heading, list the first tab stop reached from it first. The runner verifies a full cycle in each direction.

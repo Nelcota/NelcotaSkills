@@ -4,9 +4,22 @@ import type { Check, DiscoveryOptions, MenuPlan } from "./plan.mts";
 export async function discoverChecks(
   page: Page,
   options: DiscoveryOptions,
-  menu?: Pick<MenuPlan, "selector" | "itemSelector">,
+  menu?: Pick<MenuPlan, "selector" | "itemSelector" | "ready">,
 ) {
-  return page.evaluate(({ maxControls, expect, menu }) => {
+  const optionsWithMenu = { ...options, menu };
+  function sample({ maxControls, expect, menu }: typeof optionsWithMenu) {
+    function oneVisible(selector: string): Element | undefined {
+      const matches = document.querySelectorAll(selector);
+      const element = matches.length === 1 ? matches[0] : undefined;
+      if (!element) return;
+      const { width, height } = element.getBoundingClientRect();
+      if (width && height && getComputedStyle(element).visibility === "visible") return element;
+    }
+
+    const root = menu ? oneVisible(menu.selector) : document;
+    if (!root) return null;
+    if (root instanceof Element && root.getAttribute("aria-busy") === "true") return null;
+    if (menu?.ready !== undefined && !oneVisible(menu.ready)) return null;
     const interactive = [
       "a[href]", "button", "summary", "input:not([type=hidden])", "textarea", "select",
       "[contenteditable=true]", "[draggable=true]", '[role="button"]', '[role="link"]',
@@ -82,9 +95,6 @@ export async function discoverChecks(
       }
     }
 
-    const root = menu ? document.querySelector(menu.selector) : document;
-    if (!root) throw new Error(`Menu disappeared before discovery: ${menu?.selector}`);
-
     const candidates = menu?.itemSelector ? `${interactive}, ${menu.itemSelector}` : interactive;
     for (const control of root.querySelectorAll(candidates)) {
       const box = control.getBoundingClientRect();
@@ -125,5 +135,21 @@ export async function discoverChecks(
     }
 
     return { checks, controls, truncated };
-  }, { ...options, menu });
+  }
+
+  if (!menu) {
+    const result = await page.evaluate(sample, optionsWithMenu);
+    if (!result) throw new Error("The page was unavailable during discovery");
+    return result;
+  }
+
+  // Wait for readiness and collect the candidates in the same browser evaluation.
+  const result = await page.waitForFunction(sample, optionsWithMenu);
+  try {
+    const sampled = await result.jsonValue();
+    if (!sampled) throw new Error(`Menu was unavailable during discovery: ${menu.selector}`);
+    return sampled;
+  } finally {
+    await result.dispose();
+  }
 }

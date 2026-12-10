@@ -128,6 +128,10 @@ test("form audit regressions in Chromium", async (t) => {
     .replace('id="server-error" role="alert"></p>', `id="server-error" role="alert">${errorText}</p>`)
     .replace('id="success" role="status"></p>', `id="success" role="status">${successText}</p>`);
   const variants = {
+    "incomplete-json": html.replace(
+      "JSON.stringify(Object.fromEntries(new FormData(form)))",
+      'JSON.stringify({email:"incorrect@example.test", extra:true})',
+    ),
     "transparent-messages": html
       .replace(".field-error { margin-block:", "#name-error { opacity: 0; } .field-error { margin-block:")
       .replace(transparentEmail, `<div style="opacity: 0">${transparentEmail}</div>`),
@@ -185,6 +189,17 @@ test("form audit regressions in Chromium", async (t) => {
   assert.ok(address && typeof address === "object");
   const origin = `http://127.0.0.1:${address.port}`;
   const timing = { timeoutMs: 1500, observationMs: 100 };
+
+  await t.test("checks JSON fields without exposing submitted values", async (t) => {
+    const report = await runExample(t, `${origin}/incomplete-json`, 1, timing);
+    const failures = report.checks.filter(({ passed }) => !passed);
+    assert.deepEqual(failures.map(({ check }) => check), ["preserve-on-error", "duplicate-submit"]);
+    assert.ok(failures.every(({ evidence }) => evidence.posts === 1));
+    for (const failure of failures) {
+      assert.deepEqual(failure.evidence.jsonChecks, [{ passed: false, missing: ["name"], mismatched: ["email"] }]);
+    }
+    assert.doesNotMatch(JSON.stringify(report), /incorrect@example\.test/);
+  });
 
   await t.test("rejects stale feedback and accepts the same message when it reappears after the response", async (t) => {
     const stale = await runExample(t, `${origin}/stale-responses`, 1, timing);

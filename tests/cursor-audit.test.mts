@@ -235,6 +235,35 @@ test("waits for both ARIA busy state and configured readiness before discovering
   }
 });
 
+test("discovers menu items only when readiness and the busy state agree", (t) => {
+  const { code, menus } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [],
+    menus: [{ selector: "#menu", ready: "#ready", open: [{ selector: "#trigger", action: "click" }], checks: [] }],
+  }, {
+    html: `<!doctype html>
+      <button id="trigger">Open menu</button>
+      <div id="menu" role="menu" aria-busy="true" hidden>
+        <span id="ready">Previous result</span><button id="stale" role="menuitem">Old item</button>
+      </div>
+      <script>
+        document.querySelector("#trigger").onclick = () => {
+          const menu = document.querySelector("#menu");
+          menu.hidden = false;
+          setTimeout(() => { document.querySelector("#ready").hidden = true; }, 300);
+          setTimeout(() => { menu.setAttribute("aria-busy", "false"); }, 500);
+          setTimeout(() => {
+            menu.innerHTML = '<span id="ready">Updated</span><button id="fresh" role="menuitem">New item</button>';
+          }, 900);
+        };
+      </script>`,
+  });
+
+  assert.equal(code, 0);
+  assert.equal(menus?.[0]?.coverage.status, "sampled");
+  assert.deepEqual([...new Set(menus?.[0]?.checks.map(({ selector }) => selector))], ["#fresh"]);
+});
+
 test("reports unmeasured and partial item coverage independently of static checks", (t) => {
   const { code, menus } = runAudit(t, {
     viewport: { width: 800, height: 600 },

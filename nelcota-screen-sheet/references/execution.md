@@ -62,7 +62,7 @@ When a build is available, automatic discovery also reads concrete URLs from Nex
 - `click` requires exactly one match after the page settles. Multiple matches fail the capture. It requires `--allow-actions`.
 - `waitFor` waits until a selector matches before the screenshot, such as an error message after a click.
 - `fullPage` captures the whole scrolling page instead of the viewport.
-- `expectStatus` is the HTTP status the screen should return. By default any status of 400 or above is an issue.
+- `expectStatus` is the HTTP status of the document shown in the screenshot, including navigation triggered by a planned click. A URL change within the same document retains that document's HTTP status. By default any status of 400 or above is an issue.
 - `expectPath` sets the expected URL after a redirect or planned interaction. It is resolved against the base URL, like `path`. For example, a signed-out screen with `"path": "/private"` can set `"expectPath": "/login"` when login itself is the state the plan intends to capture.
 - `storageState` points to a saved Playwright session for signed-in screens. `locale` and `colorScheme` (`light` or `dark`) apply to every screen. Capture each color scheme the product supports with its own plan.
 - `rowsPerSheet` sets how many screens go on one sheet, from 1 to 20. It defaults to 5.

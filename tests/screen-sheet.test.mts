@@ -158,6 +158,40 @@ test("counts a redirected capture only when its destination is expected", async 
   assert.match(manifest.screens[0].reasons[0], /Unexpected destination/);
 });
 
+test("reports the document status after a planned click navigates", async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "nelcota-sheet-action-response-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const server = createServer((request, response) => {
+    response.setHeader("Content-Type", "text/html");
+    if (request.url === "/missing") {
+      response.writeHead(404).end("<!doctype html><h1>Not found</h1>");
+      return;
+    }
+    response.end('<!doctype html><a id="navigate" href="/missing">Open</a>' +
+      '<button id="same-doc" onclick="history.pushState({}, \'\', \'/settings\')">Settings</button>');
+  });
+  await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+  t.after(() => new Promise<void>((done) => server.close(() => done())));
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const origin = `http://127.0.0.1:${address.port}`;
+  const plan = join(folder, "plan.json");
+  writeFileSync(plan, JSON.stringify({
+    screens: [
+      { label: "Expected 404", path: "/", click: "#navigate", expectPath: "/missing", expectStatus: 404 },
+      { label: "Client navigation", path: "/", click: "#same-doc", expectPath: "/settings", expectStatus: 200 },
+    ],
+    viewports: { desktop: [800, 600] },
+  }));
+
+  const { stdout, stderr } = await execFileAsync(process.execPath,
+    [script, origin, plan, join(folder, "out"), "--allow-actions"]);
+  assert.equal(stderr, "");
+  const { shots } = parseReport(stdout);
+  assert.deepEqual(shots.map(({ status, httpStatus, issues }) => [status, httpStatus, issues]),
+    [["ok", 404, []], ["ok", 200, []]]);
+});
+
 test("uses custom viewports and splits rows across sheets", (t) => {
   const plan = {
     ...readPlan(),

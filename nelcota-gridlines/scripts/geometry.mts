@@ -13,8 +13,13 @@ export function createGeometry() {
   }
 
   function isVisible(element: Element): boolean {
-    const style = getComputedStyle(element);
-    return style.visibility !== "hidden" && parseFloat(style.opacity) > 0;
+    if (getComputedStyle(element).visibility !== "visible") return false;
+    for (let ancestor: Element | null = element; ancestor;) {
+      if (Number(getComputedStyle(ancestor).opacity) === 0) return false;
+      const root = ancestor.getRootNode();
+      ancestor = ancestor.assignedSlot ?? ancestor.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+    }
+    return true;
   }
 
   function isIgnored(element: Element): boolean {
