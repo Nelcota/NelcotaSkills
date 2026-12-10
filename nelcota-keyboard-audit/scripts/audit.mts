@@ -30,8 +30,9 @@ async function main() {
   const browser = await chromium.launch(executablePath ? { executablePath } : {});
 
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-    page.setDefaultTimeout(plan.timeoutMs);
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    context.setDefaultTimeout(plan.timeoutMs);
+    const page = await context.newPage();
     await page.goto(target.href, { waitUntil: "load", timeout: 30_000 });
     const audit = await auditModal(page, plan, { outDir, captureFocus: values["capture-focus"] ?? false });
     const report = {
