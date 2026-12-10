@@ -1,7 +1,7 @@
 import type { Browser, Page } from "playwright";
 import type { CaptureHooks, Shot } from "./capture.mts";
-import type { ScreenOrigin } from "./coverage.mts";
-import { meetsCaptureExpectation } from "./coverage.mts";
+import type { DiscoveryProgress, DiscoveryReport, ScreenOrigin } from "./coverage.mts";
+import { buildDiscoveryReport, meetsCaptureExpectation } from "./coverage.mts";
 import { discoveryBasePath, inApplication, screenUrl, sitemapScreens } from "./discovery.mts";
 import { generatedRoutes } from "./generated-routes.mts";
 import { screenSlug } from "./plan.mts";
@@ -10,23 +10,9 @@ import { createRouteMatcher } from "./route-patterns.mts";
 import { runtimeRoutes } from "./runtime-routes.mts";
 import { sourceRoutes } from "./source-routes.mts";
 
-export type DiscoveryReport = {
-  added: number;
-  limitReached: boolean;
-  warnings: string[];
-  source?: {
-    frameworks: string[];
-    added: number;
-    parameterized: string[];
-    generated: number;
-    runtime: number;
-    unresolved: string[];
-    ambiguous?: { path: string; patterns: string[] }[];
-  };
-};
-
 type ScreenQueue = {
-  screens: Screen[];
+  hasPending: () => boolean;
+  take: () => Screen | undefined;
   origins: (shot: Shot) => ScreenOrigin[];
   hooks?: CaptureHooks;
   report?: (shots: Shot[]) => DiscoveryReport;
@@ -70,17 +56,16 @@ function capturedPaths(shots: Shot[], base: URL, basePath: string): string[] {
   });
 }
 
-export async function prepareScreens(
-  browser: Browser,
+function createScreenQueue(
   plan: Plan,
-  base: URL,
-  sources: DiscoverySources | undefined,
-): Promise<ScreenQueue> {
+  discoverUrl: (value: string) => URL | undefined,
+) {
   const screens = [...plan.screens];
   const explicit = new Map(screens.map((screen) => [screen.label, screen]));
   const discoveredOrigins = new Map<string, Set<ScreenOrigin>>();
-  const basePath = discoveryBasePath(base, plan.basePath);
-  const discoverUrl = (value: string) => screenUrl(value, base, basePath, plan.ignoreQueryParams);
+  let next = 0;
+  let added = 0;
+  let limitReached = false;
 
   function origins(shot: Shot): ScreenOrigin[] {
     const planned = explicit.get(shot.screen);
@@ -91,14 +76,9 @@ export async function prepareScreens(
     return [...(planned ? ["plan"] as const : []), ...(found ?? [])];
   }
 
-  if (!plan.discover) {
-    return { screens, origins };
-  }
-
-  const discovery: DiscoveryReport = { added: 0, limitReached: false, warnings: [] };
   const usedSlugs = new Set(screens.map(({ label }) => screenSlug(label)));
 
-  for (const screen of screens) {
+  for (const screen of plan.discover ? screens : []) {
     if (screen.click) continue;
 
     const url = discoverUrl(screen.path);
@@ -115,8 +95,8 @@ export async function prepareScreens(
       return false;
     }
 
-    if (discovery.added >= plan.maxDiscoveredScreens) {
-      discovery.limitReached = true;
+    if (added >= plan.maxDiscoveredScreens) {
+      limitReached = true;
       return false;
     }
 
@@ -131,10 +111,31 @@ export async function prepareScreens(
 
     usedSlugs.add(screenSlug(label));
     screens.push({ label, path: url.href });
-    discovery.added++;
+    added++;
 
     return true;
   }
+
+  const pending = {
+    hasPending: () => next < screens.length,
+    take: () => next < screens.length ? screens[next++] : undefined,
+    origins,
+  };
+  return { pending, add, counts: () => ({ added, limitReached }) };
+}
+
+export async function prepareScreens(
+  browser: Browser,
+  plan: Plan,
+  base: URL,
+  sources: DiscoverySources | undefined,
+): Promise<ScreenQueue> {
+  const basePath = discoveryBasePath(base, plan.basePath);
+  const discoverUrl = (value: string) => screenUrl(value, base, basePath, plan.ignoreQueryParams);
+  const { pending, add, counts } = createScreenQueue(plan, discoverUrl);
+  if (!plan.discover) return pending;
+
+  const discovery: DiscoveryProgress = { warnings: [] };
 
   async function onLinks(page: Page): Promise<void> {
     if (!discoverUrl(page.url())) return;
@@ -167,26 +168,26 @@ export async function prepareScreens(
 
   if (sources?.reportSource) {
     const { source, generated } = sources;
-    const beforeSource = discovery.added;
+    const beforeSource = counts().added;
 
     for (const path of source.paths) {
       add(`${basePath}${path}`, "source");
     }
 
-    const beforeGenerated = discovery.added;
+    const beforeGenerated = counts().added;
 
     for (const path of generated.paths) {
       add(`${basePath}${path}`, "build");
     }
 
     discovery.warnings.push(...generated.warnings);
+    const afterGenerated = counts().added;
     discovery.source = {
       frameworks: source.frameworks,
-      added: discovery.added - beforeSource,
+      added: afterGenerated - beforeSource,
       parameterized: source.parameterized,
-      generated: discovery.added - beforeGenerated,
+      generated: afterGenerated - beforeGenerated,
       runtime: 0,
-      unresolved: [],
     };
   }
 
@@ -203,22 +204,9 @@ export async function prepareScreens(
   if (indexWarning) discovery.warnings.push(indexWarning);
 
   function report(shots: Shot[]): DiscoveryReport {
-    if (runtime?.limited) {
-      discovery.warnings.push(
-        "Runtime discovery skipped JSON responses at its response count or size limit.",
-      );
-    }
-
-    if (discovery.source && sources) {
-      const { unresolved, ambiguous } = sources.matcher.coverage(capturedPaths(shots, base, basePath));
-      discovery.source.unresolved = unresolved;
-      if (ambiguous.length) discovery.source.ambiguous = ambiguous.map(({ path, patterns }) => ({
-        path: `${basePath}${path}`, patterns,
-      }));
-    }
-
-    return discovery;
+    const routes = discovery.source && sources?.matcher.coverage(capturedPaths(shots, base, basePath));
+    return buildDiscoveryReport(discovery, counts(), runtime?.limited ?? false, basePath, routes);
   }
 
-  return { screens, origins, hooks: { onLinks, observeRuntime: runtime?.observe }, report };
+  return { ...pending, hooks: { onLinks, observeRuntime: runtime?.observe }, report };
 }

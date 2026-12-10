@@ -78,7 +78,8 @@ test("alignment in Chromium", async (t) => {
         page,
         `
       <dialog aria-label="Settings" style="width:100px; padding:12px; border:2px solid; transform:translateX(30px)">
-        <p>One</p><p>Two</p>
+        <p>One</p>
+        <p>Two</p>
       </dialog>
     `,
       );
@@ -109,7 +110,7 @@ test("alignment in Chromium", async (t) => {
       );
       await measure(page);
       assert.equal(await guides.count(), guideCount);
-      await measure(page, { draw: false });
+      assert.deepEqual(await measure(page, { draw: false }), [report]);
       assert.deepEqual(
         await dialog.screenshot(),
         before,
@@ -217,8 +218,12 @@ test("alignment in Chromium", async (t) => {
         button { width:60px; height:32px }
         #second { transform:translateY(8px) }
       </style>
-      <section id="toolbar"><button id="first">First</button><button id="second">Second</button>
-      <button id="third">Third</button></section>
+
+      <section id="toolbar">
+        <button id="first">First</button>
+        <button id="second">Second</button>
+        <button id="third">Third</button>
+      </section>
     `);
     const [report] = await measure(page, { containers: "#toolbar", draw: false });
     assert.equal(report?.rows.length, 2);
@@ -233,7 +238,11 @@ test("alignment in Chromium", async (t) => {
         #first { width:70px }
         #second { width:60px; margin-inline-start:140px }
       </style>
-      <section id="toolbar"><button id="first">First</button><button id="second">Second</button></section>
+
+      <section id="toolbar">
+        <button id="first">First</button>
+        <button id="second">Second</button>
+      </section>
     `);
     const options = { containers: "#toolbar", draw: false };
     const [wrapped] = await measure(page, options);
@@ -252,7 +261,12 @@ test("alignment in Chromium", async (t) => {
   await t.test("applies the tolerance before rounding inferred alignment", async () => {
     await load(page, `
       <style>section{width:240px}p{margin:0;height:24px;padding-left:10.5px}#target{padding-left:11.7px}</style>
-      <section id="container"><p id="a">Alpha</p><p id="b">Beta</p><p id="target">Target</p></section>
+
+      <section id="container">
+        <p id="a">Alpha</p>
+        <p id="b">Beta</p>
+        <p id="target">Target</p>
+      </section>
     `);
     const [report] = await measure(page, { containers: "#container", draw: false });
     const target = report?.measurements.find(({ location }) => location.includes("Target / leading"));

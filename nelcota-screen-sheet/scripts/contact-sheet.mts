@@ -9,64 +9,6 @@ import type { Plan, Size } from "./plan.mts";
 const ROW_HEIGHT = 400;
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 
-const STYLES = `
-  body {
-    margin: 0;
-    padding: 32px;
-    background: #e9e9e6;
-    color: #111;
-    font: 14px system-ui, sans-serif;
-  }
-
-  h1 {
-    margin: 0 0 24px;
-    font-size: 22px;
-  }
-
-  h2 {
-    margin: 0 0 10px;
-    font-size: 15px;
-  }
-
-  section {
-    margin-bottom: 28px;
-  }
-
-  .row {
-    display: flex;
-    gap: 16px;
-    align-items: flex-start;
-  }
-
-  figure {
-    margin: 0;
-  }
-
-  img,
-  .empty {
-    display: block;
-    border-radius: 8px;
-    box-shadow: 0 2px 10px rgb(0 0 0 / 0.18);
-    background: #fff;
-  }
-
-  .empty {
-    display: grid;
-    place-items: center;
-    color: #777;
-  }
-
-  figcaption {
-    margin-top: 6px;
-    color: #555;
-    font-size: 12px;
-  }
-
-  b {
-    color: #c62828;
-  }
-`;
-
 function thumbnailWidth([width, height]: Size): number {
   return Math.round((width * ROW_HEIGHT) / height);
 }
@@ -77,11 +19,12 @@ function escapeHtml(text: string): string {
 
 function renderThumbnail(shot: Shot, width: number): string {
   if (!shot.file) {
-    return `<div class="empty" style="width:${width}px;height:${ROW_HEIGHT}px">${shot.status}</div>`;
+    return `<div class="empty" style="width: ${width}px; height: ${ROW_HEIGHT}px">${shot.status}</div>`;
   }
 
   const src = encodeURIComponent(basename(shot.file));
-  return `<img src="${src}" style="width:${width}px">`;
+  const alt = escapeHtml(`Screenshot of ${shot.screen} at the ${shot.viewport} viewport`);
+  return `<img src="${src}" alt="${alt}" width="${width}">`;
 }
 
 function renderFigure(shot: Shot, size: Size): string {
@@ -89,11 +32,10 @@ function renderFigure(shot: Shot, size: Size): string {
   const flagged = shot.issues.length ? ` · <b>${shot.issues.length} issue(s)</b>` : "";
   const caption = `${escapeHtml(shot.viewport)} · ${width}×${height}${flagged}`;
 
-  return `
-      <figure>
-        ${renderThumbnail(shot, thumbnailWidth(size))}
-        <figcaption>${caption}</figcaption>
-      </figure>`;
+  return `          <figure>
+            ${renderThumbnail(shot, thumbnailWidth(size))}
+            <figcaption>${caption}</figcaption>
+          </figure>`;
 }
 
 function renderSheet(title: string, rows: Shot[][], sizes: ReadonlyMap<string, Size>): string {
@@ -101,21 +43,92 @@ function renderSheet(title: string, rows: Shot[][], sizes: ReadonlyMap<string, S
     const heading = escapeHtml(shots[0]?.screen ?? "");
     const figures = shots.map((shot) => renderFigure(shot, sizes.get(shot.viewport) ?? [1, 1]));
 
-    return `
-  <section>
-    <h2>${heading}</h2>
-    <div class="row">${figures.join("")}
-    </div>
-  </section>`;
+    return `      <section>
+        <h2>${heading}</h2>
+
+        <div class="row">
+${figures.join("\n\n")}
+        </div>
+      </section>`;
   });
 
   const heading = escapeHtml(title);
 
   return `<!doctype html>
-<meta charset="utf-8">
-<title>${heading}</title>
-<style>${STYLES}</style>
-<h1>${heading}</h1>${sections.join("")}
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>${heading}</title>
+
+    <style>
+      body {
+        margin: 0;
+        padding: 32px;
+        background: #e9e9e6;
+        color: #111;
+        font: 14px system-ui, sans-serif;
+      }
+
+      h1 {
+        margin: 0 0 24px;
+        font-size: 22px;
+      }
+
+      h2 {
+        margin: 0 0 10px;
+        font-size: 15px;
+      }
+
+      section {
+        margin-bottom: 28px;
+      }
+
+      .row {
+        display: flex;
+        gap: 16px;
+        align-items: flex-start;
+      }
+
+      figure {
+        margin: 0;
+      }
+
+      img,
+      .empty {
+        display: block;
+        border-radius: 8px;
+        box-shadow: 0 2px 10px rgb(0 0 0 / 0.18);
+        background: #fff;
+      }
+
+      .empty {
+        display: grid;
+        place-items: center;
+        color: #777;
+      }
+
+      figcaption {
+        margin-top: 6px;
+        color: #555;
+        font-size: 12px;
+      }
+
+      b {
+        color: #c62828;
+      }
+    </style>
+  </head>
+
+  <body>
+    <main>
+      <h1>${heading}</h1>
+
+${sections.join("\n\n")}
+    </main>
+  </body>
+</html>
 `;
 }
 

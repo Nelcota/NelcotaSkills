@@ -1,92 +1,186 @@
 <!doctype html>
 <html lang="en">
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Create your account</title>
-  <style>
-    body { margin: 0; font: 1rem system-ui; background: #f1f5fa; color: #182a3e; }
-    main { box-sizing: border-box; width: min(100% - 2rem, 31rem); margin: 3rem auto; padding: 2rem; background: #fff; border: 1px solid #c9d4e1; border-radius: 0.75rem; }
-    h1 { font-size: 1.65rem; margin-block: 0 1.5rem; }
-    label { display: block; margin-block: 1.25rem 0.4rem; font-weight: 600; }
-    input, button { font: inherit; padding: 0.65rem 0.8rem; border-radius: 0.375rem; }
-    input { box-sizing: border-box; width: 100%; border: 1px solid #78899e; }
-    input[aria-invalid="true"] { border-color: #a32323; background: #fff6f6; }
-    :focus-visible { outline: 3px solid #2259a6; outline-offset: 3px; }
-    button { margin-top: 1.25rem; border: 1px solid #244a7d; background: #244a7d; color: white; }
-    button:disabled { background: #657993; border-color: #657993; }
-    .field-error, [role="alert"] { color: #a32323; }
-    .field-error { margin-block: 0.4rem 0; }
-    [role="status"] { color: #27553c; }
-    [role="alert"]:empty, [role="status"]:empty { margin: 0; }
-  </style>
-  <main>
-    <h1>Create your account</h1>
-    <p>Both fields are required.</p>
-    <form id="registration" method="post" action="/api/register">
-      <label for="name">Name</label>
-      <input id="name" name="name" autocomplete="name" required aria-invalid="false" data-error="name-error">
-      <p id="name-error" class="field-error" hidden>Enter your name.</p>
-      <label for="email">Email</label>
-      <input id="email" name="email" type="email" autocomplete="email" required aria-invalid="false" data-error="email-error">
-      <p id="email-error" class="field-error" hidden>Enter a valid email address.</p>
-      <button type="submit" id="register">Create account</button>
-      <p id="server-error" role="alert"></p>
-      <p id="success" role="status"></p>
-    </form>
-  </main>
-  <script>
-    const broken = new URL(location.href).searchParams.get("variant") === "broken";
-    const form = document.querySelector("#registration");
-    const submit = document.querySelector("#register");
-    const serverError = document.querySelector("#server-error");
-    const success = document.querySelector("#success");
-    let pending = false;
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
 
-    function showFieldError(field, shown) {
-      const message = document.getElementById(field.dataset.error);
-      message.hidden = !shown;
-      field.setAttribute("aria-invalid", String(shown));
+    <title>Create your account</title>
 
-      if (shown) {
-        field.setAttribute("aria-describedby", message.id);
-        return;
+    <style>
+      body {
+        margin: 0;
+        font: 1rem system-ui;
+        background: #f1f5fa;
+        color: #182a3e;
       }
 
-      field.removeAttribute("aria-describedby");
-    }
+      main {
+        box-sizing: border-box;
+        width: min(100% - 2rem, 31rem);
+        margin: 3rem auto;
+        padding: 2rem;
+        background: #fff;
+        border: 1px solid #c9d4e1;
+        border-radius: 0.75rem;
+      }
 
-    for (const field of form.querySelectorAll("input[required]")) {
-      field.addEventListener("invalid", () => showFieldError(field, true));
-      field.addEventListener("input", () => {
-        if (field.validity.valid) showFieldError(field, false);
-      });
-    }
+      h1 {
+        font-size: 1.65rem;
+        margin-block: 0 1.5rem;
+      }
 
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      if (!broken && pending) return;
+      label {
+        display: block;
+        margin-block: 1.25rem 0.4rem;
+        font-weight: 600;
+      }
 
-      pending = true;
-      if (!broken) submit.disabled = true;
-      serverError.textContent = "";
-      success.textContent = "";
+      input,
+      button {
+        font: inherit;
+        padding: 0.65rem 0.8rem;
+        border-radius: 0.375rem;
+      }
 
-      try {
-        const response = await fetch(form.action, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(Object.fromEntries(new FormData(form))),
+      input {
+        box-sizing: border-box;
+        width: 100%;
+        border: 1px solid #78899e;
+      }
+
+      input[aria-invalid="true"] {
+        border-color: #a32323;
+        background: #fff6f6;
+      }
+
+      :focus-visible {
+        outline: 3px solid #2259a6;
+        outline-offset: 3px;
+      }
+
+      button {
+        margin-top: 1.25rem;
+        border: 1px solid #244a7d;
+        background: #244a7d;
+        color: white;
+      }
+
+      button:disabled {
+        background: #657993;
+        border-color: #657993;
+      }
+
+      .field-error,
+      [role="alert"] {
+        color: #a32323;
+      }
+
+      .field-error {
+        margin-block: 0.4rem 0;
+      }
+
+      [role="status"] {
+        color: #27553c;
+      }
+
+      [role="alert"]:empty,
+      [role="status"]:empty {
+        margin: 0;
+      }
+    </style>
+  </head>
+
+  <body>
+    <main>
+      <h1>Create your account</h1>
+      <p>Both fields are required.</p>
+
+      <form id="registration" method="post" action="/api/register">
+        <label for="name">Name</label>
+        <input
+          id="name"
+          name="name"
+          autocomplete="name"
+          required
+          aria-invalid="false"
+          data-error="name-error"
+        >
+        <p id="name-error" class="field-error" hidden>Enter your name.</p>
+
+        <label for="email">Email</label>
+        <input
+          id="email"
+          name="email"
+          type="email"
+          autocomplete="email"
+          required
+          aria-invalid="false"
+          data-error="email-error"
+        >
+        <p id="email-error" class="field-error" hidden>Enter a valid email address.</p>
+
+        <button type="submit" id="register">Create account</button>
+
+        <p id="server-error" role="alert"></p>
+        <p id="success" role="status"></p>
+      </form>
+    </main>
+
+    <script>
+      const broken = new URL(location.href).searchParams.get("variant") === "broken";
+      const form = document.querySelector("#registration");
+      const submit = document.querySelector("#register");
+      const serverError = document.querySelector("#server-error");
+      const success = document.querySelector("#success");
+
+      let pending = false;
+
+      function showFieldError(field, shown) {
+        const message = document.getElementById(field.dataset.error);
+        message.hidden = !shown;
+        field.setAttribute("aria-invalid", String(shown));
+
+        if (shown) {
+          field.setAttribute("aria-describedby", message.id);
+          return;
+        }
+
+        field.removeAttribute("aria-describedby");
+      }
+
+      for (const field of form.querySelectorAll("input[required]")) {
+        field.addEventListener("invalid", () => showFieldError(field, true));
+        field.addEventListener("input", () => {
+          if (field.validity.valid) showFieldError(field, false);
         });
-        if (!response.ok) throw new Error("Registration failed");
-
-        success.textContent = "Account created.";
-      } catch {
-        if (broken) form.reset();
-        serverError.textContent = "The service is temporarily unavailable. Try again.";
-      } finally {
-        pending = false;
-        submit.disabled = false;
       }
-    });
-  </script>
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (!broken && pending) return;
+
+        pending = true;
+        if (!broken) submit.disabled = true;
+        serverError.textContent = "";
+        success.textContent = "";
+
+        try {
+          const response = await fetch(form.action, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(Object.fromEntries(new FormData(form))),
+          });
+          if (!response.ok) throw new Error("Registration failed");
+
+          success.textContent = "Account created.";
+        } catch {
+          if (broken) form.reset();
+          serverError.textContent = "The service is temporarily unavailable. Try again.";
+        } finally {
+          pending = false;
+          submit.disabled = false;
+        }
+      });
+    </script>
+  </body>
 </html>

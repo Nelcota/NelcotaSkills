@@ -6,9 +6,9 @@ import { captureScreens, errorText } from "./capture.mts";
 import type { Shot } from "./capture.mts";
 import { buildSheets } from "./contact-sheet.mts";
 import { buildCoverage } from "./coverage.mts";
+import type { DiscoveryReport } from "./coverage.mts";
 import { parsePlan } from "./plan.mts";
 import { prepareScreens, readDiscoverySources } from "./screen-queue.mts";
-import type { DiscoveryReport } from "./screen-queue.mts";
 
 export type { Shot } from "./capture.mts";
 export type { SheetPlan } from "./plan.mts";
@@ -85,11 +85,11 @@ async function main() {
   try {
     const queue = await prepareScreens(browser, plan, base, sources);
 
-    if (!queue.screens.length) {
+    if (!queue.hasPending()) {
       throw new Error("Discovery found no screen URLs");
     }
 
-    const shots = await captureScreens(browser, plan, queue.screens, {
+    const shots = await captureScreens(browser, plan, queue.take, {
       base,
       outDir,
       allowActions,

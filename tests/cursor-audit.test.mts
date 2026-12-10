@@ -219,8 +219,15 @@ test("waits for both ARIA busy state and configured readiness before discovering
   const html = `<!doctype html>
     <button id="busy-trigger" onclick="openMenu('busy')">Open ARIA busy menu</button>
     <button id="async-trigger" onclick="openMenu('async')">Open async menu</button>
-    <div id="busy" role="menu" aria-busy="true" hidden><div role="menuitem" style="cursor:pointer">First</div></div>
-    <div id="async" role="menu" hidden><div role="menuitem" style="cursor:pointer">First</div></div>
+
+    <div id="busy" role="menu" aria-busy="true" hidden>
+      <div role="menuitem" style="cursor:pointer">First</div>
+    </div>
+
+    <div id="async" role="menu" hidden>
+      <div role="menuitem" style="cursor:pointer">First</div>
+    </div>
+
     <script>
       function openMenu(id) {
         const menu = document.getElementById(id);

@@ -10,10 +10,13 @@ import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { chromium } from "playwright";
 import { writeSite } from "../nelcota-screen-sheet/examples/site.mts";
 import { generatedRoutes } from "../nelcota-screen-sheet/scripts/generated-routes.mts";
+import { parsePlan } from "../nelcota-screen-sheet/scripts/plan.mts";
 import { createRouteMatcher } from "../nelcota-screen-sheet/scripts/route-patterns.mts";
 import { createRuntimeRouteInference } from "../nelcota-screen-sheet/scripts/runtime-route-inference.mts";
+import { prepareScreens, readDiscoverySources } from "../nelcota-screen-sheet/scripts/screen-queue.mts";
 import type { SheetPlan, SheetReport } from "../nelcota-screen-sheet/scripts/sheet.mts";
 import { sourceRoutes } from "../nelcota-screen-sheet/scripts/source-routes.mts";
 
@@ -92,6 +95,42 @@ async function runHttpFixture(
   return { code: result.code, report, coverage };
 }
 
+test("repeated discovery reports retain one runtime limit warning and independent route coverage", async (t) => {
+  const project = writeProject(t, "next", ["app/items/[id]/page.tsx"]);
+  const server = createServer((request, response) => {
+    if (request.url === "/.well-known/screen-sheet.json") {
+      response.writeHead(200, { "Content-Type": "application/json" }).end(" ".repeat(2_000_001));
+    } else {
+      response.writeHead(404).end();
+    }
+  });
+  await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+  t.after(() => new Promise<void>((done) => server.close(() => done())));
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+
+  const base = new URL(`http://127.0.0.1:${address.port}`);
+  const plan = parsePlan({});
+  const executablePath = process.env.CHROMIUM_PATH;
+  const browser = await chromium.launch(executablePath ? { executablePath } : {});
+  t.after(() => browser.close());
+  const sources = readDiscoverySources(plan, base, { path: project, explicitlySet: true });
+  const { report } = await prepareScreens(browser, plan, base, sources);
+  assert.ok(report);
+
+  const first = report([]);
+  assert.deepEqual(report([]), first);
+  assert.equal(first.warnings.length, 1);
+  assert.match(first.warnings.join(), /Runtime discovery skipped JSON responses/);
+
+  const url = new URL("/items/example", base).href;
+  const resolved = report([{
+    screen: "Item", viewport: "desktop", url, file: "item.png", status: "ok", httpStatus: 200, issues: [],
+  }]);
+  assert.deepEqual(resolved.source?.unresolved, []);
+  assert.deepEqual(first.source?.unresolved, ["/items/[id]"]);
+});
+
 test("discovers source, build, sitemap and indexed routes within the application's prefix", async (t) => {
   const project = writeProject(t, "next", ["app/settings/page.tsx", "app/products/[slug]/page.tsx"]);
   mkdirSync(join(project, ".next"));
@@ -148,8 +187,11 @@ test("deduplicates tracking variants and retains meaningful query parameters", a
 test("validates text and attributes or waits for a loading indicator to disappear", async (t) => {
   const { code, report, coverage } = await runHttpFixture(t, (_request, response) => {
     response.writeHead(200, { "Content-Type": "text/html" }).end(`<!doctype html>
-      <button id="start">Start</button><span id="state" data-phase="idle">Idle</span>
+      <button id="start">Start</button>
+
+      <span id="state" data-phase="idle">Idle</span>
       <span id="spinner" hidden>Loading indicator</span>
+
       <script>
         document.querySelector("#start").onclick = () => {
           const state = document.querySelector("#state");
@@ -337,8 +379,13 @@ test("reports the document status after a planned click navigates", async (t) =>
 });
 
 test("uses custom viewports and splits rows across sheets", (t) => {
+  const original = readPlan();
+  const [home, ...otherScreens] = original.screens;
+  assert.ok(home);
+
   const plan = {
-    ...readPlan(),
+    ...original,
+    screens: [{ ...home, label: 'Home "wide" & compact' }, ...otherScreens],
     viewports: { narrow: [320, 640] as [number, number] },
     rowsPerSheet: 2,
   };
@@ -347,6 +394,11 @@ test("uses custom viewports and splits rows across sheets", (t) => {
   assert.equal(shots.length, 3);
   assert.ok(shots.every(({ viewport }) => viewport === "narrow"));
   assert.equal(sheets.length, 2);
+  const [sheet] = sheets;
+  assert.ok(sheet);
+  const sheetMarkup = readFileSync(sheet.replace(/\.png$/, ".html"), "utf8");
+  assert.match(sheetMarkup, /<html lang="en">/);
+  assert.match(sheetMarkup, /alt="Screenshot of Home &quot;wide&quot; &amp; compact at the narrow viewport"/);
 });
 
 test("gives each screen and viewport combination its own screenshot file", (t) => {

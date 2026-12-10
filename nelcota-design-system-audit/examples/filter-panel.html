@@ -1,9 +1,11 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
     <title>Filter panel audit example</title>
+
     <style>
       @layer tokens, components, screen;
 
@@ -58,19 +60,36 @@
           background: var(--action-secondary);
         }
 
-        .token-samples { --registered-inset: var(--space-5); }
-        .token-samples p { border: 1px solid var(--action-primary); }
-        .missing-token { padding: var(--audit-inset, 14px); }
+        .token-samples {
+          --registered-inset: var(--space-5);
+        }
+
+        .token-samples p {
+          border: 1px solid var(--action-primary);
+        }
+
+        .missing-token {
+          padding: var(--audit-inset, 14px);
+        }
+
         .invalid-token {
           --audit-inset: red;
           padding: var(--space-3);
           padding: var(--audit-inset, 14px);
         }
-        .registered-token { padding: var(--registered-inset, 14px); }
 
-        :where(.layered-button) { padding-inline: var(--space-3) !important; }
+        .registered-token {
+          padding: var(--registered-inset, 14px);
+        }
 
-        .overlay-scope { --overlay-inset: var(--space-5); }
+        :where(.layered-button) {
+          padding-inline: var(--space-3) !important;
+        }
+
+        .overlay-scope {
+          --overlay-inset: var(--space-5);
+        }
+
         .audit-overlay {
           padding: var(--overlay-inset, var(--overlay-default-inset));
           border: 1px solid var(--action-primary);
@@ -89,16 +108,20 @@
         }
 
         /* Deliberately loses to the important declaration in the earlier layer. */
-        #layered-button { padding-inline: 24px !important; }
+        #layered-button {
+          padding-inline: 24px !important;
+        }
       }
     </style>
   </head>
+
   <body>
     <main>
       <h1>Filter panel audit example</h1>
 
       <section data-example="before" aria-labelledby="before-title">
         <h2 id="before-title">Before</h2>
+
         <div class="panel">
           <div class="toolbar">
             <button type="button" class="button">Apply filters</button>
@@ -109,6 +132,7 @@
 
       <section data-example="after" aria-labelledby="after-title">
         <h2 id="after-title">After</h2>
+
         <div class="panel">
           <div class="toolbar">
             <button type="button" class="button">Apply filters</button>
@@ -121,26 +145,31 @@
 
       <section aria-labelledby="token-title">
         <h2 id="token-title">Token resolution</h2>
+
         <div class="token-samples">
           <p class="missing-token">Fallback when the token is missing</p>
           <p class="invalid-token">Invalid spacing value after substitution</p>
           <p class="registered-token">Initial value of a non-inherited registered token</p>
         </div>
+
         <button id="layered-button" class="button layered-button" type="button">Competing important rules</button>
       </section>
 
       <section class="overlay-scope" aria-labelledby="overlays-title">
         <h2 id="overlays-title">Overlay token scope</h2>
+
         <button type="button" class="button" commandfor="scoped-overlay" command="toggle-popover">
           Open scoped overlay
         </button>
         <div id="scoped-overlay" class="audit-overlay" popover>Mounted inside the theme scope</div>
+
         <button id="mount-overlay" type="button" class="button" commandfor="body-overlay" command="toggle-popover">
           Open body-mounted overlay
         </button>
         <div id="body-overlay" class="audit-overlay" popover>Mounted under the document body</div>
       </section>
     </main>
+
     <script>
       const mountTrigger = document.querySelector("#mount-overlay");
       const bodyOverlay = document.querySelector("#body-overlay");

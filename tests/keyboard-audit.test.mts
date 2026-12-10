@@ -166,18 +166,27 @@ test("reports two CSS selectors for the same tab stop before verifying Tab", (t)
 
 function staticHeadingDialog(escapeOnInitialReverse: boolean) {
   return `<!doctype html>
-    <button id="open-settings" onclick="modal.hidden=false; heading.focus()">Open</button>
+    <button id="open-settings">Open</button>
     <button id="outside">Outside</button>
+
     <div id="settings-dialog" role="dialog" aria-modal="true" hidden>
       <h2 id="heading" tabindex="-1">Settings</h2>
-      <button id="cancel-settings">Cancel</button><button id="done-settings">Done</button>
+      <button id="cancel-settings">Cancel</button>
+      <button id="done-settings">Done</button>
     </div>
+
     <script>
       const modal = document.querySelector('#settings-dialog');
       const opener = document.querySelector('#open-settings');
       const heading = document.querySelector('#heading');
       const cancel = document.querySelector('#cancel-settings');
       const done = document.querySelector('#done-settings');
+
+      opener.addEventListener('click', () => {
+        modal.hidden = false;
+        heading.focus();
+      });
+
       modal.onkeydown = (event) => {
         if (event.key === 'Escape') { modal.hidden = true; opener.focus(); }
         if (event.key !== 'Tab') return;
