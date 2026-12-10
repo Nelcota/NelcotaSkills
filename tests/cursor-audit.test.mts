@@ -63,11 +63,12 @@ function runAudit(
   });
   assert.ifError(result.error);
   assert.equal(result.stderr, "");
-  const { checks, discovery }: {
+  const { checks, discovery, menus }: {
     checks: PointResult[];
     discovery?: { controls: number; truncated: boolean; plan: CursorPlan };
+    menus?: { selector: string; checks: PointResult[]; error?: string }[];
   } = JSON.parse(result.stdout);
-  return { code: result.status, checks, discovery };
+  return { code: result.status, checks, discovery, menus };
 }
 
 test("discovers action, icon, disabled control and static card samples without clicking", (t) => {
@@ -111,6 +112,55 @@ test("measures the internal action, disabled button and handle without pressing 
   assert.equal(checks[1]?.hover?.target?.id, "details-label");
   assert.equal(checks[2]?.hover?.disabled, "native");
   assert.equal(checks[3]?.drag?.status, "skipped");
+});
+
+test("opens planned dropdowns and samples portaled menu and submenu items", (t) => {
+  const html = `<!doctype html>
+    <button id="trigger" aria-haspopup="menu" style="cursor:pointer"
+      onclick="document.querySelector('#menu').hidden=false">Actions</button>
+    <p id="activation" style="cursor:default">No item selected</p>
+    <div id="menu" role="menu" hidden style="width:180px">
+      <div id="heading" style="cursor:default">Actions</div>
+      <div id="rename" role="menuitem" style="cursor:pointer"
+        onclick="document.querySelector('#activation').style.cursor='wait'">Rename</div>
+      <div id="unavailable" role="menuitemcheckbox" aria-checked="false" aria-disabled="true"
+        style="cursor:not-allowed">Unavailable</div>
+      <div id="export" role="menuitem" aria-haspopup="menu" style="cursor:pointer"
+        onpointerenter="document.querySelector('#submenu').hidden=false">Export</div>
+    </div>
+    <div id="submenu" role="menu" hidden style="position:absolute;left:200px;top:100px;width:100px">
+      <div id="pdf" role="menuitemradio" aria-checked="false" style="cursor:pointer">PDF</div>
+    </div>
+    <div role="listbox" aria-label="Format">
+      <div id="option" role="option" style="cursor:pointer">Default format</div>
+    </div>`;
+  const open = [{ selector: "#trigger", action: "click" }] as const;
+  const { code, checks, menus } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [{ selector: "#trigger", expect: "pointer" }],
+    menus: [
+      {
+        selector: "#menu",
+        open: [...open],
+        checks: [
+          { selector: "#heading", expect: "default" },
+          { selector: "#activation", expect: "default" },
+        ],
+      },
+      { selector: "#submenu", open: [...open, { selector: "#export", action: "hover" }], checks: [] },
+    ],
+    discovery: { expect: { button: "pointer", other: "pointer", disabled: "not-allowed" } },
+  }, { html, discover: true });
+
+  assert.equal(code, 0);
+  assert.ok(checks.some(({ selector, hover }) => selector === "#option" && hover?.status === "match"));
+  assert.ok(checks.every(({ selector }) => selector !== "#rename"));
+  assert.equal(menus?.length, 2);
+  assert.ok(menus[0]?.checks.some(({ selector, hover }) => selector === "#rename" && hover?.status === "match"));
+  assert.ok(menus[0]?.checks.some(({ selector, hover }) =>
+    selector === "#unavailable" && hover?.disabled === "aria" && hover.status === "match"));
+  assert.ok(menus[1]?.checks.length);
+  assert.ok(menus[1].checks.every(({ selector, hover }) => selector === "#pdf" && hover?.status === "match"));
 });
 
 test("with explicit permission, measures the handle during and after dragging", (t) => {
