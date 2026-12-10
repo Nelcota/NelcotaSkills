@@ -4,8 +4,11 @@ export type ModalPlan = {
   initialFocus: string;
   tabOrder: string[];
   returnFocus: string;
+  returnToOpener: boolean;
   maxOpenerTabs: number;
   timeoutMs: number;
+  tabTimeoutMs: number;
+  returnFocusStableMs: number;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -25,7 +28,7 @@ export function parseModalPlan(value: unknown): ModalPlan {
 
   const {
     opener, modal, initialFocus, tabOrder, returnFocus = opener,
-    maxOpenerTabs = 30, timeoutMs = 1500,
+    maxOpenerTabs = 30, timeoutMs = 1500, tabTimeoutMs = 150, returnFocusStableMs = 350,
   } = value;
 
   if (!isSelector(opener) || !isSelector(modal) || !isSelector(initialFocus) || !isSelector(returnFocus)) {
@@ -40,6 +43,12 @@ export function parseModalPlan(value: unknown): ModalPlan {
   if (!isIntegerIn(maxOpenerTabs, 1, 100) || !isIntegerIn(timeoutMs, 100, 10_000)) {
     throw new Error("maxOpenerTabs must be 1 to 100 and timeoutMs must be 100 to 10000");
   }
+  if (!isIntegerIn(tabTimeoutMs, 20, 2000) || !isIntegerIn(returnFocusStableMs, 50, 2000)) {
+    throw new Error("tabTimeoutMs must be 20 to 2000 and returnFocusStableMs must be 50 to 2000");
+  }
 
-  return { opener, modal, initialFocus, tabOrder, returnFocus, maxOpenerTabs, timeoutMs };
+  return {
+    opener, modal, initialFocus, tabOrder, returnFocus, returnToOpener: returnFocus === opener,
+    maxOpenerTabs, timeoutMs, tabTimeoutMs, returnFocusStableMs,
+  };
 }

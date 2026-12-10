@@ -7,10 +7,17 @@ import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { auditModal } from "../nelcota-keyboard-audit/scripts/modal.mts";
+import type { ModalPlan } from "../nelcota-keyboard-audit/scripts/plan.mts";
 
 const skill = new URL("../nelcota-keyboard-audit/", import.meta.url);
 
-function runExample(t: TestContext, broken: boolean, captureFocus = false, customize?: (html: string) => string) {
+function runExample(
+  t: TestContext,
+  broken: boolean,
+  captureFocus = false,
+  customize?: (html: string) => string,
+  overrides?: Partial<Omit<ModalPlan, "returnToOpener">>,
+) {
   const output = mkdtempSync(join(tmpdir(), "nelcota-keyboard-test-"));
   t.after(() => rmSync(output, { recursive: true, force: true }));
 
@@ -23,7 +30,12 @@ function runExample(t: TestContext, broken: boolean, captureFocus = false, custo
   if (broken) page.searchParams.set("variant", "broken");
 
   const script = fileURLToPath(new URL("scripts/audit.mts", skill));
-  const plan = fileURLToPath(new URL("examples/modal.json", skill));
+  let plan = fileURLToPath(new URL("examples/modal.json", skill));
+  if (overrides) {
+    const sample = JSON.parse(readFileSync(plan, "utf8"));
+    plan = join(output, "custom.json");
+    writeFileSync(plan, JSON.stringify({ ...sample, ...overrides }));
+  }
   const args = [script, page.href, plan, output, ...(captureFocus ? ["--capture-focus"] : [])];
   const result = spawnSync(process.execPath, args, { encoding: "utf8", timeout: 30_000 });
 
@@ -59,6 +71,10 @@ test("audits a correct native modal in Chromium using only the keyboard", (t) =>
 
   assert.equal(steps.find(({ phase }) => phase === "close-modal")?.key, "Escape");
   assert.equal(steps.at(-1)?.focused?.id, "open-settings");
+  assert.equal(result.coverage.status, "measured");
+  assert.deepEqual(result.coverage.dismissal, { plannedKeys: ["Escape"], attemptedKeys: ["Escape"] });
+  assert.equal(result.coverage.browserBoundaryObservations,
+    steps.filter(({ browserBoundary }) => browserBoundary).length);
 });
 
 test("passing focus order leaves visual focus pending when the indicator is hidden", (t) => {
@@ -99,4 +115,155 @@ test("reports a modal that closes but sends focus to the wrong control", (t) => 
   assert.equal(failure.expected, "#open-settings");
   assert.equal(failure.focused?.id, "unrelated-action");
   assert.ok(failure.screenshot && existsSync(failure.screenshot));
+});
+
+test("inventories slotted controls and distinguishes programmatic, disabled and inert candidates", (t) => {
+  const result = runExample(t, false, false, (html) => html.replace(
+    /<input id="display-name"[^>]*>/,
+    `<div><template shadowrootmode="open"><slot></slot></template>
+      <input id="display-name" autofocus aria-label="Display name">
+      <span id="programmatic" tabindex="-1">Heading</span>
+      <button id="disabled" disabled>Disabled</button>
+      <span inert><button id="inert">Inert</button></span>
+      <button id="hidden" hidden>Hidden</button>
+    </div>`,
+  ));
+
+  assert.equal(result.status, 0);
+  const candidates = result.coverage.inventories[0]?.candidates;
+  assert.ok(candidates?.some(({ id, observed }) => id === "display-name" && observed));
+  assert.ok(candidates?.some(({ id, kind, observed }) =>
+    id === "programmatic" && kind === "programmatic-candidate" && !observed));
+  assert.ok(candidates?.every(({ id }) => !["disabled", "inert", "hidden"].includes(id ?? "")));
+});
+
+test("reports frame focus as unmeasured and leaves later phases pending", (t) => {
+  const result = runExample(t, false, false, (html) => html.replace(
+    /<input id="display-name"[^>]*>/,
+    '<iframe id="frame" title="Embedded controls" srcdoc="<button>One</button><button>Two</button>"></iframe>',
+  ).replace('<dialog id="settings-dialog"', `<dialog id="settings-dialog" ontoggle="
+    if(this.open) this.querySelector('iframe').contentDocument.querySelector('button').focus()
+  "`), { initialFocus: "#frame", tabOrder: ["#frame"], timeoutMs: 1000 });
+
+  assert.equal(result.status, 1);
+  assert.equal(result.coverage.status, "partial");
+  assert.deepEqual(result.coverage.uninspectedFrames.map(({ id }) => id), ["frame"]);
+  assert.equal(result.steps.find(({ phase }) => phase === "initial-focus")?.status, "unmeasured");
+  assert.equal(result.coverage.phases.find(({ phase }) => phase === "tab-forward")?.unexecuted, 1);
+  assert.equal(result.coverage.phases.find(({ phase }) => phase === "return-focus")?.unexecuted, 1);
+  assert.deepEqual(result.coverage.dismissal.attemptedKeys, []);
+});
+
+test("reports two CSS selectors for the same tab stop before verifying Tab", (t) => {
+  const result = runExample(t, false, false, undefined, { tabOrder: ["#display-name", "input[autofocus]"] });
+
+  assert.equal(result.status, 1);
+  const last = result.steps.at(-1);
+  assert.equal(last?.phase, "tab-targets");
+  assert.match(last?.detail ?? "", /same element/);
+  assert.equal(result.coverage.phases.find(({ phase }) => phase === "tab-forward")?.unexecuted, 2);
+});
+
+function staticHeadingDialog(escapeOnInitialReverse: boolean) {
+  return `<!doctype html>
+    <button id="open-settings" onclick="modal.hidden=false; heading.focus()">Open</button>
+    <button id="outside">Outside</button>
+    <div id="settings-dialog" role="dialog" aria-modal="true" hidden>
+      <h2 id="heading" tabindex="-1">Settings</h2>
+      <button id="cancel-settings">Cancel</button><button id="done-settings">Done</button>
+    </div>
+    <script>
+      const modal = document.querySelector('#settings-dialog');
+      const opener = document.querySelector('#open-settings');
+      const heading = document.querySelector('#heading');
+      const cancel = document.querySelector('#cancel-settings');
+      const done = document.querySelector('#done-settings');
+      modal.onkeydown = (event) => {
+        if (event.key === 'Escape') { modal.hidden = true; opener.focus(); }
+        if (event.key !== 'Tab') return;
+        event.preventDefault();
+        if (document.activeElement === heading) {
+          if (event.shiftKey && ${escapeOnInitialReverse}) document.querySelector('#outside').focus();
+          (event.shiftKey ? done : cancel).focus();
+        } else {
+          (document.activeElement === cancel ? done : cancel).focus();
+        }
+      };
+    </script>`;
+}
+
+test("starts Shift+Tab from a freshly opened modal and detects a transient focus escape", (t) => {
+  const overrides = { initialFocus: "#heading", tabOrder: ["#cancel-settings", "#done-settings"] };
+  const result = runExample(t, false, false, () => staticHeadingDialog(true), overrides);
+
+  assert.equal(result.status, 1);
+  assert.deepEqual(result.steps.filter(({ phase }) => phase === "initial-focus").map(({ run }) => run), [1, 2]);
+  const failing = result.steps.at(-1);
+  assert.equal(failing?.phase, "tab-backward");
+  assert.equal(failing?.run, 2);
+  assert.equal(failing?.focused?.id, "outside");
+  assert.equal(result.coverage.phases.find(({ phase }) => phase === "tab-forward")?.passed, 3);
+  assert.equal(result.coverage.phases.find(({ phase }) => phase === "tab-backward")?.unexecuted, 2);
+  assert.equal(result.coverage.phases.find(({ phase }) => phase === "close-modal")?.unexecuted, 1);
+
+  const correct = runExample(t, false, false, () => staticHeadingDialog(false), overrides);
+  assert.equal(correct.status, 0);
+  assert.equal(correct.coverage.phases.find(({ phase }) => phase === "tab-backward")?.passed, 3);
+});
+
+test("waits for an asynchronous Tab destination inside the same modal", (t) => {
+  const result = runExample(t, false, false, (html) => html.replace("</script>", `
+    document.querySelector('#settings-dialog').addEventListener('keydown', (event) => {
+      if (event.key !== 'Tab' || event.shiftKey || document.activeElement.id !== 'display-name') return;
+      event.preventDefault();
+      setTimeout(() => document.querySelector('#cancel-settings').focus(), 60);
+    });
+    </script>`), { tabTimeoutMs: 400 });
+
+  assert.equal(result.status, 0);
+  assert.equal(result.steps.find(({ phase }) => phase === "tab-forward")?.focused?.id, "cancel-settings");
+});
+
+test("rejects a different control that inherits the default opener selector", (t) => {
+  const result = runExample(t, false, false, (html) => html.replace("</script>", `
+    document.querySelector('#settings-dialog').addEventListener('close', () => {
+      const replacement = Object.assign(document.createElement('button'), {
+        id:'open-settings', textContent:'Different action'
+      });
+      document.querySelector('#open-settings').replaceWith(replacement);
+      replacement.focus();
+    });
+    </script>`));
+
+  assert.equal(result.status, 1);
+  assert.equal(result.steps.at(-1)?.focused?.label, "Different action");
+  assert.match(result.steps.at(-1)?.detail ?? "", /replacement/);
+});
+
+test("detects focus leaving after a temporary return and supports an explicit alternate target", (t) => {
+  const custom = (html: string) => html.replace("</script>", `
+    document.querySelector('#settings-dialog').addEventListener('close', () => {
+      setTimeout(() => document.querySelector('#unrelated-action').focus(), 150);
+    });
+    </script>`);
+  const result = runExample(t, false, false, custom);
+  assert.equal(result.status, 1);
+  assert.equal(result.steps.at(-1)?.focused?.id, "unrelated-action");
+  assert.match(result.steps.at(-1)?.detail ?? "", /stabilization/);
+
+  const alternate = runExample(t, false, false, custom, { returnFocus: "#unrelated-action" });
+  assert.equal(alternate.status, 0);
+  assert.equal(alternate.steps.at(-1)?.focused?.id, "unrelated-action");
+});
+
+test("reports an already visible modal before pressing Enter", (t) => {
+  const result = runExample(t, false, false, () => staticHeadingDialog(false).replace('aria-modal="true" hidden',
+    'aria-modal="true"'), { initialFocus: "#heading" });
+
+  assert.equal(result.status, 1);
+  const last = result.steps.at(-1);
+  assert.equal(last?.phase, "open-modal");
+  assert.equal(last?.key, undefined);
+  assert.match(last?.detail ?? "", /already open/);
+  assert.equal(result.coverage.phases.find(({ phase }) => phase === "initial-focus")?.unexecuted, 1);
 });

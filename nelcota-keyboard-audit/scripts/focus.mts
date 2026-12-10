@@ -1,6 +1,7 @@
 import type { Page } from "playwright";
 
 export type FocusEvidence = {
+  identity: number;
   tag: string;
   id: string | null;
   label: string;
@@ -9,83 +10,221 @@ export type FocusEvidence = {
   boxShadow: string;
 };
 
-type FocusQuery = { modalSelector: string; expected: string[]; waitForMatch?: boolean };
+type FocusTarget = { selector: string; identity?: number };
 
-function readFocus({ modalSelector, expected, waitForMatch }: FocusQuery) {
-  let focused = document.activeElement;
-  while (focused?.shadowRoot?.activeElement) focused = focused.shadowRoot.activeElement;
+export type FocusCandidate = Pick<FocusEvidence, "identity" | "tag" | "id" | "label"> & {
+  tabIndex: number | null;
+  kind: "frame" | "programmatic-candidate" | "sequential-candidate";
+};
 
-  const roots: (Document | ShadowRoot)[] = [document];
-  for (const root of roots) {
-    for (const element of root.querySelectorAll("*")) {
-      if (element.shadowRoot) roots.push(element.shadowRoot);
+export function createFocusProbe(page: Page, modalSelector: string) {
+  // Keep DOM identities and focus events in the page for the duration of this audit.
+  return page.evaluateHandle((modalSelector) => {
+    const identities = new WeakMap<Element, number>();
+    let nextIdentity = 0;
+    let events: { element: Element; insideModal: boolean; time: number }[] = [];
+    let recording = false;
+
+    function identity(element: Element) {
+      let id = identities.get(element);
+      if (id === undefined) {
+        id = ++nextIdentity;
+        identities.set(element, id);
+      }
+      return id;
     }
-  }
 
-  function uniqueMatch(selector: string) {
-    const matches = roots.flatMap((root) => [...root.querySelectorAll(selector)]);
-    return matches.length === 1 ? matches[0] : undefined;
-  }
-
-  const documentFocused = document.hasFocus();
-  const matchedIndex = documentFocused && focused
-    ? expected.findIndex((selector) => uniqueMatch(selector) === focused)
-    : -1;
-  if (waitForMatch && matchedIndex < 0) return null;
-
-  const modal = uniqueMatch(modalSelector);
-  let insideModal = false;
-  for (let ancestor = focused; modal && ancestor;) {
-    if (ancestor === modal) {
-      insideModal = documentFocused;
-      break;
+    function roots() {
+      const all: (Document | ShadowRoot)[] = [document];
+      for (const root of all) {
+        for (const element of root.querySelectorAll("*")) {
+          if (element.shadowRoot) all.push(element.shadowRoot);
+        }
+      }
+      return all;
     }
-    const root = ancestor.getRootNode();
-    ancestor = ancestor.assignedSlot ?? ancestor.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
-  }
 
-  const inputLabel = focused instanceof HTMLInputElement ? focused.labels?.[0]?.textContent : undefined;
-  const actual: FocusEvidence | null = focused && {
-    tag: focused.localName,
-    id: focused.id || null,
-    label: (focused.getAttribute("aria-label") || inputLabel || focused.textContent || "")
-      .trim().replace(/\s+/g, " ").slice(0, 100),
-    focusVisible: focused.matches(":focus-visible"),
-    outline: getComputedStyle(focused).outline,
-    boxShadow: getComputedStyle(focused).boxShadow,
-  };
+    function resolve(selector: string, searchRoots = roots()) {
+      return searchRoots.flatMap((root) => [...root.querySelectorAll(selector)]);
+    }
 
-  return {
-    actual,
-    matchesExpected: matchedIndex >= 0,
-    matchedIndex,
-    insideModal,
-    browserBoundary: !documentFocused && focused !== null &&
-      (focused === document.body || focused === document.documentElement),
-    nativeModal: modal?.matches("dialog:modal") ?? false,
-  };
-}
+    function parent(element: Element) {
+      const root = element.getRootNode();
+      return element.assignedSlot ?? element.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+    }
 
-export async function inspectFocus(page: Page, modalSelector: string, expected: string | string[] = []) {
-  const result = await page.evaluate(readFocus, {
-    modalSelector, expected: typeof expected === "string" ? [expected] : expected,
-  });
-  if (!result) throw new Error("Focus could not be inspected");
-  return result;
-}
+    function contains(modal: Element | undefined, focused: Element) {
+      for (let ancestor: Element | null = focused; modal && ancestor; ancestor = parent(ancestor)) {
+        if (ancestor === modal) return true;
+      }
+      return false;
+    }
 
-export async function waitForFocus(page: Page, modalSelector: string, selector: string, timeout: number): Promise<void> {
-  try {
-    const result = await page.waitForFunction(readFocus,
-      { modalSelector, expected: [selector], waitForMatch: true }, { timeout });
-    await result.dispose();
-  } catch (error) {
-    if (!(error instanceof Error) || error.name !== "TimeoutError") throw error;
-  }
-}
+    function active() {
+      let focused = document.activeElement;
+      while (focused?.shadowRoot?.activeElement) focused = focused.shadowRoot.activeElement;
+      return focused;
+    }
 
-export function settleFocus(page: Page): Promise<void> {
-  return page.evaluate(() => new Promise<void>((resolve) => {
-    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-  }));
+    function evidence(element: Element): FocusEvidence {
+      const labels = element instanceof HTMLInputElement ? element.labels?.[0]?.textContent : undefined;
+      const style = getComputedStyle(element);
+      return {
+        identity: identity(element),
+        tag: element.localName,
+        id: element.id || null,
+        label: (element.getAttribute("aria-label") || element.getAttribute("title") || labels ||
+          element.textContent || "").trim().replace(/\s+/g, " ").slice(0, 100),
+        focusVisible: element.matches(":focus-visible"),
+        outline: style.outline,
+        boxShadow: style.boxShadow,
+      };
+    }
+
+    function onFocus(event: FocusEvent) {
+      const focused = event.composedPath()[0];
+      if (!recording || !(focused instanceof Element)) return;
+      const [modal] = resolve(modalSelector);
+      events.push({ element: focused, insideModal: contains(modal, focused), time: performance.now() });
+    }
+
+    document.addEventListener("focusin", onFocus, true);
+
+    function inspect(target?: FocusTarget) {
+      const searchRoots = roots();
+      const matches = resolve(modalSelector, searchRoots);
+      const modal = matches.length === 1 ? matches[0] : undefined;
+      const focused = active();
+      const documentFocused = document.hasFocus();
+      const targets = target && resolve(target.selector, searchRoots);
+      const selected = targets?.length === 1 && targets[0];
+      const pinnedMatch = focused && target?.identity !== undefined && identity(focused) === target.identity;
+      const selectedMatch = selected && selected === focused;
+      const nativeModal = modal?.matches("dialog:modal") ?? false;
+      const modalVisible = Boolean(modal && modal.checkVisibility({ visibilityProperty: true }) &&
+        modal.getClientRects().length);
+      return {
+        actual: focused ? evidence(focused) : null,
+        matchesExpected: Boolean(documentFocused &&
+          (target?.identity === undefined ? selectedMatch : pinnedMatch)),
+        targetReplaced: Boolean(target?.identity !== undefined && selectedMatch && !pinnedMatch),
+        targetMatches: targets?.length ?? 0,
+        insideModal: Boolean(documentFocused && focused && contains(modal, focused)),
+        frameFocused: focused instanceof HTMLIFrameElement || focused?.localName === "frame",
+        browserBoundary: !documentFocused && (focused === document.body || focused === document.documentElement),
+        documentFocused,
+        modalMatches: matches.length,
+        modalVisible,
+        nativeDialog: modal instanceof HTMLDialogElement,
+        nativeDialogOpen: modal instanceof HTMLDialogElement && modal.open,
+        nativeModal,
+      };
+    }
+
+    function scan(selectors: string[]) {
+      const searchRoots = roots();
+      const [modal] = resolve(modalSelector, searchRoots);
+      const targets = selectors.map((selector) => {
+        const matches = resolve(selector, searchRoots);
+        const element = matches.length === 1 ? matches[0] : undefined;
+        return { selector, matches: matches.length, identity: element ? identity(element) : null,
+          insideModal: Boolean(element && contains(modal, element)) };
+      });
+      const candidates: FocusCandidate[] = [];
+      const candidateSelector = 'a[href],area[href],button,input:not([type="hidden"]),select,textarea,summary,' +
+        'iframe,frame,[tabindex],[contenteditable]:not([contenteditable="false"]),audio[controls],video[controls]';
+
+      function visit(container: Element | ShadowRoot) {
+        const assigned = container instanceof HTMLSlotElement ? container.assignedNodes() : [];
+        const children = assigned.length ? assigned.filter((node): node is Element => node instanceof Element) :
+          [...(container instanceof Element && container.shadowRoot ? container.shadowRoot.children : container.children)];
+        for (const element of children) {
+          if (element.hasAttribute("inert")) continue;
+          const frame = element.matches("iframe,frame");
+          if (element.matches(candidateSelector) && !element.matches(":disabled") &&
+              element.checkVisibility({ visibilityProperty: true })) {
+            const tabIndex = element instanceof HTMLElement || element instanceof SVGElement ? element.tabIndex : null;
+            const { tag, id, label } = evidence(element);
+            candidates.push({
+              identity: identity(element), tag, id, label, tabIndex,
+              kind: frame ? "frame" : typeof tabIndex === "number" && tabIndex < 0 ?
+                "programmatic-candidate" : "sequential-candidate",
+            });
+          }
+          if (!frame) visit(element);
+        }
+      }
+
+      if (modal) visit(modal);
+      return { targets, candidates };
+    }
+
+    async function sampleUntil<T>(read: () => T, finished: (sample: T) => boolean, timeout: number): Promise<T> {
+      const deadline = performance.now() + timeout;
+      let sample = read();
+      while (!finished(sample) && performance.now() < deadline) {
+        await new Promise<void>((done) => setTimeout(done, 10));
+        sample = read();
+      }
+      return sample;
+    }
+
+    return {
+      inspect, scan,
+      startRecording() {
+        events = [];
+        recording = true;
+      },
+      dispose() {
+        document.removeEventListener("focusin", onFocus, true);
+      },
+      waitForModal(open: boolean, timeout: number) {
+        return sampleUntil(() => inspect(), (state) => open
+          ? state.modalVisible && (!state.nativeDialog || state.nativeModal)
+          : state.modalMatches < 2 && !state.modalVisible && !state.nativeDialogOpen, timeout);
+      },
+      waitForInitial(selector: string, timeout: number) {
+        return sampleUntil(() => inspect({ selector }),
+          (state) => state.frameFocused || (state.matchesExpected && state.insideModal), timeout);
+      },
+      async waitForTab(target: FocusTarget, timeout: number) {
+        function read() {
+          const state = inspect(target);
+          const escaped = events.find(({ insideModal }) => !insideModal);
+          const frame = events.find(({ element }) => element.matches("iframe,frame"));
+          return { ...state, escaped: escaped ? evidence(escaped.element) : null,
+            frameFocused: state.frameFocused || Boolean(frame) };
+        }
+        const result = await sampleUntil(read, (state) => Boolean(state.escaped || state.frameFocused ||
+          state.browserBoundary || state.targetReplaced || !state.modalVisible || state.matchesExpected), timeout);
+        recording = false;
+        return result;
+      },
+      async waitForReturn(target: FocusTarget, timeout: number, stableMs: number) {
+        const expected = (element: Element) => target.identity === undefined
+          ? element.matches(target.selector)
+          : identity(element) === target.identity;
+        const landed = await sampleUntil(() => inspect(target),
+          (state) => state.frameFocused || state.targetReplaced ||
+            (state.matchesExpected && !state.insideModal), timeout);
+        const first = events.find(({ element, insideModal }) => !insideModal && expected(element));
+        const stableFrom = first?.time ?? performance.now();
+        function read() {
+          const state = inspect(target);
+          const moved = events.find(({ element, time }) => time >= stableFrom && !expected(element));
+          return {
+            ...state,
+            moved: moved ? evidence(moved.element) : null,
+            stable: state.matchesExpected && !state.insideModal && !state.frameFocused &&
+              !state.modalVisible && !moved && performance.now() - stableFrom >= stableMs,
+          };
+        }
+        const result = landed.matchesExpected && !landed.frameFocused
+          ? await sampleUntil(read, (state) => state.stable || !state.matchesExpected || Boolean(state.moved), stableMs)
+          : read();
+        recording = false;
+        return result;
+      },
+    };
+  }, modalSelector);
 }

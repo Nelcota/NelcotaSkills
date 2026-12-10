@@ -1,13 +1,15 @@
 import { join } from "node:path";
-import type { Locator, Page } from "playwright";
-import { inspectFocus, settleFocus, waitForFocus } from "./focus.mts";
-import type { FocusEvidence } from "./focus.mts";
+import type { Page } from "playwright";
+import { createFocusProbe } from "./focus.mts";
+import type { FocusCandidate, FocusEvidence } from "./focus.mts";
 import type { ModalPlan } from "./plan.mts";
 
-type Phase = "reach-opener" | "open-modal" | "initial-focus" | "tab-forward" | "tab-backward" |
-  "close-modal" | "return-focus";
-type Status = "passed" | "failed" | "observed";
+const phases = ["reach-opener", "open-modal", "initial-focus", "tab-targets", "tab-forward", "tab-backward",
+  "close-modal", "return-focus"] as const;
+type Phase = typeof phases[number];
+type Status = "passed" | "failed" | "observed" | "unmeasured";
 type Step = {
+  run: number;
   phase: Phase;
   status: Status;
   expected: string;
@@ -15,22 +17,9 @@ type Step = {
   insideModal: boolean;
   key?: string;
   detail?: string;
+  browserBoundary?: true;
   screenshot?: string;
 };
-
-async function waitForDialog(
-  dialog: Locator,
-  state: "visible" | "hidden",
-  timeout: number,
-): Promise<boolean> {
-  try {
-    await dialog.waitFor({ state, timeout });
-    return true;
-  } catch (error) {
-    if (!(error instanceof Error) || error.name !== "TimeoutError") throw error;
-    return false;
-  }
-}
 
 export async function auditModal(
   page: Page,
@@ -38,141 +27,235 @@ export async function auditModal(
   { outDir, captureFocus }: { outDir: string; captureFocus: boolean },
 ) {
   const steps: Step[] = [];
+  const inventories: { run: number; candidates: FocusCandidate[] }[] = [];
+  const planned: Record<Phase, number> = {
+    "reach-opener": 1, "open-modal": 1, "initial-focus": 1, "tab-targets": 1,
+    "tab-forward": plan.tabOrder.length, "tab-backward": plan.tabOrder.length,
+    "close-modal": 1, "return-focus": 1,
+  };
+  const url = page.url();
   const selectors = [plan.opener, plan.modal, plan.initialFocus, ...plan.tabOrder, plan.returnFocus];
-
   await page.evaluate((selectors) => {
-    for (const selector of selectors) {
-      document.querySelector(selector);
-    }
+    for (const selector of selectors) document.querySelector(selector);
   }, selectors);
 
-  async function record(step: Step) {
-    if (step.status === "failed" || (captureFocus && step.status !== "observed")) {
-      const screenshot = join(outDir, `${steps.length + 1}-${step.phase}-${step.status}.png`);
-      await page.screenshot({ path: screenshot });
-      step.screenshot = screenshot;
-    }
+  async function runCycle(page: Page, run: 1 | 2): Promise<"done" | "reopen"> {
+    const probe = await createFocusProbe(page, plan.modal);
+    const record = async (step: Omit<Step, "run">) => {
+      if (step.status === "failed" || step.status === "unmeasured" ||
+          (captureFocus && step.status === "passed")) {
+        const screenshot = join(outDir, `${steps.length + 1}-${step.phase}-${step.status}.png`);
+        await page.screenshot({ path: screenshot });
+        step.screenshot = screenshot;
+      }
+      steps.push({ ...step, run });
+    };
+    const focus = (selector?: string) => probe.evaluate((probe, selector) =>
+      probe.inspect(selector === undefined ? undefined : { selector }), selector);
 
-    steps.push(step);
-  }
+    try {
+      let opener = await focus(plan.opener);
+      if (opener.matchesExpected && !opener.frameFocused) {
+        await record({ phase: "reach-opener", status: "passed", expected: plan.opener,
+          focused: opener.actual, insideModal: opener.insideModal });
+      } else {
+        for (let index = 0; index < plan.maxOpenerTabs; index++) {
+          await page.keyboard.press("Tab");
+          opener = await focus(plan.opener);
+          let status: Status = "observed";
+          if (opener.matchesExpected) status = opener.frameFocused ? "unmeasured" : "passed";
+          else if (index === plan.maxOpenerTabs - 1) status = "failed";
+          await record({ phase: "reach-opener", key: "Tab", status, expected: plan.opener,
+            focused: opener.actual, insideModal: opener.insideModal,
+            ...(status === "failed" && { detail: "The opener did not receive focus within the Tab limit." }),
+            ...(status === "unmeasured" && { detail: "The opener's focus is inside a frame." }),
+          });
+          if (status !== "observed") break;
+        }
+      }
+      if (!opener.matchesExpected || opener.frameFocused || !opener.actual) return "done";
+      const openerIdentity = opener.actual.identity;
 
-  const focus = (expected?: string) => inspectFocus(page, plan.modal, expected);
-  const dialog = page.locator(plan.modal);
-
-  let opener = await focus(plan.opener);
-
-  if (opener.matchesExpected) {
-    await record({ phase: "reach-opener", status: "passed", expected: plan.opener,
-      focused: opener.actual, insideModal: opener.insideModal });
-  }
-
-  for (let index = 0; index < plan.maxOpenerTabs && !opener.matchesExpected; index++) {
-    await page.keyboard.press("Tab");
-    opener = await focus(plan.opener);
-    let status: Status = "observed";
-
-    if (opener.matchesExpected) status = "passed";
-    if (!opener.matchesExpected && index === plan.maxOpenerTabs - 1) status = "failed";
-
-    await record({
-      phase: "reach-opener", key: "Tab", status, expected: plan.opener,
-      focused: opener.actual, insideModal: opener.insideModal,
-      ...(status === "failed" && { detail: "The opener did not receive focus within the Tab limit." }),
-    });
-  }
-
-  if (!opener.matchesExpected) return { passed: false, steps };
-
-  await page.keyboard.press("Enter");
-  const opened = await waitForDialog(dialog, "visible", plan.timeoutMs);
-  await settleFocus(page);
-  const openingFocus = await focus();
-  await record({
-    phase: "open-modal", key: "Enter", status: opened ? "passed" : "failed", expected: plan.modal,
-    focused: openingFocus.actual, insideModal: openingFocus.insideModal,
-    ...(!opened && { detail: "The modal did not become visible." }),
-  });
-
-  if (!opened) return { passed: false, steps };
-
-  await waitForFocus(page, plan.modal, plan.initialFocus, plan.timeoutMs);
-  const initial = await focus(plan.initialFocus);
-  const correctInitialFocus = initial.matchesExpected && initial.insideModal;
-  await record({
-    phase: "initial-focus", status: correctInitialFocus ? "passed" : "failed",
-    expected: plan.initialFocus, focused: initial.actual, insideModal: initial.insideModal,
-    ...(!correctInitialFocus && { detail: "Focus did not land on the expected element inside the modal." }),
-  });
-
-  if (!correctInitialFocus) return { passed: false, steps };
-
-  const order = plan.tabOrder;
-  const { matchedIndex: start } = await inspectFocus(page, plan.modal, order);
-
-  async function tabTo(key: "Tab" | "Shift+Tab", phase: "tab-forward" | "tab-backward", expected: string) {
-    await page.keyboard.press(key);
-    let destination = await focus(expected);
-
-    // A native Chromium dialog can visit browser UI at the end of its tab sequence.
-    if (destination.nativeModal && destination.browserBoundary) {
-      await record({
-        phase, key, status: "observed", expected, focused: destination.actual, insideModal: false,
-        detail: "Focus entered browser UI. Pressing the same key once checks where it returns.",
+      const before = await focus();
+      if (before.modalVisible || before.nativeDialogOpen || before.modalMatches > 1) {
+        await record({ phase: "open-modal", status: "failed", expected: plan.modal,
+          focused: before.actual, insideModal: before.insideModal,
+          detail: before.modalMatches > 1 ? "The modal selector is ambiguous before Enter." :
+            "The modal was already open before Enter.",
+        });
+        return "done";
+      }
+      await page.keyboard.press("Enter");
+      const opening = await probe.evaluate((probe, timeout) => probe.waitForModal(true, timeout), plan.timeoutMs);
+      const opened = opening.modalVisible && (!opening.nativeDialog || opening.nativeModal);
+      await record({ phase: "open-modal", key: "Enter", status: opened ? "passed" : "failed", expected: plan.modal,
+        focused: opening.actual, insideModal: opening.insideModal,
+        ...(!opened && { detail: "Enter did not open a unique visible modal." }),
       });
-      await page.keyboard.press(key);
-      destination = await focus(expected);
+      if (!opened) return "done";
+
+      const initial = await probe.evaluate((probe, { selector, timeout }) => probe.waitForInitial(selector, timeout),
+        { selector: plan.initialFocus, timeout: plan.timeoutMs });
+      const inventory = await probe.evaluate((probe, selectors) => probe.scan(selectors), plan.tabOrder);
+      inventories.push({ run, candidates: inventory.candidates });
+      const correctInitial = initial.matchesExpected && initial.insideModal && !initial.frameFocused;
+      await record({ phase: "initial-focus", status: correctInitial ? "passed" : initial.frameFocused ? "unmeasured" : "failed",
+        expected: plan.initialFocus, focused: initial.actual, insideModal: initial.insideModal,
+        ...(initial.frameFocused && { detail: "The initial focus is inside an uninspected frame." }),
+        ...(!correctInitial && !initial.frameFocused &&
+          { detail: "Focus did not land on the expected element inside the modal." }),
+      });
+      if (!correctInitial) return "done";
+
+      const identities = new Set<number>();
+      for (const target of inventory.targets) {
+        const { selector, matches, identity } = target;
+        const problem = matches !== 1 || identity === null ? `The selector matched ${matches} elements.` :
+          !target.insideModal ? "The expected tab stop is outside the modal." :
+          identities.has(identity) ? "Two tab-order selectors refer to the same element." : undefined;
+        if (problem !== undefined) {
+          await record({ phase: "tab-targets", status: "failed", expected: selector, focused: initial.actual,
+            insideModal: initial.insideModal, detail: problem });
+          return "done";
+        }
+        if (identity !== null) identities.add(identity);
+      }
+      await record({ phase: "tab-targets", status: "passed", expected: plan.tabOrder.join(", "),
+        focused: initial.actual, insideModal: initial.insideModal });
+
+      const order = inventory.targets;
+      const start = order.findIndex(({ identity }) => identity === initial.actual?.identity);
+      const staticStart = start < 0;
+      if (run === 1 && staticStart) {
+        planned["tab-forward"]++;
+        planned["tab-backward"]++;
+        planned["reach-opener"]++;
+        planned["open-modal"]++;
+        planned["initial-focus"]++;
+        planned["tab-targets"]++;
+      }
+
+      async function cycle(key: "Tab" | "Shift+Tab") {
+        const forward = key === "Tab";
+        const phase = forward ? "tab-forward" : "tab-backward";
+        let current = staticStart && !forward ? 0 : start;
+        for (let count = 0; count < order.length + Number(staticStart); count++) {
+          current = (current + (forward ? 1 : order.length - 1)) % order.length;
+          const target = order[current];
+          if (!target || target.identity === null) throw new Error("Missing verified tab target");
+          const expected = { selector: target.selector, identity: target.identity };
+          const press = async () => {
+            await probe.evaluate((probe) => probe.startRecording());
+            await page.keyboard.press(key);
+            return probe.evaluate((probe, { expected, timeout }) => probe.waitForTab(expected, timeout),
+              { expected, timeout: plan.tabTimeoutMs });
+          };
+          let destination = await press();
+
+          const wrap = current === (forward ? 0 : order.length - 1);
+          if (wrap && destination.nativeModal && destination.browserBoundary &&
+              !destination.escaped && !destination.frameFocused) {
+            await record({ phase, key, status: "observed", expected: target.selector, focused: destination.actual,
+              insideModal: false, browserBoundary: true,
+              detail: "Focus entered browser UI at the native dialog boundary. Repeating the key checks re-entry.",
+            });
+            destination = await press();
+          }
+
+          const status = destination.escaped ? "failed" : destination.frameFocused ? "unmeasured" :
+            destination.matchesExpected && destination.insideModal && destination.modalVisible ? "passed" : "failed";
+          const detail = destination.escaped ? "Focus left the modal during the key transition." :
+            destination.frameFocused ? "Focus entered an uninspected frame." :
+            destination.targetReplaced ? "The expected tab stop was replaced during the cycle." :
+            !destination.insideModal ? "Focus left the modal." :
+            !destination.modalVisible ? "The modal closed during Tab navigation." :
+            "Focus landed on a different element inside the modal.";
+          await record({ phase, key, status, expected: target.selector,
+            focused: destination.escaped ?? destination.actual, insideModal: !destination.escaped && destination.insideModal,
+            ...(destination.browserBoundary && { browserBoundary: true }),
+            ...(status !== "passed" && { detail }),
+          });
+          if (status !== "passed") return false;
+        }
+        return true;
+      }
+
+      if (run === 1 && !await cycle("Tab")) return "done";
+      if (run === 1 && staticStart) return "reopen";
+      if (!await cycle("Shift+Tab")) return "done";
+
+      await probe.evaluate((probe) => probe.startRecording());
+      await page.keyboard.press("Escape");
+      const closing = await probe.evaluate((probe, timeout) => probe.waitForModal(false, timeout), plan.timeoutMs);
+      const closed = closing.modalMatches < 2 && !closing.modalVisible && !closing.nativeDialogOpen;
+      await record({ phase: "close-modal", key: "Escape", status: closed ? "passed" : "failed", expected: plan.modal,
+        focused: closing.actual, insideModal: closing.insideModal,
+        ...(!closed && { detail: "Escape did not close the modal." }),
+      });
+      if (!closed) return "done";
+
+      const returnTarget = { selector: plan.returnFocus, ...(plan.returnToOpener && { identity: openerIdentity }) };
+      const returned = await probe.evaluate((probe, options) =>
+        probe.waitForReturn(options.target, options.timeout, options.stableMs),
+      { target: returnTarget, timeout: plan.timeoutMs, stableMs: plan.returnFocusStableMs });
+      const stable = returned.stable && !returned.frameFocused;
+      const detail = returned.frameFocused ? "The return focus is inside an uninspected frame." :
+        returned.targetReplaced ? "The return selector matched a replacement for the original opener." :
+        returned.moved ? "Focus left the return target during the stabilization window." :
+        "Focus did not stabilize on the expected target outside the closed modal.";
+      await record({ phase: "return-focus", status: stable ? "passed" : returned.frameFocused ? "unmeasured" : "failed",
+        expected: plan.returnFocus, focused: returned.moved ?? returned.actual, insideModal: returned.insideModal,
+        ...(!stable && { detail }),
+      });
+      return "done";
+    } finally {
+      await probe.evaluate((probe) => probe.dispose());
+      await probe.dispose();
     }
-
-    const passed = destination.matchesExpected && destination.insideModal;
-    let detail = "Focus landed on a different element inside the modal.";
-    if (!destination.insideModal) detail = "Focus left the modal.";
-
-    await record({
-      phase, key, status: passed ? "passed" : "failed", expected,
-      focused: destination.actual, insideModal: destination.insideModal,
-      ...(!passed && { detail }),
-    });
-
-    return passed;
   }
 
-  let current = start;
-
-  for (let count = 0; count < order.length + Number(start < 0); count++) {
-    current = (current + 1) % order.length;
-    const expected = order[current];
-    if (!expected) throw new Error("Missing forward Tab target");
-
-    if (!await tabTo("Tab", "tab-forward", expected)) return { passed: false, steps };
+  if (await runCycle(page, 1) === "reopen") {
+    const reopened = await page.context().newPage();
+    try {
+      await reopened.goto(url, { waitUntil: "load", timeout: 30_000 });
+      await runCycle(reopened, 2);
+    } finally {
+      await reopened.close();
+    }
   }
 
-  for (let count = 0; count < order.length; count++) {
-    current = (current + order.length - 1) % order.length;
-    const expected = order[current];
-    if (!expected) throw new Error("Missing backward Tab target");
-
-    if (!await tabTo("Shift+Tab", "tab-backward", expected)) return { passed: false, steps };
-  }
-
-  await page.keyboard.press("Escape");
-  const closed = await waitForDialog(dialog, "hidden", plan.timeoutMs);
-  await settleFocus(page);
-  const closingFocus = await focus();
-  await record({
-    phase: "close-modal", key: "Escape", status: closed ? "passed" : "failed", expected: plan.modal,
-    focused: closingFocus.actual, insideModal: closingFocus.insideModal,
-    ...(!closed && { detail: "The modal stayed open after Escape." }),
+  const phaseCoverage = phases.map((phase) => {
+    const measured = steps.filter((step) => step.phase === phase);
+    const count = (status: Status) => measured.filter((step) => step.status === status).length;
+    const passed = count("passed");
+    const failed = count("failed");
+    const unmeasured = count("unmeasured");
+    const unexecuted = Math.max(0, planned[phase] - passed - failed - unmeasured);
+    return { phase, planned: planned[phase], passed, failed, unmeasured, unexecuted, observations: count("observed") };
   });
-
-  if (!closed) return { passed: false, steps };
-
-  await waitForFocus(page, plan.modal, plan.returnFocus, plan.timeoutMs);
-  const returned = await focus(plan.returnFocus);
-  await record({
-    phase: "return-focus", status: returned.matchesExpected ? "passed" : "failed",
-    expected: plan.returnFocus, focused: returned.actual, insideModal: returned.insideModal,
-    ...(!returned.matchesExpected && { detail: "Focus did not return to the expected target." }),
-  });
-
-  return { passed: returned.matchesExpected, steps };
+  const passed = phaseCoverage.every((phase) => !phase.failed && !phase.unmeasured && !phase.unexecuted);
+  const uninspectedFrames = inventories.flatMap(({ run, candidates }) =>
+    candidates.filter(({ kind }) => kind === "frame").map((frame) => ({ run, ...frame })));
+  return {
+    passed, steps,
+    coverage: {
+      status: steps.some(({ status }) => status === "failed") ? "failed" :
+        passed && !uninspectedFrames.length ? "measured" : "partial",
+      phases: phaseCoverage,
+      dismissal: {
+        plannedKeys: ["Escape"],
+        attemptedKeys: steps.filter(({ phase }) => phase === "close-modal").map(({ key }) => key),
+      },
+      browserBoundaryObservations: steps.filter(({ browserBoundary }) => browserBoundary).length,
+      uninspectedFrames,
+      inventories: inventories.map(({ run, candidates }) => ({
+        run,
+        candidates: candidates.map((candidate) => ({
+          ...candidate,
+          observed: steps.some((step) => step.run === run && step.insideModal &&
+            step.focused?.identity === candidate.identity),
+        })),
+      })),
+    },
+  };
 }
