@@ -1,6 +1,6 @@
 # Enforce readability with Oxlint
 
-Use the target project's Oxlint version and merge the example into its existing configuration. Preserve its plugins, overrides, and lint scripts. Scope rules to the JSX or TypeScript files that use the convention. Apply the formatter first when checking candidate boundaries.
+Use the target project's Oxlint version and merge the example into its existing configuration. Check its local plugins and effective overrides first. Reuse rules already providing the requested behavior. Preserve existing plugins, overrides, and lint scripts, including type-aware checks. Scope rules to the JSX or TypeScript files that use the convention. Apply the formatter first when checking candidate boundaries.
 
 ## JSX sibling groups
 
@@ -27,7 +27,7 @@ The rule fixes a single line break between configured siblings by inserting a bl
 
 ## Statement boundaries
 
-If the project also wants to enforce a blank line before multiline returns, add `@stylistic/eslint-plugin` as a development dependency and register it in `jsPlugins`. For example, add this rule to the relevant override.
+If the project also wants to enforce a blank line before multiline returns, reuse its existing `@stylistic/padding-line-between-statements` rule when applicable. If the project has no matching rule, register `@stylistic/eslint-plugin` in `jsPlugins`, adding the development dependency only if it is missing. For example, add this rule to the relevant override.
 
 ```json
 {
@@ -38,6 +38,6 @@ If the project also wants to enforce a blank line before multiline returns, add 
 }
 ```
 
-Use the same mechanism for established syntactic boundaries between statements. Keep distinctions that depend on meaning, such as related hooks and calculations, in readability review. A general JSX newline rule would also split siblings that form one group.
+Add entries to an existing statement rule without dropping its options. When multiple options match, the last match takes precedence. The JSX rule covers different boundaries from `@stylistic/padded-blocks` and statement padding. Keep their settings aligned with the project style. Distinctions that depend on meaning, such as related hooks and calculations, belong in readability review. A general JSX newline rule would also split siblings that form one group.
 
 Check one correctly grouped example, including siblings that should stay together, and one missing blank line that should produce a diagnostic. Apply the scoped fix, run the project's formatter, and confirm that another lint pass has no findings from the new rule. If the formatter removes the fix, leave that spacing to the formatter. If the target Oxlint version lacks JS plugin support, report the verified capability and leave its working lint configuration in place.
