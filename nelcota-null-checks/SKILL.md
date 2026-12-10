@@ -9,7 +9,7 @@ Read the field's types, schema, and callers to establish which values it accepts
 
 ## Return early from validation guards
 
-Return as soon as a check determines the outcome. Handle missing values first, narrow the type before using it, and validate the parsed number before comparing bounds. Group checks that express the same rule and return the successful result at the end. When refactoring existing validation, preserve which result or error takes precedence.
+Return as soon as a check determines the outcome. Handle missing values first and narrow the type before using it. Validate numeric input before comparing bounds, using its exact representation when the contract requires it. Group checks that express the same rule and return the successful result at the end. When refactoring existing validation, preserve which result or error takes precedence.
 
 ## Missing and empty values
 
@@ -23,13 +23,13 @@ Return as soon as a check determines the outcome. Handle missing values first, n
 | Empty array or collection | `.length === 0` for arrays and `.size === 0` for `Map` and `Set`, after establishing the type |
 | Plain record with no own enumerable string keys | `Object.keys(value).length === 0` after establishing that the value is a plain record |
 
-Use truthiness when the rule genuinely groups every falsy value. A guard like `!value` also matches `0`, `false`, `""`, and `NaN`. Use `??` for a fallback that preserves existing `0`, `false`, and `""`. When an omitted property and an explicitly supplied `undefined` have different meanings, check property presence with `Object.hasOwn` or the project's equivalent before checking its value.
+Use truthiness when the rule genuinely groups every falsy value. A guard like `!value` also matches `0`, `false`, `""`, and `NaN`. Use `??` for a fallback that preserves existing `0`, `false`, and `""`. When an omitted property and an explicitly supplied `undefined` have different meanings, narrow the input to a non-null object first. Then check property presence with `Object.hasOwn` or the project's equivalent before checking its value.
 
 ## Numbers and bounds
 
 - Use `Number.isNaN(value)` to detect `NaN` specifically. For a field that requires a finite number, use `typeof value === "number" && Number.isFinite(value)`. Add `Number.isInteger` or `Number.isSafeInteger` when the field requires that guarantee.
-- Check numeric type and validity before comparing bounds. Both comparisons in `value < min || value > max` evaluate to `false` for `NaN`, so that guard alone accepts it. When bounds also come from runtime input, validate them and check that they define a valid interval.
-- Parse strings only when the field accepts numeric text. Check for blanks first because `Number("")` and `Number(" ")` both return `0`. Validate the accepted format when details such as decimal separators, exponents, or trailing characters matter, then check the parsed number.
+- Check numeric type and validity before comparing bounds. Both comparisons in `value < min || value > max` evaluate to `false` for `NaN`, so that guard alone accepts it. When bounds come from runtime input, validate both and reject inverted bounds before checking the value. Equal endpoints allow a single value when both ends are inclusive. An exclusive endpoint makes that interval empty.
+- Parse strings only when the field accepts numeric text. Check for blanks first because `Number("")` and `Number(" ")` both return `0`. Validate the whole string against the accepted format before converting it. A prefix parser such as `Number.parseFloat("12px")` returns `12` even when the field requires a unitless value.
 - When a bound applies to the exact decimal input, compare it before converting the full value to `number`. Use integer units for a fixed decimal scale or the project's decimal validator for more general comparisons. Check representability when the returned type is `number`.
 
 | Accepted values | Acceptance check | Rejection check after number validation |
@@ -38,6 +38,8 @@ Use truthiness when the rule genuinely groups every falsy value. A guard like `!
 | At least `min` | `value >= min` | `value < min` |
 | Strictly less than `max` | `value < max` | `value >= max` |
 | At most `max` | `value <= max` | `value > max` |
+
+A finite or range check also rejects some numbers. If you extract one into a helper, keep its result `boolean` or return a validation result. A `value is number` predicate would incorrectly exclude all numbers from the false branch.
 
 ## Optional quantity update
 
