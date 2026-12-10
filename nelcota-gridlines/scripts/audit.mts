@@ -16,6 +16,7 @@
 //   SPACING        JSON array of optional spacing rules (selector, row, column)
 //   TAG            suffix for the output file names
 import { createRequire } from "node:module";
+import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -62,10 +63,20 @@ if (colorScheme !== "light" && colorScheme !== "dark" && colorScheme !== "no-pre
   throw new Error("SCHEME must be light, dark or no-preference");
 }
 
-const { protocol, pathname } = new URL(url);
-const target = protocol === "file:" ? (pathname.split("/").pop() ?? "") : pathname;
-const targetSlug = target.replace(/\W+/g, "-").replace(/^-|-$/g, "") || "root";
-const tag = process.env.TAG ? `-${process.env.TAG}` : "";
+function outputPart(label: string, identity: string, max: number, alwaysHash = false): string {
+  const safe = label.replace(/[^a-z0-9_-]+/gi, "-").replace(/^-+|-+$/g, "") || "root";
+  if (!alwaysHash && safe.length <= max) return safe;
+  const hash = createHash("sha256").update(identity).digest("hex").slice(0, 12);
+  return `${safe.slice(0, max - hash.length - 1).replace(/-+$/g, "")}-${hash}`;
+}
+
+const parsedUrl = new URL(url);
+const { protocol, pathname } = parsedUrl;
+const target = protocol === "data:" ? "inline" : protocol === "file:" ? (pathname.split("/").pop() ?? "") : pathname;
+const targetSlug = outputPart(target, parsedUrl.href, 40,
+  protocol !== "file:" || Boolean(parsedUrl.search || parsedUrl.hash));
+const rawTag = process.env.TAG;
+const tag = rawTag ? `-${outputPart(rawTag, rawTag, 24, !/^[a-z0-9_-]+$/i.test(rawTag))}` : "";
 
 let prep: ((page: Page) => unknown) | undefined;
 
@@ -116,7 +127,7 @@ async function captureViewport(
 }
 
 function printSummary(audit: GridlinesAudit, screenshot: string) {
-  const formatPixels = (value: number | undefined) => (value === undefined ? "-" : `${value}px`);
+  const formatPixels = (value: number | undefined) => (value === undefined ? "-" : `${Number(value.toFixed(2))}px`);
 
   for (const report of audit.reports) {
     const { lead, box, iconCentre, label, trailing, trailCentre } = report.lines;
@@ -128,12 +139,12 @@ function printSummary(audit: GridlinesAudit, screenshot: string) {
 
     for (const outlier of report.outliers) {
       const { y, edge, px, line, item } = outlier;
-      console.log(`   MISS y${y} ${edge}: ${px}px vs ${line}px  ${item}`);
+      console.log(`   MISS y${y} ${edge}: ${formatPixels(px)} vs ${formatPixels(line)}  ${item}`);
     }
 
     for (const check of report.measurements) {
       if (!("axis" in check) || !check.miss) continue;
-      console.log("   MISS " + check.location + ": " + check.measuredPx + "px vs " + check.expectedPx + "px");
+      console.log(`   MISS ${check.location}: ${formatPixels(check.measuredPx)} vs ${formatPixels(check.expectedPx)}`);
     }
 
     if (!report.spacing) continue;
@@ -144,7 +155,7 @@ function printSummary(audit: GridlinesAudit, screenshot: string) {
     );
 
     for (const gap of gaps.filter(({ miss }) => miss)) {
-      console.log(`   MISS ${gap.axis} gap: ${gap.px}px vs ${gap.expected}px  ${gap.from} → ${gap.to}`);
+      console.log(`   MISS ${gap.axis} gap: ${formatPixels(gap.px)} vs ${formatPixels(gap.expected)}  ${gap.from} → ${gap.to}`);
     }
   }
   console.log(`\ncapture: ${screenshot}`);
@@ -155,14 +166,15 @@ function printSummary(audit: GridlinesAudit, screenshot: string) {
       gaps: totals.gaps + (spacing?.gaps.length ?? 0),
       references: totals.references + measurements.filter((check) => "axis" in check).length,
       deviations: totals.deviations + measurements.filter(({ miss }) => miss).length,
+      checks: totals.checks + measurements.length,
     }),
-    { rows: 0, gaps: 0, references: 0, deviations: 0 },
+    { rows: 0, gaps: 0, references: 0, deviations: 0, checks: 0 },
   );
   const references = totals.references ? ", and " + totals.references + " explicit reference checks" : "";
   console.log("Measured " + totals.rows + " alignment rows and " + totals.gaps + " gaps" +
     references + ". Deviations: " + totals.deviations + ".");
 
-  return { measured: totals.rows + totals.gaps + totals.references, deviations: totals.deviations };
+  return { measured: totals.checks, deviations: totals.deviations };
 }
 
 const executablePath = process.env.CHROMIUM_PATH;
@@ -173,7 +185,7 @@ const outputs: ViewportReport[] = [];
 try {
   for (const viewport of viewports) {
     const { name, height } = viewport;
-    const suffix = values.plan ? `${name}-${viewport.width}x${height}` : width;
+    const suffix = values.plan ? `${outputPart(name, name, 28)}-${viewport.width}x${height}` : width;
     const slug = `${targetSlug}-${suffix}${tag}`;
 
     const { audit, report, screenshot, image } = await captureViewport(browser, viewport, { url, outDir, slug, colorScheme });
@@ -184,6 +196,12 @@ try {
     }
 
     const totals = printSummary(audit, join(outDir, screenshot));
+    const coverageReport = `${slug}-coverage.json`;
+    writeFileSync(join(outDir, coverageReport), JSON.stringify({
+      name, width: viewport.width, height,
+      status: !totals.measured ? "unmeasured" : diagnostics.length ? "partial" : "measured",
+      coverage: audit.coverage, diagnostics,
+    }, null, 2));
 
     if (!totals.measured) {
       console.warn("No measurements. Check the selectors and make sure the target content is visible.");
@@ -208,9 +226,10 @@ try {
       screenshot,
       measured: totals.measured,
       diagnostics,
+      coverage: audit.coverage,
+      coverageReport,
       deviations: gridlineDeviations(measurements, evidence),
-      measurements: measurements.map(({ key, location, measuredPx, expectedPx, miss, ambiguous }) =>
-        ({ key, location, measuredPx, expectedPx, miss, ...(ambiguous && { ambiguous }) })),
+      measurements: measurements.map(({ point: _, referencePoint: __, ...measurement }) => measurement),
     });
   }
 

@@ -31,6 +31,20 @@ export type GridlinesDiagnostic = {
 export type GridlinesAudit = {
   reports: GridlinesReport[];
   diagnostics: GridlinesDiagnostic[];
+  coverage: GridlinesCoverage[];
+};
+
+export type GridlinesCoverage = {
+  source: GridlinesDiagnostic["source"];
+  selector: string;
+  reference?: string;
+  edge?: string;
+  axis?: "row" | "column";
+  expectedPx?: number;
+  discovery?: "automatic";
+  matched: number;
+  measured: number;
+  skipped: { target: string; reason: string }[];
 };
 
 declare global {
@@ -40,8 +54,8 @@ declare global {
   }
 }
 
-function findContainers(selector?: string): Element[] {
-  const defaults = [
+function defaultContainers(): string {
+  return [
     "aside",
     "nav",
     "header",
@@ -57,16 +71,7 @@ function findContainers(selector?: string): Element[] {
     '[data-slot="popover-content"]',
     '[data-slot="dropdown-menu-content"]',
     '[data-slot="card"]',
-  ];
-
-  return [...document.querySelectorAll(selector || defaults.join(", "))].filter(
-    (container) => {
-      if (selector || container.matches("dialog[open]")) return true;
-
-      const bounds = container.getBoundingClientRect();
-      return bounds.width > 120 && bounds.height > 24;
-    },
-  );
+  ].join(", ");
 }
 
 export function formatDiagnostic({ source, selector, reason = "selector matched no containers" }: GridlinesDiagnostic): string {
@@ -89,52 +94,58 @@ function inspectGridlines(options: GridlinesOptions = {}): GridlinesAudit {
   const draw = options.draw !== false;
   const tolerance = 1;
 
-  const guides = createGuideRenderer();
   const geometry = createGeometry();
+  const guides = createGuideRenderer(geometry);
   const spacing = createSpacing(geometry, tolerance);
   const measureAlignment = createAlignment(tolerance);
 
-  const { targets: spacingTargets, unmatchedSelectors, hiddenSelectors } = spacing.readTargets(options.spacing);
-  const { targets: referenceTargets, diagnostics: referenceDiagnostics } =
+  const { targets: spacingTargets, plan: spacingPlan, conflicts, diagnostics: spacingDiagnostics } =
+    spacing.readTargets(options.spacing);
+  const { targets: referenceTargets, diagnostics: referenceDiagnostics, coverage } =
     measureReferences(options.alignment, geometry, tolerance);
   const explicitOnly = !options.containers && Array.isArray(options.alignment) && options.alignment.length > 0;
-  const containers = explicitOnly ? [] : findContainers(options.containers);
+  const containerSelector = options.containers || defaultContainers();
+  const candidates = explicitOnly ? [] : geometry.query(containerSelector);
+  const belowDiscoverySize = new Set<Element>();
+  const containers = candidates.filter((container) => {
+    if (options.containers || container.matches("dialog[open]")) return true;
+    const bounds = geometry.visibleBounds(container);
+    if (!bounds) return false;
+    if (bounds.width > 120 && bounds.height > 24) return true;
+    belowDiscoverySize.add(container);
+    return false;
+  });
   const inferredContainers = new Set([...containers, ...spacingTargets.keys()]);
   const identity = (element: Element) => geometry.elementKey(element, geometry.elementName(element));
   const ambiguousContainers = geometry.ambiguousKeys([...inferredContainers].map(identity));
-  const diagnostics: GridlinesDiagnostic[] = unmatchedSelectors.map((selector) => ({
-    source: "SPACING",
-    selector,
-  }));
-
-  for (const selector of hiddenSelectors) {
-    diagnostics.push({ source: "SPACING", selector, reason: "selector matched no visible containers" });
-  }
-
-  if (options.containers && !containers.length) {
-    diagnostics.push({ source: "CONTAINERS", selector: options.containers });
-  }
-
-  diagnostics.push(...referenceDiagnostics);
+  const diagnostics: GridlinesDiagnostic[] = [
+    ...spacingDiagnostics.map(({ selector, reason }) => ({ source: "SPACING" as const, selector, reason })),
+    ...referenceDiagnostics,
+  ];
 
   const reports: GridlinesReport[] = [];
+  const inferredMeasured = new Set<Element>();
+  const spacingMeasured = new Map<Element, Set<"row" | "column">>();
+  const name = (element: Element) => element.id ? "#" + element.id : geometry.elementName(element);
 
   for (const container of new Set([...inferredContainers, ...referenceTargets.keys()])) {
-    const bounds = container.getBoundingClientRect();
-    if (!bounds.width || !bounds.height || !geometry.isVisible(container)) continue;
+    const bounds = geometry.visibleBounds(container);
+    if (!bounds) continue;
 
     const containerName = geometry.elementName(container);
     const containerKey = identity(container);
     const context = { key: containerKey, name: container.id ? "#" + container.id : containerName };
     const items = inferredContainers.has(container) ? geometry.readItems(container, bounds) : [];
-    const flexCentres = items.length ? geometry.flexRowCentres(container) : [];
+    const flexLines = inferredContainers.has(container) ? geometry.flexRows(container, items) : [];
     const { measurements, ...alignment } = measureAlignment(
-      items, bounds, flexCentres, context, geometry.ambiguousKeys(items.map(({ key }) => key)),
+      items, bounds, flexLines, context, geometry.ambiguousKeys(items.map(({ key }) => key)),
     );
+    if (measurements.length) inferredMeasured.add(container);
     const expected = spacingTargets.get(container);
     const gaps = expected && spacing.measure(container, expected);
     if (expected && gaps) {
       const measuredAxes = new Set(gaps.map(({ gap }) => gap.axis));
+      spacingMeasured.set(container, measuredAxes);
       for (const axis of ["row", "column"] as const) {
         if (expected[axis] !== undefined && !measuredAxes.has(axis)) {
           diagnostics.push({ source: "SPACING", selector: context.name, reason: "no measurable " + axis + " pairs in" });
@@ -144,12 +155,13 @@ function inspectGridlines(options: GridlinesOptions = {}): GridlinesAudit {
     const explicit = referenceTargets.get(container) ?? [];
     for (const { gap, keys, ambiguous, edge, nextStart, overlap } of gaps ?? []) {
       const cross = (overlap[0] + overlap[1]) / 2;
-      const horizontal = gap.axis === "column";
+      const horizontal = gap.physicalAxis === "x";
       measurements.push({
         key: JSON.stringify([containerKey, "spacing", gap.axis, keys]),
         location: [context.name, gap.from + " to " + gap.to, gap.axis + " gap"].join(" / "),
         measuredPx: gap.px,
         expectedPx: gap.expected,
+        physicalAxis: gap.physicalAxis,
         miss: gap.miss,
         point: horizontal ? { x: nextStart, y: cross } : { x: cross, y: nextStart },
         referencePoint: horizontal ? { x: edge + gap.expected, y: cross } : { x: cross, y: edge + gap.expected },
@@ -177,8 +189,48 @@ function inspectGridlines(options: GridlinesOptions = {}): GridlinesAudit {
     for (const check of explicit) guides.drawReference(container, bounds, check);
   }
 
+  if (!explicitOnly) {
+    const skipped = candidates.flatMap((element) => inferredMeasured.has(element) &&
+      !belowDiscoverySize.has(element) ? [] : [{
+      target: name(element),
+      reason: belowDiscoverySize.has(element) ? "below-discovery-size" :
+        geometry.visibleBounds(element) ? "no-alignment-measurements" : "hidden-or-boxless",
+    }]);
+    const measured = candidates.length - skipped.length;
+    coverage.unshift({
+      source: "CONTAINERS", selector: containerSelector, matched: candidates.length, measured, skipped,
+      ...(!options.containers && { discovery: "automatic" }),
+    });
+    if (options.containers && (!candidates.length || skipped.length)) {
+      diagnostics.push({ source: "CONTAINERS", selector: options.containers,
+        ...(candidates.length && { reason: `measured ${measured}/${candidates.length} matched containers for` }),
+      });
+    }
+  }
+
+  for (const { selector, expected, matches } of spacingPlan) {
+    if (!matches.length) diagnostics.push({ source: "SPACING", selector });
+    else {
+      const visible = matches.filter((element) => geometry.visibleBounds(element)).length;
+      if (visible < matches.length) {
+        diagnostics.push({ source: "SPACING", selector, reason: visible
+          ? `found ${visible}/${matches.length} visible containers for` : "selector matched no visible containers" });
+      }
+    }
+    for (const axis of ["row", "column"] as const) {
+      if (expected[axis] === undefined) continue;
+      const skipped = matches.flatMap((element) => spacingMeasured.get(element)?.has(axis) ? [] : [{
+        target: name(element),
+        reason: conflicts.get(element)?.has(axis) ? "conflicting-expectations" :
+          geometry.visibleBounds(element) ? "no-measurable-pairs" : "hidden-or-boxless",
+      }]);
+      coverage.push({ source: "SPACING", selector, axis, expectedPx: expected[axis], matched: matches.length,
+        measured: matches.length - skipped.length, skipped });
+    }
+  }
+
   guides.showLayers();
-  return { reports, diagnostics };
+  return { reports, diagnostics, coverage };
 }
 
 export function gridlines(options?: GridlinesOptions): GridlinesReport[] {
@@ -199,16 +251,14 @@ export function probeSource(entry: "console" | "audit" = "console"): string {
     createSpacing,
     createGuideRenderer,
     measureReferences,
-    findContainers,
+    defaultContainers,
     inspectGridlines,
     ...(entry === "console" ? [formatDiagnostic, gridlines] : []),
   ];
 
   const declarations = functions.map((fn) => fn.toString()).join("\n\n");
-  const target = entry === "console" ? "__gridlines" : "__gridlinesAudit";
-  const run = entry === "console" ? "gridlines" : "inspectGridlines";
-
-  return `window.${target} = (() => {\n${declarations}\nreturn ${run};\n})();`;
+  if (entry === "audit") return `window.__gridlinesAudit = (() => {\n${declarations}\nreturn inspectGridlines;\n})();`;
+  return `(() => {\n${declarations}\nwindow.__gridlines = gridlines;\nwindow.__gridlinesAudit = inspectGridlines;\n})();`;
 }
 
 if (import.meta.main) process.stdout.write(probeSource());

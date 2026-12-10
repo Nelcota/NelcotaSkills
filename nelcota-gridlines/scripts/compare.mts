@@ -10,7 +10,10 @@ function isMeasurement(value: unknown): value is ComparableMeasurement {
   return record(value) && typeof value.key === "string" && typeof value.location === "string" &&
     typeof value.measuredPx === "number" && Number.isFinite(value.measuredPx) &&
     typeof value.expectedPx === "number" && Number.isFinite(value.expectedPx) &&
-    typeof value.miss === "boolean" && (value.ambiguous === undefined || value.ambiguous === true);
+    typeof value.miss === "boolean" && (value.ambiguous === undefined || value.ambiguous === true) &&
+    (value.physicalAxis === undefined || value.physicalAxis === "x" || value.physicalAxis === "y") &&
+    (value.referenceKeys === undefined ||
+      (Array.isArray(value.referenceKeys) && value.referenceKeys.every((key) => typeof key === "string")));
 }
 
 function isViewport(value: unknown, version: number): value is ViewportReport {

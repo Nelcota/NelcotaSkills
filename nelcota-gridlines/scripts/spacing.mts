@@ -5,6 +5,7 @@ type SpacingTargets = Partial<Record<Axis, number>>;
 
 type Gap = {
   axis: Axis;
+  physicalAxis: "x" | "y";
   px: number;
   expected: number;
   from: string;
@@ -69,31 +70,45 @@ export function createSpacing(geometry: Geometry, tolerance: number) {
       throw new TypeError("spacing must be an array of rules");
     }
 
-    const targets = new Map<Element, SpacingTargets>();
-    const unmatchedSelectors: string[] = [];
-    const hiddenSelectors: string[] = [];
-    const inputRules: unknown[] = rules;
-
-    for (const rule of inputRules) {
-      const { selector, expected } = readRule(rule);
-      const matches = document.querySelectorAll(selector);
-
-      if (!matches.length) {
-        unmatchedSelectors.push(selector);
-        continue;
-      }
-
-      const visible = [...matches].filter((container) => {
-        const { width, height } = container.getBoundingClientRect();
-        return width > 0 && height > 0 && geometry.isVisible(container);
-      });
-      if (!visible.length) hiddenSelectors.push(selector);
-      for (const container of visible) {
-        targets.set(container, { ...targets.get(container), ...expected });
+    const plan = (rules as unknown[]).map((rule) => {
+      const entry = readRule(rule);
+      return { ...entry, matches: geometry.query(entry.selector) };
+    });
+    const expectations = new Map<Element, { axis: Axis; selector: string; value: number }[]>();
+    for (const { selector, expected, matches } of plan) {
+      for (const container of matches) {
+        if (!geometry.visibleBounds(container)) continue;
+        const entries = expectations.get(container) ?? [];
+        for (const axis of ["row", "column"] as const) {
+          const value = expected[axis];
+          if (value !== undefined) entries.push({ axis, selector, value });
+        }
+        expectations.set(container, entries);
       }
     }
 
-    return { targets, unmatchedSelectors, hiddenSelectors };
+    const targets = new Map<Element, SpacingTargets>();
+    const conflicts = new Map<Element, Set<Axis>>();
+    const diagnostics: { selector: string; reason: string }[] = [];
+    for (const [container, entries] of expectations) {
+      const expected: SpacingTargets = {};
+      const conflicting = new Set<Axis>();
+      for (const [axis, rules] of Map.groupBy(entries, ({ axis }) => axis)) {
+        const values = new Set(rules.map(({ value }) => value));
+        if (values.size === 1) {
+          for (const value of values) expected[axis] = value;
+        }
+        else {
+          conflicting.add(axis);
+          const selector = container.id ? "#" + container.id : geometry.elementName(container);
+          const details = rules.map(({ selector, value }) => `${selector} (${value}px)`).join(", ");
+          diagnostics.push({ selector, reason: `conflicting ${axis} expectations in ${details}` });
+        }
+      }
+      targets.set(container, expected);
+      if (conflicting.size) conflicts.set(container, conflicting);
+    }
+    return { plan, targets, conflicts, diagnostics };
   }
 
   function remainingRanges(ranges: Range[], [start, end]: Range): Range[] {
@@ -112,8 +127,8 @@ export function createSpacing(geometry: Geometry, tolerance: number) {
     });
   }
 
-  function axisEdges(axis: Axis) {
-    if (axis === "row") {
+  function axisEdges(physicalAxis: "x" | "y") {
+    if (physicalAxis === "y") {
       return { start: "top", end: "bottom", crossStart: "left", crossEnd: "right" } as const;
     }
 
@@ -124,11 +139,11 @@ export function createSpacing(geometry: Geometry, tolerance: number) {
     ordered: SpacingItem[],
     fromIndex: number,
     item: SpacingItem,
-    { axis, expected }: { axis: Axis; expected: number },
+    { axis, physicalAxis, expected }: { axis: Axis; physicalAxis: "x" | "y"; expected: number },
     measurements: MeasuredGap[],
     ambiguous: Set<string>,
   ) {
-    const edges = axisEdges(axis);
+    const edges = axisEdges(physicalAxis);
     const from = item.bounds;
 
     // A spanning item can have one neighbour per uncovered part of its edge.
@@ -150,11 +165,11 @@ export function createSpacing(geometry: Geometry, tolerance: number) {
 
       const edge = Math.min(from[edges.end], to[edges.end]);
       const nextStart = to[edges.start];
-      const px = +(nextStart - edge).toFixed(2);
+      const px = nextStart - edge;
       const miss = Math.abs(px - expected) > tolerance;
 
       measurements.push({
-        gap: { axis, px, expected, from: item.name, to: neighbour.name, miss },
+        gap: { axis, physicalAxis, px, expected, from: item.name, to: neighbour.name, miss },
         keys: [item.key, neighbour.key],
         ambiguous: ambiguous.has(item.key) || ambiguous.has(neighbour.key),
         edge,
@@ -169,7 +184,7 @@ export function createSpacing(geometry: Geometry, tolerance: number) {
   function measure(container: Element, expected: SpacingTargets): MeasuredGap[] {
     const items: SpacingItem[] = [];
 
-    for (const [index, child] of [...container.children].entries()) {
+    for (const [index, child] of [...geometry.flowChildren(container)].entries()) {
       const bounds = geometry.inFlowBounds(child);
       if (!bounds) continue;
 
@@ -182,13 +197,15 @@ export function createSpacing(geometry: Geometry, tolerance: number) {
 
     const measurements: MeasuredGap[] = [];
     const ambiguous = geometry.ambiguousKeys(items.map(({ key }) => key));
+    const horizontalWriting = getComputedStyle(container).writingMode === "horizontal-tb";
 
     for (const [axis, target] of Object.entries(expected)) {
       if (axis !== "row" && axis !== "column") continue;
 
-      const { start } = axisEdges(axis);
+      const physicalAxis = (axis === "column") === horizontalWriting ? "x" : "y";
+      const { start } = axisEdges(physicalAxis);
       const ordered = items.toSorted((first, second) => first.bounds[start] - second.bounds[start]);
-      const targetGap = { axis, expected: target } as const;
+      const targetGap = { axis, physicalAxis, expected: target } as const;
 
       for (const [index, item] of ordered.entries()) {
         measureNeighbours(ordered, index, item, targetGap, measurements, ambiguous);

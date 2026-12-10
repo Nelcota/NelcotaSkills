@@ -84,7 +84,8 @@ async function renderCrops({ imageUrl, entries, viewport }: {
     title.forEach((line, index) => pen.fillText(line, 14, 22 + index * 20, width - 28));
     pen.font = "13px system-ui";
     const { measuredPx, expectedPx, point, referencePoint } = measurement;
-    pen.fillText(`Measured ${measuredPx} px · Expected ${expectedPx} px`, 14, header - 38);
+    pen.fillText(`Measured ${Number(measuredPx.toFixed(2))} px · Expected ${Number(expectedPx.toFixed(2))} px`,
+      14, header - 38);
     pen.fillStyle = "#dbeafe";
     pen.fillText(`Viewport ${viewport.width} × ${viewport.height} CSS px`, 14, header - 18);
 
