@@ -26,11 +26,11 @@ function nextBuildPaths(root: string, patterns: readonly string[]) {
   }
 
   const parameterized = new Set(patterns);
-  return Object.entries(value.routes).flatMap(([path, route]) =>
-    record(route) && typeof route.srcRoute === "string" && parameterized.has(route.srcRoute)
-      ? [path]
-      : [],
-  );
+  return Object.entries(value.routes).flatMap(([path, route]) => {
+    if (!record(route) || typeof route.srcRoute !== "string") return [];
+    if (!parameterized.has(route.srcRoute)) return [];
+    return [path];
+  });
 }
 
 function* htmlBuildPaths(directory: string, parent: string[] = []): Generator<string> {
@@ -45,25 +45,29 @@ function* htmlBuildPaths(directory: string, parent: string[] = []): Generator<st
   }
 }
 
+function readBuildPaths(root: string, framework: string, patterns: readonly string[]): Iterable<string> {
+  if (framework === "next") return nextBuildPaths(root, patterns);
+
+  const output = htmlOutputs[framework];
+  if (output === undefined) return [];
+
+  const directory = join(root, output);
+  if (!statSync(directory, { throwIfNoEntry: false })?.isDirectory()) return [];
+  return htmlBuildPaths(directory);
+}
+
 export function generatedRoutes(
   root: string,
   source: BuildSources,
   matches: (path: string) => boolean,
 ) {
+  if (source.parameterized.length === 0) return { paths: [], warnings: [] };
+
   const paths = new Set<string>();
   const warnings: string[] = [];
-  for (const framework of source.parameterized.length ? source.frameworks : []) {
+  for (const framework of source.frameworks) {
     try {
-      const output = htmlOutputs[framework];
-      const directory = output && join(root, output);
-      const candidates =
-        framework === "next"
-          ? nextBuildPaths(root, source.parameterized)
-          : directory && statSync(directory, { throwIfNoEntry: false })?.isDirectory()
-            ? htmlBuildPaths(directory)
-            : [];
-
-      for (const candidate of candidates) {
+      for (const candidate of readBuildPaths(root, framework, source.parameterized)) {
         if (matches(candidate)) paths.add(candidate);
       }
     } catch (error) {

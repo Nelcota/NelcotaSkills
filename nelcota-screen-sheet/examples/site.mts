@@ -31,7 +31,7 @@ export function renderSite(): Record<string, string> {
       "Form",
       `<h1>Sign in</h1>
 <p class="error" id="error"></p>
-<button id="submit" type="button" onclick="document.querySelector('#error').textContent = 'Enter your email'">
+<button id="submit" type="button" onclick="const error = document.getElementById('error'); if (error === null) return; error.textContent = 'Enter your email'">
   Sign in
 </button>`,
     ),
