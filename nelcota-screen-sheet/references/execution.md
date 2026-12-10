@@ -18,7 +18,7 @@ The example reports overflow on the Plans screen at phone width, on purpose. The
 
 ## Routes from project files
 
-For HTTP and HTTPS, automatic discovery also scans the project in the current directory. Use `--project-root <dir>` to select a different project or a monorepo package. Identification uses the project's `package.json`. The scanner reads file names and build metadata without executing project code.
+For HTTP and HTTPS, automatic discovery also scans the project in the current directory. Invoke the script by its absolute path when running from the app directory. Use `--project-root <dir>` to select an app in a different directory, such as a monorepo package. This flag selects the source scan root. Playwright still resolves from the current directory or `PW_DIR`. Identification uses the app's `package.json`. The scanner reads file names and build metadata without executing project code.
 
 | Framework | Standard locations |
 | --- | --- |

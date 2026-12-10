@@ -16,11 +16,13 @@ Capture discoverable routes and planned states across viewports, then review the
 
 ## Capture
 
-Start discovery against the running app from its project directory. When running elsewhere or targeting a package inside a monorepo, pass `--project-root <dir>` with the directory containing that app's `package.json`.
+Start discovery against the running app from its project directory. Find `scripts/sheet.mts` beside this skill's `SKILL.md` and use its absolute path. Use the app's Playwright installation or set `PW_DIR` as described in the [runner setup](references/execution.md).
 
 ```bash
-node scripts/sheet.mts http://localhost:3000 - out/screens
+node "/absolute/path/to/nelcota-screen-sheet/scripts/sheet.mts" http://localhost:3000 - out/screens
 ```
+
+The runner scans the current directory for project routes by default. When running from a different directory, including the root of a monorepo that contains the app, add `--project-root "/absolute/path/to/app"` and point it to the directory with the app's `package.json`.
 
 Use a [plan with `"discover": true`](references/execution.md) to combine discovery with explicit screens, session settings, and custom viewports.
 
