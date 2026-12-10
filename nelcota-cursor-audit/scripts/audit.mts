@@ -38,13 +38,38 @@ async function openMenu(page: Page, { open }: MenuPlan): Promise<void> {
   }
 }
 
-function menuCoverage(items: PointResult[], truncated: boolean) {
+type Discovery = Awaited<ReturnType<typeof discoverChecks>>;
+
+function sampleCoverage(items: PointResult[], discovery?: Discovery) {
   const itemSamples = items.length;
-  const measuredSamples = items.filter(({ hover }) => hover != null && hover.status !== "unmeasured").length;
-  const counts = { measuredSamples, itemSamples };
-  if (measuredSamples === 0) return { ...counts, status: "unmeasured" as const };
-  if (truncated || measuredSamples < itemSamples) return { ...counts, status: "partial" as const };
-  return { ...counts, status: "sampled" as const };
+  let matchedSamples = 0;
+  let mismatchedSamples = 0;
+  let observedSamples = 0;
+  for (const { hover } of items) {
+    if (hover?.status === "match") matchedSamples++;
+    if (hover?.status === "mismatch") mismatchedSamples++;
+    if (hover?.status === "observed") observedSamples++;
+  }
+  const measuredSamples = matchedSamples + mismatchedSamples + observedSamples;
+  const unmeasuredSamples = itemSamples - measuredSamples;
+  const { declaredItems, renderedSetItems, unknownItemCount, truncated } = discovery ?? {};
+  const incompleteSet = unknownItemCount ||
+    (declaredItems !== undefined && (renderedSetItems ?? 0) < declaredItems);
+  const status = measuredSamples === 0 ? "unmeasured" :
+    truncated || incompleteSet || unmeasuredSamples > 0 ? "partial" : "sampled";
+  return {
+    status, itemSamples, measuredSamples, matchedSamples, mismatchedSamples, observedSamples, unmeasuredSamples,
+    ...(declaredItems !== undefined && { declaredItems, renderedSetItems }),
+    ...(unknownItemCount && { unknownItemCount }),
+  };
+}
+
+async function measureDiscovered(page: Page, discovery: Discovery, viewport: CursorPlan["viewport"], allowDrag: boolean) {
+  try {
+    return await measureChecks(page, { viewport, checks: discovery.checks }, allowDrag, discovery.snapshot);
+  } finally {
+    await discovery.snapshot.dispose();
+  }
 }
 
 async function measureMenu(
@@ -53,18 +78,20 @@ async function measureMenu(
   viewport: CursorPlan["viewport"],
   options: DiscoveryOptions,
   allowDrag: boolean,
+  menuSelectors: string[],
 ) {
   const { selector } = menu;
   try {
     await openMenu(page, menu);
 
-    const { controls, truncated, checks: discovered } = await discoverChecks(page, options, menu);
-    const items = await measureChecks(page, { viewport, checks: discovered }, allowDrag);
+    const discovery = await discoverChecks(page, options, menu, menuSelectors);
+    const { controls, truncated } = discovery;
+    const items = await measureDiscovered(page, discovery, viewport, allowDrag);
     const planned = await measureChecks(page, { viewport, checks: menu.checks }, allowDrag);
-    const coverage = menuCoverage(items, truncated);
+    const coverage = sampleCoverage(items, discovery);
     return { selector, controls, truncated, coverage, checks: [...planned, ...items] };
   } catch (error) {
-    const coverage = menuCoverage([], false);
+    const coverage = sampleCoverage([]);
     return { selector, coverage, checks: [], error: error instanceof Error ? error.message : String(error) };
   }
 }
@@ -82,7 +109,8 @@ async function main() {
   const executablePath = process.env.CHROMIUM_PATH;
   const browser = await chromium.launch(executablePath ? { executablePath } : {});
   let checks: PointResult[];
-  let discovery: Awaited<ReturnType<typeof discoverChecks>> | undefined;
+  let discovery: Discovery | undefined;
+  let discoveredChecks: PointResult[] = [];
   const menus: Awaited<ReturnType<typeof measureMenu>>[] = [];
 
   try {
@@ -93,37 +121,43 @@ async function main() {
 
     if (discover && discoveryOptions) discovery = await discoverChecks(page, discoveryOptions);
 
-    checks = await measureChecks(page, {
-      ...plan,
-      checks: [...plan.checks, ...(discovery?.checks ?? [])],
-    }, allowDrag);
+    checks = await measureChecks(page, plan, allowDrag);
+    if (discovery) {
+      discoveredChecks = await measureDiscovered(page, discovery, plan.viewport, allowDrag);
+    }
 
-    if (discoveryOptions) {
-      for (const menu of plan.menus ?? []) {
+    if (discoveryOptions && plan.menus) {
+      const menuSelectors = plan.menus.map(({ selector }) => selector);
+      for (const menu of plan.menus) {
         await page.goto(url, { waitUntil: "load" });
-        menus.push(await measureMenu(page, menu, plan.viewport, discoveryOptions, allowDrag));
+        menus.push(await measureMenu(page, menu, plan.viewport, discoveryOptions, allowDrag, menuSelectors));
       }
     }
   } finally {
     await browser.close();
   }
 
+  const discoveryCoverage = discovery && sampleCoverage(discoveredChecks, discovery);
+  const allViewportChecks = [...checks, ...discoveredChecks];
   console.log(JSON.stringify({
-    url, viewport: plan.viewport, checks,
+    url, viewport: plan.viewport, checks: allViewportChecks,
     ...(menus.length && { menus }),
     ...(discovery && {
       discovery: {
         controls: discovery.controls,
         truncated: discovery.truncated,
+        coverage: discoveryCoverage,
         plan: { viewport: plan.viewport, checks: discovery.checks },
       },
     }),
   }, null, 2));
 
-  const allChecks = [...checks, ...menus.flatMap((menu) => menu.checks)];
+  const allChecks = [...allViewportChecks, ...menus.flatMap((menu) => menu.checks)];
   const skippedDrag = strict && allChecks.some(({ drag }) => drag?.status === "skipped");
   const incompleteMenu = menus.some((menu) => menu.coverage.status !== "sampled");
-  if (!allChecks.length || discovery?.truncated || incompleteMenu || allChecks.some(hasFailed) || skippedDrag) {
+  const incompleteDiscovery = strict && discoveryCoverage && discoveryCoverage.status !== "sampled";
+  if (!allChecks.length || discovery?.truncated || incompleteDiscovery || incompleteMenu ||
+      allChecks.some(hasFailed) || skippedDrag) {
     process.exitCode = 1;
   }
 }

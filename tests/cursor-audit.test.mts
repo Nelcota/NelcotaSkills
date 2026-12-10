@@ -16,6 +16,19 @@ const script = fileURLToPath(new URL("scripts/audit.mts", skill));
 const plan = new URL("examples/controls.json", skill);
 const readPlan = (): CursorPlan => JSON.parse(readFileSync(plan, "utf8"));
 
+type Coverage = {
+  status: string;
+  itemSamples: number;
+  measuredSamples: number;
+  matchedSamples: number;
+  mismatchedSamples: number;
+  observedSamples: number;
+  unmeasuredSamples: number;
+  declaredItems?: number;
+  renderedSetItems?: number;
+  unknownItemCount?: true;
+};
+
 test("classifies cursor samples without Playwright", () => {
   const point = { x: 10, y: 20 };
   const hit: PointerHit = {
@@ -66,10 +79,10 @@ function runAudit(
   assert.equal(result.stderr, "");
   const { checks, discovery, menus }: {
     checks: PointResult[];
-    discovery?: { controls: number; truncated: boolean; plan: CursorPlan };
+    discovery?: { controls: number; truncated: boolean; plan: CursorPlan; coverage: Coverage };
     menus?: {
       selector: string;
-      coverage: { status: string; measuredSamples: number; itemSamples: number };
+      coverage: Coverage;
       checks: PointResult[];
     }[];
   } = JSON.parse(result.stdout);
@@ -190,7 +203,10 @@ test("measures rendered menu options below the scroll area and reports the under
     </div>` });
 
   assert.equal(code, 1);
-  assert.deepEqual(menus?.[0]?.coverage, { status: "sampled", measuredSamples: 9, itemSamples: 9 });
+  assert.deepEqual(menus?.[0]?.coverage, {
+    status: "sampled", measuredSamples: 9, itemSamples: 9,
+    matchedSamples: 3, mismatchedSamples: 6, observedSamples: 0, unmeasuredSamples: 0,
+  });
   assert.ok(menus?.[0]?.checks.some(({ selector, hover }) =>
     selector === "#below" && hover?.cursor === "wait" && hover.status === "mismatch"));
   assert.ok(menus?.[0]?.checks.some(({ selector, hover }) =>
@@ -291,11 +307,162 @@ test("reports unmeasured and partial item coverage independently of static check
     <p id="outside" style="cursor:default">Outside</p>` });
 
   assert.equal(code, 1);
-  assert.deepEqual(menus?.[0]?.coverage, { status: "unmeasured", measuredSamples: 0, itemSamples: 0 });
+  assert.deepEqual(menus?.[0]?.coverage, {
+    status: "unmeasured", measuredSamples: 0, itemSamples: 0,
+    matchedSamples: 0, mismatchedSamples: 0, observedSamples: 0, unmeasuredSamples: 0,
+  });
   assert.equal(menus?.[0]?.checks[0]?.hover?.status, "match");
-  assert.deepEqual(menus?.[1]?.coverage, { status: "partial", measuredSamples: 3, itemSamples: 3 });
+  assert.deepEqual(menus?.[1]?.coverage, {
+    status: "partial", measuredSamples: 3, itemSamples: 3,
+    matchedSamples: 3, mismatchedSamples: 0, observedSamples: 0, unmeasuredSamples: 0,
+  });
   assert.ok(menus?.[1]?.checks.every(({ selector, hover }) =>
     selector === "#custom" && hover?.status === "match"));
+});
+
+test("discovers controls and waits for menu readiness inside open shadow roots", (t) => {
+  const { code, checks, discovery, menus } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [],
+    menus: [{
+      selector: "#shadow-menu",
+      open: [{ selector: "#shadow-trigger", action: "click" }],
+      ready: "#shadow-ready",
+      checks: [],
+    }],
+    discovery: { expect: { button: "pointer" } },
+  }, { discover: true, strict: true, html: `<!doctype html>
+    <x-host id="host">
+      <template shadowrootmode="open">
+        <button id="shadow-trigger" style="cursor:pointer">Open</button>
+        <x-inner><template shadowrootmode="open">
+          <button style="cursor:pointer">Nested action</button>
+        </template></x-inner>
+        <div id="shadow-menu" role="menu" hidden>
+          <span id="shadow-ready">Ready</span>
+          <button id="shadow-item" role="menuitem" style="cursor:pointer">Action</button>
+          <slot></slot>
+        </div>
+      </template>
+      <button id="slotted" role="menuitem" style="cursor:pointer">Slotted action</button>
+    </x-host>
+    <script>
+      const root = document.querySelector('#host').shadowRoot;
+      root.querySelector('#shadow-trigger').onclick = () => root.querySelector('#shadow-menu').hidden = false;
+    </script>` });
+
+  assert.equal(code, 0);
+  assert.equal(discovery?.controls, 2);
+  assert.equal(discovery.coverage.matchedSamples, 6);
+  assert.ok(checks.some(({ label, hover }) => label === "Nested action · center" && hover?.withinSelector));
+  assert.equal(menus?.[0]?.coverage.matchedSamples, 6);
+  assert.deepEqual([...new Set(menus?.[0]?.checks.map(({ selector }) => selector))].sort(),
+    ["#shadow-item", "#slotted"]);
+});
+
+test("rejects invisible controls that still intercept the pointer", (t) => {
+  const { code, checks, discovery } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [],
+    discovery: { expect: { button: "pointer" } },
+  }, { discover: true, html: `<!doctype html>
+    <div style="opacity:0"><button id="invisible" style="cursor:pointer">Hidden</button></div>` });
+
+  assert.equal(code, 1);
+  assert.equal(discovery?.coverage.unmeasuredSamples, 3);
+  assert.equal(discovery.coverage.status, "unmeasured");
+  assert.ok(checks.every(({ hover }) => hover?.reasonCode === "invisible-target" &&
+    hover.cursor === "pointer" && hover.withinSelector));
+});
+
+test("invalidates samples when hover replaces or repurposes a discovered menu item", (t) => {
+  const { code, menus } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [],
+    menus: [{ selector: "#menu", open: [{ selector: "#open", action: "click" }], checks: [] }],
+    discovery: { expect: { button: "pointer" } },
+  }, { html: `<!doctype html>
+    <style>#menu { position:absolute; top:100px } #menu button { width:100px; cursor:pointer }</style>
+    <button id="open" onclick="document.querySelector('#menu').hidden=false">Open</button>
+    <div id="menu" role="menu" hidden>
+      <button role="menuitem" onpointerenter="
+        document.querySelector('#reused').textContent = 'Delta';
+        this.replaceWith(Object.assign(document.createElement('button'), {textContent:'Gamma'}));
+      ">Alpha</button>
+      <button role="menuitem" id="reused">Beta</button>
+    </div>` });
+
+  assert.equal(code, 1);
+  const menu = menus?.[0];
+  assert.equal(menu?.coverage.status, "unmeasured");
+  assert.equal(menu.coverage.unmeasuredSamples, 6);
+  assert.equal(menu.coverage.matchedSamples, 0);
+  assert.equal(menu.checks[0]?.hover?.reasonCode, "target-changed");
+  assert.ok(menu.checks.every((check) =>
+    (check.status === "unmeasured" ? check.reasonCode : check.hover.reasonCode) === "target-changed"));
+});
+
+test("attributes group items and inline submenu items to their own menu", (t) => {
+  const open = [{ selector: "#open", action: "click" }, { selector: "#parent", action: "hover" }] as const;
+  const { code, menus } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [],
+    menus: ["#main", "#child"].map((selector) => ({ selector, open: [...open], checks: [] })),
+  }, { html: `<!doctype html>
+    <button id="open" onclick="document.querySelector('#main').hidden=false">Open</button>
+    <div id="main" role="menu" hidden>
+      <div role="group"><button id="parent" role="menuitem" onpointerenter="
+        document.querySelector('#child').hidden=false
+      ">Parent</button></div>
+      <div id="child" hidden><button id="nested" role="menuitem">Nested</button></div>
+    </div>` });
+
+  assert.equal(code, 0);
+  assert.deepEqual(menus?.map(({ coverage, checks }) =>
+    [coverage.observedSamples, ...new Set(checks.map(({ selector }) => selector))]),
+  [[3, "#parent"], [3, "#nested"]]);
+});
+
+test("reports declared and unknown virtualized menu coverage even when each rendered point is measured", (t) => {
+  const { code, menus } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [],
+    menus: ["#known", "#unknown"].map((selector) => ({
+      selector, open: [{ selector: "#open", action: "click" }], checks: [],
+    })),
+    discovery: { expect: { button: "pointer" } },
+  }, { html: `<!doctype html>
+    <button id="open" onclick="document.querySelectorAll('[hidden]').forEach(el => el.hidden=false)">Open</button>
+    <div id="known" role="listbox" hidden>
+      <div role="option" aria-setsize="50" aria-posinset="1">One</div>
+      <div role="option" aria-setsize="50" aria-posinset="2">Two</div>
+      <button role="option" aria-setsize="50" aria-posinset="3" style="cursor:default">Three</button>
+    </div>
+    <div id="unknown" role="listbox" hidden>
+      <div role="option" aria-setsize="-1" aria-posinset="1">Option</div>
+    </div>` });
+
+  assert.equal(code, 1);
+  assert.deepEqual(menus?.[0]?.coverage, {
+    status: "partial", itemSamples: 9, measuredSamples: 9, matchedSamples: 0,
+    mismatchedSamples: 3, observedSamples: 6, unmeasuredSamples: 0, declaredItems: 50, renderedSetItems: 3,
+  });
+  assert.equal(menus?.[1]?.coverage.status, "partial");
+  assert.equal(menus?.[1]?.coverage.unknownItemCount, true);
+});
+
+test("strict discovery separately rejects an empty inventory when the manual check passes", (t) => {
+  const plan = {
+    viewport: { width: 800, height: 600 },
+    checks: [{ selector: "#manual", expect: "default" }],
+  };
+  const html = '<!doctype html><p id="manual" style="cursor:default">Static surface</p>';
+  const { code, checks, discovery } = runAudit(t, plan, { html, discover: true, strict: true });
+  assert.equal(code, 1);
+  assert.equal(checks[0]?.hover?.status, "match");
+  assert.equal(discovery?.controls, 0);
+  assert.equal(discovery.coverage.status, "unmeasured");
+  assert.equal(runAudit(t, plan, { html, discover: true }).code, 0);
 });
 
 test("with explicit permission, measures the handle during and after dragging", (t) => {
