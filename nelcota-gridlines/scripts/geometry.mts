@@ -283,7 +283,9 @@ export function createGeometry() {
 
     const children = [...flowChildren(container)].flatMap((child) => {
       const bounds = inFlowBounds(child);
-      return bounds ? [{ child, bounds, order: Number(getComputedStyle(child).order) }] : [];
+      if (!bounds) return [];
+      const style = getComputedStyle(child);
+      return [{ child, bounds, style, order: Number(style.order) }];
     }).toSorted((a, b) => a.order - b.order);
     const offsetParent = children[0]?.child instanceof HTMLElement ? children[0].child.offsetParent : undefined;
     const sharedLayoutOrigin = offsetParent !== undefined &&
@@ -294,12 +296,17 @@ export function createGeometry() {
     let last: { start: number; end: number; low: number; high: number } | undefined;
     let current: FlexLine | undefined;
 
-    for (const { child, bounds } of children) {
-      // Group in flex order using layout positions when available. Measure deviation on the rendered boxes.
+    for (const { child, bounds, style } of children) {
+      // Flex wrapping uses the outer main size. Measure deviation on the rendered border boxes.
       const layout = sharedLayoutOrigin && child instanceof HTMLElement
         ? new DOMRect(child.offsetLeft, child.offsetTop, child.offsetWidth, child.offsetHeight) : bounds;
-      const edges = { start: rtl ? -layout.right : layout.left, end: rtl ? -layout.left : layout.right,
-        low: layout.top, high: layout.bottom };
+      const margin = (value: string) => parseFloat(value) || 0;
+      const left = layout.left - margin(style.marginLeft);
+      const right = layout.right + margin(style.marginRight);
+      const edges = {
+        start: rtl ? -right : left, end: rtl ? -left : right,
+        low: layout.top - margin(style.marginTop), high: layout.bottom + margin(style.marginBottom),
+      };
       const wraps = flexWrap !== "nowrap" && last && (edges.start <= last.start ||
         (edges.start < last.end && (edges.low >= last.high || edges.high <= last.low)));
       if (!current || wraps) {

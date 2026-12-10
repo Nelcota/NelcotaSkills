@@ -225,6 +225,30 @@ test("alignment in Chromium", async (t) => {
     assert.deepEqual(report.outliers.map(({ edge, px }) => [edge, px]), [["vertical-centre", 8]]);
   });
 
+  await t.test("accounts for item margins when identifying wrapped flex rows", async () => {
+    await load(page, `
+      <style>
+        #toolbar { display:flex; flex-wrap:wrap; width:200px; gap:10px }
+        button { box-sizing:border-box; height:32px }
+        #first { width:70px }
+        #second { width:60px; margin-inline-start:140px }
+      </style>
+      <section id="toolbar"><button id="first">First</button><button id="second">Second</button></section>
+    `);
+    const options = { containers: "#toolbar", draw: false };
+    const [wrapped] = await measure(page, options);
+    assert.equal(wrapped?.rows.length, 2);
+    assert.ok(wrapped.outliers.every(({ edge }) => edge !== "vertical-centre"));
+
+    await page.locator("#second").evaluate((element) => {
+      if (!(element instanceof HTMLElement)) throw new Error("Expected a button");
+      element.style.marginInlineStart = "-55px";
+    });
+    const [overlapping] = await measure(page, options);
+    assert.equal(overlapping?.rows.length, 1);
+    assert.equal(overlapping.rows[0]?.centreSpread, 0);
+  });
+
   await t.test("applies the tolerance before rounding inferred alignment", async () => {
     await load(page, `
       <style>section{width:240px}p{margin:0;height:24px;padding-left:10.5px}#target{padding-left:11.7px}</style>
