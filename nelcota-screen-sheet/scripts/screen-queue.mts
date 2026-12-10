@@ -58,8 +58,8 @@ export function readDiscoverySources(
 }
 
 function capturedPaths(shots: Shot[], base: URL): string[] {
-  return shots.flatMap(({ file, httpStatus, finalUrl, url }) => {
-    if (!file || httpStatus == null || httpStatus >= 400) return [];
+  return shots.flatMap(({ file, httpStatus, finalUrl, expectedUrl, url }) => {
+    if (!file || expectedUrl || httpStatus == null || httpStatus >= 400) return [];
 
     const destination = new URL(finalUrl ?? url);
     return destination.origin === base.origin ? [destination.pathname] : [];

@@ -16,15 +16,15 @@ function readArguments(args: string[]) {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
-    options: { "allow-drag": { type: "boolean" }, discover: { type: "boolean" } },
+    options: { "allow-drag": { type: "boolean" }, discover: { type: "boolean" }, strict: { type: "boolean" } },
   });
   const [url, planPath] = positionals;
 
   if (!url || !planPath || positionals.length !== 2 || (planPath === "-" && !values.discover)) {
-    throw new Error("usage: node audit.mts <url> <plan.json or -> [--discover] [--allow-drag]");
+    throw new Error("usage: node audit.mts <url> <plan.json or -> [--discover] [--allow-drag] [--strict]");
   }
 
-  return { url, planPath, allowDrag: values["allow-drag"] ?? false, discover: values.discover };
+  return { url, planPath, allowDrag: values["allow-drag"] ?? false, discover: values.discover, strict: values.strict };
 }
 
 async function openMenu(page: Page, { selector, ready, open }: MenuPlan): Promise<void> {
@@ -75,7 +75,7 @@ async function measureMenu(
 }
 
 async function main() {
-  const { url, planPath, allowDrag, discover } = readArguments(process.argv.slice(2));
+  const { url, planPath, allowDrag, discover, strict } = readArguments(process.argv.slice(2));
   const input: unknown = planPath === "-" ? {} : JSON.parse(readFileSync(planPath, "utf8"));
   const plan = parsePlan(input, discover);
   const discoveryOptions = discover || plan.menus ? parseDiscovery(input) : undefined;
@@ -126,8 +126,9 @@ async function main() {
   }, null, 2));
 
   const allChecks = [...checks, ...menus.flatMap((menu) => menu.checks)];
+  const skippedDrag = strict && allChecks.some(({ drag }) => drag?.status === "skipped");
   const incompleteMenu = menus.some((menu) => menu.coverage.status !== "sampled");
-  if (!allChecks.length || discovery?.truncated || incompleteMenu || allChecks.some(hasFailed)) {
+  if (!allChecks.length || discovery?.truncated || incompleteMenu || allChecks.some(hasFailed) || skippedDrag) {
     process.exitCode = 1;
   }
 }

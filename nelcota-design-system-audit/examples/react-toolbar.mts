@@ -1,6 +1,25 @@
 import { writeFileSync } from "node:fs";
-import { createElement as h } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { createRequire } from "node:module";
+import { join, resolve } from "node:path";
+
+function reactRequire() {
+  const directory = process.env.REACT_DIR;
+  if (directory) return createRequire(join(resolve(directory), "package.json"));
+
+  const local = createRequire(import.meta.url);
+  try {
+    local.resolve("react");
+    local.resolve("react-dom/server");
+    return local;
+  } catch (error) {
+    if (!(error instanceof Error) || !("code" in error) || error.code !== "MODULE_NOT_FOUND") throw error;
+    return createRequire(join(process.cwd(), "package.json"));
+  }
+}
+
+const require = reactRequire();
+const { createElement: h }: typeof import("react") = require("react");
+const { renderToStaticMarkup }: typeof import("react-dom/server") = require("react-dom/server");
 
 type ActionState = "ready" | "disabled" | "loading";
 type ButtonProps = {

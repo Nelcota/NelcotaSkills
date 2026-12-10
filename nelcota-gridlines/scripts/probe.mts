@@ -94,7 +94,7 @@ function inspectGridlines(options: GridlinesOptions = {}): GridlinesAudit {
   const spacing = createSpacing(geometry, tolerance);
   const measureAlignment = createAlignment(tolerance);
 
-  const { targets: spacingTargets, unmatchedSelectors } = spacing.readTargets(options.spacing);
+  const { targets: spacingTargets, unmatchedSelectors, hiddenSelectors } = spacing.readTargets(options.spacing);
   const { targets: referenceTargets, diagnostics: referenceDiagnostics } =
     measureReferences(options.alignment, geometry, tolerance);
   const explicitOnly = !options.containers && Array.isArray(options.alignment) && options.alignment.length > 0;
@@ -106,6 +106,10 @@ function inspectGridlines(options: GridlinesOptions = {}): GridlinesAudit {
     source: "SPACING",
     selector,
   }));
+
+  for (const selector of hiddenSelectors) {
+    diagnostics.push({ source: "SPACING", selector, reason: "selector matched no visible containers" });
+  }
 
   if (options.containers && !containers.length) {
     diagnostics.push({ source: "CONTAINERS", selector: options.containers });
@@ -129,6 +133,14 @@ function inspectGridlines(options: GridlinesOptions = {}): GridlinesAudit {
     );
     const expected = spacingTargets.get(container);
     const gaps = expected && spacing.measure(container, expected);
+    if (expected && gaps) {
+      const measuredAxes = new Set(gaps.map(({ gap }) => gap.axis));
+      for (const axis of ["row", "column"] as const) {
+        if (expected[axis] !== undefined && !measuredAxes.has(axis)) {
+          diagnostics.push({ source: "SPACING", selector: context.name, reason: "no measurable " + axis + " pairs in" });
+        }
+      }
+    }
     const explicit = referenceTargets.get(container) ?? [];
     for (const { gap, keys, ambiguous, edge, nextStart, overlap } of gaps ?? []) {
       const cross = (overlap[0] + overlap[1]) / 2;

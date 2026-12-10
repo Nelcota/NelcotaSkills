@@ -2,6 +2,8 @@
 
 From the repository root, run `npm ci` and `node nelcota-design-system-audit/examples/react-toolbar.mts <output.html>`. Open the generated HTML in Chromium. The [React fixture](../examples/react-toolbar.mts) pre-renders ready, disabled, and loading states so each can be inspected without setup or network requests.
 
+For a global skill installation, run the bundled example by absolute path from a project with `react` and `react-dom` installed. To use dependencies from another directory, set `REACT_DIR` to that directory. The generated HTML can be opened on its own.
+
 ## Trace the contract
 
 1. Compare the two `ExportAction` compositions. The shared `Button` defaults to `primary` and `regular`. The example's toolbar convention gives Apply filters the primary treatment and uses `secondary` for the auxiliary Export action.

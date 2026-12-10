@@ -38,7 +38,7 @@ test("classifies cursor samples without Playwright", () => {
 function runAudit(
   t: TestContext,
   value: CursorPlan & { discovery?: unknown },
-  options: { html?: string; allowDrag?: boolean; discover?: boolean } = {},
+  options: { html?: string; allowDrag?: boolean; discover?: boolean; strict?: boolean } = {},
 ) {
   const folder = mkdtempSync(join(tmpdir(), "nelcota-cursor-test-"));
   const planFile = join(folder, "plan.json");
@@ -56,6 +56,7 @@ function runAudit(
   const flags = [
     ...(options.allowDrag ? ["--allow-drag"] : []),
     ...(options.discover ? ["--discover"] : []),
+    ...(options.strict ? ["--strict"] : []),
   ];
   const result = spawnSync(process.execPath, [script, example.href, planFile, ...flags], {
     encoding: "utf8",
@@ -74,6 +75,12 @@ function runAudit(
   } = JSON.parse(result.stdout);
   return { code: result.status, checks, discovery, menus };
 }
+
+test("strict mode fails when the planned drag is skipped", (t) => {
+  const result = runAudit(t, readPlan(), { strict: true });
+  assert.equal(result.code, 1);
+  assert.ok(result.checks.some(({ drag }) => drag?.status === "skipped"));
+});
 
 test("discovers action, icon, disabled control and static card samples without clicking", (t) => {
   const plan = {

@@ -15,6 +15,7 @@ export async function interceptSubmissions(
   mock: SubmissionMock,
 ) {
   const first = Promise.withResolvers<true>();
+  const delivered = Promise.withResolvers<true>();
   const gate = Promise.withResolvers<void>();
   let posts = 0;
   let blockedWrites = 0;
@@ -49,6 +50,7 @@ export async function interceptSubmissions(
       contentType: "application/json",
       body: JSON.stringify(mock.body),
     });
+    delivered.resolve(true);
   });
 
   return {
@@ -56,6 +58,10 @@ export async function interceptSubmissions(
     counts: () => ({ posts, blockedWrites }),
     waitForFirst: (timeout: number) => Promise.race([
       first.promise,
+      delay(timeout, false, { ref: false }),
+    ]),
+    waitForDelivery: (timeout: number) => Promise.race([
+      delivered.promise,
       delay(timeout, false, { ref: false }),
     ]),
   };

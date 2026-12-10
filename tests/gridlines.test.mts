@@ -366,6 +366,11 @@ test("the headless audit distinguishes empty, clean and strict deviation results
   assert.match(unmatched.stderr, /SPACING selector matched no containers: #missing/);
   assert.match(unmatched.stdout, /Deviations: 0/);
 
+  const unmeasuredAxis = run("unmeasured-axis", "#target", '[{"selector":"#target","column":20}]', true);
+  assert.equal(unmeasuredAxis.status, 1);
+  assert.match(unmeasuredAxis.stderr, /no measurable column pairs in: #target/);
+  assert.match(unmeasuredAxis.stdout, /Measured 2 alignment rows and 0 gaps\. Deviations: 0/);
+
   const spacing = JSON.stringify([{ selector: "#target", row: 1 }]);
   const auditOnly = run("audit", "#target", spacing);
   assert.equal(auditOnly.status, 0, auditOnly.stderr);

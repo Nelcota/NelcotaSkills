@@ -11,6 +11,7 @@ export type Screen = {
   waitFor?: string | undefined;
   fullPage?: boolean | undefined;
   expectStatus?: number | undefined;
+  expectPath?: string | undefined;
 };
 
 export type SheetPlan = {
@@ -87,19 +88,19 @@ function parseViewports(value: unknown): Viewport[] {
 }
 
 function parseScreen(screen: unknown, index: number): Screen {
-  const message = `Invalid label, path, click, waitFor, fullPage or expectStatus in screen ${index + 1}`;
+  const message = `Invalid label, path, click, waitFor, fullPage, expectStatus or expectPath in screen ${index + 1}`;
 
   if (!isRecord(screen)) {
     throw new Error(message);
   }
 
-  const { label, path, click, waitFor, fullPage, expectStatus } = screen;
+  const { label, path, click, waitFor, fullPage, expectStatus, expectPath } = screen;
 
   if (!isText(label) || typeof path !== "string") {
     throw new Error(message);
   }
 
-  if (!isOptionalText(click) || !isOptionalText(waitFor)) {
+  if (!isOptionalText(click) || !isOptionalText(waitFor) || !isOptionalText(expectPath)) {
     throw new Error(message);
   }
 
@@ -111,7 +112,7 @@ function parseScreen(screen: unknown, index: number): Screen {
     throw new Error(message);
   }
 
-  return { label, path, click, waitFor, fullPage, expectStatus };
+  return { label, path, click, waitFor, fullPage, expectStatus, expectPath };
 }
 
 function parseScreens(values: unknown[]): Screen[] {

@@ -33,7 +33,7 @@ At desktop width, the sample gallery has a 32 px gap between groups with an expe
 
 A spacing selector with no matches produces a terminal warning. Rules with matches still run. In an interactive browser, the warning appears in the console.
 
-The terminal reports alignment rows, gaps, explicit reference checks when configured, and deviations. An audit with no measured rows, gaps, or explicit reference checks exits with code `1` and still writes the JSON and PNG. Use `--strict` in CI to also fail on measured deviations or selector diagnostics. Each viewport's JSON report includes the measurements, including checks within tolerance.
+The terminal reports alignment rows, gaps, explicit reference checks when configured, and deviations. An audit with no measured rows, gaps, or explicit reference checks exits with code `1` and still writes the JSON and PNG. Use `--strict` in CI to also fail on deviations, selector diagnostics, or a requested spacing axis with no measurable pairs. Configure only the axes that have neighbors at each viewport. Each viewport's JSON report includes the measurements, including checks within tolerance.
 
 Red guides mark leading content, labels, boxes, and icon centers. Blue marks trailing edges, amber marks trailing control centers, magenta marks gap deviations, and teal marks explicit references.
 
