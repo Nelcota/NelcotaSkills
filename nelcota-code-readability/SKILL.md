@@ -39,12 +39,12 @@ Use the [summarizeTimeEntries `After`](references/examples.md#typescript-time-su
 
 ## Apply the default JSX spacing
 
-Use the [ContactDirectory `After`](references/examples.md#react-component-with-hooks-derived-values-and-handlers) as the model whenever the project leaves JSX spacing open. Apply these placements automatically in the code being formatted.
+Use the [contact directory](references/examples.md#react-component-with-hooks-derived-values-and-handlers) and [nested auth form](references/examples.md#nested-auth-form-with-custom-components) as models whenever the project leaves JSX spacing open. Apply these placements automatically at each nesting level in the code being formatted.
 
-- Leave one blank line just inside both edges of a multiline JSX container with block content, such as `<section>`, `<div>`, or `<ul>`. Keep short elements such as headings, labels, and list items compact. Preserve existing text nodes wherever whitespace affects the rendered result, including inline prose, `<pre>`, and content styled with `white-space: pre-wrap`. Apply the spacing to the existing element tree.
-- Leave one blank line between sibling groups with different purposes, such as a heading and search controls, or a result count and its list. Keep closely related siblings on consecutive lines, such as a label and its input.
+- Leave one blank line just inside both edges of a multiline JSX container with block content. Apply this by role to intrinsic and custom elements, including stacks, forms, and wrappers around a single block child or render prop. Keep short leaves such as headings, labels, list items, and text links compact. Preserve existing text nodes wherever whitespace affects the rendered result, including inline prose, `<pre>`, and content styled with `white-space: pre-wrap`. Apply the spacing to the existing element tree.
+- Leave one blank line between sibling groups with different purposes, such as a mascot, header, form, and back link. Inside a form, separate fields, standalone form feedback, and submit actions. Keep closely related siblings on consecutive lines, such as a heading and its description or a label and its input.
 - Keep opening tags for simple fields on one line when they fit comfortably. For a standalone action with several props, use one prop per line. Put one blank line after the opening `>` and before the button text, keeping the text next to the closing `</button>`.
-- When a multiline `map` callback returns JSX in parentheses, leave one blank line immediately after its opening `(` and before the returned JSX. Keep the returned element next to the callback's closing line, as in `))}`.
+- When a multiline callback returns JSX in parentheses, leave one blank line immediately after its opening `(` and before the returned JSX. This applies to callbacks passed as children, such as `{(field) => (`, as well as `map` callbacks. Keep the returned element next to the callback's closing line, such as `)}` or `))}`.
 
 ## Preserve meaning and verify the diff
 

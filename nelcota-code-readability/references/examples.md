@@ -4,6 +4,7 @@ The examples use blank lines and wrapping to make the existing structure visible
 
 - [Profile card](#react-component-with-content-and-an-action) separates content from a button.
 - [Contact directory](#react-component-with-hooks-derived-values-and-handlers) groups hooks, derived values, handlers, and JSX.
+- [Nested auth form](#nested-auth-form-with-custom-components) groups custom containers, a field render prop, feedback, and actions.
 - [Inline JSX text](#text-around-inline-jsx) preserves rendered spaces when wrapping prose.
 - [Order state](#typescript-union-and-function) wraps a union and separates a guard from its fallback.
 - [Pagination](#typescript-function-with-validation-calculations-and-a-return-value) formats a function signature, guards, calculations, and the return.
@@ -187,6 +188,66 @@ export function ContactDirectory({ contacts }: { contacts: Contact[] }) {
 - Separate the derived values from the first handler. Leave a blank line between the two handler declarations and another before the JSX return.
 - In JSX, leave a blank line just inside each edge of `<section>` and separate the heading, search controls, and results. The search controls also have a blank line just inside each edge of their `<div>`. Keep the field label and input together. The clear button uses one prop per line and a blank line before its text.
 - In the results, leave a blank line between the count and the list and around the `map` expression inside `<ul>`. The line after `map((contact) => (` separates the callback opening from the returned `<li>`.
+
+## Nested auth form with custom components
+
+```tsx
+return (
+  <AuthStack>
+
+    <Mascot />
+
+    <div className={screenHeaderVariants()}>
+
+      <AuthHeading>{m.auth_forgot_title()}</AuthHeading>
+      <AuthText align="center">{m.auth_forgot_description()}</AuthText>
+
+    </div>
+
+    <AuthForm onSubmit={() => form.handleSubmit()}>
+
+      <form.Field name="email" listeners={KEEP_EMAIL}>
+
+        {(field) => (
+
+          <TextField
+            field={field}
+            id="email"
+            label={m.auth_email_label()}
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            placeholder={m.auth_email_placeholder()}
+          />
+        )}
+
+      </form.Field>
+
+      {serverError != null && <AuthText tone="error">{serverError}</AuthText>}
+
+      <AuthButton
+        type="submit"
+        pending={isSubmitting}
+      >
+
+        {m.auth_send_link()}
+      </AuthButton>
+
+    </AuthForm>
+
+    <div className="flex justify-center">
+
+      <BackLink to="/sign-in" state={{ email: typedEmail }}>
+        {m.auth_back_to_sign_in()}
+      </BackLink>
+
+    </div>
+
+  </AuthStack>
+);
+```
+
+The stack separates the mascot, header, form, and back navigation. Inside the form, the field, server error, and submit action each get their own group. The field's callback gets a blank line before `<TextField />`. The header's title and description stay together, and the back link's label stays next to its tags.
 
 ## Text around inline JSX
 
