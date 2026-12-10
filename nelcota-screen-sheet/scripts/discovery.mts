@@ -4,7 +4,16 @@ const ignoredFile =
   /\.(?:avif|css|csv|gif|ico|jpeg|jpg|js|json|mjs|mp[34]|pdf|png|svg|txt|webm|webp|woff2?|xml|zip)$/i;
 const sessionAction = /(?:^|\/)(?:log[-_]?out|sign[-_]?out)(?:\/|$)/i;
 
-export function screenUrl(value: string, base: URL): URL | undefined {
+export function inApplication(path: string, basePath: string): boolean {
+  return !basePath || path === basePath || path.startsWith(`${basePath}/`);
+}
+
+export function discoveryBasePath(base: URL, configured?: string): string {
+  if (base.protocol === "file:") return "";
+  return configured ?? (base.pathname.endsWith("/") ? base.pathname.replace(/\/+$/, "") : "");
+}
+
+export function screenUrl(value: string, base: URL, basePath = "", ignoreQueryParams: string[] = []): URL | undefined {
   const url = URL.parse(value, base);
 
   if (
@@ -12,7 +21,8 @@ export function screenUrl(value: string, base: URL): URL | undefined {
     url.protocol !== base.protocol ||
     url.host !== base.host ||
     url.username ||
-    url.password
+    url.password ||
+    !inApplication(url.pathname, basePath)
   )
     return;
   if (url.protocol === "file:" && !url.pathname.startsWith(new URL(".", base).pathname)) return;
@@ -21,6 +31,11 @@ export function screenUrl(value: string, base: URL): URL | undefined {
   // Keep hash-router URLs and discard ordinary in-page anchors.
   if (!/^#!?\//.test(url.hash)) url.hash = "";
   if (sessionAction.test(url.hash.replace(/^#!?/, "").split("?")[0] ?? "")) return;
+  for (const name of new Set(url.searchParams.keys())) {
+    if (ignoreQueryParams.some((rule) => rule.endsWith("*") ? name.startsWith(rule.slice(0, -1)) : name === rule)) {
+      url.searchParams.delete(name);
+    }
+  }
   return url;
 }
 
@@ -42,6 +57,7 @@ export async function sitemapScreens(
   browser: Browser,
   options: BrowserContextOptions,
   base: URL,
+  basePath: string,
   add: (location: string) => void,
   warnings: string[],
 ) {
@@ -50,7 +66,7 @@ export async function sitemapScreens(
 
   try {
     const page = await context.newPage();
-    const root = new URL("/sitemap.xml", base);
+    const root = new URL(`${basePath}/sitemap.xml`, base);
     const queue = new Set([root.href]);
     let visited = 0;
 
@@ -81,7 +97,8 @@ export async function sitemapScreens(
 
           for (const location of sitemap.locations) {
             const url = URL.parse(location, href);
-            if (!url || url.origin !== base.origin || url.username || url.password) continue;
+            if (!url || url.origin !== base.origin || url.username || url.password ||
+                !inApplication(url.pathname, basePath)) continue;
 
             if (sitemap.index) {
               queue.add(url.href);

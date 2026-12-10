@@ -1,4 +1,5 @@
 import { routePattern } from "./route-patterns.mts";
+import { inApplication } from "./discovery.mts";
 
 const urlFields = ["url", "href", "path", "permalink"];
 
@@ -69,6 +70,7 @@ export function createRuntimeRouteInference(
   base: URL,
   patterns: readonly string[],
   matches: (path: string) => boolean,
+  basePath = "",
 ) {
   const collections = patterns.flatMap((pattern) => {
     const parameter = /^(\/.+)\/\[([\w-]+)\]$/.exec(pattern);
@@ -84,7 +86,8 @@ export function createRuntimeRouteInference(
       url.origin !== base.origin ||
       url.username ||
       url.password ||
-      !matches(url.pathname)
+      !inApplication(url.pathname, basePath) ||
+      !matches(url.pathname.slice(basePath.length) || "/")
     )
       return;
     return url.href;
@@ -92,7 +95,10 @@ export function createRuntimeRouteInference(
 
   function collectionScope(endpoint: URL) {
     // Match collection paths such as /api/products or /api/v1/teams/core/members to the page prefix.
-    const scope = endpoint.pathname.replace(/^\/api(?:\/v\d+)?(?=\/)/, "").replace(/\/$/, "");
+    const pathname = inApplication(endpoint.pathname, basePath)
+      ? endpoint.pathname.slice(basePath.length)
+      : endpoint.pathname;
+    const scope = pathname.replace(/^\/api(?:\/v\d+)?(?=\/)/, "").replace(/\/$/, "");
     let decoded: string;
     try {
       decoded = decodeURI(scope);
@@ -128,7 +134,7 @@ export function createRuntimeRouteInference(
         if (urlFields.some((field) => collect(item[field]))) continue;
 
         const value = parameterSegment(item[collection.name]);
-        if (value) collect(`${scope.path}/${value}`);
+        if (value) collect(`${basePath}${scope.path}/${value}`);
       }
     }
 

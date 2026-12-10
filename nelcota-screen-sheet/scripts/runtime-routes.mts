@@ -18,8 +18,9 @@ export function runtimeRoutes(
   patterns: string[],
   matches: (path: string) => boolean,
   add: (url: string, origin: "runtime" | "index") => void,
+  basePath = "",
 ) {
-  const inference = createRuntimeRouteInference(base, patterns, matches);
+  const inference = createRuntimeRouteInference(base, patterns, matches, basePath);
   let limited = false;
 
   function withinSize(size: number) {
@@ -95,7 +96,7 @@ export function runtimeRoutes(
       const context = await browser.newContext(options);
       try {
         const response = await context.request.get(
-          new URL("/.well-known/screen-sheet.json", base).href,
+          new URL(`${basePath}/.well-known/screen-sheet.json`, base).href,
           {
             headers: { Accept: "application/json" },
             maxRedirects: 0,

@@ -3,6 +3,7 @@ import { execFile, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import type { RequestListener } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -59,6 +60,149 @@ function runSheet(t: TestContext, plan: SheetPlan, ...options: string[]) {
 function parseReport(stdout: string): SheetReport {
   return JSON.parse(stdout);
 }
+
+async function runHttpFixture(
+  t: TestContext,
+  listener: RequestListener,
+  entry: string,
+  plan: SheetPlan,
+  ...flags: string[]
+) {
+  const folder = mkdtempSync(join(tmpdir(), "nelcota-sheet-http-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const server = createServer(listener);
+  await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+  t.after(() => new Promise<void>((done) => server.close(() => done())));
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const origin = `http://127.0.0.1:${address.port}`;
+  const planFile = join(folder, "plan.json");
+  writeFileSync(planFile, JSON.stringify({ viewports: { desktop: [800, 600] }, ...plan }));
+  const result = await execFileAsync(process.execPath, [script, origin + entry, planFile, folder, ...flags],
+    { timeout: 35_000 }).then(({ stdout, stderr }) => ({ stdout, stderr, code: 0 }), (error: unknown) => {
+      if (error instanceof Error && "stdout" in error && typeof error.stdout === "string" && error.stdout &&
+          "stderr" in error && "code" in error) {
+        return { stdout: error.stdout, stderr: error.stderr, code: error.code };
+      }
+      throw error;
+    });
+  assert.equal(result.stderr, "");
+  const report = parseReport(result.stdout);
+  const coverage = JSON.parse(readFileSync(report.coverage, "utf8"));
+  return { code: result.code, report, coverage };
+}
+
+test("discovers source, build, sitemap and indexed routes within the application's prefix", async (t) => {
+  const project = writeProject(t, "next", ["app/settings/page.tsx", "app/products/[slug]/page.tsx"]);
+  mkdirSync(join(project, ".next"));
+  writeFileSync(join(project, ".next/prerender-manifest.json"), JSON.stringify({
+    routes: { "/products/from-build": { srcRoute: "/products/[slug]" } },
+  }));
+  const { code, report, coverage } = await runHttpFixture(t, (request, response) => {
+    switch (request.url) {
+      case "/app/sitemap.xml":
+        response.writeHead(200, { "Content-Type": "application/xml" }).end(
+          "<urlset><url><loc>/app/help</loc></url><url><loc>/settings</loc></url></urlset>");
+        return;
+      case "/app/.well-known/screen-sheet.json":
+        response.writeHead(200, { "Content-Type": "application/json" }).end(
+          JSON.stringify({ urls: ["/app/products/from-index", "/products/wrong-app"] }));
+        return;
+      case "/app/":
+        response.writeHead(200, { "Content-Type": "text/html" }).end(
+          '<a href="/app/help">Help</a><a href="/app-other/private">Other application</a>');
+        return;
+      default:
+        response.writeHead(200, { "Content-Type": "text/html" }).end("<!doctype html><p>Page</p>");
+    }
+  }, "/app/", {}, "--project-root", project, "--require-coverage");
+
+  assert.equal(code, 0);
+  assert.equal(coverage.complete, true);
+  assert.deepEqual(report.shots.map(({ url }) => new URL(url).pathname).sort(),
+    ["/app/", "/app/help", "/app/products/from-build", "/app/products/from-index", "/app/settings"]);
+  assert.equal(report.discovery?.source?.runtime, 1);
+});
+
+test("deduplicates tracking variants and retains meaningful query parameters", async (t) => {
+  const { code, report, coverage } = await runHttpFixture(t, (request, response) => {
+    if (request.url === "/sitemap.xml") {
+      response.writeHead(404).end();
+      return;
+    }
+    response.writeHead(200, { "Content-Type": "text/html" }).end(request.url === "/" ? `
+      <a href="/products?page=2&amp;utm_source=a&amp;campaign=one">A</a>
+      <a href="/products?page=2&amp;utm_source=b&amp;campaign=two">B</a>
+      <a href="/products?page=3">C</a>
+      <a href="/help">Help</a>` : "<p>Page</p>");
+  }, "/", { maxDiscoveredScreens: 4, ignoreQueryParams: ["utm_*", "campaign"] }, "--require-coverage");
+
+  assert.equal(code, 0);
+  assert.equal(coverage.limitReached, false);
+  assert.deepEqual(report.shots.map(({ url }) => {
+    const { pathname, search } = new URL(url);
+    return pathname + search;
+  }), ["/", "/products?page=2", "/products?page=3", "/help"]);
+});
+
+test("validates text and attributes or waits for a loading indicator to disappear", async (t) => {
+  const { code, report, coverage } = await runHttpFixture(t, (_request, response) => {
+    response.writeHead(200, { "Content-Type": "text/html" }).end(`<!doctype html>
+      <button id="start">Start</button><span id="state" data-phase="idle">Idle</span>
+      <span id="spinner" hidden>Loading indicator</span>
+      <script>
+        document.querySelector("#start").onclick = () => {
+          const state = document.querySelector("#state");
+          const spinner = document.querySelector("#spinner");
+          state.textContent = "Loading";
+          spinner.hidden = false;
+          setTimeout(() => {
+            state.textContent = "Not Ready";
+            state.dataset.phase = "done";
+          }, 600);
+          setTimeout(() => {
+            state.textContent = "Ready";
+            spinner.hidden = true;
+            history.pushState({}, "", "/done");
+          }, 900);
+        };
+      </script>`);
+  }, "/", { screens: [
+    { label: "Ready", path: "/", click: "#start", expectPath: "/done",
+      waitFor: { selector: "#state", text: "Ready", attribute: { name: "data-phase", value: "done" } } },
+    { label: "Spinner gone", path: "/", click: "#start", expectPath: "/done",
+      waitFor: { selector: "#spinner", state: "hidden" } },
+  ] }, "--allow-actions", "--require-coverage");
+
+  assert.equal(code, 0);
+  assert.equal(coverage.complete, true);
+  assert.deepEqual(report.shots.map(({ finalUrl }) => new URL(finalUrl ?? "").pathname), ["/done", "/done"]);
+});
+
+test("keeps screenshot evidence for unexpected HTTP status and post-click destinations", async (t) => {
+  const { code, report, coverage } = await runHttpFixture(t, (request, response) => {
+    if (request.url === "/missing") {
+      response.writeHead(404, { "Content-Type": "text/html" }).end("<h1>Missing</h1>");
+      return;
+    }
+    response.writeHead(200, { "Content-Type": "text/html" }).end(
+      '<a id="open" href="/login">Sign in</a>');
+  }, "/", { screens: [
+    { label: "Product", path: "/missing", expectStatus: 200 },
+    { label: "Expected error", path: "/missing", expectStatus: 404 },
+    { label: "Different destination", path: "/", click: "#open", expectPath: "/product", waitFor: "#product" },
+  ] }, "--allow-actions", "--require-coverage");
+
+  assert.equal(code, 1);
+  assert.equal(coverage.complete, false);
+  assert.deepEqual([coverage.captured, coverage.missing], [1, 2]);
+  assert.ok(report.shots.every(({ file }) => file && existsSync(file)));
+  assert.deepEqual(coverage.screens[0].reasons, ["HTTP 404, expected 200"]);
+  assert.equal(coverage.screens[0].expectedHttpStatus, 200);
+  assert.equal(coverage.screens[0].httpStatus, 404);
+  assert.match(coverage.screens[2].finalUrl, /\/login$/);
+  assert.match(coverage.screens[2].reasons[0], /Unexpected destination/);
+});
 
 test("captures every screen at every size and flags overflow only where it happens", (t) => {
   const { code, stderr, stdout } = runSheet(t, readPlan(), "--allow-actions");
@@ -820,6 +964,30 @@ test("matches only concrete dynamic page paths in rendered HTML output", (t) => 
   assert.deepEqual(generated.paths, ["/help/setup/windows", "/news/caf%C3%A9"]);
   assert.deepEqual(generated.warnings, []);
   assert.deepEqual(matcher.unmatched(["/news/latest", "/news/caf%C3%A9/"]), ["/help/[...topic]"]);
+});
+
+test("credits a capture to its most specific Next route and reports unknown precedence", () => {
+  const patterns = ["/docs/[...parts]", "/docs/[slug]"];
+  const next = createRouteMatcher([], patterns, "next");
+  assert.deepEqual(next.coverage(["/docs/intro"]), { unresolved: ["/docs/[...parts]"], ambiguous: [] });
+  assert.deepEqual(next.coverage(["/docs/intro", "/docs/guides/setup"]), { unresolved: [], ambiguous: [] });
+
+  const unknown = createRouteMatcher([], patterns);
+  assert.deepEqual(unknown.coverage(["/docs/intro"]), {
+    unresolved: patterns, ambiguous: [{ path: "/docs/intro", patterns }],
+  });
+});
+
+test("infers runtime collection routes in the application prefix", () => {
+  const base = new URL("https://app.example/app/");
+  const patterns = ["/products/[slug]"];
+  const matcher = createRouteMatcher([], patterns);
+  const inference = createRuntimeRouteInference(base, patterns, matcher.matches, "/app");
+  for (const endpoint of ["/app/api/products", "/api/products"]) {
+    assert.deepEqual(inference.inferRoutes(new URL(endpoint, base), [{ slug: "demo" }]),
+      ["https://app.example/app/products/demo"]);
+  }
+  assert.equal(inference.normalizeUrl("/products/other"), undefined);
 });
 
 test("infers runtime URLs from JSON without a browser or build", () => {

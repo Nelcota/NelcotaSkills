@@ -1,7 +1,8 @@
 import type { Browser, Page } from "playwright";
 import type { CaptureHooks, Shot } from "./capture.mts";
 import type { ScreenOrigin } from "./coverage.mts";
-import { screenUrl, sitemapScreens } from "./discovery.mts";
+import { meetsCaptureExpectation } from "./coverage.mts";
+import { discoveryBasePath, inApplication, screenUrl, sitemapScreens } from "./discovery.mts";
 import { generatedRoutes } from "./generated-routes.mts";
 import { screenSlug } from "./plan.mts";
 import type { Plan, Screen } from "./plan.mts";
@@ -20,6 +21,7 @@ export type DiscoveryReport = {
     generated: number;
     runtime: number;
     unresolved: string[];
+    ambiguous?: { path: string; patterns: string[] }[];
   };
 };
 
@@ -47,7 +49,8 @@ export function readDiscoverySources(
   if (!plan.discover || base.protocol === "file:") return;
 
   const source = sourceRoutes(projectRoot.path);
-  const matcher = createRouteMatcher(source.paths, source.parameterized);
+  const framework = source.frameworks.length === 1 ? source.frameworks[0] : undefined;
+  const matcher = createRouteMatcher(source.paths, source.parameterized, framework);
 
   return {
     source,
@@ -57,12 +60,13 @@ export function readDiscoverySources(
   };
 }
 
-function capturedPaths(shots: Shot[], base: URL): string[] {
-  return shots.flatMap(({ file, httpStatus, finalUrl, expectedUrl, url }) => {
-    if (!file || expectedUrl || httpStatus == null || httpStatus >= 400) return [];
-
-    const destination = new URL(finalUrl ?? url);
-    return destination.origin === base.origin ? [destination.pathname] : [];
+function capturedPaths(shots: Shot[], base: URL, basePath: string): string[] {
+  return shots.flatMap((shot) => {
+    if (!meetsCaptureExpectation(shot) || shot.httpStatus == null || shot.httpStatus >= 400) return [];
+    const destination = new URL(shot.finalUrl ?? shot.url);
+    return destination.origin === base.origin && inApplication(destination.pathname, basePath)
+      ? [destination.pathname.slice(basePath.length) || "/"]
+      : [];
   });
 }
 
@@ -75,12 +79,14 @@ export async function prepareScreens(
   const screens = [...plan.screens];
   const explicit = new Map(screens.map((screen) => [screen.label, screen]));
   const discoveredOrigins = new Map<string, Set<ScreenOrigin>>();
+  const basePath = discoveryBasePath(base, plan.basePath);
+  const discoverUrl = (value: string) => screenUrl(value, base, basePath, plan.ignoreQueryParams);
 
   function origins(shot: Shot): ScreenOrigin[] {
     const planned = explicit.get(shot.screen);
     if (planned?.click) return ["plan"];
 
-    const url = screenUrl(shot.url, base);
+    const url = discoverUrl(shot.url);
     const found = url && discoveredOrigins.get(url.href);
     return [...(planned ? ["plan"] as const : []), ...(found ?? [])];
   }
@@ -95,12 +101,12 @@ export async function prepareScreens(
   for (const screen of screens) {
     if (screen.click) continue;
 
-    const url = screenUrl(screen.path, base);
+    const url = discoverUrl(screen.path);
     if (url) discoveredOrigins.set(url.href, new Set());
   }
 
   function add(location: string, origin: ScreenOrigin): boolean {
-    const url = screenUrl(location, base);
+    const url = discoverUrl(location);
     if (!url) return false;
 
     const previousOrigins = discoveredOrigins.get(url.href);
@@ -131,7 +137,7 @@ export async function prepareScreens(
   }
 
   async function onLinks(page: Page): Promise<void> {
-    if (!screenUrl(page.url(), base)) return;
+    if (!discoverUrl(page.url())) return;
 
     const links = await page
       .locator("a[href]:not([download]), area[href]")
@@ -150,26 +156,27 @@ export async function prepareScreens(
     }
   }
 
-  add(base.href, "entry");
+  const entry = inApplication(base.pathname, basePath) ? base.href : `${basePath}/`;
+  add(entry, "entry");
 
   for (const screen of plan.screens) {
     if (screen.click) add(screen.path, "plan");
   }
 
-  await sitemapScreens(browser, plan.context, base, (url) => add(url, "sitemap"), discovery.warnings);
+  await sitemapScreens(browser, plan.context, base, basePath, (url) => add(url, "sitemap"), discovery.warnings);
 
   if (sources?.reportSource) {
     const { source, generated } = sources;
     const beforeSource = discovery.added;
 
     for (const path of source.paths) {
-      add(path, "source");
+      add(`${basePath}${path}`, "source");
     }
 
     const beforeGenerated = discovery.added;
 
     for (const path of generated.paths) {
-      add(path, "build");
+      add(`${basePath}${path}`, "build");
     }
 
     discovery.warnings.push(...generated.warnings);
@@ -188,7 +195,7 @@ export async function prepareScreens(
     sources && patterns.length
       ? runtimeRoutes(base, patterns, sources.matcher.matches, (url, origin) => {
           if (add(url, origin) && discovery.source) discovery.source.runtime++;
-        })
+        }, basePath)
       : undefined;
 
   const indexWarning = await runtime?.index(browser, plan.context);
@@ -203,7 +210,11 @@ export async function prepareScreens(
     }
 
     if (discovery.source && sources) {
-      discovery.source.unresolved = sources.matcher.unmatched(capturedPaths(shots, base));
+      const { unresolved, ambiguous } = sources.matcher.coverage(capturedPaths(shots, base, basePath));
+      discovery.source.unresolved = unresolved;
+      if (ambiguous.length) discovery.source.ambiguous = ambiguous.map(({ path, patterns }) => ({
+        path: `${basePath}${path}`, patterns,
+      }));
     }
 
     return discovery;

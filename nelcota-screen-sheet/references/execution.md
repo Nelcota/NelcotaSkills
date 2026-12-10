@@ -27,7 +27,7 @@ For HTTP and HTTPS, automatic discovery also scans the project in the current di
 | Nuxt | Vue pages in `app/pages/` or `pages/` |
 | Astro | Page files in `src/pages/` |
 
-Static page URLs are added to the same queue as links and sitemap entries. Routes conventionally used for APIs, private files, or error pages are excluded. Apps with custom route directories, route registration in code, or deployment path prefixes may need a plan to cover those URLs.
+Static page URLs are added to the same queue as links and sitemap entries. Routes conventionally used for APIs, private files, or error pages are excluded. Apps with custom route directories or route registration in code may need a plan to cover those URLs.
 
 ### Dynamic pages
 
@@ -57,10 +57,12 @@ When a build is available, automatic discovery also reads concrete URLs from Nex
 
 - `screens` lists explicit routes and states. Each unique `label` names the row and screenshots. `path` is resolved against the base URL.
 - `discover` defaults to `true` when `screens` is empty or omitted. Set it to `true` alongside explicit screens to add discovered URLs from the entry page, the sitemap, and internal links rendered at each viewport. Discovery keeps same-origin URLs and hash-router paths such as `/#/settings`, skips ordinary fragment anchors, and avoids sign-out links and links marked as downloads. File URLs stay under the starting directory. Discovery follows links by visiting their URLs and does not click buttons.
+- `basePath` scopes HTTP discovery to the application's URL prefix, such as `/app`. When omitted, a base URL ending in a slash such as `https://example.test/app/` supplies that prefix. Set `"basePath": "/"` to discover across the origin. The prefix is applied to source and build paths and to the locations of `sitemap.xml` and the optional route index. Explicit screen paths still resolve against the supplied base URL.
+- `ignoreQueryParams` removes named parameters from discovered URLs before they enter the queue. A trailing `*` matches a name prefix. The default `["utm_*"]` removes tracking variants while leaving query parameters such as filters and page numbers available for discovery. Pass `[]` to retain all parameters. Explicit screen paths retain their original query.
 - `maxDiscoveredScreens` defaults to 100 and accepts values from 1 through 1000. Reaching the limit is reported. XML sitemap discovery starts at `/sitemap.xml` and follows up to 25 same-origin sitemap files, including index entries.
 - `viewports` maps a name to `[width, height]` in CSS pixels, from 200 to 4000. It defaults to the three sizes above.
 - `click` requires exactly one match after the page settles. Multiple matches fail the capture. It requires `--allow-actions`.
-- `waitFor` waits until a selector matches before the screenshot, such as an error message after a click.
+- `waitFor` accepts a selector string for visibility or an object for a more specific state. For example, `{"selector":"#status","text":"Ready","attribute":{"name":"data-state","value":"done"}}` waits for a visible element whose text and attribute value both match. Text comparison normalizes whitespace. Use `{"selector":"#spinner","state":"hidden"}` to wait until the indicator is hidden or removed.
 - `fullPage` captures the whole scrolling page instead of the viewport.
 - `expectStatus` is the HTTP status of the document shown in the screenshot, including navigation triggered by a planned click. A URL change within the same document retains that document's HTTP status. By default any status of 400 or above is an issue.
 - `expectPath` sets the expected URL after a redirect or planned interaction. It is resolved against the base URL, like `path`. For example, a signed-out screen with `"path": "/private"` can set `"expectPath": "/login"` when login itself is the state the plan intends to capture.
@@ -80,6 +82,6 @@ The script writes one PNG per captured screen and size, one `sheet-N.html` and `
 
 The report's `coverage` property points to `coverage.json`. It records every queued screen and viewport, the requested and final URL, the screenshot path, the result, and reasons for missing captures. Origins describe how the URL was found, such as `plan`, `entry`, `link`, `sitemap`, `source`, `build`, `runtime`, or `index`. Interaction states are attributed to the plan. Discovery limits and unresolved patterns are recorded alongside the screen list.
 
-Pass `--require-coverage` to make a missing queued capture or unresolved pattern fail the run even when no shot raised an audit issue. A screenshot taken at an unexpected destination is kept as evidence and leaves the requested screen missing in coverage. A matching capture resolves a dynamic pattern, and the project's route inventory establishes whether all relevant records and role-specific states were covered.
+Pass `--require-coverage` to make missing screens or unverified patterns fail the run. A screenshot taken at an unexpected destination or HTTP status is kept as evidence and leaves the requested screen missing. An expected error page counts as captured. For overlapping Next.js patterns, a concrete capture credits the most specific route. If precedence is unknown or tied, the report records the path and candidate patterns under `ambiguous`. Use the project's route inventory to verify the remaining records and role-specific states.
 
 Exit code `1` means a shot has `issues` or `failed`, discovery reported a warning or reached its screen limit, or the optional coverage requirement was not met. Exit code `2` means the plan is invalid or the run failed. Review the images for clipping, overlapping, and misalignment.

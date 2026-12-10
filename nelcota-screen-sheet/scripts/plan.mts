@@ -4,11 +4,15 @@ import type { BrowserContextOptions } from "playwright";
 export type Size = [number, number];
 export type Viewport = [name: string, size: Size];
 
+export type CaptureCondition =
+  | { selector: string; state: "hidden" }
+  | { selector: string; state?: "visible"; text?: string; attribute?: { name: string; value: string } };
+
 export type Screen = {
   label: string;
   path: string;
   click?: string | undefined;
-  waitFor?: string | undefined;
+  waitFor?: string | CaptureCondition | undefined;
   fullPage?: boolean | undefined;
   expectStatus?: number | undefined;
   expectPath?: string | undefined;
@@ -19,6 +23,8 @@ export type SheetPlan = {
   screens?: Screen[];
   discover?: boolean;
   maxDiscoveredScreens?: number;
+  basePath?: string;
+  ignoreQueryParams?: string[];
   storageState?: string;
   locale?: string;
   colorScheme?: "light" | "dark";
@@ -32,6 +38,8 @@ export type Plan = {
   rowsPerSheet: number;
   discover: boolean;
   maxDiscoveredScreens: number;
+  basePath?: string;
+  ignoreQueryParams: string[];
 };
 
 const DEFAULT_VIEWPORTS: Record<string, Size> = {
@@ -87,6 +95,19 @@ function parseViewports(value: unknown): Viewport[] {
   return viewports;
 }
 
+function parseCondition(value: unknown, index: number): Screen["waitFor"] {
+  if (value === undefined || isText(value)) return value;
+  const error = new Error(`Invalid waitFor condition in screen ${index + 1}`);
+  if (!isRecord(value) || !isText(value.selector)) throw error;
+  const { selector, state = "visible", text, attribute } = value;
+  if (state === "hidden" && text === undefined && attribute === undefined) return { selector, state };
+  if (state !== "visible" || !isOptionalText(text)) throw error;
+  const condition = { selector, state, ...(text !== undefined && { text }) } as const;
+  if (attribute === undefined) return condition;
+  if (!isRecord(attribute) || !isText(attribute.name) || typeof attribute.value !== "string") throw error;
+  return { ...condition, attribute: { name: attribute.name, value: attribute.value } };
+}
+
 function parseScreen(screen: unknown, index: number): Screen {
   const message = `Invalid label, path, click, waitFor, fullPage, expectStatus or expectPath in screen ${index + 1}`;
 
@@ -100,7 +121,7 @@ function parseScreen(screen: unknown, index: number): Screen {
     throw new Error(message);
   }
 
-  if (!isOptionalText(click) || !isOptionalText(waitFor) || !isOptionalText(expectPath)) {
+  if (!isOptionalText(click) || !isOptionalText(expectPath)) {
     throw new Error(message);
   }
 
@@ -112,7 +133,7 @@ function parseScreen(screen: unknown, index: number): Screen {
     throw new Error(message);
   }
 
-  return { label, path, click, waitFor, fullPage, expectStatus, expectPath };
+  return { label, path, click, waitFor: parseCondition(waitFor, index), fullPage, expectStatus, expectPath };
 }
 
 function parseScreens(values: unknown[]): Screen[] {
@@ -146,6 +167,8 @@ export function parsePlan(value: unknown): Plan {
     rowsPerSheet = 5,
     discover,
     maxDiscoveredScreens = 100,
+    basePath,
+    ignoreQueryParams = ["utm_*"],
   } = value;
 
   const sizes = parseViewports(viewports);
@@ -160,6 +183,15 @@ export function parsePlan(value: unknown): Plan {
 
   if (!isIntegerIn(maxDiscoveredScreens, 1, 1_000)) {
     throw new Error("maxDiscoveredScreens must be from 1 to 1000");
+  }
+  if (basePath !== undefined && (!isText(basePath) ||
+      !/^\/(?!\/)[^?#\\\s]*$/.test(basePath) ||
+      /(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i.test(basePath))) {
+    throw new Error("basePath must be an absolute URL path such as /app");
+  }
+  if (!Array.isArray(ignoreQueryParams) || !ignoreQueryParams.every((name): name is string =>
+    isText(name) && /^[^*\s]+\*?$/.test(name))) {
+    throw new Error("ignoreQueryParams must be an array of parameter names or prefixes ending in *");
   }
 
   const discoveryEnabled = discover ?? screens.length === 0;
@@ -186,6 +218,8 @@ export function parsePlan(value: unknown): Plan {
     rowsPerSheet,
     discover: discoveryEnabled,
     maxDiscoveredScreens,
+    ...(basePath !== undefined && { basePath: new URL(basePath, "https://screen-sheet.invalid").pathname.replace(/\/+$/, "") }),
+    ignoreQueryParams,
     context: {
       reducedMotion: "reduce",
       ...(storageState === undefined ? {} : { storageState: resolve(storageState) }),
