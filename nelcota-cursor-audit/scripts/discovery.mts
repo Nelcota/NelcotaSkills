@@ -1,8 +1,12 @@
 import type { Page } from "playwright";
-import type { Check, DiscoveryOptions } from "./plan.mts";
+import type { Check, DiscoveryOptions, MenuPlan } from "./plan.mts";
 
-export async function discoverChecks(page: Page, options: DiscoveryOptions, scope?: string) {
-  return page.evaluate(({ maxControls, expect, scope }) => {
+export async function discoverChecks(
+  page: Page,
+  options: DiscoveryOptions,
+  menu?: Pick<MenuPlan, "selector" | "itemSelector">,
+) {
+  return page.evaluate(({ maxControls, expect, menu }) => {
     const interactive = [
       "a[href]", "button", "summary", "input:not([type=hidden])", "textarea", "select",
       "[contenteditable=true]", "[draggable=true]", '[role="button"]', '[role="link"]',
@@ -35,7 +39,7 @@ export async function discoverChecks(page: Page, options: DiscoveryOptions, scop
       label: string,
       expected?: string,
     ): Check | undefined {
-      if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return;
+      if (!menu && (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight)) return;
 
       const at: [number, number] = [(x - box.left) / box.width, (y - box.top) / box.height];
       if (at.some((offset) => offset < 0 || offset >= 1)) return;
@@ -78,10 +82,11 @@ export async function discoverChecks(page: Page, options: DiscoveryOptions, scop
       }
     }
 
-    const root = scope ? document.querySelector(scope) : document;
-    if (!root) throw new Error(`Menu disappeared before discovery: ${scope}`);
+    const root = menu ? document.querySelector(menu.selector) : document;
+    if (!root) throw new Error(`Menu disappeared before discovery: ${menu?.selector}`);
 
-    for (const control of root.querySelectorAll(interactive)) {
+    const candidates = menu?.itemSelector ? `${interactive}, ${menu.itemSelector}` : interactive;
+    for (const control of root.querySelectorAll(candidates)) {
       const box = control.getBoundingClientRect();
       if (!box.width || !box.height || getComputedStyle(control).visibility !== "visible") continue;
 
@@ -95,7 +100,7 @@ export async function discoverChecks(page: Page, options: DiscoveryOptions, scop
         positions.push(["icon", icon.left + icon.width / 2, icon.top + icon.height / 2]);
       }
 
-      if (!positions.some(([, x, y]) => {
+      if (!menu && !positions.some(([, x, y]) => {
         const hit = document.elementFromPoint(x, y);
         return hit && control.contains(hit);
       })) continue;
@@ -116,9 +121,9 @@ export async function discoverChecks(page: Page, options: DiscoveryOptions, scop
         if (check) checks.push(check);
       }
 
-      if (!scope) sampleCard(control, name);
+      if (!menu) sampleCard(control, name);
     }
 
     return { checks, controls, truncated };
-  }, { ...options, scope });
+  }, { ...options, menu });
 }

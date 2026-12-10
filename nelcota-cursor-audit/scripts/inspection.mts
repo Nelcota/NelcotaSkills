@@ -10,6 +10,7 @@ export type PointerHit = {
     id: string | null;
   };
   withinSelector: boolean;
+  disabledPointerPassThrough?: true;
   disabled: "native" | "aria" | null;
 };
 
@@ -38,7 +39,7 @@ export function classifyInspection(
     };
   }
 
-  if (requireTarget && !hit.withinSelector) {
+  if (requireTarget && !hit.withinSelector && !hit.disabledPointerPassThrough) {
     return {
       ...sample,
       status: "unmeasured",
