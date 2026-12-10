@@ -39,7 +39,7 @@ Use the [summarizeTimeEntries `After`](references/examples.md#typescript-time-su
 
 ## Apply the default JSX spacing
 
-Use the [contact directory](references/examples.md#react-component-with-hooks-derived-values-and-handlers) and [nested auth form](references/examples.md#nested-auth-form-with-custom-components) as models whenever the project leaves JSX spacing open. Apply these placements automatically at each nesting level in the code being formatted.
+Use the [contact directory](references/examples.md#react-component-with-hooks-derived-values-and-handlers) as the spacing model at each JSX nesting level. When the required formatter normalizes any of these placements, use the layout that survives a format pass. The [nested auth form](references/examples.md#nested-auth-form-with-custom-components) shows how to keep functional sibling groups visible in Oxfmt output.
 
 - Leave one blank line just inside both edges of a multiline JSX container with block content. Apply this by role to intrinsic and custom elements, including stacks, forms, and wrappers around a single block child or render prop. Keep short leaves such as headings, labels, list items, and text links compact. Preserve existing text nodes wherever whitespace affects the rendered result, including inline prose, `<pre>`, and content styled with `white-space: pre-wrap`. Apply the spacing to the existing element tree.
 - Leave one blank line between sibling groups with different purposes, such as a mascot, header, form, and back link. Inside a form, separate fields, standalone form feedback, and submit actions. Keep closely related siblings on consecutive lines, such as a heading and its description or a label and its input.
@@ -49,7 +49,7 @@ Use the [contact directory](references/examples.md#react-component-with-hooks-de
 ## Preserve meaning and verify the diff
 
 - Keep statement and import order, public interfaces, and JSX prop and spread order. Preserve template literal contents and confirm that line-sensitive directives such as `@ts-expect-error` still apply to the intended code.
-- Use the existing formatter when it can run on the requested scope. Inspect package scripts before running write or autofix commands. Review the diff for unrelated edits and check syntax-sensitive boundaries such as a newline after `return` or before a line starting with `(` or `[`. Verify the final blank lines. Where spacing is left open, restore the default TypeScript or JSX blank lines if an optional formatter removed them.
+- Use the existing formatter when it can run on the requested scope. Inspect package scripts before running write or autofix commands. Review the diff for unrelated edits and check syntax-sensitive boundaries such as a newline after `return` or before a line starting with `(` or `[`. Verify the final layout after formatting. If a required formatter removes a blank line, keep its output and use the spacing it preserves. Restore the skill's defaults after optional formatting only where the project leaves spacing open.
 - Use the relevant lint or type check when changes touch syntax-sensitive boundaries. If edits move text across JSX lines, check the rendered text as well. Use an explicit space where a newline would remove one. See [text around inline JSX](references/examples.md#text-around-inline-jsx).
 - After grouping calculations under an `if`, verify a case that uses the defaults and a case that runs the calculations.
 
