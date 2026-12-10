@@ -72,15 +72,39 @@ function Example({ state, fixed }: { state: ActionState; fixed: boolean }) {
   );
 }
 
+function VariantComparison({ theme, width, state }: {
+  theme: "light" | "dark"; width: "narrow" | "wide"; state: "ready" | "loading";
+}) {
+  const id = `compare-${theme}-${width}-${state}`;
+  return h("section", {
+    className: "variant-comparison", "aria-labelledby": id,
+    "data-audit-theme": theme, "data-audit-width": width, "data-audit-case": id,
+  },
+    h("h3", { id }, `${theme} · ${width} · ${state}`),
+    h("div", { className: "comparison-actions" },
+      h("div", { className: "comparison-reference" },
+        h("p", null, "Shared reference"),
+        h(Button, { label: "Export", intent: "secondary", size: "compact", state }),
+      ),
+      h("div", { className: "comparison-subject" },
+        h("p", null, "Screen wrapper"),
+        h(ExportAction, { state, fixed: true }),
+      ),
+    ),
+  );
+}
+
 const styles = `
 @layer theme, components, screen;
 @layer theme {
   :root {
+    --space-2: 8px;
     --space-3: 12px;
     --space-4: 16px;
     --toolbar-action-gap: var(--space-3);
     --button-compact-inset: var(--space-3);
     --button-regular-inset: var(--space-4);
+    --button-block-inset: var(--space-2);
     --action-primary-bg: #214784;
     --action-primary-fg: #fff;
     --action-secondary-bg: #e6eef8;
@@ -96,7 +120,7 @@ const styles = `
   .examples { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
   .toolbar { display: flex; flex-wrap: wrap; gap: var(--toolbar-action-gap); }
   .button {
-    padding: 8px var(--button-regular-inset);
+    padding: var(--button-block-inset) var(--button-regular-inset);
     min-height: 40px;
     border: 1px solid transparent;
     border-radius: 6px;
@@ -111,10 +135,36 @@ const styles = `
   }
   .button:disabled { opacity: 0.6; }
   .button[aria-busy="true"] { border-style: dashed; }
+  .variant-comparisons { display: grid; gap: var(--space-4); margin-block-start: var(--space-4); }
+  .variant-comparison[data-audit-theme="dark"] {
+    --action-secondary-bg: #2c4568;
+    --action-secondary-fg: #fafcff;
+    color: var(--action-secondary-fg);
+    background: #182535;
+  }
+  .comparison-actions {
+    container: variant-audit / inline-size;
+    inline-size: min(100%, 320px);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--toolbar-action-gap);
+  }
+  [data-audit-width="wide"] .comparison-actions { inline-size: min(100%, 400px); }
+  .comparison-actions p { margin-block: 0 var(--space-2); }
   @media (max-width: 640px) { .examples { grid-template-columns: minmax(0, 1fr); } }
 }
 @layer screen {
   .screen-export { padding-inline: 12px; }
+
+  /* Intentional deviation visible only in the combined condition. */
+  @media (640px <= width < 700px) {
+    @container variant-audit (inline-size <= 320px) {
+      [data-audit-theme="dark"] .comparison-subject .button[aria-busy="true"] {
+        padding-inline: 24px;
+        background: var(--action-primary-bg);
+      }
+    }
+  }
 }
 `;
 
@@ -136,6 +186,13 @@ export function renderToolbarAudit(): string {
       h("body", null, h("main", null,
         h("h1", null, "Export action audit"),
         h("div", { className: "examples" }, examples),
+        h("div", { className: "variant-comparisons", role: "region", "aria-labelledby": "rendered-variants" },
+          h("h2", { id: "rendered-variants" }, "Rendered variant comparison"),
+          h(VariantComparison, { theme: "dark", width: "narrow", state: "loading" }),
+          h(VariantComparison, { theme: "light", width: "narrow", state: "loading" }),
+          h(VariantComparison, { theme: "dark", width: "wide", state: "loading" }),
+          h(VariantComparison, { theme: "dark", width: "narrow", state: "ready" }),
+        ),
       )),
     ),
   );

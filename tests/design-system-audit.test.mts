@@ -168,3 +168,136 @@ test("the rendered toolbar gap runs horizontally on one line and vertically afte
   assert.ok(wrapped.horizontal < 0);
   assert.deepEqual([desktop.columnGap, desktop.rowGap], [wrapped.columnGap, wrapped.rowGap]);
 });
+
+test("traces the separate block and inline longhands of a composed button", async (t) => {
+  const executablePath = process.env.CHROMIUM_PATH;
+  const browser = await chromium.launch(executablePath ? { executablePath } : {});
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.setContent(renderToolbarAudit());
+
+  const read = () => page.locator('[data-example$="-ready"] button:last-child').evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const style = getComputedStyle(button);
+      return [style.paddingBlockStart, style.paddingBlockEnd, style.paddingInlineStart, style.paddingInlineEnd];
+    }));
+
+  assert.deepEqual(await read(), [["8px", "8px", "12px", "12px"], ["8px", "8px", "12px", "12px"]]);
+  await page.evaluate(() => document.documentElement.style.setProperty("--space-2", "10px"));
+  assert.deepEqual(await read(), [["10px", "10px", "12px", "12px"], ["10px", "10px", "12px", "12px"]]);
+  await page.evaluate(() => document.documentElement.style.setProperty("--space-3", "20px"));
+  assert.deepEqual(await read(), [["10px", "10px", "12px", "12px"], ["10px", "10px", "20px", "20px"]]);
+});
+
+test("distinguishes fallback, invalid substitution, registered initial value and important layer precedence", async (t) => {
+  const executablePath = process.env.CHROMIUM_PATH;
+  const browser = await chromium.launch(executablePath ? { executablePath } : {});
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(new URL("../nelcota-design-system-audit/examples/filter-panel.html", import.meta.url).href);
+  const samples = page.locator(".token-samples p");
+  const read = () => samples.evaluateAll((elements) =>
+    elements.map((element) => getComputedStyle(element).paddingInlineStart));
+  const layerWinner = page.locator("#layered-button");
+
+  assert.deepEqual(await read(), ["14px", "0px", "8px"]);
+  assert.equal(await page.locator(".token-samples").evaluate((element) =>
+    getComputedStyle(element).getPropertyValue("--registered-inset").trim()), "20px");
+  assert.equal(await layerWinner.evaluate((element) => getComputedStyle(element).paddingInlineStart), "12px");
+  await page.evaluate(() => document.documentElement.style.setProperty("--space-3", "19px"));
+  assert.deepEqual(await read(), ["14px", "0px", "8px"]);
+  assert.equal(await layerWinner.evaluate((element) => getComputedStyle(element).paddingInlineStart), "19px");
+
+  await samples.evaluateAll((elements) => {
+    for (const element of elements) {
+      if (!(element instanceof HTMLElement)) throw new Error("Missing token example");
+      const token = element.matches(".registered-token") ? "--registered-inset" : "--audit-inset";
+      element.style.setProperty(token, "6px");
+    }
+  });
+  assert.deepEqual(await read(), ["6px", "6px", "6px"]);
+});
+
+test("compares the rendered variant across viewport, container, theme and state boundaries", async (t) => {
+  const executablePath = process.env.CHROMIUM_PATH;
+  const browser = await chromium.launch(executablePath ? { executablePath } : {});
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.setContent(renderToolbarAudit());
+
+  const comparisons = page.locator("[data-audit-case]");
+  const read = () => comparisons.evaluateAll((cases) =>
+    cases.map((section) => {
+      const actions = section.querySelector(".comparison-actions");
+      const reference = section.querySelector(".comparison-reference button");
+      const subject = section.querySelector(".comparison-subject button");
+      if (!actions || !reference || !subject) throw new Error("Incomplete rendered variant comparison");
+      const styles = (button: Element) => {
+        const style = getComputedStyle(button);
+        return { inset: style.paddingInlineStart, background: style.backgroundColor };
+      };
+      const variant = (button: Element) =>
+        ["data-intent", "data-size", "aria-busy"].map((attribute) => button.getAttribute(attribute));
+      return {
+        id: section.getAttribute("data-audit-case"), width: actions.getBoundingClientRect().width,
+        reference: styles(reference), subject: styles(subject),
+        referenceVariant: variant(reference), subjectVariant: variant(subject),
+      };
+    }));
+
+  for (const width of [390, 639, 640, 699, 700, 1024]) {
+    await page.setViewportSize({ width, height: 844 });
+    const cases = await read();
+    const [, light, wide, ready] = cases;
+    assert.equal(cases.length, 4);
+    assert.ok(cases.every(({ subjectVariant, referenceVariant }) =>
+      subjectVariant.join("/") === referenceVariant.join("/")));
+    const affected = cases[0];
+    assert.equal(affected?.id, "compare-dark-narrow-loading");
+    assert.deepEqual(affected.subjectVariant, ["secondary", "compact", "true"]);
+    assert.deepEqual(affected.reference, { inset: "12px", background: "rgb(44, 69, 104)" });
+    assert.deepEqual(affected.subject,
+      width === 640 || width === 699 ? { inset: "24px", background: "rgb(33, 71, 132)" } : affected.reference);
+    assert.ok(light && wide && ready);
+    assert.deepEqual(light.subject, light.reference);
+    assert.deepEqual(wide.subject, wide.reference);
+    assert.deepEqual(ready.subject, ready.reference);
+    if (width >= 639) assert.deepEqual(cases.map(({ width }) => width), [320, 320, 400, 320]);
+  }
+
+  await page.setViewportSize({ width: 640, height: 844 });
+  await comparisons.first().locator(".comparison-actions").evaluate((element) => {
+    if (!(element instanceof HTMLElement)) throw new Error("Missing query container");
+    element.style.inlineSize = "321px";
+  });
+  const [aboveContainerBoundary] = await read();
+  assert.equal(aboveContainerBoundary?.width, 321);
+  assert.deepEqual(aboveContainerBoundary.subject, aboveContainerBoundary.reference);
+});
+
+test("opens both overlays and measures tokens at their actual DOM mounts", async (t) => {
+  const executablePath = process.env.CHROMIUM_PATH;
+  const browser = await chromium.launch(executablePath ? { executablePath } : {});
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(new URL("../nelcota-design-system-audit/examples/filter-panel.html", import.meta.url).href);
+  const scoped = page.locator("#scoped-overlay");
+  const mounted = page.locator("#body-overlay");
+  const read = (overlay: typeof scoped) => overlay.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      open: element.matches(":popover-open"), body: element.parentElement === document.body,
+      scopedToken: style.getPropertyValue("--overlay-inset").trim(), padding: style.paddingInlineStart,
+    };
+  });
+  assert.equal((await read(mounted)).body, false);
+  await page.getByRole("button", { name: "Open scoped overlay" }).click();
+  assert.deepEqual(await read(scoped), { open: true, body: false, scopedToken: "20px", padding: "20px" });
+  await page.keyboard.press("Escape");
+  assert.equal((await read(scoped)).open, false);
+  await page.getByRole("button", { name: "Open body-mounted overlay" }).click();
+  assert.equal(await mounted.count(), 1);
+  assert.deepEqual(await read(mounted), { open: true, body: true, scopedToken: "", padding: "12px" });
+  await page.keyboard.press("Escape");
+  assert.equal((await read(mounted)).open, false);
+});
