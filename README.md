@@ -51,6 +51,7 @@ Name a skill in your prompt and give the agent the screen, route, or code you wa
 
 | Skill | What it does | Example prompt |
 | --- | --- | --- |
+| [`nelcota-code-readability`](nelcota-code-readability/SKILL.md) | Formats React and TypeScript with readable line breaks, blank lines, and JSX layout. | “Use `nelcota-code-readability` to format this component so the props, handlers, and JSX are easy to scan.” |
 | [`nelcota-modern-typescript`](nelcota-modern-typescript/SKILL.md) | Guides type modeling, runtime validation, ESM, and tooling for your compiler and runtime. | “Use `nelcota-modern-typescript` to review the types and validation at this API boundary.” |
 | [`nelcota-gridlines`](nelcota-gridlines/SKILL.md) | Measures alignment and spacing in the browser with guides, screenshots, and JSON reports. | “Use `nelcota-gridlines` to measure card gaps and check whether toolbar controls align.” |
 | [`nelcota-design-system-audit`](nelcota-design-system-audit/SKILL.md) | Traces spacing and shared component variants to design system tokens and definitions. | “Use `nelcota-design-system-audit` to check the spacing and button variants on the settings screen.” |
