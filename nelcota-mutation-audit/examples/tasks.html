@@ -184,6 +184,9 @@
             entry.confirmed = (await response.json()).done;
           }
         } catch {
+          // A task deleted while its save was pending no longer needs feedback.
+          if (!entries.has(entry.task.id)) return;
+
           entry.desired = entry.confirmed;
           entry.checkbox.checked = entry.confirmed;
           renderCount();
@@ -204,6 +207,8 @@
         entry.deleted = false;
         entry.row.hidden = false;
         renderCount();
+        // A delete stops follow-up saves, so send the choice it interrupted.
+        if (!entry.saving && entry.desired !== entry.confirmed) void save(entry);
       }
 
       function startDelete(entry) {

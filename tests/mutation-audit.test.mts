@@ -122,6 +122,35 @@ test("tasks example audits mutations in Chromium", async (t) => {
     assert.equal((await site.tasks()).find((task) => task.id === "1")?.done, false);
   });
 
+  await t.test("resumes a save that a delete interrupted when the delete is undone", { timeout: 15_000 }, async (t) => {
+    const site = await startSite(t);
+    const page = await openTasks(browser, t, site.url, { clock: true });
+    const writes = recordWrites(page, "PATCH");
+    const first = await holdWrite(page, "PATCH");
+
+    const passport = page.getByRole("checkbox", { name: "Renew passport" });
+    await passport.check();
+    const firstRequest = await first.arrived;
+    await passport.uncheck();
+    await page.getByRole("button", { name: "Delete Renew passport" }).click();
+
+    const firstSaved = page.waitForResponse((response) => response.request() === firstRequest.request());
+    await firstRequest.continue();
+    await firstSaved;
+    // Role locators skip the hidden row while the delete waits, so match it by text.
+    await page.locator("li[hidden][aria-busy=\"false\"]", { hasText: "Renew passport" }).waitFor({ state: "attached" });
+    assert.equal(writes.length, 1);
+
+    const followUp = page.waitForRequest((request) => request.method() === "PATCH" && request !== firstRequest.request());
+    await page.getByRole("button", { name: "Undo" }).click();
+    assert.deepEqual((await followUp).postDataJSON(), { done: false });
+    await page.locator("li[aria-busy=\"false\"]").filter({ has: passport }).waitFor();
+
+    assert.equal(await passport.isChecked(), false);
+    assert.equal(await page.locator("#open-count").textContent(), "3 open tasks");
+    assert.equal((await site.tasks()).find((task) => task.id === "1")?.done, false);
+  });
+
   await t.test("undo restores a deleted task without sending the delete", { timeout: 15_000 }, async (t) => {
     const site = await startSite(t);
     const page = await openTasks(browser, t, site.url, { clock: true });
