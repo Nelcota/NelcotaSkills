@@ -18,6 +18,7 @@ Format examples change only layout: whitespace, line breaks, and the wrapping pu
 - [Inventory report](#typescript-inventory-validation-inside-a-loop) (refactor) moves named item checks into a helper called inside the loop.
 - [Quiz summary](#typescript-quiz-summary-with-one-shared-condition) (refactor) groups three calculations under one `if`.
 - [Repeated foreign key](#schema-with-a-repeated-foreign-key-column) (refactor) moves a column repeated across tables into a factory.
+- [Auth configuration](#auth-configuration-with-shared-hooks-and-optional-options) (refactor) names shared conditions, keeps optional spreads, and extracts a typed hook.
 
 ## React component with content and an action
 
@@ -826,3 +827,104 @@ export const accounts = pgTable("accounts", {
 - The name says what the column is, and the comment records the cascade rule that both tables now share in one place.
 - Keep a table whose user reference differs, such as one with `onDelete: "set null"`, inline instead of adding options to the factory.
 - Confirm that the migration generator, such as `drizzle-kit generate`, reports no schema changes.
+
+## Auth configuration with shared hooks and optional options
+
+This refactor reorganizes a Better Auth configuration. It names a repeated environment check and two spread conditions, groups the options and the disabled paths, and moves a hook that two operations repeat into one function. It assumes `withoutProviderTokens` returns a copy of the record it receives without the provider tokens.
+
+Before
+
+```ts
+import { betterAuth } from "better-auth";
+
+import { withoutProviderTokens } from "./accounts";
+import { env } from "./env";
+
+export const auth = betterAuth({
+  appName: "Nelcota",
+  baseURL: env.BETTER_AUTH_URL,
+  secret: env.BETTER_AUTH_SECRET,
+  advanced: {
+    useSecureCookies: env.NODE_ENV === "production",
+    ipAddress: {
+      ...(env.AUTH_IP_HEADERS.length > 0 && { ipAddressHeaders: env.AUTH_IP_HEADERS }),
+      ...(env.AUTH_TRUSTED_PROXIES.length > 0 && { trustedProxies: env.AUTH_TRUSTED_PROXIES }),
+    },
+  },
+  // Every local request comes from one address, so the limit would block development.
+  rateLimit: { enabled: env.NODE_ENV === "production" },
+  // Account changes go through the app's own functions, which also write the audit log.
+  disabledPaths: [
+    "/update-user",
+    "/delete-user",
+    "/list-sessions",
+    "/revoke-session",
+    "/revoke-sessions",
+  ],
+  // Google tokens are only needed to finish the sign-in.
+  databaseHooks: {
+    account: {
+      create: { before: (account) => Promise.resolve({ data: withoutProviderTokens(account) }) },
+      update: { before: (account) => Promise.resolve({ data: withoutProviderTokens(account) }) },
+    },
+  },
+});
+```
+
+After
+
+```ts
+import { betterAuth } from "better-auth";
+
+import { withoutProviderTokens } from "./accounts";
+import { env } from "./env";
+
+const isProduction = env.NODE_ENV === "production";
+const hasIpHeaders = env.AUTH_IP_HEADERS.length > 0;
+const hasTrustedProxies = env.AUTH_TRUSTED_PROXIES.length > 0;
+
+// Generic, because the create hook passes a full account and the update hook a partial one.
+const dropProviderTokens = <T extends object>(account: T) =>
+  Promise.resolve({ data: withoutProviderTokens(account) });
+
+export const auth = betterAuth({
+  appName: "Nelcota",
+  baseURL: env.BETTER_AUTH_URL,
+  secret: env.BETTER_AUTH_SECRET,
+
+  advanced: {
+    useSecureCookies: isProduction,
+    ipAddress: {
+      ...(hasIpHeaders && { ipAddressHeaders: env.AUTH_IP_HEADERS }),
+      ...(hasTrustedProxies && { trustedProxies: env.AUTH_TRUSTED_PROXIES }),
+    },
+  },
+
+  // Every local request comes from one address, so the limit would block development.
+  rateLimit: { enabled: isProduction },
+
+  // Account changes go through the app's own functions, which also write the audit log.
+  disabledPaths: [
+    "/update-user",
+    "/delete-user",
+
+    "/list-sessions",
+    "/revoke-session",
+    "/revoke-sessions",
+  ],
+
+  // Google tokens are only needed to finish the sign-in.
+  databaseHooks: {
+    account: {
+      create: { before: dropProviderTokens },
+      update: { before: dropProviderTokens },
+    },
+  },
+});
+```
+
+- Blank lines separate the identity, transport, rate limit, route, and hook options, so each comment sits on top of the option it explains.
+- `isProduction` shows that secure cookies and the rate limit follow one decision. The environment is read once at startup, so both reads see the same value.
+- The spreads stay. An empty `ipAddressHeaders` array would replace the library's default headers, so the key must be absent rather than set to an empty list. Naming the conditions makes that intent easier to read.
+- The disabled paths keep their order. Blank lines separate the user routes from the session routes.
+- Inline, each hook takes its parameter type from the option. The create hook passes a full account and the update hook a partial one, so `Account` as an annotation fails on the update hook. The generic parameter accepts both shapes, the option still checks the returned data, and `Promise.resolve` keeps the original form.
