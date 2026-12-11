@@ -149,14 +149,15 @@ test("asks for review when text crosses a varied background, and --strict fails 
 
 test("measures the whole range of a smooth gradient with hundreds of colors", (t) => {
   // Every shade covers a similar share of the box, so no small set of colors stands for it.
+  // Mid gray text keeps the expected result well clear of the thresholds whatever the font width.
   const html = page(`<p id="fade">Dark text over a background that fades from white to black</p>`,
-    "#fade { display: inline-block; padding: 8px; color: #111; " +
+    "#fade { display: inline-block; padding: 8px; color: #444; " +
     "background: linear-gradient(90deg, #fff, #000); }");
 
   const result = run(t, html, { autoStates: false });
   const check: Check | undefined = find(result.checks, { selector: "#fade" })[0];
   assert.ok(check, "the gradient text was measured");
-  // Most of the box is too light or too dark for the text, so the median fails too.
+  // The text fails against the middle of the gradient, so the median fails too.
   assert.equal(check.status, "failed");
   assert.ok(check.typical !== undefined && check.typical < 4.5, `median ratio was ${check.typical}`);
 });
