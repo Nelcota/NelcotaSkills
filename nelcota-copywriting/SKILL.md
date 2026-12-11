@@ -1,6 +1,6 @@
 ---
 name: nelcota-copywriting
-description: Crie, revise e melhore copy de conversão para anúncios, páginas de vendas, VSLs, e-mails, quizzes e chatbots comerciais. Use para trabalhar ganchos, headlines, leads, promessa, mecanismo, prova, oferta, CTA ou a continuidade entre criativo e página.
+description: Crie, revise e melhore copy de conversão para anúncios, páginas de vendas, VSLs, e-mails, quizzes e chatbots comerciais, com instruções em português e orientação jurídica para o Brasil. Use para trabalhar ganchos, headlines, leads, promessa, mecanismo, prova, oferta, CTA ou a continuidade entre criativo e página. Também atende pedidos em inglês de ad copy, sales pages, landing pages, VSL scripts, email copy e copywriting.
 ---
 
 # Nelcota Copywriting
@@ -23,5 +23,6 @@ A primeira decisão é identificar o que o público já quer. Descreva esse dese
 ## Formato da entrega
 
 - Entregue nesta ordem: a peça, as suposições feitas sobre público, desejo, nível de consciência ou oferta, e as afirmações que dependem de confirmação, com o que falta para comprová-las. Omita as seções vazias.
+- Ao revisar, entregue primeiro o diagnóstico em ordem de prioridade, depois o texto reescrito, quando pedido, e por fim as suposições e as afirmações a confirmar. Ao melhorar ou reescrever, coloque os comentários sobre mudanças de estratégia logo depois do texto novo, antes das suposições.
 - Quando faltar um dado de que a peça precisa, como depoimento, número, preço ou prazo, deixe um marcador entre colchetes no lugar, como [DEPOIMENTO REAL], [NÚMERO DE CLIENTES] ou [PRAZO DA OFERTA], e liste-o nas afirmações a confirmar. Nunca preencha o marcador com um valor inventado.
 - Entregue uma versão da peça, salvo pedido diferente. Se o pedido for de teste ou de variações sem quantidade definida, entregue três variações que mudem só o elemento testado, como gancho, headline ou assunto, e diga o que cada uma testa. Para rodadas maiores, siga o [Plano de testes](references/criacao.md#plano-de-testes).

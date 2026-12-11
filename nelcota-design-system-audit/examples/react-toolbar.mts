@@ -200,7 +200,11 @@ export function renderToolbarAudit(): string {
 
 if (import.meta.main) {
   const output = process.argv[2];
-  if (!output) throw new Error("usage: node react-toolbar.mts <output.html>");
+
+  if (!output) {
+    console.error("usage: node react-toolbar.mts <output.html>");
+    process.exit(2);
+  }
 
   writeFileSync(output, renderToolbarAudit());
 }

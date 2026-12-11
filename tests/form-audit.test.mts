@@ -136,6 +136,14 @@ test("the CLI exits with code 2 for an invalid plan or URL before launching a br
     ["parent ignore prefix", { ignoreWrites: ["/api"] }, /covers the endpoint/],
     ["same-origin absolute ignore prefix", { ignoreWrites: ["http://127.0.0.1:9/"] }, /covers the endpoint/],
     ["relative ignore prefix", { ignoreWrites: ["analytics"] }, /ignoreWrites must list/],
+    ["misspelled root key", { retryAfterErorr: false }, /Unknown key "retryAfterErorr" in the plan/],
+    ["misspelled field key", { fields: [{ ...base.fields[0], invalidcases: [] }] }, /Unknown key "invalidcases" in Field 1/],
+    ["misspelled invalid case key", { fields: [{ ...base.fields[0], invalidCases: [{ value: "x", eror: {} }] }] },
+      /Unknown key "eror" in Field 1 invalid case 1/],
+    ["misspelled message key", { serverError: { selector: "#server-error", txt: "Try again." } },
+      /Unknown key "txt" in serverError/],
+    ["misspelled field error key", { fields: [{ ...base.fields[0], error: { selector: "#name-error", texts: "x" } }] },
+      /Unknown key "texts" in Field 1 error/],
   ];
   const run = (url: string, plan: string) => new Promise<{ code: number | null; stdout: string; stderr: string }>(
     (resolve, reject) => {
@@ -364,6 +372,26 @@ test("form audit regressions in Chromium", async (t) => {
       'event.preventDefault(); navigator.sendBeacon("/analytics-admin", "submit");'),
     "contenteditable": html.replace('<button type="submit"',
       '<div id="bio" contenteditable="true" aria-invalid="false"></div><p id="bio-error" hidden>Add a bio.</p>$&'),
+    "xhr": html.replace(/const response = await fetch\([\s\S]*?throw new Error\("Registration failed"\);/, `
+      await new Promise((resolve, reject) => {
+        const request = new XMLHttpRequest();
+        request.open("POST", form.action);
+        request.setRequestHeader("Content-Type", "application/json");
+        request.onload = () => request.status < 300 ? resolve() : reject();
+        request.onerror = reject;
+        request.send(JSON.stringify(Object.fromEntries(new FormData(form))));
+      });`),
+    "number-field": html
+      .replace('<button type="submit"', '<label for="age">Age</label>' +
+        '<input id="age" name="age" type="number" min="18" max="120" required aria-invalid="false" data-error="age-error">' +
+        '<p id="age-error" class="field-error" hidden>Enter your age.</p>$&')
+      .replace("</script>", `
+        form.elements.age.addEventListener("invalid", () => {
+          document.getElementById("age-error").textContent = form.elements.age.validity.valueMissing
+            ? "Enter your age." : "Enter an age from 18 to 120.";
+        });
+        </script>`),
+    "notes-textarea": html.replace('<button type="submit"', '<textarea id="notes" name="notes"></textarea>$&'),
   };
   const fixtures = new Map(Object.entries(variants));
   const server = createServer((request, response) => {
@@ -695,5 +723,55 @@ test("form audit regressions in Chromium", async (t) => {
     assert.equal(recovery.evidence.posts, 1);
     assert.equal("retry" in recovery.evidence, false);
     assert.equal(report.coverage.retryAfterError, "not-planned");
+  });
+
+  await t.test("audits a submission sent with XMLHttpRequest", bounded, async (t) => {
+    assert.match(variants.xhr, /XMLHttpRequest/);
+    const correct = await runExample(t, `${origin}/xhr`, 0, robust);
+    assert.equal(correct.coverage.retryAfterError, "passed");
+    const broken = await runExample(t, `${origin}/xhr?variant=broken`, 1, robust);
+    const failures = broken.checks.filter(({ passed }) => !passed);
+    assert.deepEqual(failures.map(({ check }) => check), ["preserve-on-error", "duplicate-submit", "duplicate-submit-enter"]);
+    assert.equal(failures[1]?.evidence.pendingPosts, 2);
+  });
+
+  await t.test("checks a number field with an explicit case error and reports a refused value", bounded, async (t) => {
+    const report = await runExample(t, `${origin}/number-field`, 1, {
+      ...robust,
+      fields: [...planFields, {
+        selector: "#age", value: "30", error: { selector: "#age-error", text: "Enter your age." },
+        invalidCases: [
+          { value: "200", error: { selector: "#age-error", text: "from 18 to 120" } },
+          { value: "not-a-number" },
+        ],
+      }],
+    });
+    assert.deepEqual(report.checks.filter(({ status }) => status !== "passed")
+      .map(({ check, field, invalidCase, status }) => [check, field, invalidCase, status]),
+    [["field-message", "#age", 2, "unmeasured"]]);
+    const range = report.checks.find(({ field, invalidCase }) => field === "#age" && invalidCase === 1);
+    assert.partialDeepStrictEqual(range?.evidence.feedback, { message: "#age-error", textMatches: true, passed: true });
+    const refused = report.checks.find(({ field, invalidCase }) => field === "#age" && invalidCase === 2);
+    assert.equal(refused?.evidence.reason, "value-not-accepted");
+    assert.equal(refused.evidence.selector, "#age");
+    assert.deepEqual(report.checks.find(({ check }) => check === "preserve-on-error")?.evidence.fields, [
+      { field: "#name", preserved: true }, { field: "#email", preserved: true }, { field: "#age", preserved: true },
+    ]);
+    assert.doesNotMatch(JSON.stringify(report), /not-a-number/);
+  });
+
+  await t.test("sends Enter to a configured textarea or button", bounded, async (t) => {
+    const enter = ({ checks }: Audit) => checks.find(({ check }) => check === "duplicate-submit-enter");
+    const textarea = enter(await runExample(t, `${origin}/notes-textarea?variant=broken`, 1,
+      { ...robust, enterTarget: "#notes" }));
+    assert.equal(textarea?.status, "passed");
+    assert.partialDeepStrictEqual(textarea.evidence, { secondAttempt: "pressed", enterTarget: "#notes", pendingPosts: 1 });
+
+    const button = enter(await runExample(t, `${origin}/correct?variant=broken`, 1, { ...robust, enterTarget: "#register" }));
+    assert.equal(button?.status, "failed");
+    assert.partialDeepStrictEqual(button.evidence, { secondAttempt: "pressed", enterTarget: "#register", pendingPosts: 2 });
+    const disabled = enter(await runExample(t, `${origin}/correct`, 0, { ...robust, enterTarget: "#register" }));
+    assert.equal(disabled?.status, "passed");
+    assert.partialDeepStrictEqual(disabled.evidence, { secondAttempt: "disabled", enterTarget: "#register", pendingPosts: 1 });
   });
 });

@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Browser } from "playwright";
@@ -6,7 +6,9 @@ import type { Shot } from "./capture.mts";
 import type { Plan, Size } from "./plan.mts";
 
 // A common thumbnail height keeps viewport proportions comparable.
+// A full-page screenshot shows its top at that height and links to the whole image.
 const ROW_HEIGHT = 400;
+const SHEET_FILE = /^sheet-\d+\.(?:html|png)$/;
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 
 function thumbnailWidth([width, height]: Size): number {
@@ -24,7 +26,7 @@ function renderThumbnail(shot: Shot, width: number): string {
 
   const src = encodeURIComponent(basename(shot.file));
   const alt = escapeHtml(`Screenshot of ${shot.screen} at the ${shot.viewport} viewport`);
-  return `<img src="${src}" alt="${alt}" width="${width}">`;
+  return `<a href="${src}"><img src="${src}" alt="${alt}" width="${width}" height="${ROW_HEIGHT}"></a>`;
 }
 
 function renderFigure(shot: Shot, size: Size): string {
@@ -103,6 +105,11 @@ ${figures.join("\n\n")}
         background: #fff;
       }
 
+      img {
+        object-fit: cover;
+        object-position: top;
+      }
+
       .empty {
         display: grid;
         place-items: center;
@@ -143,6 +150,11 @@ export async function buildSheets(
   const rowWidth = plan.viewports.reduce((sum, [, size]) => sum + thumbnailWidth(size) + 16, 0);
   const total = Math.ceil(rows.length / plan.rowsPerSheet);
   const sheets: string[] = [];
+
+  // An earlier run into the same folder can leave more sheets than this run writes.
+  for (const entry of readdirSync(outDir, { withFileTypes: true })) {
+    if (entry.isFile() && SHEET_FILE.test(entry.name)) rmSync(join(outDir, entry.name));
+  }
 
   const page = await browser.newPage({ viewport: { width: rowWidth + 64, height: 800 } });
 

@@ -1,6 +1,6 @@
 ---
 name: nelcota-async-state-audit
-description: Audit a web data view in the browser, such as a list, search, filter, or dashboard, for asynchronous read states. Use for stale results, loading or refresh problems, empty and error states, retries, or responses that arrive out of order. For a code-level review of async execution, use nelcota-async-audit.
+description: Audit a web data view in the browser, such as a list, search, filter, or dashboard, for asynchronous read states. Use for stale results, loading or refresh problems, empty and error states, retries, or responses that arrive out of order. For a code-level review of async execution, use nelcota-async-audit. For actions that change data, use nelcota-mutation-audit.
 ---
 
 # Nelcota Async State Audit
@@ -44,4 +44,4 @@ npx playwright install chromium
 node --test tests/async-state-audit.test.mts
 ```
 
-The tests supply changed data on refresh and return an HTTP 503 before retry. They check that superseded successes and failures leave the latest rows, status, search text, filters, and applied-filter indicator intact, including when the user returns to a filter whose first read is still pending.
+The tests supply changed data on refresh and return an HTTP 503 before retry. They check that a failed refresh keeps the previous rows and says so, and that superseded successes and failures leave the latest rows, status, search text, filters, and applied-filter indicator intact, including when the user returns to a filter whose first read is still pending.

@@ -39,9 +39,23 @@ type Child =
   | { kind: "ternary" }
   | { kind: "nested ternary" }
   | { kind: "logical ternary" }
+  | { kind: "wrapped"; wrapper: Wrapper }
   | { kind: "map" }
   | { kind: "comment" }
   | { kind: "prose"; value: string };
+
+type Wrapper =
+  | "ParenthesizedExpression"
+  | "TSAsExpression"
+  | "TSSatisfiesExpression"
+  | "TSNonNullExpression";
+
+const wrappedSources: Record<Wrapper, string> = {
+  ParenthesizedExpression: "{(a && <B />)}",
+  TSAsExpression: "{a && (<B /> as any)}",
+  TSSatisfiesExpression: "{a ? (<B /> satisfies object) : null}",
+  TSNonNullExpression: "{a && (<B />)!}",
+};
 
 const element = (name: string): Child => ({ kind: "element", name });
 
@@ -120,6 +134,23 @@ function childNode(child: Child, start: number): { source: string; node: AstNode
         alternate: { type: "Literal", value: null },
       };
       return container(source, start, { type: "LogicalExpression", operator: "&&", right });
+    }
+    case "wrapped": {
+      const source = wrappedSources[child.wrapper];
+      const jsx = inner(source.indexOf("<"));
+      const wrap = (expression: object) => ({ type: child.wrapper, expression });
+
+      // Parentheses wrap the whole condition. Type wrappers sit around the rendered JSX.
+      if (child.wrapper === "ParenthesizedExpression") {
+        return container(source, start, wrap({ type: "LogicalExpression", right: jsx }));
+      }
+      if (child.wrapper === "TSSatisfiesExpression") {
+        const alternate = { type: "Literal", value: null };
+        const expression = { type: "ConditionalExpression", consequent: wrap(jsx), alternate };
+        return container(source, start, expression);
+      }
+
+      return container(source, start, { type: "LogicalExpression", right: wrap(jsx) });
     }
     case "map":
       return container("{items.map(render)}", start, { type: "CallExpression" });
@@ -243,6 +274,17 @@ test("recognizes fragments, every logical operator, and nested conditions that r
   assert.equal(lint("Panel", parts, options).reports.length, 6);
 });
 
+test("looks through parentheses and TypeScript wrappers around conditional JSX", () => {
+  const wrappers = Object.keys(wrappedSources) as Wrapper[];
+  const parts = wrappers.flatMap((wrapper): Array<Child | string> => [
+    "\n",
+    { kind: "wrapped", wrapper },
+  ]);
+
+  const { reports } = lint("Panel", [element("Title"), ...parts], { Panel: ["$conditional"] });
+  assert.equal(reports.length, wrappers.length);
+});
+
 test("matches member-expression parents by their full tag name", () => {
   const parts = ["\n", element("Input"), "\n", element("Help"), "\n"];
 
@@ -266,73 +308,155 @@ test("skips first children, same-line siblings, comments, prose, and other expre
   }
 });
 
-// The repository does not depend on Oxlint. Set OXLINT_BIN to an Oxlint `bin/oxlint` script, or
-// install `oxlint` where Node can resolve it, to also run the plugin through the real linter.
-function findOxlint() {
-  if (process.env.OXLINT_BIN) return process.env.OXLINT_BIN;
+const referencesUrl = new URL("../nelcota-code-readability/references/", import.meta.url);
+
+// Code blocks from a reference file. `label` is the `Before` or `After` line right above the block,
+// or an empty string when the block has none.
+function codeBlocks(name: string) {
+  const markdown = readFileSync(new URL(name, referencesUrl), "utf8").split(/\r?\n/);
+  const blocks: Array<{ heading: string; label: string; lang: string; code: string }> = [];
+  let heading = "";
+  let label = "";
+
+  for (let index = 0; index < markdown.length; index++) {
+    const line = markdown[index] ?? "";
+    if (line.startsWith("## ")) heading = line.slice(3);
+    if (line === "Before" || line === "After") label = line;
+
+    const fence = /^```(\w+)$/.exec(line);
+    if (!fence) continue;
+
+    const body: string[] = [];
+    while (markdown[++index] !== "```") body.push(markdown[index] ?? "");
+    blocks.push({ heading, label, lang: fence[1] ?? "", code: body.join("\n") });
+    label = "";
+  }
+
+  return blocks;
+}
+
+// Snippets that start inside a function, such as `return (`, are wrapped in one.
+function asModule(code: string) {
+  const topLevel = code.split("\n").filter((line) => !/^\s/.test(line));
+  const isModule =
+    /^(import|type|export|function) /.test(code) &&
+    !topLevel.some((line) => line.startsWith("return "));
+  if (isModule) return `${code}\n`;
+
+  const body = code.startsWith("<") ? `${code};` : code;
+  return `export function View() {\n${body.replace(/^(?=.)/gm, "  ")}\n}\n`;
+}
+
+// The repository depends on neither Oxlint nor Oxfmt. Set OXLINT_BIN or OXFMT_BIN to the package's
+// `bin/oxlint` or `bin/oxfmt` script, or install the package where Node can resolve it, to also
+// run these checks through the real tools.
+function findBin(name: "oxlint" | "oxfmt", env: string | undefined) {
+  if (env) return env;
 
   try {
-    const packageJson = createRequire(import.meta.url).resolve("oxlint/package.json");
-    return join(dirname(packageJson), "bin", "oxlint");
+    const packageJson = createRequire(import.meta.url).resolve(`${name}/package.json`);
+    return join(dirname(packageJson), "bin", name);
   } catch {
     return undefined;
   }
 }
 
-const oxlint = findOxlint();
+const oxlint = findBin("oxlint", process.env.OXLINT_BIN);
+const oxfmt = findBin("oxfmt", process.env.OXFMT_BIN);
+const skipOxlint = oxlint ? false : "Oxlint is not installed. Set OXLINT_BIN to run this test.";
+const skipOxfmt = oxfmt ? false : "Oxfmt is not installed. Set OXFMT_BIN to run this test.";
 
-test(
-  "fixes a fixture with the real Oxlint binary",
-  { skip: oxlint ? false : "Oxlint is not installed. Set OXLINT_BIN to run this test." },
-  (t) => {
-    const dir = mkdtempSync(join(tmpdir(), "nelcota-oxlint-"));
-    t.after(() => rmSync(dir, { recursive: true, force: true }));
+// Sets up the documented configuration and plugin path, and returns a runner for one file.
+function oxlintProject(t: { after: (fn: () => void) => void }, file: string, source: string) {
+  const dir = mkdtempSync(join(tmpdir(), "nelcota-oxlint-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
 
-    mkdirSync(join(dir, "lint"));
-    copyFileSync(fileURLToPath(pluginUrl), join(dir, "lint", "oxlint-jsx-spacing.mjs"));
-    writeFileSync(
-      join(dir, ".oxlintrc.json"),
-      JSON.stringify({
-        jsPlugins: ["./lint/oxlint-jsx-spacing.mjs"],
-        rules: { "nelcota-readability/jsx-group-spacing": ["error", authForm] },
-      }),
+  const config = codeBlocks("oxlint.md").find((block) => block.lang === "json");
+  mkdirSync(join(dir, "lint"));
+  copyFileSync(fileURLToPath(pluginUrl), join(dir, "lint", "oxlint-jsx-spacing.mjs"));
+  writeFileSync(join(dir, ".oxlintrc.json"), config?.code ?? assert.fail("No Oxlint config."));
+  writeFileSync(join(dir, file), source);
+
+  const run = (...args: string[]) =>
+    spawnSync(process.execPath, [oxlint ?? "", ...args, file], {
+      cwd: dir,
+      encoding: "utf8",
+      timeout: 60_000,
+    });
+
+  return { run, read: () => readFileSync(join(dir, file), "utf8") };
+}
+
+test("fixes a fixture with the real Oxlint binary", { skip: skipOxlint }, (t) => {
+  // Non-ASCII text before the boundaries checks that the plugin receives UTF-16 offsets.
+  const lines = [
+    "export const view = (",
+    "  <AuthForm>",
+    '    <form.Field name="café" />',
+    "    {error != null && (",
+    "      <AuthText>{error}</AuthText>",
+    "    )}",
+    "    {a ? (b ? <Notice /> : null) : null}",
+    "    {notice && (<Notice /> as ReactNode)}",
+    "    {hint ? (<Notice /> satisfies ReactNode) : null}",
+    "    {extra && (<Notice />)!}",
+    "    {(warning && <Notice />)}",
+    "    <AuthButton />",
+    "  </AuthForm>",
+    ");",
+    "",
+  ];
+  const boundaries = [3, 6, 7, 8, 9, 10, 11];
+  const { run, read } = oxlintProject(t, "fixture.tsx", lines.join("\n"));
+
+  const first = run();
+  assert.equal(first.status, 1, first.stdout + first.stderr);
+  assert.equal(first.stdout.match(/jsx-group-spacing/g)?.length, boundaries.length, first.stdout);
+
+  run("--fix");
+  const expected = lines.flatMap((line, index) => (boundaries.includes(index) ? ["", line] : line));
+  assert.equal(read(), expected.join("\n"));
+
+  const second = run();
+  assert.equal(second.status, 0, second.stdout + second.stderr);
+});
+
+test("accepts and restores the documented auth form with Oxlint", { skip: skipOxlint }, (t) => {
+  const example = codeBlocks("examples.md").find((block) =>
+    block.heading.startsWith("Nested auth"),
+  );
+  const grouped = asModule(example?.code ?? assert.fail("No auth form example."));
+  const ungrouped = grouped.replace(/\n\n(?= )/g, "\n");
+  assert.notEqual(ungrouped, grouped);
+
+  const clean = oxlintProject(t, "grouped.tsx", grouped).run();
+  assert.equal(clean.status, 0, clean.stdout + clean.stderr);
+
+  const { run, read } = oxlintProject(t, "ungrouped.tsx", ungrouped);
+  const first = run();
+  assert.equal(first.status, 1, first.stdout + first.stderr);
+  assert.equal(first.stdout.match(/jsx-group-spacing/g)?.length, 5, first.stdout);
+
+  run("--fix");
+  assert.equal(read(), grouped);
+});
+
+test("keeps every example After block in Oxfmt output", { skip: skipOxfmt }, (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "nelcota-oxfmt-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  const blocks = codeBlocks("examples.md").filter((block) => block.label !== "Before");
+  assert.ok(blocks.length > 0);
+
+  for (const block of blocks) {
+    const source = asModule(block.code);
+    const result = spawnSync(
+      process.execPath,
+      [oxfmt ?? "", `--stdin-filepath=example.${block.lang}`],
+      { cwd: dir, input: source, encoding: "utf8", timeout: 60_000 },
     );
 
-    // Non-ASCII text before the boundaries checks that the plugin receives UTF-16 offsets.
-    const lines = [
-      "export const view = (",
-      "  <AuthForm>",
-      '    <form.Field name="café" />',
-      "    {error != null && (",
-      "      <AuthText>{error}</AuthText>",
-      "    )}",
-      "    {a ? (b ? <Notice /> : null) : null}",
-      "    <AuthButton />",
-      "  </AuthForm>",
-      ");",
-      "",
-    ];
-    const file = join(dir, "fixture.tsx");
-    writeFileSync(file, lines.join("\n"));
-
-    const run = (...args: string[]) =>
-      spawnSync(process.execPath, [oxlint ?? "", ...args, "fixture.tsx"], {
-        cwd: dir,
-        encoding: "utf8",
-        timeout: 60_000,
-      });
-
-    const first = run();
-    assert.equal(first.status, 1, first.stdout + first.stderr);
-    assert.equal(first.stdout.match(/jsx-group-spacing/g)?.length, 3, first.stdout);
-
-    run("--fix");
-    const expected = lines.flatMap((line, index) =>
-      [3, 6, 7].includes(index) ? ["", line] : line,
-    );
-    assert.equal(readFileSync(file, "utf8"), expected.join("\n"));
-
-    const second = run();
-    assert.equal(second.status, 0, second.stdout + second.stderr);
-  },
-);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, source, `${block.heading} (${block.label || "example"})`);
+  }
+});

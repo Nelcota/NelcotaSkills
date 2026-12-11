@@ -13,7 +13,7 @@ Use this reference when a symptom could come from several paths or a browser tes
 | An undone item shows a value the server does not hold | Change the item, delete it while the save is pending, release the save, then undo. | Whether the client resumes the save it stopped for the delete, and which value the server holds afterward. |
 | The server rejects a change made from another tab | Change the item in a second tab, then change it in the first. | The rejection status, such as 409 or 412, the value the first tab displays afterward, and whether it tells the user to review the newer value. |
 | The item disappears and returns later | Compare an immediate delete with one that waits for undo. Fail the commit. | The time the request was sent, its outcome, and whether the restore is announced. |
-| A change made just before leaving is lost | Start the change, navigate away, then read the server. Repeat with a held request. | Whether the app flushes pending work on `pagehide`, uses `keepalive` or `sendBeacon`, or warns before leaving. |
+| A change made just before leaving is lost | Start the change, navigate away, then read the server. Repeat with a held request, and with a second change while the first save is held. | Whether the app flushes pending work on `pagehide`, uses `keepalive` or `sendBeacon`, or warns before leaving. Requests sent while leaving are not ordered after earlier ones, so check whether the server can tell the newer write, such as by a sequence number or version. |
 | A retried delete reports an error | Let the first delete succeed on the server but fail on the network, then retry. | Whether the client treats "already gone" (often 404 or 410) as success for an idempotent action. |
 
 ## Establish what happened

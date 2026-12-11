@@ -5,8 +5,21 @@ function tagName(node) {
   }
 }
 
+const wrappers = new Set([
+  "ParenthesizedExpression",
+  "TSAsExpression",
+  "TSSatisfiesExpression",
+  "TSNonNullExpression",
+]);
+
+// Skips parentheses and type-only wrappers, such as `(<X /> as Y)` or `value!`.
+function unwrap(node) {
+  return wrappers.has(node.type) ? unwrap(node.expression) : node;
+}
+
 // Follows nested conditions, such as `a ? (b ? <X /> : null) : null` or `a && (b ? <X /> : null)`.
 function rendersJsx(node) {
+  node = unwrap(node);
   if (node.type === "LogicalExpression") return rendersJsx(node.right);
   if (node.type === "ConditionalExpression") {
     return rendersJsx(node.consequent) || rendersJsx(node.alternate);
@@ -20,7 +33,7 @@ function childName(node) {
   if (node.type === "JSXFragment") return "$fragment";
   if (node.type !== "JSXExpressionContainer") return;
 
-  const expression = node.expression;
+  const expression = unwrap(node.expression);
   const conditional =
     expression.type === "LogicalExpression" || expression.type === "ConditionalExpression";
 

@@ -1020,6 +1020,25 @@ test("the headless audit reports load and prep failures with exit code 3", (t) =
   assert.deepEqual(missingInAfter, []);
 });
 
+test("the headless audit reports an unwritable output folder with exit code 3", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "gridlines-unwritable-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const audit = fileURLToPath(new URL("../nelcota-gridlines/scripts/audit.mts", import.meta.url));
+  const env = { ...process.env, SETTLE_MS: "0", TAG: "", CONTAINERS: "", SPACING: "", ALIGNMENT: "" };
+  const html = join(folder, "page.html");
+  const output = join(folder, "taken");
+  writeFileSync(html, '<main id="main"><p>One</p><p>Two</p></main>');
+  writeFileSync(output, "an existing file");
+
+  const result = spawnSync(process.execPath, [audit, pathToFileURL(html).href, output, "800"],
+    { encoding: "utf8", timeout: 30_000, env });
+  assert.ifError(result.error);
+  assert.equal(result.status, 3, result.stderr);
+  assert.match(result.stderr, /^Could not write .*taken.*page-html-800\.json: /);
+  assert.doesNotMatch(result.stderr, /\n\s+at /);
+  assert.equal(readFileSync(output, "utf8"), "an existing file");
+});
+
 test("the documented gallery plan compares both viewports without diagnostics", (t) => {
   const folder = mkdtempSync(join(tmpdir(), "gridlines-documented-plan-"));
   t.after(() => rmSync(folder, { recursive: true, force: true }));

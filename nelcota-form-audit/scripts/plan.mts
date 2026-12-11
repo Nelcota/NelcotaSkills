@@ -32,7 +32,14 @@ function duration(value: unknown, min: number, max: number): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
 }
 
+// A misspelled option would otherwise fall back to its default without notice.
+function rejectUnknownKeys(value: Record<string, unknown>, allowed: readonly string[], name: string) {
+  const unknown = Object.keys(value).find((key) => !allowed.includes(key));
+  if (unknown !== undefined) throw new Error(`Unknown key ${JSON.stringify(unknown)} in ${name}`);
+}
+
 function parseMessage(value: unknown, name: string): Message {
+  if (isRecord(value)) rejectUnknownKeys(value, ["selector", "text"], name);
   if (!isRecord(value) || !isText(value.selector) ||
     (value.text !== undefined && !isText(value.text))) {
     throw new Error(`${name} needs a selector and optional text`);
@@ -52,6 +59,7 @@ function parseFields(entries: unknown[]): Field[] {
       throw new Error(`Field ${index + 1} needs a selector and a non-empty valid value`);
     }
 
+    rejectUnknownKeys(entry, ["selector", "value", "error", "invalidCases"], `Field ${index + 1}`);
     if (used.has(entry.selector)) throw new Error(`Duplicate field selector: ${entry.selector}`);
 
     used.add(entry.selector);
@@ -59,6 +67,7 @@ function parseFields(entries: unknown[]): Field[] {
     const invalid = entry.invalidCases === undefined ? [] : entry.invalidCases;
     if (!Array.isArray(invalid)) throw new Error(`Field ${index + 1} invalidCases must be an array`);
     const invalidCases = invalid.map((item, caseIndex) => {
+      if (isRecord(item)) rejectUnknownKeys(item, ["value", "error"], `Field ${index + 1} invalid case ${caseIndex + 1}`);
       if (!isRecord(item) || typeof item.value !== "string" || !item.value.length || item.value === entry.value) {
         throw new Error(`Field ${index + 1} invalid case ${caseIndex + 1} needs a distinct non-empty value`);
       }
@@ -94,6 +103,10 @@ export function resolveIgnoreWrites(plan: Pick<FormPlan, "endpoint" | "ignoreWri
 
 export function parseFormPlan(value: unknown): FormPlan {
   if (!isRecord(value)) throw new Error("The form audit plan must be an object");
+  rejectUnknownKeys(value, [
+    "form", "submit", "endpoint", "fields", "serverError", "success", "expectedJson", "emptySubmitFields",
+    "enterTarget", "ignoreWrites", "retryAfterError", "failureBody", "successBody", "timeoutMs", "observationMs",
+  ], "the plan");
 
   const {
     form, submit, endpoint, fields, serverError, success, expectedJson, emptySubmitFields,

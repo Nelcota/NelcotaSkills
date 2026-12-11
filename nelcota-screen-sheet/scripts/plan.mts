@@ -76,6 +76,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+// A misspelled key, such as "expectstatus", would otherwise drop the setting without a warning.
+function rejectUnknownKeys(value: Record<string, unknown>, known: readonly string[], where: string) {
+  const unknown = Object.keys(value).find((key) => !known.includes(key));
+  if (unknown !== undefined) throw new Error(`Unknown key "${unknown}" in ${where}`);
+}
+
 function isText(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
@@ -114,15 +120,27 @@ function parseViewports(value: unknown): Viewport[] {
 function parseCondition(value: unknown, index: number): Screen["waitFor"] {
   if (value === undefined || isText(value)) return value;
   const error = new Error(`Invalid waitFor condition in screen ${index + 1}`);
-  if (!isRecord(value) || !isText(value.selector)) throw error;
+  if (!isRecord(value)) throw error;
+  rejectUnknownKeys(value, ["selector", "state", "text", "attribute"], `screens[${index}].waitFor`);
+  if (!isText(value.selector)) throw error;
   const { selector, state = "visible", text, attribute } = value;
   if (state === "hidden" && text === undefined && attribute === undefined) return { selector, state };
   if (state !== "visible" || !isOptionalText(text)) throw error;
   const condition = { selector, state, ...(text !== undefined && { text }) } as const;
   if (attribute === undefined) return condition;
-  if (!isRecord(attribute) || !isText(attribute.name) || typeof attribute.value !== "string") throw error;
+  if (!isRecord(attribute)) throw error;
+  rejectUnknownKeys(attribute, ["name", "value"], `screens[${index}].waitFor.attribute`);
+  if (!isText(attribute.name) || typeof attribute.value !== "string") throw error;
   return { ...condition, attribute: { name: attribute.name, value: attribute.value } };
 }
+
+const screenKeys = [
+  "label", "path", "click", "waitFor", "fullPage", "expectStatus", "expectPath",
+] as const satisfies readonly (keyof Screen)[];
+const planKeys = [
+  "viewports", "screens", "discover", "maxDiscoveredScreens", "basePath", "ignoreQueryParams",
+  "storageState", "locale", "colorScheme", "rowsPerSheet", "navigationTimeout",
+] as const satisfies readonly (keyof SheetPlan)[];
 
 function parseScreen(screen: unknown, index: number): Screen {
   const message = `Invalid label, path, click, waitFor, fullPage, expectStatus or expectPath in screen ${index + 1}`;
@@ -131,6 +149,7 @@ function parseScreen(screen: unknown, index: number): Screen {
     throw new Error(message);
   }
 
+  rejectUnknownKeys(screen, screenKeys, `screens[${index}]`);
   const { label, path, click, waitFor, fullPage, expectStatus, expectPath } = screen;
 
   if (!isText(label) || typeof path !== "string") {
@@ -172,6 +191,8 @@ export function parsePlan(value: unknown): Plan {
   if (!isRecord(value)) {
     throw new Error("Plan must be an object");
   }
+
+  rejectUnknownKeys(value, planKeys, "the plan");
 
   const {
     screens = [],

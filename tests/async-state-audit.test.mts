@@ -96,6 +96,19 @@ test("orders example audits asynchronous states in Chromium", async (t) => {
     const apply = page.getByRole("button", { name: "Apply filters" });
     const retry = page.getByRole("button", { name: "Try again" });
     const status = page.getByRole("status");
+    const rows = page.getByRole("listitem");
+    const previousRows = await rows.allTextContents();
+    assert.equal(previousRows.length, 4);
+
+    const failedRefresh = await holdOrders(page);
+    await page.getByRole("button", { name: "Refresh results" }).click();
+    await (await failedRefresh.arrived).fulfill({ status: 503 });
+    await status.getByText("Could not refresh orders. Showing previous results.", { exact: true }).waitFor();
+    assert.deepEqual(await rows.allTextContents(), previousRows);
+    assert.ok(await retry.isVisible());
+    assert.equal(await page.getByRole("progressbar").isVisible(), false);
+    assert.equal(await page.getByRole("list").getAttribute("aria-busy"), "false");
+
     await search.fill("unmatched customer");
     await apply.click();
     await status.getByText("No orders match your search and filters.", { exact: true }).waitFor();

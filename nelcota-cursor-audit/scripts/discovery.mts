@@ -27,7 +27,7 @@ export type MatchCounts = { selector: number; ready?: number };
 
 // Playwright serializes this function and runs it in the browser, so it must not close over module values.
 function sample(
-  { maxControls, expect, menu, menuSelectors, countOnly, waitId }: SampleOptions,
+  { maxControls, ready, expect, menu, menuSelectors, countOnly, waitId }: SampleOptions,
 ): BrowserDiscovery | MatchCounts | null {
   // Each selector is matched inside one document or open shadow root at a time.
   function* query(root: Document | ShadowRoot | Element, selector: string): Generator<Element> {
@@ -95,7 +95,9 @@ function sample(
   const container = menu ? oneVisible(menu.selector) : document;
   if (!container) return null;
   if (container instanceof Element && container.getAttribute("aria-busy") === "true") return null;
-  if (menu?.ready !== undefined && !oneVisible(menu.ready)) return null;
+  // A menu has its own readiness selector. The initial viewport uses discovery.ready.
+  const readySelector = menu ? menu.ready : ready;
+  if (readySelector !== undefined && !oneVisible(readySelector)) return null;
   const editable = "[contenteditable]:not([contenteditable=false])";
   const interactive = [
     "a[href]", "button", "summary", "input:not([type=hidden])", "textarea", "select",
@@ -307,8 +309,12 @@ export async function discoverChecks(
 ) {
   const sampleOptions: SampleOptions = { ...options, menu, menuSelectors, waitId: crypto.randomUUID() };
   // Wait for readiness and collect the candidates in the same browser evaluation.
-  const handle = menu
-    ? await page.waitForFunction(sample, sampleOptions)
+  const handle = menu || options.ready !== undefined
+    ? await page.waitForFunction(sample, sampleOptions).catch((error: unknown) => {
+      if (menu) throw error;
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`discovery.ready ${options.ready} did not match exactly one visible element: ${message}`);
+    })
     : await page.evaluateHandle(sample, sampleOptions);
   const snapshot = handle as unknown as JSHandle<BrowserDiscovery | null>;
   try {

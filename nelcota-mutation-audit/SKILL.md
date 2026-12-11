@@ -19,7 +19,7 @@ Audit the actions on one screen that change saved data. Track three values for e
 2. **Repeated input.** While the first request is held, change the same item again, then again. Count the requests and read their payloads. If the client sends more than one at a time, release them in order, and in a separate run out of order. If it waits for each save to settle, check that it then sends the latest choice once. The final server value must match the final displayed value and the user's last intent. A toggle that sends "flip" instead of the target value, or two overlapping writes the server can apply in either order, will drift.
 3. **Destructive actions and undo.** Delete or archive an item and check the confirmation or undo the product promises. Use undo inside the window and verify that the item returns in its original position, with no request sent or with a compensating request that succeeds. Let the window expire, fail the commit, and verify that the item comes back with an explanation. Delete a second item while the first can still be undone, and check what happens to the first. Delete an item while one of its saves is pending, undo, and verify that the item and server end with the user's last choice. Check where focus goes when the item disappears, when undo appears, and when undo closes.
 4. **Derived state.** After each success and each rollback, compare counters, totals, empty states, filters, and sort order with the items shown. Open another view of the same item, such as a detail page or a second list, and check that it reflects the confirmed value without a manual reload.
-5. **Leaving and reconnecting.** Start a mutation, or a deferred one such as a delete waiting for its undo window, then navigate away, close the tab, or go offline. Check on the server whether the change was saved, lost, or duplicated, and whether the app warned the user when a change could be lost. When the connection returns, verify that queued changes are sent once.
+5. **Leaving and reconnecting.** Start a mutation, or a deferred one such as a delete waiting for its undo window, then navigate away, close the tab, or go offline. Check on the server whether the change was saved, lost, or duplicated, and whether the app warned the user when a change could be lost. Change the item twice while its first save is held, then leave: a request sent while leaving can reach the server before the held one, so check that the server keeps the last choice. When the connection returns, verify that queued changes are sent once.
 
 ## Control request order
 
@@ -31,7 +31,7 @@ For each finding, give the action and item, the requests with their payloads and
 
 ## Run the tasks example
 
-The [tasks page](examples/tasks.html) uses a [local server with sample data](examples/site.mts). Mark a task done to save it optimistically, and delete a task to get five seconds to undo before the delete is sent.
+The [tasks page](examples/tasks.html) uses a [local server with sample data](examples/site.mts). Mark a task done to save it optimistically, and delete a task to get five seconds to undo before the delete is sent. Each save carries a `Write-Order` header with a page ID and sequence number, and the server ignores a save that arrives after a newer one from the same page.
 
 ```sh
 node nelcota-mutation-audit/examples/site.mts
@@ -46,4 +46,4 @@ npx playwright install chromium
 node --test tests/mutation-audit.test.mts
 ```
 
-The tests fail a save and check the rollback of the checkbox and open count, change a task twice while its first save is pending and check that the last choice reaches the server, resume that save when a delete that interrupted it is undone, undo a delete before it is sent, restore a task whose delete fails, resend a save that failed while its task waited for undo, and check that a pending delete and a choice that is still saving are sent when the user leaves the page.
+The tests fail a save and check the rollback of the checkbox and open count, change a task twice while its first save is pending and check that the last choice reaches the server, resume that save when a delete that interrupted it is undone, undo a delete before it is sent, restore a task whose delete fails, resend a save that failed while its task waited for undo, check that a pending delete and a choice that is still saving are sent when the user leaves the page, and check that the last choice wins when the user changes a task again and leaves while the server holds its first save.

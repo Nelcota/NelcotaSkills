@@ -21,7 +21,7 @@ Use this table during reviews and refactors. Fix issues in scope and list the re
 | Flags such as `isLoading/isError/data?` | Discriminated union | Makes impossible states unrepresentable |
 | `experimentalDecorators` and `reflect-metadata` | TC39 decorators where the compiler or runtime supports them, or dependency injection through parameters | Check the integration's metadata requirements before changing decorator semantics |
 | `/// <reference ... />` | `import type` or `types` in tsconfig | Expresses the dependency directly |
-| Extension-based declarations such as `declare module "*.css"` | `declare module "*" with { type: "css" \| "text" \| "bytes" }` (TS 7.1+) | The type follows the attribute used by the runtime |
+| Extension-based declarations such as `declare module "*.css"` | One `declare module "*" with { type: "..." }` per attribute type, such as `"css"`, `"text"`, or `"bytes"` (TS 7.1+); see [Import attributes for assets](patterns.md#import-attributes-for-assets-ts-71) | The type follows the attribute used by the runtime |
 | `if (!map.has(k)) map.set(k, v); map.get(k)!` | `map.getOrInsertComputed(k, () => v)` (`lib: esnext` on TS 7.0, `es2026` on TS 7.1+) | Handles the operation without a non-null assertion |
 | `[...a, ...b]` just to iterate | `Iterator.concat(a, b)` (TS 7.1+ with `lib: es2026`; TS 7.0 has no type for it) | Iterates lazily without an intermediate array |
 | Custom hex or Base64 helpers or `Buffer` | `Uint8Array.prototype.toHex/toBase64`, `Uint8Array.fromHex/fromBase64` (`lib: esnext` on TS 7.0, `es2026` on TS 7.1+) | Native byte array APIs |

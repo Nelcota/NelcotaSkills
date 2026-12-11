@@ -111,7 +111,7 @@ export const routeAdapters: ReadonlyMap<string, RouteAdapter> = new Map<string, 
     readBuildPaths: readHtmlBuild(".svelte-kit/output/prerendered/pages"),
   }],
   ["nuxt", {
-    conventions: [{ roots: ["app/pages", "pages"], page: /\.vue$/, groups: true }],
+    conventions: [{ roots: ["app/pages", "pages"], page: /\.(?:vue|jsx?|mjs|tsx?)$/, groups: true }],
     readBuildPaths: readHtmlBuild(".output/public"),
   }],
   ["astro", {

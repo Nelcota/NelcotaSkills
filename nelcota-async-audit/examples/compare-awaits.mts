@@ -23,6 +23,15 @@ async function startThenAwait(reads: Reads) {
   return { orders, total };
 }
 
+async function startAfterShortAwait(reads: Reads) {
+  const page = reads.page();
+  await null;
+  await null;
+  const count = reads.count();
+  const [orders, total] = await Promise.all([page, count]);
+  return { orders, total };
+}
+
 async function join(reads: Reads) {
   const [orders, total] = await Promise.all([reads.page(), reads.count()]);
   return { orders, total };
@@ -32,6 +41,7 @@ const comparisons = [
   { label: "Serial calls", read: serial, submitted: ["page"], started: ["page"] },
   { label: "Early starts, separate awaits", read: startThenAwait, submitted: ["page", "count"], started: ["page", "count"] },
   { label: "Early starts, joined awaits", read: join, submitted: ["page", "count"], started: ["page", "count"] },
+  { label: "Count starts after a short await", read: startAfterShortAwait, submitted: ["page", "count"], started: ["page", "count"] },
   { label: "Joined calls, one execution slot", read: join, submitted: ["page", "count"], started: ["page"], singleSlot: true },
 ];
 
@@ -70,7 +80,9 @@ for (const { label, read, singleSlot, submitted, started } of comparisons) {
     }),
   });
 
+  // A macrotask lets queued microtasks submit and start later work while the page stays pending.
   await pageStarted.promise;
+  await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(submissions, submitted, label);
   assert.deepEqual(starts, started, label);
   console.log(`${label}: submitted ${submissions.join(", ")}, started ${starts.join(", ")}.`);

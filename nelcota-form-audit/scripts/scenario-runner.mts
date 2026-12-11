@@ -2,6 +2,7 @@ import { join } from "node:path";
 import type { Browser, Locator, Page } from "playwright";
 import { resolveIgnoreWrites } from "./plan.mts";
 import type { FormPlan } from "./plan.mts";
+import { ValueNotAccepted } from "./scenario-actions.mts";
 import type { Outcome } from "./scenario-outcomes.mts";
 import { captureActivations, interceptSubmissions } from "./submission.mts";
 import type { SubmissionMock } from "./submission.mts";
@@ -93,12 +94,16 @@ export function createScenarioRunner(browser: Browser, url: URL, plan: FormPlan,
             ? { status: "unmeasured", evidence: { reason: "unsupported-control", unsupported, ...interception.counts() } }
             : await verify({ page, form, submit: form.locator(plan.submit), probe: interception, capture });
       } catch (error) {
-        if (!navigated() && (!(error instanceof Error) ||
+        const refused = error instanceof ValueNotAccepted;
+        if (!refused && !navigated() && (!(error instanceof Error) ||
             (error.name !== "TimeoutError" && !/strict mode violation|element is not an? |element is neither|not attached|execution context was destroyed/i
               .test(error.message)))) throw error;
+        // The report names the refusing control and omits the planned value.
         outcome = {
           status: "unmeasured",
-          evidence: { reason: "scenario-interrupted", ...interception.counts() },
+          evidence: refused
+            ? { reason: "value-not-accepted", selector: error.selector, ...interception.counts() }
+            : { reason: "scenario-interrupted", ...interception.counts() },
         };
       }
       // Validation checks still fail on any write. Response checks need a page that stays loaded.

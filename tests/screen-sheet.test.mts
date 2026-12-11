@@ -1095,8 +1095,10 @@ test("reads the standard Next.js MDX, SvelteKit, Nuxt and Astro page conventions
     },
     {
       framework: "nuxt",
-      files: ["app/pages/(group)/settings/index.vue", "app/pages/ignored.ts"],
-      paths: ["/settings"],
+      files: [
+        "app/pages/(group)/settings/index.vue", "app/pages/report.tsx", "app/pages/plain.mjs", "app/pages/notes.md",
+      ],
+      paths: ["/plain", "/report", "/settings"],
     },
     {
       framework: "astro",
@@ -1377,4 +1379,186 @@ test("gives labels that share a slug their own screenshot files", (t) => {
   assert.equal(code, 0);
   const files = parseReport(stdout).shots.map(({ file }) => file && file.split(/[\\/]/).at(-1));
   assert.deepEqual(files, ["cafe-desktop.png", "cafe-desktop-2.png"]);
+});
+
+test("names the overflowing element past fixed and horizontally clipped content", async (t) => {
+  const { report } = await runHttpFixture(t, (_request, response) => {
+    response.writeHead(200, { "Content-Type": "text/html" }).end(`<!doctype html>
+      <meta name="viewport" content="width=device-width">
+      <style>
+        body { margin: 0; }
+        header { position: fixed; top: 0; left: 0; width: 100%; }
+        header span { display: block; width: 2000px; height: 10px; }
+        .carousel { display: flex; overflow-x: auto; }
+        .carousel div { flex: 0 0 300px; height: 50px; }
+        #culprit { width: 900px; height: 20px; }
+        #wider { width: 1200px; height: 20px; }
+      </style>
+      <header><span id="menu"></span></header>
+      <div class="carousel"><div class="a"></div><div class="b"></div><div class="c"></div><div class="d"></div></div>
+      <div id="culprit"></div>
+      <div id="wider"></div>`);
+  }, "/", { viewports: { phone: [390, 800] }, screens: [{ label: "Page", path: "/" }] });
+
+  assert.deepEqual(report.shots[0]?.overflow?.offenders, ["div#wider", "div#culprit"]);
+});
+
+test("rejects unknown keys at every plan level", (t) => {
+  const screen = { label: "Home", path: "/" };
+  const cases = [
+    [{ screens: [screen], expectstatus: 404 }, 'Unknown key "expectstatus" in the plan'],
+    [{ screens: [screen, { ...screen, label: "Typo", waitfor: "#ready" }] }, 'Unknown key "waitfor" in screens[1]'],
+    [{ screens: [{ ...screen, waitFor: { selector: "#a", txt: "Ready" } }] }, 'Unknown key "txt" in screens[0].waitFor'],
+    [
+      { screens: [{ ...screen, waitFor: { selector: "#a", attribute: { name: "data-x", value: "1", exact: true } } }] },
+      'Unknown key "exact" in screens[0].waitFor.attribute',
+    ],
+  ] as const;
+  for (const [plan, message] of cases) {
+    assert.throws(() => parsePlan(plan), { message });
+  }
+
+  const plan = readPlan();
+  const typo = { label: "Typo", path: "index.html", expectstatus: 404 };
+  const result = runSheet(t, { ...plan, screens: [...plan.screens, typo] } as SheetPlan);
+  assert.equal(result.code, 2);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /Unknown key "expectstatus" in screens\[3\]/);
+});
+
+test("removes sheets left by an earlier run into the same folder", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "nelcota-sheet-rerun-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  writeSite(folder);
+  const out = join(folder, "out");
+  const run = (screens: SheetPlan["screens"]) => {
+    const planFile = join(folder, "plan.json");
+    writeFileSync(planFile, JSON.stringify({ screens, viewports: { desktop: [800, 600] }, rowsPerSheet: 1 }));
+    const result = spawnSync(process.execPath, [script, pathToFileURL(`${folder}/`).href, planFile, out],
+      { encoding: "utf8", timeout: 60_000 });
+    assert.equal(result.status, 0, result.stderr);
+    return parseReport(result.stdout);
+  };
+
+  const first = run(["One", "Two", "Three"].map((label) => ({ label, path: "index.html" })));
+  assert.equal(first.sheets.length, 3);
+  writeFileSync(join(out, "notes.txt"), "kept");
+  const second = run([{ label: "Only", path: "index.html" }]);
+
+  assert.deepEqual(second.sheets.map((sheet) => sheet.split(/[\\/]/).at(-1)), ["sheet-1.png"]);
+  for (const name of ["sheet-2.png", "sheet-2.html", "sheet-3.png", "sheet-3.html"]) {
+    assert.equal(existsSync(join(out, name)), false, name);
+  }
+  assert.ok(existsSync(join(out, "sheet-1.html")));
+  assert.ok(existsSync(join(out, "notes.txt")));
+});
+
+test("captures a full page and keeps its sheet thumbnail at the common height", async (t) => {
+  const pngHeight = (file: string) => readFileSync(file).readUInt32BE(20);
+  const { code, report } = await runHttpFixture(t, (_request, response) => {
+    response.writeHead(200, { "Content-Type": "text/html" }).end(
+      '<!doctype html><body style="margin: 0"><div style="height: 6000px">Tall</div>');
+  }, "/", { screens: [{ label: "Tall", path: "/", fullPage: true }] });
+
+  assert.equal(code, 0);
+  const [shot] = report.shots;
+  assert.ok(shot?.file);
+  assert.equal(pngHeight(shot.file), 6000);
+  const [sheet] = report.sheets;
+  assert.ok(sheet);
+  // The sheet page is 800px tall, so a taller screenshot would make the sheet longer.
+  assert.ok(pngHeight(sheet) <= 800, `sheet height ${pngHeight(sheet)}`);
+  assert.match(readFileSync(sheet.replace(/\.png$/, ".html"), "utf8"),
+    /<a href="tall-desktop\.png"><img src="tall-desktop\.png" [^>]*height="400">/);
+});
+
+test("reports why a storage state could not be read", (t) => {
+  const missing = join(tmpdir(), `nelcota-sheet-missing-${randomUUID()}.json`);
+  const { code, stderr, stdout } = runSheet(t, { ...readPlan(), storageState: missing });
+
+  assert.equal(code, 2);
+  assert.equal(stdout, "");
+  assert.match(stderr, /^Error reading storage state from .+: ENOENT: no such file or directory/);
+});
+
+test("applies the plan's session, locale and color scheme to captures and discovery requests", async (t) => {
+  const project = writeProject(t, "next", ["app/page.tsx", "app/products/[slug]/page.tsx"]);
+  const state = join(project, "state.json");
+  writeFileSync(state, JSON.stringify({
+    cookies: [{
+      name: "session", value: "signed-in", domain: "127.0.0.1", path: "/",
+      expires: -1, httpOnly: false, secure: false, sameSite: "Lax",
+    }],
+    origins: [],
+  }));
+  const seen = new Map<string, { cookie?: string | undefined; language?: string | undefined }>();
+  const { code } = await runHttpFixture(t, (request, response) => {
+    const url = new URL(request.url ?? "/", "http://fixture.invalid");
+    seen.set(url.pathname, { cookie: request.headers.cookie, language: request.headers["accept-language"] });
+    if (url.pathname === "/probe") {
+      seen.set(`probe ${url.search}`, {});
+      response.writeHead(204).end();
+    } else if (url.pathname === "/sitemap.xml") {
+      response.writeHead(200, { "Content-Type": "application/xml" }).end("<urlset></urlset>");
+    } else if (url.pathname === "/.well-known/screen-sheet.json") {
+      response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ urls: ["/products/mug"] }));
+    } else {
+      response.writeHead(200, { "Content-Type": "text/html" }).end(`<p>Page</p><script>
+        const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+        fetch("/probe?" + new URLSearchParams({ language: navigator.language, dark }));
+      </script>`);
+    }
+  }, "/", { storageState: state, locale: "pt-BR", colorScheme: "dark" }, "--project-root", project);
+
+  assert.equal(code, 0);
+  for (const path of ["/", "/products/mug", "/sitemap.xml", "/.well-known/screen-sheet.json"]) {
+    assert.equal(seen.get(path)?.cookie, "session=signed-in", path);
+  }
+  assert.match(seen.get("/products/mug")?.language ?? "", /^pt-BR/);
+  assert.ok(seen.has("probe ?language=pt-BR&dark=true"), [...seen.keys()].join());
+});
+
+test("scopes discovery to an explicit basePath or to the whole origin with /", async (t) => {
+  const project = writeProject(t, "next", ["app/page.tsx", "app/settings/page.tsx"]);
+  const listener = (requested: string[]): RequestListener => (request, response) => {
+    const path = request.url ?? "/";
+    requested.push(path);
+    if (path.endsWith("/sitemap.xml")) {
+      response.writeHead(404).end();
+      return;
+    }
+    response.writeHead(200, { "Content-Type": "text/html" }).end(
+      '<a href="/app/help">Help</a><a href="/other">Other</a>');
+  };
+  const paths = ({ shots }: SheetReport) => shots.map(({ url }) => new URL(url).pathname).sort();
+
+  const scoped: string[] = [];
+  const app = await runHttpFixture(t, listener(scoped), "/app/start", { basePath: "/app" },
+    "--project-root", project);
+  assert.equal(app.code, 0);
+  assert.deepEqual(paths(app.report), ["/app/", "/app/help", "/app/settings", "/app/start"]);
+  assert.ok(scoped.includes("/app/sitemap.xml"));
+
+  const whole: string[] = [];
+  const origin = await runHttpFixture(t, listener(whole), "/app/", { basePath: "/" }, "--project-root", project);
+  assert.equal(origin.code, 0);
+  assert.deepEqual(paths(origin.report), ["/", "/app/", "/app/help", "/other", "/settings"]);
+  assert.ok(whole.includes("/sitemap.xml"));
+});
+
+test("fails a click or waitFor selector that matches more than one element", async (t) => {
+  const { code, report } = await runHttpFixture(t, (_request, response) => {
+    response.writeHead(200, { "Content-Type": "text/html" }).end(
+      "<button>One</button><button>Two</button><p>First</p><p>Second</p>");
+  }, "/", { screens: [
+    { label: "Click", path: "/", click: "button" },
+    { label: "Wait", path: "/", waitFor: "p" },
+    { label: "Single", path: "/", waitFor: "p >> nth=1" },
+  ] }, "--allow-actions");
+
+  assert.equal(code, 1);
+  assert.deepEqual(report.shots.map(({ status }) => status), ["failed", "failed", "ok"]);
+  for (const shot of report.shots.slice(0, 2)) {
+    assert.match(shot.issues[0] ?? "", /strict mode violation: .* resolved to 2 elements/);
+  }
 });

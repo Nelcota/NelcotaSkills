@@ -74,6 +74,21 @@ test("validates the plan", () => {
   assert.throws(() => parseColorPlan({ level: "A" }), /level/);
   assert.throws(() => parseColorPlan({ states: [{ selector: "#a", states: ["pressed"] }] }), /states must list/);
   assert.throws(() => parseColorPlan({ themes: [{ name: "x" }, { name: "x" }] }), /distinct/);
+  // Screenshots are named after the theme, so two names must not map to one file.
+  assert.throws(() => parseColorPlan({ themes: [{ name: "a/b" }, { name: "a-b" }] }), /same file name/);
+  assert.throws(() => parseColorPlan({ themes: [{ name: "Dark" }, { name: "dark" }] }), /same file name/);
+  assert.throws(() => parseColorPlan({ themes: [{ name: "x", htmlClass: "dark mode" }] }), /htmlClass/);
+  assert.throws(() => parseColorPlan({ themes: [{ name: "x", htmlAttributes: { "data theme": "dark" } }] }),
+    /htmlAttributes/);
+  assert.equal(parseColorPlan({ themes: [{ name: "x", htmlAttributes: { "data-theme": "dark" } }] }).themes.length, 1);
+});
+
+test("paints text in an opacity group over the group's own background", () => {
+  // Black at 60% over white is captured as #666. Gray text inside it is #808080 at 60% over white.
+  const group = { opacity: 0.6, background: [0, 0, 0, 1] as const };
+  const painted = measure([128, 128, 128, 1], [{ color: [102, 102, 102], count: 1 }], 1, group);
+  assert.equal(painted && hex(painted.foreground), hex(over([128, 128, 128, 0.6], [255, 255, 255])));
+  assert.equal(painted && hex(painted.background), "#666666");
 });
 
 test("passes the correct example in light and dark themes", (t) => {
@@ -131,6 +146,112 @@ test("resolves translucent oklch text and inherited opacity", (t) => {
     assert.ok(check?.ratio && check.ratio > 3.8 && check.ratio < 4.1, `${id}: ${check?.ratio}`);
   }
   assert.equal(find(result.checks, { selector: "#solid" })[0]?.status, "passed");
+});
+
+test("applies group opacity once over a faded background, and asks for review over a faded gradient", (t) => {
+  const result = run(t, page(`
+    <div style="opacity: 0.6; background: #000; padding: 8px"><p id="group" style="margin: 0; color: #fff">White on a faded black panel</p></div>
+    <div style="opacity: 0.6; background: linear-gradient(#000, #111); padding: 8px"><p id="gradient" style="margin: 0; color: #fff">White on a faded gradient panel</p></div>`),
+  { autoStates: false });
+
+  // The panel is captured as #666; the text inside it is painted at full white.
+  const group = find(result.checks, { selector: "#group" })[0];
+  assert.equal(group?.status, "passed");
+  assert.ok(group?.ratio && group.ratio > 5.4 && group.ratio < 6, String(group?.ratio));
+  const gradient = find(result.checks, { selector: "#gradient" })[0];
+  assert.equal(gradient?.status, "review");
+  assert.match(gradient?.detail ?? "", /Approximate because of opacity/);
+});
+
+test("fades icons and placeholders by every opacity that applies", (t) => {
+  const icon = (id: string, style: string, paths: string) =>
+    `<button id="${id}" aria-label="${id}" style="background: none; border: 0; ${style}">` +
+    `<svg width="20" height="20" viewBox="0 0 20 20">${paths}</svg></button>`;
+  const stroke = (opacity = 1) => `<path d="M4 4l12 12" stroke="#000" stroke-width="2" opacity="${opacity}"/>`;
+  const result = run(t, page(`
+    ${icon("faint", "opacity: 0.25", stroke())}
+    ${icon("two", "", `${stroke()}${stroke(0.2)}`)}
+    <input id="faded" placeholder="Faded placeholder">
+    <input id="filled" placeholder="Filled placeholder">`,
+  "#faded::placeholder { color: #595959; opacity: 0.4 } " +
+  "#filled::placeholder { color: #fff; -webkit-text-fill-color: #595959; opacity: 1 }"), { autoStates: false });
+
+  const faint = find(result.checks, { kind: "icon", selector: "#faint" })[0];
+  assert.equal(faint?.status, "failed");
+  assert.ok(faint?.ratio && faint.ratio < 2.5, String(faint?.ratio));
+  // The same color at two opacities stays two paints, and the solid one is measured.
+  assert.equal(find(result.checks, { kind: "icon", selector: "#two" })[0]?.status, "passed");
+  const faded = find(result.checks, { kind: "placeholder", selector: "#faded" })[0];
+  assert.equal(faded?.status, "failed");
+  assert.ok(faded?.ratio && faded.ratio < 2.5, String(faded?.ratio));
+  const filled = find(result.checks, { kind: "placeholder", selector: "#filled" })[0];
+  assert.equal(filled?.status, "passed");
+  assert.equal(filled?.foreground, "#595959");
+});
+
+test("labels field values by their name and never prints a password", (t) => {
+  const secret = "hunter2-secret";
+  const result = spawn(t, page(`
+    <label for="pw">Password</label> <input id="pw" type="password" value="${secret}">
+    <input id="email" aria-label="Email" value="person@example.com">
+    <label>Notes <textarea id="notes">private notes</textarea></label>`), { autoStates: false });
+
+  assert.equal(result.status, 0, result.stderr);
+  const json = readFileSync(join(result.output, "color-audit.json"), "utf8");
+  for (const value of [secret, "person@example.com", "private notes"]) {
+    assert.ok(!json.includes(value) && !result.stdout.includes(value), value);
+  }
+  const report: Report = JSON.parse(json);
+  assert.equal(find(report.checks, { kind: "value", selector: "#pw" })[0]?.label, "Password");
+  assert.equal(find(report.checks, { kind: "value", selector: "#email" })[0]?.label, "Email");
+  assert.equal(find(report.checks, { kind: "boundary", selector: "#notes" })[0]?.label, "Notes");
+});
+
+test("applies the AAA thresholds", (t) => {
+  // #767676 on white is 4.54:1: enough for AA, not for AAA.
+  const html = page('<p id="small" style="color: #767676">Small gray text</p>' +
+    '<p id="large" style="color: #767676; font-size: 24px">Large gray text</p>');
+  assert.equal(run(t, html, { autoStates: false }).status, 0);
+
+  const result = run(t, html, { autoStates: false, level: "AAA" });
+  assert.equal(result.status, 1);
+  const small = find(result.checks, { selector: "#small" })[0];
+  assert.equal(small?.status, "failed");
+  assert.equal(small?.required, 7);
+  const large = find(result.checks, { selector: "#large" })[0];
+  assert.equal(large?.status, "passed");
+  assert.equal(large?.required, 4.5);
+});
+
+test("exempts aria-disabled controls and the labels of disabled controls", (t) => {
+  const result = run(t, page(`
+    <button id="soft" aria-disabled="true" style="color: #ccc">Continue</button>
+    <label id="name-label" for="name" style="color: #ccc">Name</label> <input id="name" disabled>`),
+  { autoStates: false });
+
+  assert.equal(result.status, 0);
+  for (const selector of ["#soft", "#name-label"]) {
+    assert.equal(find(result.checks, { selector })[0]?.status, "exempt", selector);
+  }
+  assert.match(find(result.checks, { selector: "#name-label" })[0]?.detail ?? "", /associated control is disabled/);
+});
+
+test("--strict fails an unmeasured check and text that was not reached", (t) => {
+  const clipped = page('<p id="clip">Gradient text</p>',
+    "#clip { display: inline-block; background: linear-gradient(90deg, #000, #333); " +
+    "background-clip: text; -webkit-background-clip: text; color: transparent; }");
+  const covered = page(`<div style="position: relative"><p id="under">Hidden under a panel</p>
+    <div style="position: absolute; inset: 0; background: #fff"></div></div>`);
+
+  const unmeasured = run(t, clipped, { autoStates: false });
+  assert.equal(unmeasured.status, 0);
+  assert.equal(find(unmeasured.checks, { selector: "#clip" })[0]?.status, "unmeasured");
+  assert.equal(run(t, clipped, { autoStates: false }, ["--strict"]).status, 1);
+
+  const notReached = run(t, covered, { autoStates: false });
+  assert.equal(notReached.status, 0);
+  assert.equal(notReached.coverage.notReachedCount, 1);
+  assert.equal(run(t, covered, { autoStates: false }, ["--strict"]).status, 1);
 });
 
 test("asks for review when text crosses a varied background, and --strict fails it", (t) => {

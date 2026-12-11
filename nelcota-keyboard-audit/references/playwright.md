@@ -17,7 +17,7 @@ The [correct example](../examples/modal.html) uses the browser's native modal be
 
 ## Plan
 
-Focus selectors can match controls in the document or in open shadow roots. Use CSS selectors that identify a unique element across those roots. The runner follows shadow hosts and assigned slots when checking whether the focused control belongs to the modal.
+Focus selectors can match controls in the document or in open shadow roots. Use CSS selectors that identify a unique element across those roots. The runner rejects an unknown plan key or an invalid selector with exit code `2` before opening the page. The runner follows shadow hosts and assigned slots when checking whether the focused control belongs to the modal.
 
 - `opener` is the modal trigger and must match exactly one element. The runner looks for it using up to `maxOpenerTabs` Tab presses, or 30 by default, then presses Enter. Enter must open the modal in the same document. Same-document URL changes, such as `pushState` or a hash update, are allowed. Navigation to another document is unsupported at any phase and ends the run with an execution error that names the phase in which it happened.
 - `modal` identifies the dialog. It must open after Enter and then match exactly one element. For a native `<dialog>`, the runner verifies that it opens as a modal. `initialFocus` identifies the expected element after opening.
@@ -27,7 +27,7 @@ Focus selectors can match controls in the document or in open shadow roots. Use 
 - `tabTimeoutMs` defaults to 150 ms per key. It lets an asynchronous focus update settle. A recorded transition to an element outside the dialog fails even if focus returns before the final sample.
 - `returnFocusStableMs` defaults to 350 ms. After Escape, focus must remain on the expected destination for that window. Increase it for a known delayed focus change.
 
-Chromium can briefly move focus to browser UI at the edge of a native dialog. Once per cycle in each direction, the runner records that observation and uses the same key once more to verify re-entry at the expected stop. The plan can start its cycle at any stop. Use separate runs or manual checks for other dismissal paths and for focus inside closed shadow roots or frame documents.
+Chromium can briefly move focus to browser UI at the edge of a native dialog. Once per cycle in each direction, and once more on the first key press from an initial focus outside the sequence, the runner records that observation and uses the same key once more to verify re-entry at the expected stop. The plan can start its cycle at any stop. Use separate runs or manual checks for other dismissal paths and for focus inside closed shadow roots or frame documents.
 
 ## Report
 

@@ -148,6 +148,27 @@ test("opt-in checks for rendered card gaps", async (t) => {
     );
   });
 
+  await t.test("skips items beyond a shorter neighbour", async () => {
+    await page.setContent(`
+      <div aria-label="Toolbar" style="display:flex;align-items:center;gap:20px">
+        <div style="width:100px;height:100px">A</div>
+        <div style="width:100px;height:40px">B</div>
+        <div style="width:100px;height:100px">C</div>
+      </div>`);
+    await page.addScriptTag({ content: probeSource() });
+    const reports = await measure(page, {
+      draw: false,
+      spacing: [{ selector: '[aria-label="Toolbar"]', column: 20 }],
+    });
+    assert.deepEqual(
+      gapsFrom(reports, "Toolbar").map(({ from, to, px, miss }) => [from, to, px, miss]),
+      [
+        ["div [1]", "div [2]", 20, false],
+        ["div [2]", "div [3]", 20, false],
+      ],
+    );
+  });
+
   await t.test("reports a negative gap once when cards share the same leading edge", async () => {
     await page.setContent(`
       <main aria-label="Overlapping cards" style="display:flex;flex-direction:column;gap:20px;width:240px">

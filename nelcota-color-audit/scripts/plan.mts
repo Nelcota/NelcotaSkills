@@ -39,6 +39,11 @@ function isIntegerIn(value: unknown, min: number, max: number): value is number 
   return typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
 }
 
+/** A theme name as part of a file name: separators and reserved characters such as / and : become dashes. */
+export function filePart(name: string) {
+  return name.replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^[-.]+|-+$/g, "") || "theme";
+}
+
 function parseTheme(value: unknown): Theme {
   if (!isRecord(value)) throw new Error("Each theme must be an object");
   const { name, colorScheme = "light", htmlClass = null, htmlAttributes = {} } = value;
@@ -46,8 +51,11 @@ function parseTheme(value: unknown): Theme {
   if (colorScheme !== "light" && colorScheme !== "dark") {
     throw new Error(`Theme ${name}: colorScheme must be "light" or "dark"`);
   }
-  if (htmlClass !== null && !isSelector(htmlClass)) throw new Error(`Theme ${name}: htmlClass must be a class name`);
-  if (!isRecord(htmlAttributes) || !Object.values(htmlAttributes).every((v) => typeof v === "string")) {
+  if (htmlClass !== null && (typeof htmlClass !== "string" || !/^\S+$/.test(htmlClass))) {
+    throw new Error(`Theme ${name}: htmlClass must be one class name without spaces`);
+  }
+  if (!isRecord(htmlAttributes) || !Object.values(htmlAttributes).every((v) => typeof v === "string") ||
+      !Object.keys(htmlAttributes).every((key) => /^[A-Za-z_:][\w.:-]*$/.test(key))) {
     throw new Error(`Theme ${name}: htmlAttributes must map attribute names to strings`);
   }
   return { name, colorScheme, htmlClass, htmlAttributes: htmlAttributes as Record<string, string> };
@@ -82,6 +90,14 @@ export function parseColorPlan(value: unknown): ColorPlan {
   const parsedThemes = themes.map(parseTheme);
   if (new Set(parsedThemes.map(({ name }) => name)).size !== parsedThemes.length) {
     throw new Error("Theme names must be distinct");
+  }
+  // Screenshot names start with the theme name. Compared without case for case-insensitive file systems.
+  const files = new Map<string, string>();
+  for (const { name } of parsedThemes) {
+    const file = filePart(name).toLowerCase();
+    const other = files.get(file);
+    if (other !== undefined) throw new Error(`Themes ${other} and ${name} map to the same file name`);
+    files.set(file, name);
   }
   if (!isRecord(viewport) || !isIntegerIn(viewport.width, 240, 3840) || !isIntegerIn(viewport.height, 240, 2160)) {
     throw new Error("viewport needs integer width 240-3840 and height 240-2160");

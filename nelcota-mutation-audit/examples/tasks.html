@@ -124,6 +124,10 @@
       const entries = new Map();
       let pendingDelete;
 
+      // Numbers each save so the server can ignore one that a newer save from this page overtook.
+      const pageId = crypto.getRandomValues(new Uint32Array(2)).join("-");
+      let saveCount = 0;
+
       function renderCount() {
         const open = [...entries.values()].filter((entry) => !entry.deleted && !entry.desired).length;
         openCount.textContent = `${open} open ${open === 1 ? "task" : "tasks"}`;
@@ -131,6 +135,16 @@
 
       function taskUrl(entry) {
         return `/api/tasks/${encodeURIComponent(entry.task.id)}`;
+      }
+
+      function sendChoice(entry, { keepalive = false } = {}) {
+        saveCount += 1;
+        return fetch(taskUrl(entry), {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json", "Write-Order": `${pageId} ${saveCount}` },
+          body: JSON.stringify({ done: entry.desired }),
+          keepalive,
+        });
       }
 
       function taskRow(task) {
@@ -175,11 +189,7 @@
         entry.row.setAttribute("aria-busy", "true");
         try {
           while (entry.desired !== entry.confirmed && !entry.deleted) {
-            const response = await fetch(taskUrl(entry), {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ done: entry.desired }),
-            });
+            const response = await sendChoice(entry);
             if (!response.ok) throw new Error(`Save failed with status ${response.status}`);
             entry.confirmed = (await response.json()).done;
           }
@@ -262,17 +272,13 @@
       });
 
       // Before the page goes away, send a delete that is still waiting for its undo window
-      // and every choice the server has not confirmed yet.
+      // and the latest choice for every task the server has not confirmed. A save in flight
+      // may carry an older choice and may never land, so its task gets the latest choice too.
       addEventListener("pagehide", () => {
         void commitDelete({ keepalive: true });
         for (const entry of entries.values()) {
-          if (entry.deleted || entry.desired === entry.confirmed) continue;
-          void fetch(taskUrl(entry), {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ done: entry.desired }),
-            keepalive: true,
-          });
+          if (entry.deleted || (!entry.saving && entry.desired === entry.confirmed)) continue;
+          void sendChoice(entry, { keepalive: true });
         }
       });
 

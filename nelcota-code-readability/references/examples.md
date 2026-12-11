@@ -2,7 +2,7 @@
 
 Every `After` is the output of Oxfmt 0.82.0 with its default configuration: a print width of 100 columns, double quotes, and trailing commas. If the target project uses another formatter or configuration, keep the grouping shown here and let that formatter decide line breaks and punctuation.
 
-Format examples change only whitespace and line breaks. Refactor examples change expressions and belong in a code improvement request, not a formatting request.
+Format examples change only layout: whitespace, line breaks, and the wrapping punctuation the formatter adds, such as parentheses, a leading `|`, or `{" "}`. Refactor examples change expressions and belong in a code improvement request, not a formatting request.
 
 - [Profile card](#react-component-with-content-and-an-action) (format) separates content from a button.
 - [Contact directory](#react-component-with-hooks-derived-values-and-handlers) (format) groups hooks, derived values, handlers, and JSX.

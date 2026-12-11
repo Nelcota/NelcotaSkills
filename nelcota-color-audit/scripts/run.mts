@@ -4,6 +4,7 @@ import { contrast, dominant, hex, isLargeText, measure, over, requiredRatio, rou
 import type { Bin, Rgb, Rgba } from "./color.mts";
 import { createColorProbe } from "./probe.mts";
 import type { Box, BoundaryItem, Chrome, ColorProbe, IconItem, Item, Pending, SampleRequest, TextItem } from "./probe.mts";
+import { filePart } from "./plan.mts";
 import type { ColorPlan, StateName, Theme } from "./plan.mts";
 
 export type Status = "passed" | "failed" | "review" | "exempt" | "unmeasured";
@@ -57,11 +58,6 @@ function verdict(ratio: number, required: number, uniform: boolean, typical: num
   return approximate.length ? "review" : "failed";
 }
 
-/** A theme name as part of a file name: separators and reserved characters such as / and : become dashes. */
-function filePart(name: string) {
-  return name.replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^[-.]+|-+$/g, "") || "theme";
-}
-
 function textCheck(item: TextItem, bins: Bin[] | undefined, plan: ColorPlan): Draft {
   const large = isLargeText(item.fontSize, item.fontWeight);
   const required = requiredRatio("text", large, plan.level);
@@ -70,7 +66,7 @@ function textCheck(item: TextItem, bins: Bin[] | undefined, plan: ColorPlan): Dr
     large, fontSize: item.fontSize, fontWeight: item.fontWeight,
   };
   if (item.unmeasured) return { ...base, status: "unmeasured", ratio: null, detail: item.unmeasured };
-  const result = measure(item.color, bins, item.opacity);
+  const result = measure(item.color, bins, item.opacity, item.group);
   if (!result) return { ...base, status: "unmeasured", ratio: null, detail: "No background pixels were sampled." };
 
   const notes: string[] = [];
@@ -120,17 +116,23 @@ function boundaryCheck(item: BoundaryItem, bins: Record<string, Bin[]>): Draft {
 
 function iconCheck(item: IconItem, bins: Bin[] | undefined): Draft {
   const base = { kind: "icon" as const, selector: item.selector, label: item.label, required: 3 };
-  const results = item.paints.map((paint) => measure(paint, bins)).filter((result) => result !== null);
+  const results = item.paints.map((paint) => measure(paint, bins, 1, item.group)).filter((result) => result !== null);
   const best = results.reduce<(typeof results)[number] | null>(
     (top, result) => !top || result.worst > top.worst ? result : top, null);
   if (!best) {
     return { ...base, status: "unmeasured", ratio: null,
       detail: item.gradient ? "The icon uses a gradient or pattern paint." : "The icon has no measurable paint." };
   }
-  const status: Status = item.exempt ? "exempt" : best.worst >= 3 ? "passed" : "failed";
+  const notes: string[] = [];
+  let status: Status = best.worst >= 3 ? "passed" : item.approximate.length ? "review" : "failed";
+  if (item.approximate.length) notes.push(`Approximate because of ${item.approximate.join(", ")}.`);
+  if (item.exempt) {
+    status = "exempt";
+    notes.push(item.exempt);
+  }
   return {
     ...base, status, ratio: round(best.worst), foreground: hex(best.foreground), background: hex(best.background),
-    ...(item.exempt && { detail: item.exempt }),
+    ...(notes.length && { detail: notes.join(" ") }),
   };
 }
 

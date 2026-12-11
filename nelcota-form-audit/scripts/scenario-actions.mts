@@ -6,9 +6,27 @@ import type { SubmitAttempt } from "./scenario-outcomes.mts";
 
 type Post = NonNullable<Awaited<ReturnType<Probe["waitForPost"]>>>;
 
+// A control that refuses a planned value, such as text in a number input, leaves its scenario unmeasured.
+export class ValueNotAccepted extends Error {
+  readonly selector: string;
+
+  constructor(selector: string) {
+    super(`The control ${selector} did not accept the planned value`);
+    this.name = "ValueNotAccepted";
+    this.selector = selector;
+  }
+}
+
 export async function fill(form: Locator, plan: FormPlan, invalid?: { field: string; value: string } | "empty") {
   for (const { selector, value } of plan.fields) {
-    await form.locator(selector).fill(invalid === "empty" ? "" : selector === invalid?.field ? invalid.value : value);
+    try {
+      await form.locator(selector).fill(invalid === "empty" ? "" : selector === invalid?.field ? invalid.value : value);
+    } catch (error) {
+      if (error instanceof Error && /Cannot type text into|Malformed value/.test(error.message)) {
+        throw new ValueNotAccepted(selector);
+      }
+      throw error;
+    }
   }
 }
 

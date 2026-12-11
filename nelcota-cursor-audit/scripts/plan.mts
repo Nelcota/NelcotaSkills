@@ -41,11 +41,19 @@ type DiscoveryKind = (typeof discoveryKinds)[number];
 
 export type DiscoveryOptions = {
   maxControls: number;
+  ready?: string | undefined;
   expect: Partial<Record<DiscoveryKind, string>>;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+// A misspelled key would otherwise drop an expectation and let the check pass.
+function rejectUnknownKeys(value: Record<string, unknown>, keys: readonly string[], where: string): void {
+  for (const key of Object.keys(value)) {
+    if (!keys.includes(key)) throw new Error(`Unknown key "${key}" in ${where}`);
+  }
 }
 
 function isText(value: unknown): value is string {
@@ -70,12 +78,14 @@ function isDimension(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
-function parseDrag(value: unknown, checkNumber: number): Drag {
+function parseDrag(value: unknown, checkNumber: number, where: string): Drag {
   const message = `Invalid drag in check ${checkNumber}`;
 
   if (!isRecord(value)) {
     throw new Error(message);
   }
+
+  rejectUnknownKeys(value, ["by", "expectDuring", "expectAfter"], `${where}.drag`);
 
   const { by, expectDuring, expectAfter } = value;
 
@@ -90,13 +100,16 @@ function parseDrag(value: unknown, checkNumber: number): Drag {
   return { by, expectDuring, expectAfter };
 }
 
-function parseCheck(value: unknown, index: number): Check {
+function parseCheck(value: unknown, index: number, parent = ""): Check {
   const checkNumber = index + 1;
+  const where = `${parent}checks[${index}]`;
   const message = `Invalid selector, label, expect or at in check ${checkNumber}`;
 
   if (!isRecord(value)) {
     throw new Error(message);
   }
+
+  rejectUnknownKeys(value, ["selector", "label", "expect", "at", "drag", "unstableSelector"], where);
 
   const { selector, label, expect, at, drag, unstableSelector } = value;
 
@@ -114,13 +127,15 @@ function parseCheck(value: unknown, index: number): Check {
     return check;
   }
 
-  return { ...check, drag: parseDrag(drag, checkNumber) };
+  return { ...check, drag: parseDrag(drag, checkNumber, where) };
 }
 
 function parseMenu(value: unknown, index: number): MenuPlan {
   const message = `Invalid selector, ready, itemSelector, open or checks in menu ${index + 1}`;
   if (!isRecord(value)) throw new Error(message);
 
+  const where = `menus[${index}]`;
+  rejectUnknownKeys(value, ["selector", "ready", "itemSelector", "open", "checks"], where);
   const { selector, ready, itemSelector, open, checks = [] } = value;
   if (!isText(selector) || !isOptionalText(ready) || !isOptionalText(itemSelector)) {
     throw new Error(message);
@@ -133,13 +148,15 @@ function parseMenu(value: unknown, index: number): MenuPlan {
     selector,
     ready,
     itemSelector,
-    open: open.map((step: unknown) => {
-      if (!isRecord(step) || !isText(step.selector) || (step.action !== "click" && step.action !== "hover")) {
+    open: open.map((step: unknown, stepIndex) => {
+      if (!isRecord(step)) throw new Error(message);
+      rejectUnknownKeys(step, ["selector", "action"], `${where}.open[${stepIndex}]`);
+      if (!isText(step.selector) || (step.action !== "click" && step.action !== "hover")) {
         throw new Error(message);
       }
       return { selector: step.selector, action: step.action };
     }),
-    checks: checks.map(parseCheck),
+    checks: checks.map((check: unknown, checkIndex) => parseCheck(check, checkIndex, `${where}.`)),
   };
 }
 
@@ -149,10 +166,12 @@ export function parseDiscovery(value: unknown): DiscoveryOptions {
   const { discovery = {} } = value;
   if (!isRecord(discovery)) throw new Error("discovery must be an object");
 
-  const { maxControls = 30, expect = {} } = discovery;
+  rejectUnknownKeys(discovery, ["maxControls", "ready", "expect"], "discovery");
+  const { maxControls = 30, ready, expect = {} } = discovery;
   if (!isDimension(maxControls) || maxControls > 200 || !isRecord(expect)) {
     throw new Error("discovery needs maxControls from 1 to 200 and an expect object");
   }
+  if (!isOptionalText(ready)) throw new Error("discovery.ready needs a CSS selector");
 
   for (const [key, cursor] of Object.entries(expect)) {
     if (!discoveryKinds.some((kind) => kind === key) || !isText(cursor)) {
@@ -160,7 +179,7 @@ export function parseDiscovery(value: unknown): DiscoveryOptions {
     }
   }
 
-  return { maxControls, expect };
+  return { maxControls, ...(ready !== undefined && { ready }), expect };
 }
 
 export function parsePlan(value: unknown, allowEmpty = false): CursorPlan {
@@ -168,8 +187,10 @@ export function parsePlan(value: unknown, allowEmpty = false): CursorPlan {
     throw new Error("Plan must be an object");
   }
 
+  rejectUnknownKeys(value, ["viewport", "timeout", "checks", "menus", "discovery"], "the plan");
   const { checks = [], menus = [], viewport = { width: 1440, height: 900 }, timeout } = value;
 
+  if (isRecord(viewport)) rejectUnknownKeys(viewport, ["width", "height"], "viewport");
   if (!isRecord(viewport) || !isDimension(viewport.width) || !isDimension(viewport.height)) {
     throw new Error("viewport needs positive integer width and height");
   }
@@ -184,7 +205,7 @@ export function parsePlan(value: unknown, allowEmpty = false): CursorPlan {
 
   return {
     viewport: { width: viewport.width, height: viewport.height },
-    checks: checks.map(parseCheck),
+    checks: checks.map((check: unknown, index) => parseCheck(check, index)),
     ...(menus.length && { menus: menus.map(parseMenu) }),
     ...(timeout !== undefined && { timeout }),
   };

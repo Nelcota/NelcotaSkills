@@ -24,6 +24,7 @@ test("the await comparison reports submitted and started work for each case", as
     "Serial calls: submitted page, started page.",
     "Early starts, separate awaits: submitted page, count, started page, count.",
     "Early starts, joined awaits: submitted page, count, started page, count.",
+    "Count starts after a short await: submitted page, count, started page, count.",
     "Joined calls, one execution slot: submitted page, count, started page.",
   ]);
 });
