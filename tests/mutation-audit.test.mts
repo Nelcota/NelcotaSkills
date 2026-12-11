@@ -61,6 +61,29 @@ function recordWrites(page: Page, method: string) {
   return writes;
 }
 
+/** Logs PATCH requests and their completions in the order the browser reports them. */
+function recordWriteOrder(page: Page) {
+  const events: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PATCH") events.push(`request ${request.postData()}`);
+  });
+  page.on("requestfinished", (request) => {
+    if (request.method() === "PATCH") events.push(`finished ${request.postData()}`);
+  });
+  return events;
+}
+
+/**
+ * Sends one more request from the page and waits for its response. The browser
+ * reports requests in the order the page starts them, so a request the page
+ * started earlier has been recorded once this returns.
+ */
+async function flushRequests(page: Page) {
+  await page.evaluate(async () => {
+    await (await fetch("/api/tasks")).text();
+  });
+}
+
 function titles(page: Page) {
   return page.getByRole("listitem").locator(".title").allTextContents();
 }
@@ -101,12 +124,14 @@ test("tasks example audits mutations in Chromium", async (t) => {
     const site = await startSite(t);
     const page = await openTasks(browser, t, site.url);
     const writes = recordWrites(page, "PATCH");
+    const order = recordWriteOrder(page);
     const first = await holdWrite(page, "PATCH");
 
     const passport = page.getByRole("checkbox", { name: "Renew passport" });
     await passport.check();
     const firstRequest = await first.arrived;
     await passport.uncheck();
+    await flushRequests(page);
     assert.equal(writes.length, 1);
     assert.equal(await page.locator("#open-count").textContent(), "3 open tasks");
 
@@ -116,6 +141,13 @@ test("tasks example audits mutations in Chromium", async (t) => {
     await page.locator("li[aria-busy=\"false\"]").filter({ has: passport }).waitFor();
 
     assert.deepEqual(writes.map((request) => request.postDataJSON()), [{ done: true }, { done: false }]);
+    // Racing writes would start the second save before the first one finished.
+    assert.deepEqual(order, [
+      'request {"done":true}',
+      'finished {"done":true}',
+      'request {"done":false}',
+      'finished {"done":false}',
+    ]);
     assert.equal(await passport.isChecked(), false);
     // An empty alert is hidden, so read it by id.
     assert.equal(await page.locator("#error").textContent(), "");
@@ -139,6 +171,7 @@ test("tasks example audits mutations in Chromium", async (t) => {
     await firstSaved;
     // Role locators skip the hidden row while the delete waits, so match it by text.
     await page.locator("li[hidden][aria-busy=\"false\"]", { hasText: "Renew passport" }).waitFor({ state: "attached" });
+    await flushRequests(page);
     assert.equal(writes.length, 1);
 
     const followUp = page.waitForRequest((request) => request.method() === "PATCH" && request !== firstRequest.request());
@@ -170,6 +203,7 @@ test("tasks example audits mutations in Chromium", async (t) => {
     assert.ok(await isFocused(page, "Delete Renew passport"));
 
     await page.clock.runFor(10_000);
+    await flushRequests(page);
     assert.equal(deletes.length, 0);
     assert.equal((await site.tasks()).length, 4);
   });

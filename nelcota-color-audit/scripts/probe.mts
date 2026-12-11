@@ -346,13 +346,15 @@ function installColorProbe() {
       }).filter(({ width, height }) => width >= 1 && height >= 1);
       if (!rects.length) continue;
       const text = nodes.map(({ data }) => data).join(" ");
-      const clipped = place(key, element, rects, text);
-      if (!clipped) continue;
-
       const style = getComputedStyle(element);
       const fill = rgba(style.webkitTextFillColor);
       const clippedBackground = [style.backgroundClip, style.getPropertyValue("-webkit-background-clip")]
         .some((value) => value.includes("text"));
+      // Text that nothing paints, such as a skeleton placeholder with a transparent color, cannot be seen.
+      if (fill[3] < 0.01 && !clippedBackground && !(parseFloat(style.webkitTextStrokeWidth) > 0)) continue;
+      const clipped = place(key, element, rects, text);
+      if (!clipped) continue;
+
       items.push({
         key, id, kind: "text", selector: describe(element), label: label(element, text),
         box: union(clipped), rects: clipped, color: fill, ...textStyle(element, style),
@@ -462,6 +464,8 @@ function installColorProbe() {
   }
 
   function sample(requests: SampleRequest[]) {
+    // The most distinct colors returned for one sampled area.
+    const limit = 48;
     if (!image) throw new Error("No background has been captured");
     const { width, height, data } = image;
     const result: Record<string, Bin[]> = {};
@@ -490,13 +494,34 @@ function installColorProbe() {
       const bins: Bin[] = [...counts].map(([color, count]) => ({
         color: [(color >> 16) & 255, (color >> 8) & 255, color & 255], count,
       }));
-      bins.sort((a, b) => b.count - a.count);
+      if (bins.length <= limit) {
+        result[key] = bins;
+        continue;
+      }
+      // Too many colors to send back, as in a gradient or a photo. Group them by
+      // lightness into slices of equal pixel count, so the percentiles measured
+      // later still cover the whole range. Each slice keeps its most common color
+      // and the pixel count of the whole slice.
       const light = (bin: Bin) => bin.color[0] * 0.2126 + bin.color[1] * 0.7152 + bin.color[2] * 0.0722;
-      const kept = bins.slice(0, 48);
-      const darkest = bins.reduce<Bin | null>((best, bin) => !best || light(bin) < light(best) ? bin : best, null);
-      const lightest = bins.reduce<Bin | null>((best, bin) => !best || light(bin) > light(best) ? bin : best, null);
-      for (const extreme of [darkest, lightest]) if (extreme && !kept.includes(extreme)) kept.push(extreme);
-      result[key] = kept;
+      bins.sort((a, b) => light(a) - light(b));
+      const total = bins.reduce((sum, bin) => sum + bin.count, 0);
+      const slices: { color: Bin["color"]; count: number; top: number }[] = [];
+      let seen = 0;
+      for (const bin of bins) {
+        const index = Math.min(limit - 1, Math.floor((seen / total) * limit));
+        seen += bin.count;
+        const slice = slices[index];
+        if (!slice) {
+          slices[index] = { color: bin.color, count: bin.count, top: bin.count };
+          continue;
+        }
+        slice.count += bin.count;
+        if (bin.count > slice.top) {
+          slice.top = bin.count;
+          slice.color = bin.color;
+        }
+      }
+      result[key] = slices.filter(Boolean).map(({ color, count }) => ({ color, count }));
     }
     return result;
   }

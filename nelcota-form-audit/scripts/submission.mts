@@ -141,7 +141,12 @@ export async function interceptSubmissions(
     const submission = method === "POST" && url.origin === endpoint.origin && url.pathname === endpoint.pathname;
     // A native form submission navigates the page and cannot render a mocked JSON response.
     const navigation = request.isNavigationRequest();
-    if (navigation) navigations++;
+    // Only the audited page counts: a widget frame that posts on its own leaves the page in place.
+    if (armed && navigation) {
+      try {
+        if (request.frame() === page.mainFrame()) navigations++;
+      } catch {}
+    }
     if (!submission && ignoreWrites.some((prefix) => coversUrl(prefix, url.href))) {
       ignoredWrites++;
       await route.abort();

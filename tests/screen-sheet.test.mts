@@ -1181,6 +1181,27 @@ test("follows sitemap redirects and treats a protected or missing root sitemap a
     assert.equal(code, 0, `root sitemap HTTP ${status}`);
     assert.deepEqual(report.discovery?.warnings, []);
   }
+
+  // Requesting a sign-out URL with the plan's session would end that session before the capture.
+  const signOutSitemaps: ((response: Parameters<RequestListener>[1]) => void)[] = [
+    (response) => response.writeHead(302, { Location: "/logout" }).end(),
+    (response) => response.writeHead(200, { "Content-Type": "application/xml" })
+      .end("<sitemapindex><sitemap><loc>/logout</loc></sitemap></sitemapindex>"),
+  ];
+  for (const sitemap of signOutSitemaps) {
+    const requested: string[] = [];
+    const { code, report } = await runHttpFixture(t, (request, response) => {
+      requested.push(request.url ?? "");
+      if (request.url === "/sitemap.xml") sitemap(response);
+      else page(response);
+    }, "/", {});
+
+    // Every discovery warning makes the run exit 1, so the skipped URL is reported.
+    assert.equal(code, 1);
+    assert.ok(!requested.includes("/logout"), requested.join(", "));
+    assert.match(report.discovery?.warnings.join("\n") ?? "", /sign-out or destructive URL/);
+    assert.deepEqual(report.shots.map(({ url }) => new URL(url).pathname), ["/"]);
+  }
 });
 
 test("skips session and destructive links in paths, hash routes and action parameters", () => {
@@ -1329,6 +1350,8 @@ test("starts file discovery at a directory's index.html", (t) => {
 test("gives labels in any script their own slug", () => {
   assert.equal(screenSlug("Página inicial"), "pagina-inicial");
   assert.equal(screenSlug("設定"), "設定");
+  // Compatibility letters fold to the same lowercase slug as their plain spelling.
+  assert.equal(screenSlug("ℌome"), "home");
   assert.notEqual(screenSlug("🚀"), screenSlug("🎉"));
   assert.ok(screenSlug("🚀"));
   for (const [first, second] of [["ดี", "ดู"], ["कि", "का"], ["カード", "ガード"]] as const) {

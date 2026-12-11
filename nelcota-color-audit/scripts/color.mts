@@ -34,9 +34,9 @@ export function hex(color: Rgb) {
   return `#${color.map((value) => Math.round(value).toString(16).padStart(2, "0")).join("")}`;
 }
 
-/** 14pt bold or 18pt regular, in CSS pixels. */
+/** 14pt (18.667px) bold or 18pt (24px) regular. The small margin allows for rounded computed sizes. */
 export function isLargeText(fontSize: number, fontWeight: number) {
-  return fontSize >= 24 || (fontSize >= 18.66 && fontWeight >= 700);
+  return fontSize >= 24 || (fontSize >= 56 / 3 - 0.005 && fontWeight >= 700);
 }
 
 export function requiredRatio(kind: "text" | "non-text", large: boolean, level: Level) {

@@ -57,6 +57,11 @@ function verdict(ratio: number, required: number, uniform: boolean, typical: num
   return approximate.length ? "review" : "failed";
 }
 
+/** A theme name as part of a file name: separators and reserved characters such as / and : become dashes. */
+function filePart(name: string) {
+  return name.replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^[-.]+|-+$/g, "") || "theme";
+}
+
 function textCheck(item: TextItem, bins: Bin[] | undefined, plan: ColorPlan): Draft {
   const large = isLargeText(item.fontSize, item.fontWeight);
   const required = requiredRatio("text", large, plan.level);
@@ -284,15 +289,12 @@ export async function auditColors(
       const measured = new Set<string>();
       const pending = new Map<string, Pending>();
       let count = 0;
-      for (let screen = 0; screen < plan.maxScreens; screen++) {
-        const { moved } = await probe.evaluate((probe, screen) => probe.scrollToScreen(screen), screen);
-        if (!moved) break;
-        count++;
+      async function measureScreen(name: string) {
         await page.waitForTimeout(100);
         const found = await probe.evaluate((probe, options) => probe.collect(options),
           { ...options, within: null, skip: [...measured] });
         for (const item of found.pending) pending.set(item.key, item);
-        if (!found.items.length) continue;
+        if (!found.items.length) return;
 
         await capture(page, probe, found.items);
         const bins = await probe.evaluate((probe, requests) => probe.sample(requests), found.items.flatMap(requestsFor));
@@ -306,7 +308,7 @@ export async function auditColors(
           if (check.status === "failed" || check.status === "review") marks.push({ box: item.box, label: String(check.index), right: item.kind === "boundary" });
         }
         if (marks.length) {
-          const evidence = join(outDir, `${theme.name}-screen-${screen + 1}.png`);
+          const evidence = join(outDir, `${filePart(theme.name)}-${name}.png`);
           await probe.evaluate((probe, marks) => probe.overlay(marks), marks);
           await page.screenshot({ path: evidence, animations: "disabled" });
           await probe.evaluate((probe) => probe.clearOverlay());
@@ -314,6 +316,23 @@ export async function auditColors(
             if (check.status === "failed" || check.status === "review") check.evidence = evidence;
           }
         }
+      }
+
+      for (let screen = 0; screen < plan.maxScreens; screen++) {
+        const { moved } = await probe.evaluate((probe, screen) => probe.scrollToScreen(screen), screen);
+        if (!moved) break;
+        count++;
+        await measureScreen(`screen-${screen + 1}`);
+      }
+      // Text taller than the overlap between screens is cut off on both sides of a screen edge.
+      // Positions halfway between screens show it whole when it is up to about half a screen tall.
+      let lastY: number | null = null;
+      for (let screen = 0; screen < count - 1; screen++) {
+        if (![...pending.values()].some(({ reason }) => reason === "offscreen")) break;
+        const { y } = await probe.evaluate((probe, screen) => probe.scrollToScreen(screen), screen + 0.5);
+        if (y === lastY) break;
+        lastY = y;
+        await measureScreen(`screen-${screen + 1}-${screen + 2}`);
       }
       screens.push({ theme: theme.name, count });
       for (const item of pending.values()) {
@@ -420,7 +439,7 @@ export async function auditColors(
         const width = Math.min(viewport.width - x, after.box.width + 2 * padding);
         const height = Math.min(viewport.height - y, after.box.height + 2 * padding);
         if (width >= 1 && height >= 1) {
-          const evidence = join(outDir, `${theme.name}-${state}-${added[0]!.index}.png`);
+          const evidence = join(outDir, `${filePart(theme.name)}-${state}-${added[0]!.index}.png`);
           await page.screenshot({ path: evidence, clip: { x, y, width, height }, animations: "disabled" });
           for (const check of added) {
             if (check.status === "failed" || check.status === "review") check.evidence = evidence;

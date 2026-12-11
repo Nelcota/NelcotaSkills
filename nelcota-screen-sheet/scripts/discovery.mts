@@ -157,7 +157,10 @@ export async function sitemapScreens(
           const status = response.status();
           if (status >= 300 && status < 400) {
             const target = URL.parse(response.headers().location ?? "", href);
-            if (target && target.origin === base.origin && inApplication(target.pathname, basePath)) {
+            if (target && isSessionAction(target)) {
+              // Requesting it with the plan's session could sign out or change data.
+              warnings.push(`Sitemap redirected to a sign-out or destructive URL and was skipped: ${href}`);
+            } else if (target && target.origin === base.origin && inApplication(target.pathname, basePath)) {
               if (isOptional) optional.add(target.href);
               queue.add(target.href);
             } else if (!isOptional) {
@@ -187,6 +190,10 @@ export async function sitemapScreens(
                 !inApplication(url.pathname, basePath)) continue;
 
             if (sitemap.index) {
+              if (isSessionAction(url)) {
+                warnings.push(`Sitemap index lists a sign-out or destructive URL, which was skipped: ${url.href}`);
+                continue;
+              }
               queue.add(url.href);
               continue;
             }

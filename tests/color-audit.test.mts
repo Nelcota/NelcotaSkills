@@ -60,6 +60,7 @@ test("computes WCAG contrast without rounding", () => {
   assert.equal(isLargeText(24, 400), true);
   assert.equal(isLargeText(18.67, 700), true);
   assert.equal(isLargeText(18.67, 400), false);
+  assert.equal(isLargeText(18.66, 700), false);
 
   const mixed = measure([255, 255, 255, 1], [
     { color: [17, 17, 17], count: 90 },
@@ -146,6 +147,20 @@ test("asks for review when text crosses a varied background, and --strict fails 
   assert.equal(run(t, html, { autoStates: false }, ["--strict"]).status, 1);
 });
 
+test("measures the whole range of a smooth gradient with hundreds of colors", (t) => {
+  // Every shade covers a similar share of the box, so no small set of colors stands for it.
+  const html = page(`<p id="fade">Dark text over a background that fades from white to black</p>`,
+    "#fade { display: inline-block; padding: 8px; color: #111; " +
+    "background: linear-gradient(90deg, #fff, #000); }");
+
+  const result = run(t, html, { autoStates: false });
+  const check: Check | undefined = find(result.checks, { selector: "#fade" })[0];
+  assert.ok(check, "the gradient text was measured");
+  // Most of the box is too light or too dark for the text, so the median fails too.
+  assert.equal(check.status, "failed");
+  assert.ok(check.typical !== undefined && check.typical < 4.5, `median ratio was ${check.typical}`);
+});
+
 test("scrolls to text below the fold and reports text that stays covered", (t) => {
   const result = run(t, page(`
     <header style="position: fixed; inset: 0 0 auto; height: 48px; background: #fff">Site header</header>
@@ -163,8 +178,20 @@ test("scrolls to text below the fold and reports text that stays covered", (t) =
   assert.equal(find(result.checks, { selector: "#under" }).length, 0);
 });
 
-test("measures open shadow roots and skips visually hidden text", (t) => {
+test("measures text that a screen edge cuts off on both screens", (t) => {
+  // The paragraph is taller than the overlap between screens and straddles the first screen edge.
   const result = run(t, page(`
+    <div style="height: calc(100vh - 180px)"></div>
+    <p id="straddle" style="margin: 0; width: 160px; line-height: 40px; color: #999">Light text that starts on the first screen and wraps onto many lines until it ends on the second</p>
+    <div style="height: 150vh"></div>`), { autoStates: false });
+
+  assert.equal(find(result.checks, { selector: "#straddle" })[0]?.status, "failed");
+  assert.ok(!result.coverage.notReached.some(({ selector }) => selector === "#straddle"));
+});
+
+test("measures open shadow roots and skips visually hidden or transparent text", (t) => {
+  const result = run(t, page(`
+    <p id="skeleton" style="color: transparent; background: #eee">Loading the account name</p>
     <x-card id="card"><template shadowrootmode="open"><p class="note" style="color: #aaa">Inside the shadow root</p></template></x-card>
     <button id="close" style="background: none; border: 0; color: #111" aria-label="Close">
       <span class="sr-only" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); color: #eee">Close</span>
@@ -174,6 +201,8 @@ test("measures open shadow roots and skips visually hidden text", (t) => {
   const shadow = result.checks.find(({ selector }) => selector.startsWith("#card >> "));
   assert.equal(shadow?.status, "failed");
   assert.equal(find(result.checks, { kind: "text", selector: "#close > span" }).length, 0);
+  assert.equal(find(result.checks, { selector: "#skeleton" }).length, 0);
+  assert.ok(!result.coverage.notReached.some(({ selector }) => selector === "#skeleton"));
   assert.equal(find(result.checks, { kind: "icon", selector: "#close" })[0]?.status, "passed");
 });
 
@@ -222,11 +251,16 @@ test("reports an ambiguous state selector as unmeasured", (t) => {
 test("applies a class-based theme", (t) => {
   const html = page('<p id="copy">Theme text</p>', ".dark body { background: #111; } .dark #copy { color: #333; }");
   const light = run(t, html, { autoStates: false });
-  const dark = run(t, html, { autoStates: false, themes: [{ name: "dark", htmlClass: "dark" }] });
+  // A theme name with path separators still gets a screenshot inside the output folder.
+  const name = "dark/high contrast: on";
+  const dark = run(t, html, { autoStates: false, themes: [{ name, htmlClass: "dark" }] });
 
   assert.equal(light.status, 0);
   assert.equal(dark.status, 1);
-  assert.equal(find(dark.checks, { selector: "#copy" })[0]?.theme, "dark");
+  const copy = find(dark.checks, { selector: "#copy" })[0];
+  assert.equal(copy?.theme, name);
+  assert.match(copy.evidence ?? "", /dark-high-contrast-on-screen-1\.png$/);
+  assert.ok(existsSync(copy.evidence!));
 });
 
 test("rejects an invalid plan with exit code 2", (t) => {

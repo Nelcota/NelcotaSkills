@@ -9,9 +9,9 @@ Measure the colors a person actually sees. The runner reads each computed color 
 
 | What | Requirement |
 |---|---|
-| Text, values, and placeholders | 4.5:1, or 3:1 for large text (24px, or 18.66px bold). With `"level": "AAA"`, 7:1 and 4.5:1. [WCAG 1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum) |
+| Text, values, and placeholders | 4.5:1, or 3:1 for large text (24px, or 18.67px bold). With `"level": "AAA"`, 7:1 and 4.5:1. [WCAG 1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum) |
 | Text field boundary (border, ring, or fill) | 3:1 against the adjacent background. [WCAG 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast) |
-| Icon in a control with no visible text | 3:1 against the background behind the icon. |
+| Inline `<svg>` icon in a control with no visible text | 3:1 against the background behind the icon. |
 | Focus indicator | Outline or ring at 3:1 against its surroundings, or a 3:1 change from the unfocused colors. The browser's default ring passes. |
 
 Disabled controls are exempt and reported as `exempt`. Logos and decorative text are exempt too: exclude them with `ignore`.
@@ -23,4 +23,4 @@ Disabled controls are exempt and reported as `exempt`. Logos and decorative text
 
 Exit code `0` means no check failed, `1` means at least one failed, and `2` means an invalid plan or an execution error. With `--strict`, `review`, `unmeasured`, and text that was not reached also produce `1`.
 
-Check separately what the runner does not cover: text inside images, canvas, and video; native checkboxes, radios, and `<select>` pickers drawn by the browser; frame documents and closed shadow roots; and content inside inner scroll containers that the window scroll does not reveal. Contrast does not show whether information is conveyed by color alone, such as an error shown only in red. Check that by reading the screen.
+Check separately what the runner does not cover: text inside images, canvas, and video; icons drawn with icon fonts, CSS `content`, `<img>`, or `background-image`; native checkboxes, radios, and `<select>` pickers drawn by the browser; frame documents and closed shadow roots; and content inside inner scroll containers that the window scroll does not reveal. Contrast does not show whether information is conveyed by color alone, such as an error shown only in red. Check that by reading the screen.

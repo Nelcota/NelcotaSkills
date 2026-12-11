@@ -56,9 +56,10 @@ const maxSlugLength = 80;
 // Keeps letters, marks and digits from every script and drops accents from Latin letters.
 // Labels without any, such as emoji, use their code points. Long slugs end in a hash of the label.
 export function screenSlug(text: string): string {
+  // Lowercase after NFKD, which can turn a letter such as ℌ into an uppercase H.
   const characters = [...text
-    .toLowerCase()
     .normalize("NFKD")
+    .toLowerCase()
     .replace(/(\p{Script=Latin})\p{M}+/gu, "$1")
     .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
     .replace(/^-|-$/g, "")

@@ -269,11 +269,12 @@ function shotFilename(screen: Screen, viewport: Viewport, usedFiles: Set<string>
   const stem = `${screenSlug(screen.label)}-${screenSlug(viewport[0])}`;
   let filename = `${stem}.png`;
 
-  for (let suffix = 2; usedFiles.has(filename) || /^sheet-\d+\.png$/.test(filename); suffix++) {
+  // Windows and macOS file systems ignore case, so compare names the same way.
+  for (let suffix = 2; usedFiles.has(filename.toLowerCase()) || /^sheet-\d+\.png$/i.test(filename); suffix++) {
     filename = `${stem}-${suffix}.png`;
   }
 
-  usedFiles.add(filename);
+  usedFiles.add(filename.toLowerCase());
   return filename;
 }
 

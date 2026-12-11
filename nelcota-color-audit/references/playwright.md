@@ -30,7 +30,7 @@ All fields are optional. `-` uses the defaults.
 - `level` is `"AA"` by default or `"AAA"`.
 - `themes` lists up to 6 themes. Each has a `name`, an optional `colorScheme` of `"light"` (default) or `"dark"` that emulates `prefers-color-scheme`, an optional `htmlClass` added to `<html>`, and optional `htmlAttributes` such as `{"data-theme": "dark"}`. Each theme loads the page in a new browser context, so a theme read from the system preference at startup applies.
 - `viewport` defaults to `{"width": 1280, "height": 800}`. Run separate audits for other widths.
-- `maxScreens` defaults to 6. The runner scrolls the window by one screen, minus 64px of overlap, until it reaches the end or this limit.
+- `maxScreens` defaults to 6. The runner scrolls the window by one screen, minus 64px of overlap, until it reaches the end or this limit. Text that a screen edge cuts off on both screens is then measured from positions halfway between screens; text taller than about half a screen that crosses an edge can still end up in `notReached`.
 - `states` lists targets with a unique `selector`, Playwright syntax included, and their `states`: any of `"hover"`, `"focus-visible"`, and `"active"`.
 - `autoStates`, true by default, adds `focus-visible` and `hover` checks for focusable controls in scope. Controls with the same tag, classes, role, and colors count as one style, and only the first is measured. `coverage.stateTargets` reports how many controls each one represents. `maxAutoStates` defaults to 24.
 - `waitFor` is a selector to wait for after loading. `settleMs` defaults to 300 ms, and `timeoutMs` to 5000 ms.

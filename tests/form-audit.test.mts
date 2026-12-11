@@ -324,6 +324,25 @@ test("form audit regressions in Chromium", async (t) => {
     "ambiguous-field": html.replace(/<input\s+id="email"/, '<input id="email" hidden>$&'),
     "native-submit": html.replace('form.addEventListener("submit", async', 'if (false) form.addEventListener("submit", async'),
     "page-load-beacon": html.replace("</script>", 'navigator.sendBeacon("/analytics", "pageview");</script>'),
+    // A widget frame, such as a payment or captcha widget, that keeps posting in its own frame.
+    "frame-post": html.replace("</script>", `
+      let widget = 0;
+      setInterval(() => {
+        const name = "widget-" + widget++;
+        const frame = document.createElement("iframe");
+        frame.name = name;
+        frame.hidden = true;
+        document.body.append(frame);
+        setTimeout(() => frame.remove(), 1000);
+        const post = document.createElement("form");
+        post.method = "post";
+        post.action = "/widget";
+        post.target = name;
+        document.body.append(post);
+        post.submit();
+        post.remove();
+      }, 150);
+      </script>`),
     "click-analytics": html.replace("event.preventDefault();",
       'event.preventDefault(); navigator.sendBeacon("/analytics", "submit");'),
     "disabled-fieldset": html
@@ -576,6 +595,11 @@ test("form audit regressions in Chromium", async (t) => {
       assert.equal(status, "unmeasured");
       assert.equal(evidence.reason, "native-submission-unsupported");
     }
+  });
+
+  await t.test("does not treat a post in a widget frame as a native submission of the form", bounded, async (t) => {
+    const { checks } = await runExample(t, `${origin}/frame-post`, 0, { ...timing, ignoreWrites: ["/widget"] });
+    assert.deepEqual(checks.filter(({ status }) => status !== "passed").map(({ check, evidence }) => [check, evidence.reason]), []);
   });
 
   await t.test("ignores writes blocked before activation and configured analytics writes", bounded, async (t) => {
