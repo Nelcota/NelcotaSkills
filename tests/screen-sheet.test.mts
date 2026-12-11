@@ -1122,8 +1122,14 @@ test("accepts a trailing-slash redirect and captures both spellings once", async
       response.writeHead(404).end();
       return;
     }
+    // Redirect only the fixture's own routes, so a request path never chooses the redirect target.
+    const canonical = new Map([["/settings", "/settings/"], ["/about", "/about/"]]).get(path);
+    if (canonical) {
+      response.writeHead(308, { Location: canonical }).end();
+      return;
+    }
     if (path !== "/" && !path.endsWith("/")) {
-      response.writeHead(308, { Location: `${path}/` }).end();
+      response.writeHead(404).end();
       return;
     }
     response.writeHead(200, { "Content-Type": "text/html" }).end(path === "/"
