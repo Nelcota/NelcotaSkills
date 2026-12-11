@@ -138,10 +138,19 @@ function measureGridlines(options: GridlinesOptions, geometry: Geometry) {
     const context = { key: containerKey, name: container.id ? "#" + container.id : containerName };
     const items = inferredContainers.has(container) ? geometry.readItems(container, bounds) : [];
     const flexLines = inferredContainers.has(container) ? geometry.flexRows(container, items) : [];
-    const { measurements, ...alignment } = measureAlignment(
+    const { direction, writingMode } = getComputedStyle(container);
+    const horizontal = writingMode === "horizontal-tb";
+    const { measurements, opposite, ...alignment } = measureAlignment(
       items, bounds, flexLines, context, geometry.ambiguousKeys(items.map(({ key }) => key)),
+      direction === "rtl" && horizontal ? "rtl" : "ltr",
     );
     if (measurements.length) inferredMeasured.add(container);
+    // Leading and trailing guides follow the container, so a row in the other direction needs its own container.
+    if (horizontal && opposite.length) {
+      diagnostics.push({ source: "CONTAINERS", selector: context.name,
+        reason: `${opposite.length} rows run opposite to the container direction (${
+          opposite.map(({ y, item }) => `y${y} ${item}`).join(", ")}) in` });
+    }
     const expected = spacingTargets.get(container);
     const gaps = expected && spacing.measure(container, expected);
     if (expected && gaps) {
@@ -184,7 +193,8 @@ function measureGridlines(options: GridlinesOptions, geometry: Geometry) {
     });
 
     if (options.draw !== false) {
-      guideTargets.push({ container, bounds, lines: alignment.lines, gaps, references: explicit });
+      guideTargets.push({ container, bounds, direction: alignment.direction, lines: alignment.lines, gaps,
+        references: explicit });
     }
   }
 

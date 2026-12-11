@@ -1,10 +1,10 @@
 # Enforce readability with Oxlint
 
-Use the target project's Oxlint version and merge the example into its existing configuration. Check its local plugins and effective overrides first. Reuse rules already providing the requested behavior. Preserve existing plugins, overrides, and lint scripts, including type-aware checks. Scope rules to the JSX or TypeScript files that use the convention. Apply the formatter first when checking candidate boundaries.
+The configuration and plugin below were last verified by hand with Oxlint 1.97.0, Oxfmt 0.82.0, and `@stylistic/eslint-plugin` 6.1.0. `tests/code-readability.test.mts` covers the plugin rule with a hand-built AST on every run. It also runs the rule through Oxlint on a fixture when `oxlint` is installed or `OXLINT_BIN` points to its `bin/oxlint` script, and skips that test otherwise. The repository does not install Oxlint, so CI runs only the AST test: rerun the fixture test with `OXLINT_BIN` before updating these versions. Use the target project's Oxlint version and merge the example into its existing configuration. Check its local plugins and effective overrides first. Reuse rules already providing the requested behavior. Preserve existing plugins, overrides, and lint scripts, including type-aware checks. Scope rules to the JSX or TypeScript files that use the convention. Apply the formatter first when checking candidate boundaries.
 
 ## JSX sibling groups
 
-Copy [the local plugin](../assets/oxlint-jsx-spacing.mjs) into the target project. Register it in `jsPlugins` using a path relative to the Oxlint configuration. Append the plugin and rule to the existing configuration. The example uses the component names from the [auth form](examples.md#nested-auth-form-with-custom-components).
+Copy [the local plugin](../assets/oxlint-jsx-spacing.mjs) to `lint/oxlint-jsx-spacing.mjs` in the directory that contains the Oxlint configuration file, so it matches the `jsPlugins` path below. Oxlint resolves that path relative to the configuration file. Append the plugin and rule to the existing configuration. The example uses the component names from the [auth form](examples.md#nested-auth-form-with-custom-components).
 
 ```json
 {
@@ -21,9 +21,9 @@ Copy [the local plugin](../assets/oxlint-jsx-spacing.mjs) into the target projec
 }
 ```
 
-Each key names a parent component. Its array lists direct children that start a new group after another element or conditional JSX child. Use exact tag names, including member names such as `form.Field`. Use `$conditional` for `&&` or ternary expressions with a JSX branch. Configure it only in parents where those expressions represent separate groups. Headings, descriptions, labels, and inputs can stay together by leaving them out of the arrays.
+Each key names a parent element by its exact tag name, including member names such as `form.Field`. Fragments cannot be parents. Its array lists direct children that start a new group after another element, fragment, or conditional JSX child. Use `$fragment` for `<>…</>`. Use `$conditional` for `&&`, `||`, or `??` expressions whose right side renders JSX, and for ternaries with a branch that renders JSX. Nested conditions count, such as `a ? (b ? <X /> : null) : null`. Configure it only in parents where those expressions represent separate groups. Headings, descriptions, labels, and inputs can stay together by leaving them out of the arrays.
 
-The rule fixes a single line break between configured siblings by inserting a blank line. It skips the first child, same-line siblings, and boundaries with comments, prose, or other expressions. The configuration leaves container edges and render callbacks to Oxfmt.
+The rule fixes a single line break between configured siblings by inserting a blank line. It skips the first child, same-line siblings, and boundaries with comments, prose, or other expressions such as `map` calls. The configuration leaves container edges and render callbacks to Oxfmt.
 
 ## Statement boundaries
 

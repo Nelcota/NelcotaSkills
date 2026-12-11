@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import type { Browser, Locator, Page } from "playwright";
+import { resolveIgnoreWrites } from "./plan.mts";
 import type { FormPlan } from "./plan.mts";
 import type { Outcome } from "./scenario-outcomes.mts";
 import { captureActivations, interceptSubmissions } from "./submission.mts";
@@ -32,8 +33,21 @@ export type Scenario = {
   subsequentMock?: SubmissionMock;
 };
 
+const validationChecks = new Set<Definition["check"]>(["empty-submit", "field-message"]);
+
+// The runner fills and empties text-like inputs, textareas, and contenteditable elements.
+function unsupportedControl(element: Element): string | null {
+  if (element instanceof HTMLInputElement) {
+    return ["text", "search", "tel", "url", "email", "password", "number"].includes(element.type)
+      ? null : `input[type=${element.type}]`;
+  }
+  if (element instanceof HTMLTextAreaElement || (element instanceof HTMLElement && element.isContentEditable)) return null;
+  return element.localName;
+}
+
 export function createScenarioRunner(browser: Browser, url: URL, plan: FormPlan, outDir: string) {
   const endpoint = new URL(plan.endpoint, url);
+  const ignoreWrites = resolveIgnoreWrites(plan, url);
 
   return async function runScenario(
     { definition, mock, verify, subsequentMock }: Scenario,
@@ -44,11 +58,15 @@ export function createScenarioRunner(browser: Browser, url: URL, plan: FormPlan,
 
     try {
       const page = await context.newPage();
-      const interception = await interceptSubmissions(page, endpoint, mock, plan.expectedJson, subsequentMock);
+      const interception = await interceptSubmissions(
+        page, endpoint, mock, plan.expectedJson, subsequentMock, ignoreWrites,
+      );
       probe = interception;
       const capture = await captureActivations(page);
       page.setDefaultTimeout(plan.timeoutMs);
       await page.goto(url.href, { waitUntil: "load", timeout: 30_000 });
+      interception.arm();
+      const navigated = () => interception.navigations() > 0 || interception.pageNavigations() > 0;
 
       const form = page.locator(plan.form);
       const locate = async (locator: Locator, selector: string) => {
@@ -64,18 +82,35 @@ export function createScenarioRunner(browser: Browser, url: URL, plan: FormPlan,
         ? await Promise.all(plan.fields.map(({ selector }) => locate(form.locator(selector), selector)))
         : [formMatch];
       const unavailable = controls.filter(({ matches }) => matches !== 1);
+      const unsupported = unavailable.length ? [] : (await Promise.all(plan.fields.map(async ({ selector }) => ({
+        selector, control: await form.locator(selector).evaluate(unsupportedControl),
+      })))).filter(({ control }) => control !== null);
       let outcome: Outcome;
       try {
         outcome = unavailable.length
           ? { status: "unmeasured", evidence: { reason: "form-or-field-unavailable", unavailable, ...interception.counts() } }
-          : await verify({ page, form, submit: form.locator(plan.submit), probe: interception, capture });
+          : unsupported.length
+            ? { status: "unmeasured", evidence: { reason: "unsupported-control", unsupported, ...interception.counts() } }
+            : await verify({ page, form, submit: form.locator(plan.submit), probe: interception, capture });
       } catch (error) {
-        if (!(error instanceof Error) ||
+        if (!navigated() && (!(error instanceof Error) ||
             (error.name !== "TimeoutError" && !/strict mode violation|element is not an? |element is neither|not attached|execution context was destroyed/i
-              .test(error.message))) throw error;
+              .test(error.message)))) throw error;
         outcome = {
           status: "unmeasured",
           evidence: { reason: "scenario-interrupted", ...interception.counts() },
+        };
+      }
+      // Validation checks still fail on any write. Response checks need a page that stays loaded.
+      // A native submission is a write navigation. A redirect or GET form replaces the page that shows the response.
+      if (navigated() && (outcome.status !== "failed" || !validationChecks.has(definition.check))) {
+        const native = interception.navigations() > 0;
+        outcome = {
+          status: "unmeasured",
+          evidence: { reason: native ? "native-submission-unsupported" : "page-navigated",
+            ...(native ? { navigations: interception.navigations() }
+              : { pageNavigations: interception.pageNavigations() }),
+            observedStatus: outcome.status, ...interception.counts() },
         };
       }
       const result = { ...definition, ...outcome, passed: outcome.status === "passed" };

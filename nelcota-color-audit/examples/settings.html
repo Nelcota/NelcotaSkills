@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Account settings</title>
+    <script>
+      document.documentElement.dataset.variant = new URLSearchParams(location.search).get("variant") ?? "correct";
+    </script>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --page: #f8fafc;
+        --card: #ffffff;
+        --text: #0f172a;
+        --muted: #475569;
+        --border: #64748b;
+        --placeholder: #64748b;
+        --accent: #1d4ed8;
+        --accent-hover: #1e3a8a;
+        --on-accent: #ffffff;
+        --icon: #334155;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --page: #020617;
+          --card: #0f172a;
+          --text: #f1f5f9;
+          --muted: #94a3b8;
+          --border: #94a3b8;
+          --placeholder: #94a3b8;
+          --accent: #93c5fd;
+          --accent-hover: #bfdbfe;
+          --on-accent: #0f172a;
+          --icon: #cbd5e1;
+        }
+      }
+
+      /* The broken variant keeps the layout and lowers contrast in specific places. */
+      [data-variant="broken"] {
+        --muted: #a1a1aa;
+        --border: #e2e8f0;
+        --placeholder: #cbd5e1;
+        --accent-hover: #93c5fd;
+        --icon: #cbd5e1;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        [data-variant="broken"] {
+          --muted: #334155;
+          --border: #94a3b8;
+          --placeholder: #94a3b8;
+          --accent-hover: #bfdbfe;
+          --icon: #cbd5e1;
+        }
+      }
+
+      body {
+        margin: 0;
+        padding: 48px;
+        background: var(--page);
+        color: var(--text);
+        font: 16px/1.5 system-ui, sans-serif;
+      }
+
+      main {
+        max-width: 520px;
+        padding: 32px;
+        border-radius: 12px;
+        background: var(--card);
+      }
+
+      h1 { margin: 0 0 4px; font-size: 24px; }
+      .muted { margin: 0 0 24px; color: var(--muted); }
+      label { display: block; margin-bottom: 6px; font-weight: 600; }
+
+      input {
+        box-sizing: border-box;
+        width: 100%;
+        padding: 8px 12px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: var(--card);
+        color: var(--text);
+        font: inherit;
+      }
+
+      input::placeholder { color: var(--placeholder); }
+
+      .actions { display: flex; gap: 16px; align-items: center; margin-top: 24px; }
+
+      button {
+        padding: 8px 16px;
+        border: 0;
+        border-radius: 6px;
+        font: inherit;
+        cursor: pointer;
+      }
+
+      .primary { background: var(--accent); color: var(--on-accent); }
+      .primary:hover { background: var(--accent-hover); }
+      .primary:active { background: var(--accent-hover); }
+      .primary:disabled { opacity: 0.45; cursor: not-allowed; }
+
+      a { color: var(--accent); }
+      a:hover { color: var(--accent-hover); }
+
+      .icon {
+        display: grid;
+        place-items: center;
+        margin-left: auto;
+        padding: 6px;
+        background: transparent;
+        color: var(--icon);
+      }
+
+      :is(button, a, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      [data-variant="broken"] .primary:focus-visible { outline: none; }
+
+      .danger { margin-top: 32px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Account settings</h1>
+      <p class="muted">Changes apply to every workspace you belong to.</p>
+
+      <label for="display-name">Display name</label>
+      <input id="display-name" placeholder="Ada Lovelace">
+
+      <div class="actions">
+        <button id="save" class="primary" type="button">Save changes</button>
+        <a id="guide" href="#guide">Read the guide</a>
+        <button id="close" class="icon" type="button" aria-label="Close settings">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+
+      <button id="delete" class="primary danger" type="button" disabled>Delete account</button>
+    </main>
+  </body>
+</html>

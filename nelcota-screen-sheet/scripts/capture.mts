@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Browser, Page, Response } from "playwright";
+import { isSessionAction, sameScreen } from "./discovery.mts";
 import { screenSlug } from "./plan.mts";
 import type { CaptureCondition, Plan, Screen, Viewport } from "./plan.mts";
 
@@ -127,7 +128,7 @@ async function waitForCondition(page: Page, condition: CaptureCondition, leftExp
 }
 
 async function prepareScreen(page: Page, screen: Screen, url: string, expectedUrl: string): Promise<void> {
-  const leftExpectedPath = () => page.url() !== url && page.url() !== expectedUrl;
+  const leftExpectedPath = () => !sameScreen(page.url(), url) && !sameScreen(page.url(), expectedUrl);
   if (leftExpectedPath()) return;
 
   if (screen.click) {
@@ -142,7 +143,7 @@ async function prepareScreen(page: Page, screen: Screen, url: string, expectedUr
       await waitForCondition(page, screen.waitFor, leftExpectedPath);
     }
   } catch (error) {
-    if (page.url() === expectedUrl) throw error;
+    if (sameScreen(page.url(), expectedUrl)) throw error;
   }
 }
 
@@ -182,6 +183,7 @@ async function capture(
   try {
     const page = await context.newPage();
     page.setDefaultTimeout(stateTimeoutMs);
+    page.setDefaultNavigationTimeout(plan.navigationTimeout);
 
     const collectRuntime = hooks.observeRuntime?.(page);
 
@@ -219,7 +221,7 @@ async function capture(
     const response = documentUrl
       ? documentResponses.findLast((candidate) => candidate.url().split("#")[0] === documentUrl) ?? initialResponse
       : documentResponses.at(-1) ?? initialResponse;
-    const unexpectedDestination = finalUrl !== expectedUrl;
+    const unexpectedDestination = !sameScreen(finalUrl, expectedUrl);
     const canDiscover = !unexpectedDestination && (!response || response.ok());
 
     if (canDiscover) await hooks.onLinks?.(page);
@@ -239,6 +241,11 @@ async function capture(
     const issues = collectIssues(statusIssue, overflow, relevantErrors());
     if (unexpectedDestination) {
       issues.unshift(`Unexpected destination: ${finalUrl} (expected ${expectedUrl})`);
+      // A redirect or script can reach sign-out after the request passed the discovery filter.
+      const destination = URL.parse(finalUrl);
+      if (destination && isSessionAction(destination)) {
+        issues.unshift(`Reached a sign-out or destructive URL: ${finalUrl}. Later captures may have lost the session`);
+      }
     }
     return {
       ...shot,
@@ -262,11 +269,12 @@ function shotFilename(screen: Screen, viewport: Viewport, usedFiles: Set<string>
   const stem = `${screenSlug(screen.label)}-${screenSlug(viewport[0])}`;
   let filename = `${stem}.png`;
 
-  for (let suffix = 2; usedFiles.has(filename) || /^sheet-\d+\.png$/.test(filename); suffix++) {
+  // Windows and macOS file systems ignore case, so compare names the same way.
+  for (let suffix = 2; usedFiles.has(filename.toLowerCase()) || /^sheet-\d+\.png$/i.test(filename); suffix++) {
     filename = `${stem}-${suffix}.png`;
   }
 
-  usedFiles.add(filename);
+  usedFiles.add(filename.toLowerCase());
   return filename;
 }
 

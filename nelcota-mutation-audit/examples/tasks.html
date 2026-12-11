@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tasks</title>
+    <style>
+      *, *::before, *::after { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        color: #202832;
+        background: #f4f6f8;
+        font: 1rem/1.5 system-ui, sans-serif;
+      }
+
+      main {
+        max-inline-size: 42rem;
+        margin-inline: auto;
+        padding: 24px 16px;
+      }
+
+      section {
+        padding: 16px;
+        border: 1px solid #b8c2cd;
+        border-radius: 8px;
+        background: #fff;
+      }
+
+      .tasks-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      h2, #open-count { margin: 0; }
+      h2:focus-visible { outline: 2px solid #174b86; outline-offset: 2px; }
+
+      ul {
+        margin: 12px 0 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-block-size: 2.75rem;
+      }
+
+      li[hidden] { display: none; }
+      li + li { border-block-start: 1px solid #e1e6eb; }
+      li[aria-busy="true"] .title { color: #56616d; }
+
+      label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      input[type="checkbox"] {
+        inline-size: 1.125rem;
+        block-size: 1.125rem;
+      }
+
+      button {
+        padding: 6px 12px;
+        border: 1px solid #647587;
+        border-radius: 4px;
+        color: inherit;
+        background: #fff;
+        font: inherit;
+        cursor: pointer;
+      }
+
+      .feedback {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-block-start: 12px;
+      }
+
+      .feedback p { margin: 0; }
+      #error:empty { display: none; }
+      #error { margin-block-start: 12px; color: #a1261b; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Tasks</h1>
+      <section aria-labelledby="tasks-heading">
+        <div class="tasks-header">
+          <h2 id="tasks-heading" tabindex="-1">To do</h2>
+          <p id="open-count"></p>
+        </div>
+        <ul id="tasks"></ul>
+        <div class="feedback">
+          <p id="status" role="status"></p>
+          <button type="button" id="undo" hidden>Undo</button>
+        </div>
+        <p id="error" role="alert"></p>
+      </section>
+    </main>
+
+    <script type="module">
+      const UNDO_WINDOW_MS = 5_000;
+
+      const heading = document.querySelector("#tasks-heading");
+      const list = document.querySelector("#tasks");
+      const openCount = document.querySelector("#open-count");
+      const status = document.querySelector("#status");
+      const undo = document.querySelector("#undo");
+      const error = document.querySelector("#error");
+
+      /**
+       * Each entry keeps the value the user last chose (desired) apart from the
+       * value the server last confirmed, so a failed save can roll back.
+       */
+      const entries = new Map();
+      let pendingDelete;
+
+      function renderCount() {
+        const open = [...entries.values()].filter((entry) => !entry.deleted && !entry.desired).length;
+        openCount.textContent = `${open} open ${open === 1 ? "task" : "tasks"}`;
+      }
+
+      function taskUrl(entry) {
+        return `/api/tasks/${encodeURIComponent(entry.task.id)}`;
+      }
+
+      function taskRow(task) {
+        const row = document.createElement("li");
+        const label = document.createElement("label");
+        const checkbox = document.createElement("input");
+        const title = document.createElement("span");
+        const remove = document.createElement("button");
+
+        checkbox.type = "checkbox";
+        checkbox.checked = task.done;
+        title.className = "title";
+        title.textContent = task.title;
+        label.append(checkbox, title);
+        remove.type = "button";
+        remove.textContent = "Delete";
+        remove.setAttribute("aria-label", `Delete ${task.title}`);
+        row.setAttribute("aria-busy", "false");
+        row.append(label, remove);
+
+        const entry = {
+          task, row, checkbox, remove,
+          confirmed: task.done, desired: task.done,
+          saving: false, deleted: false,
+        };
+        checkbox.addEventListener("change", () => toggle(entry));
+        remove.addEventListener("click", () => startDelete(entry));
+        entries.set(task.id, entry);
+        return row;
+      }
+
+      function toggle(entry) {
+        entry.desired = entry.checkbox.checked;
+        error.textContent = "";
+        renderCount();
+        if (!entry.saving) void save(entry);
+      }
+
+      /** Sends one save per task at a time, then follows up with the latest choice. */
+      async function save(entry) {
+        entry.saving = true;
+        entry.row.setAttribute("aria-busy", "true");
+        try {
+          while (entry.desired !== entry.confirmed && !entry.deleted) {
+            const response = await fetch(taskUrl(entry), {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ done: entry.desired }),
+            });
+            if (!response.ok) throw new Error(`Save failed with status ${response.status}`);
+            entry.confirmed = (await response.json()).done;
+          }
+        } catch {
+          // A task deleted while its save was pending no longer needs feedback.
+          if (!entries.has(entry.task.id)) return;
+          // A task waiting for its undo window is hidden. Undo sends the choice again.
+          if (entry.deleted) return;
+
+          entry.desired = entry.confirmed;
+          entry.checkbox.checked = entry.confirmed;
+          renderCount();
+          error.textContent = `Could not update “${entry.task.title}”. Try again.`;
+        } finally {
+          entry.saving = false;
+          entry.row.setAttribute("aria-busy", "false");
+        }
+      }
+
+      function closeUndo() {
+        const hadFocus = document.activeElement === undo;
+        undo.hidden = true;
+        if (hadFocus) heading.focus();
+      }
+
+      function restore(entry) {
+        entry.deleted = false;
+        entry.row.hidden = false;
+        renderCount();
+        // A delete stops follow-up saves, so send the choice it interrupted.
+        if (!entry.saving && entry.desired !== entry.confirmed) void save(entry);
+      }
+
+      function startDelete(entry) {
+        if (pendingDelete) void commitDelete();
+
+        entry.deleted = true;
+        entry.row.hidden = true;
+        error.textContent = "";
+        renderCount();
+        pendingDelete = { entry, timer: setTimeout(commitDelete, UNDO_WINDOW_MS) };
+        status.textContent = `Deleted “${entry.task.title}”.`;
+        undo.hidden = false;
+        undo.focus();
+      }
+
+      async function commitDelete({ keepalive = false } = {}) {
+        if (!pendingDelete) return;
+
+        const { entry, timer } = pendingDelete;
+        pendingDelete = undefined;
+        clearTimeout(timer);
+        closeUndo();
+        status.textContent = "";
+
+        try {
+          const response = await fetch(taskUrl(entry), { method: "DELETE", keepalive });
+          // A task that is already gone has reached the state the user asked for.
+          if (!response.ok && response.status !== 404) {
+            throw new Error(`Delete failed with status ${response.status}`);
+          }
+          entries.delete(entry.task.id);
+          entry.row.remove();
+        } catch {
+          restore(entry);
+          error.textContent = `Could not delete “${entry.task.title}”. The task was restored.`;
+        }
+      }
+
+      undo.addEventListener("click", () => {
+        if (!pendingDelete) return;
+
+        const { entry, timer } = pendingDelete;
+        pendingDelete = undefined;
+        clearTimeout(timer);
+        undo.hidden = true;
+        restore(entry);
+        status.textContent = `Restored “${entry.task.title}”.`;
+        entry.remove.focus();
+      });
+
+      // Before the page goes away, send a delete that is still waiting for its undo window
+      // and every choice the server has not confirmed yet.
+      addEventListener("pagehide", () => {
+        void commitDelete({ keepalive: true });
+        for (const entry of entries.values()) {
+          if (entry.deleted || entry.desired === entry.confirmed) continue;
+          void fetch(taskUrl(entry), {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ done: entry.desired }),
+            keepalive: true,
+          });
+        }
+      });
+
+      try {
+        const response = await fetch("/api/tasks");
+        if (!response.ok) throw new Error(`Tasks request failed with status ${response.status}`);
+        list.replaceChildren(...(await response.json()).map(taskRow));
+        renderCount();
+      } catch {
+        error.textContent = "Could not load tasks. Reload the page to try again.";
+      }
+    </script>
+  </body>
+</html>

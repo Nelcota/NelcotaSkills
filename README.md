@@ -5,7 +5,7 @@
   </picture>
 
   <h1>Nelcota Skills</h1>
-  <p>Skills for coding agents that audit web interfaces and work with modern TypeScript.</p>
+  <p>Skills for web interface audits, TypeScript and async code, readability, and conversion copywriting.</p>
 
   <p>
     <a href="#quick-start">Quick start</a> ·
@@ -53,18 +53,23 @@ For a project installation, run the command from the project directory and use `
 
 ## Skill catalog
 
-Name a skill in your prompt and give the agent the screen, route, or code you want it to review.
+Name a skill in your prompt and share the screen, route, code, or copy brief relevant to the task.
 
 | Skill | What it does | Example prompt |
 | --- | --- | --- |
-| [`nelcota-code-readability`](nelcota-code-readability/SKILL.md) | Formats React and TypeScript with readable line breaks, blank lines, and JSX layout. | “Use `nelcota-code-readability` to format this component so the props, handlers, and JSX are easy to scan.” |
+| [`nelcota-copywriting`](nelcota-copywriting/SKILL.md) | Creates, reviews, and rewrites conversion copy using audience awareness, a credible mechanism, and evidence that supports the promise. | “Use `nelcota-copywriting` to review this ad and rewrite the landing-page opening so it follows through on the same promise.” |
+| [`nelcota-code-readability`](nelcota-code-readability/SKILL.md) | Formats, reviews, and refactors React and TypeScript for readability without changing behavior, and can enforce JSX spacing with Oxlint. | “Use `nelcota-code-readability` to format this component so the props, handlers, and JSX are easy to scan.” |
 | [`nelcota-modern-typescript`](nelcota-modern-typescript/SKILL.md) | Guides type modeling, runtime validation, ESM, and tooling for your compiler and runtime. | “Use `nelcota-modern-typescript` to review the types and validation at this API boundary.” |
 | [`nelcota-null-checks`](nelcota-null-checks/SKILL.md) | Implements and reviews checks for missing or empty values, `NaN`, and numeric bounds in JavaScript and TypeScript. | “Use `nelcota-null-checks` to validate the quantity and check that zero is accepted.” |
 | [`nelcota-gridlines`](nelcota-gridlines/SKILL.md) | Measures alignment and spacing in the browser with guides, screenshots, and JSON reports. | “Use `nelcota-gridlines` to measure card gaps and check whether toolbar controls align.” |
 | [`nelcota-design-system-audit`](nelcota-design-system-audit/SKILL.md) | Traces spacing and shared component variants to design system tokens and definitions. | “Use `nelcota-design-system-audit` to check the spacing and button variants on the settings screen.” |
+| [`nelcota-color-audit`](nelcota-color-audit/SKILL.md) | Measures text, field, icon, and focus indicator contrast in the browser across themes and hover, focus, and active states. | “Use `nelcota-color-audit` to check contrast on the settings screen in light and dark mode, including hover and focus.” |
 | [`nelcota-cursor-audit`](nelcota-cursor-audit/SKILL.md) | Checks cursor feedback on controls, clickable regions, drag gestures, and resize handles. | “Use `nelcota-cursor-audit` to check the clickable rows and resize handles in this table.” |
 | [`nelcota-keyboard-audit`](nelcota-keyboard-audit/SKILL.md) | Verifies keyboard navigation and focus through a modal. | “Use `nelcota-keyboard-audit` to check Tab order, Escape, and focus return in this dialog.” |
 | [`nelcota-form-audit`](nelcota-form-audit/SKILL.md) | Verifies field errors, data preservation, and duplicate submission handling. | “Use `nelcota-form-audit` to check the registration form after a server error.” |
+| [`nelcota-async-state-audit`](nelcota-async-state-audit/SKILL.md) | Checks loading and refresh states, empty results, error recovery, and out-of-order responses in data views. | “Use `nelcota-async-state-audit` to check whether an earlier order search can overwrite the latest results.” |
+| [`nelcota-mutation-audit`](nelcota-mutation-audit/SKILL.md) | Checks optimistic updates and rollback, repeated clicks, undo for destructive actions, and derived counters when a screen changes saved data. | “Use `nelcota-mutation-audit` to check whether a failed save rolls back the task checkbox and the open count.” |
+| [`nelcota-async-audit`](nelcota-async-audit/SKILL.md) | Reviews async boundaries, unnecessary waits, safe concurrency, and background work in JavaScript and TypeScript. | “Use `nelcota-async-audit` to review this route and show what can run concurrently or finish after the response.” |
 | [`nelcota-screen-sheet`](nelcota-screen-sheet/SKILL.md) | Discovers routes and builds contact sheets at phone, tablet, and desktop sizes, flagging overflow and errors. | “Use `nelcota-screen-sheet` to capture the app’s routes and flag horizontal overflow.” |
 
 ## Contributing

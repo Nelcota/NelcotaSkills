@@ -35,11 +35,21 @@ export async function auditModal(
   };
   const url = page.url();
   const selectors = [plan.opener, plan.modal, plan.initialFocus, ...plan.tabOrder, plan.returnFocus];
-  await page.evaluate((selectors) => {
-    for (const selector of selectors) document.querySelector(selector);
-  }, selectors);
+  // A navigation request starts only a cross-document navigation, unlike pushState or a hash update.
+  // An error is attributed to navigation only when the audited document was actually replaced.
+  const marker = "__nelcotaKeyboardAuditDocument";
+  let activePhase: Phase = "reach-opener";
+  let crossDocument: Phase | undefined;
 
   async function runCycle(page: Page, run: 1 | 2): Promise<"done" | "reopen"> {
+    activePhase = "reach-opener";
+    const navigations: Phase[] = [];
+    page.on("request", (request) => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) navigations.push(activePhase);
+    });
+    await page.evaluate((marker) => {
+      Object.defineProperty(globalThis, marker, { value: true, configurable: true });
+    }, marker);
     const probe = await createFocusProbe(page, plan.modal);
     const record = async (step: Omit<Step, "run">) => {
       if (step.status === "failed" || step.status === "unmeasured" ||
@@ -55,6 +65,12 @@ export async function auditModal(
 
     try {
       let opener = await focus(plan.opener);
+      if (opener.targetMatches !== 1) {
+        await record({ phase: "reach-opener", status: "failed", expected: plan.opener,
+          focused: opener.actual, insideModal: opener.insideModal,
+          detail: `The opener selector matched ${opener.targetMatches} elements.` });
+        return "done";
+      }
       if (opener.matchesExpected && !opener.frameFocused) {
         await record({ phase: "reach-opener", status: "passed", expected: plan.opener,
           focused: opener.actual, insideModal: opener.insideModal });
@@ -85,15 +101,18 @@ export async function auditModal(
         });
         return "done";
       }
+      activePhase = "open-modal";
       await page.keyboard.press("Enter");
       const opening = await probe.evaluate((probe, timeout) => probe.waitForModal(true, timeout), plan.timeoutMs);
       const opened = opening.modalVisible && (!opening.nativeDialog || opening.nativeModal);
       await record({ phase: "open-modal", key: "Enter", status: opened ? "passed" : "failed", expected: plan.modal,
         focused: opening.actual, insideModal: opening.insideModal,
-        ...(!opened && { detail: "Enter did not open a unique visible modal." }),
+        ...(!opened && { detail: opening.modalMatches > 1 ?
+          `The modal selector matched ${opening.modalMatches} elements.` : "Enter did not open a unique visible modal." }),
       });
       if (!opened) return "done";
 
+      activePhase = "initial-focus";
       const initial = await probe.evaluate((probe, { selector, timeout }) => probe.waitForInitial(selector, timeout),
         { selector: plan.initialFocus, timeout: plan.timeoutMs });
       const inventory = await probe.evaluate((probe, selectors) => probe.scan(selectors), plan.tabOrder);
@@ -138,7 +157,10 @@ export async function auditModal(
       async function cycle(key: "Tab" | "Shift+Tab") {
         const forward = key === "Tab";
         const phase = forward ? "tab-forward" : "tab-backward";
+        activePhase = phase;
         let current = staticStart && !forward ? 0 : start;
+        // A native modal dialog meets the browser UI once per cycle, wherever the plan's cycle starts.
+        let boundaryVisited = false;
         for (let count = 0; count < order.length + Number(staticStart); count++) {
           current = (current + (forward ? 1 : order.length - 1)) % order.length;
           const target = order[current];
@@ -152,9 +174,9 @@ export async function auditModal(
           };
           let destination = await press();
 
-          const wrap = current === (forward ? 0 : order.length - 1);
-          if (wrap && destination.nativeModal && destination.browserBoundary &&
+          if (!boundaryVisited && destination.nativeModal && destination.browserBoundary &&
               !destination.escaped && !destination.frameFocused) {
+            boundaryVisited = true;
             await record({ phase, key, status: "observed", expected: target.selector, focused: destination.actual,
               insideModal: false, browserBoundary: true,
               detail: "Focus entered browser UI at the native dialog boundary. Repeating the key checks re-entry.",
@@ -184,6 +206,7 @@ export async function auditModal(
       if (run === 1 && staticStart) return "reopen";
       if (!await cycle("Shift+Tab")) return "done";
 
+      activePhase = "close-modal";
       await probe.evaluate((probe) => probe.startRecording());
       await page.keyboard.press("Escape");
       const closing = await probe.evaluate((probe, timeout) => probe.waitForModal(false, timeout), plan.timeoutMs);
@@ -194,6 +217,7 @@ export async function auditModal(
       });
       if (!closed) return "done";
 
+      activePhase = "return-focus";
       const returnTarget = { selector: plan.returnFocus, ...(plan.returnToOpener && { identity: openerIdentity }) };
       const returned = await probe.evaluate((probe, options) =>
         probe.waitForReturn(options.target, options.timeout, options.stableMs),
@@ -208,20 +232,37 @@ export async function auditModal(
         ...(!stable && { detail }),
       });
       return "done";
+    } catch (cause) {
+      const replaced = await page.evaluate((marker) => !(marker in globalThis), marker)
+        .catch(() => navigations.length > 0);
+      if (replaced) crossDocument = navigations.at(-1) ?? activePhase;
+      throw cause;
     } finally {
-      await probe.evaluate((probe) => probe.dispose());
-      await probe.dispose();
+      // A navigation destroys the probe's context. Cleanup must not hide the original error.
+      await probe.evaluate((probe) => probe.dispose()).catch(() => undefined);
+      await probe.dispose().catch(() => undefined);
     }
   }
 
-  if (await runCycle(page, 1) === "reopen") {
-    const reopened = await page.context().newPage();
-    try {
-      await reopened.goto(url, { waitUntil: "load", timeout: 30_000 });
-      await runCycle(reopened, 2);
-    } finally {
-      await reopened.close();
+  let error: string | undefined;
+  try {
+    await page.evaluate((selectors) => {
+      for (const selector of selectors) document.querySelector(selector);
+    }, selectors);
+    if (await runCycle(page, 1) === "reopen") {
+      const reopened = await page.context().newPage();
+      try {
+        await reopened.goto(url, { waitUntil: "load", timeout: 30_000 });
+        await runCycle(reopened, 2);
+      } finally {
+        await reopened.close();
+      }
     }
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    error = crossDocument === undefined ? message :
+      `The page navigated to another document during the ${crossDocument} phase. ` +
+      `Cross-document navigation is unsupported. ${message}`;
   }
 
   const phaseCoverage = phases.map((phase) => {
@@ -233,11 +274,12 @@ export async function auditModal(
     const unexecuted = Math.max(0, planned[phase] - passed - failed - unmeasured);
     return { phase, planned: planned[phase], passed, failed, unmeasured, unexecuted, observations: count("observed") };
   });
-  const passed = phaseCoverage.every((phase) => !phase.failed && !phase.unmeasured && !phase.unexecuted);
+  const passed = error === undefined &&
+    phaseCoverage.every((phase) => !phase.failed && !phase.unmeasured && !phase.unexecuted);
   const uninspectedFrames = inventories.flatMap(({ run, candidates }) =>
     candidates.filter(({ kind }) => kind === "frame").map((frame) => ({ run, ...frame })));
   return {
-    passed, steps,
+    passed, error: error ?? null, steps,
     coverage: {
       status: steps.some(({ status }) => status === "failed") ? "failed" :
         passed && !uninspectedFrames.length ? "measured" : "partial",

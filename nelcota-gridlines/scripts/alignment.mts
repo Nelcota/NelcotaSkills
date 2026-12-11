@@ -35,7 +35,12 @@ type AlignmentRow = {
   centreSpread: number;
 };
 
-export type Alignment = { lines: AlignmentLines; outliers: Outlier[]; rows: AlignmentRow[] };
+export type Direction = "ltr" | "rtl";
+
+export type Alignment = { direction: Direction; lines: AlignmentLines; outliers: Outlier[]; rows: AlignmentRow[] };
+
+// Rows whose items all run in the other direction, such as a dir="rtl" row in an LTR container.
+export type OppositeRows = { y: number; item: string }[];
 
 export function createAlignment(tolerance: number) {
   function centreY({ top, bottom }: DOMRect): number {
@@ -152,6 +157,7 @@ export function createAlignment(tolerance: number) {
     bounds: DOMRect,
     container: { key: string; name: string },
     ambiguous: Set<string>,
+    flip: (x: number) => number,
   ) {
     const checks: { outlier: Outlier; measurement: Measurement }[] = [];
     function add(
@@ -162,6 +168,7 @@ export function createAlignment(tolerance: number) {
       const line = guide.value;
       const direction = side === "left" ? 1 : -1;
       const y = centreY(item.bounds);
+      const at = (offset: number) => ({ x: flip(origin + direction * offset), y });
       checks.push({
         outlier: { y: row.y, edge, px, line, item: item.label },
         measurement: {
@@ -171,8 +178,8 @@ export function createAlignment(tolerance: number) {
           expectedPx: line,
           referenceKeys: guide.keys.filter((key) => key !== item.key),
           miss: !matchesAnotherGuide && !near(px, line),
-          point: { x: origin + direction * px, y },
-          referencePoint: { x: origin + direction * line, y },
+          point: at(px),
+          referencePoint: at(line),
           ...((ambiguous.has(item.key) || guide.keys.some((key) => ambiguous.has(key))) && { ambiguous: true }),
         },
       });
@@ -206,8 +213,8 @@ export function createAlignment(tolerance: number) {
           measuredPx: row.centreSpread,
           expectedPx: 0,
           miss: row.centreSpread > tolerance,
-          point: { x: bottom.x, y: bottom.y },
-          referencePoint: { x: top.x, y: top.y },
+          point: { x: flip(bottom.x), y: bottom.y },
+          referencePoint: { x: flip(top.x), y: top.y },
           ...((new Set(keys).size < keys.length || (!source.flexCentres &&
             keys.some((key) => ambiguous.has(key)))) && { ambiguous: true }),
         },
@@ -223,8 +230,24 @@ export function createAlignment(tolerance: number) {
     flexLines: FlexLine[],
     container: { key: string; name: string },
     ambiguous: Set<string>,
-  ): Alignment & { measurements: Measurement[] } {
-    const measuredRows = groupRows(items, flexLines).map((row) => measureRow(row, bounds));
+    direction: Direction = "ltr",
+  ): Alignment & { measurements: Measurement[]; opposite: OppositeRows } {
+    // RTL rows are mirrored so leading, icon and label offsets count from the inline start.
+    const rtl = direction === "rtl";
+    const flip = (x: number) => rtl ? bounds.left + bounds.right - x : x;
+    const mirrored = new Map<MeasuredItem, MeasuredItem>();
+    const mirror = (item: MeasuredItem): MeasuredItem => {
+      if (!rtl) return item;
+      const { right, top, width, height } = item.bounds;
+      const copy = mirrored.get(item) ?? { ...item, bounds: new DOMRect(flip(right), top, width, height) };
+      mirrored.set(item, copy);
+      return copy;
+    };
+    const inlineFlexLines = flexLines.map((line) => ({
+      items: line.items.map(mirror),
+      centres: line.centres.map((centre) => ({ ...centre, x: flip(centre.x) })),
+    }));
+    const measuredRows = groupRows(items.map(mirror), inlineFlexLines).map((row) => measureRow(row, bounds));
     const rows = measuredRows.map(({ values }) => values);
     // Ragged-right text participates only when it reaches the trailing quarter.
     const reachesTrailing = (row: AlignmentRow) => row.right < bounds.width / 4;
@@ -247,8 +270,11 @@ export function createAlignment(tolerance: number) {
     };
 
     const checks = measuredRows.flatMap((row) =>
-      checkRow(row, guides, reachesTrailing, bounds, container, ambiguous));
+      checkRow(row, guides, reachesTrailing, bounds, container, ambiguous, flip));
     const outliers = checks.filter(({ measurement }) => measurement.miss).map(({ outlier }) => outlier);
-    return { lines, outliers, rows, measurements: checks.map(({ measurement }) => measurement) };
+    const opposite = measuredRows.filter(({ source }) =>
+      source.items.every(({ element }) => getComputedStyle(element).direction !== direction))
+      .map(({ values }) => ({ y: values.y, item: values.lt }));
+    return { direction, lines, outliers, rows, measurements: checks.map(({ measurement }) => measurement), opposite };
   };
 }

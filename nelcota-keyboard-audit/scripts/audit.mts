@@ -34,17 +34,23 @@ async function main() {
     context.setDefaultTimeout(plan.timeoutMs);
     const page = await context.newPage();
     await page.goto(target.href, { waitUntil: "load", timeout: 30_000 });
-    const audit = await auditModal(page, plan, { outDir, captureFocus: values["capture-focus"] ?? false });
+    const captureFocus = values["capture-focus"] ?? false;
+    const audit = await auditModal(page, plan, { outDir, captureFocus });
     const report = {
       url: target.href,
       ...audit,
-      focusVisibility: { status: "manual-review-required", screenshotsEnabled: values["capture-focus"] ?? false },
+      focusVisibility: {
+        status: "manual-review-required",
+        passingStepCaptures: captureFocus,
+        screenshots: audit.steps.flatMap(({ screenshot }) => screenshot ?? []),
+      },
     };
     const json = JSON.stringify(report, null, 2);
 
     writeFileSync(join(outDir, "keyboard-audit.json"), `${json}\n`);
     console.log(json);
 
+    if (audit.error !== null) throw new Error(audit.error);
     if (!report.passed) process.exitCode = 1;
   } finally {
     await browser.close();

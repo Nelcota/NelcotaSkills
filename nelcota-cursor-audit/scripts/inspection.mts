@@ -12,6 +12,7 @@ export type PointerHit = {
   withinSelector: boolean;
   invisibleTarget?: true;
   disabledPointerPassThrough?: true;
+  selectorMatches?: number;
   disabled: "native" | "aria" | null;
 };
 
@@ -19,7 +20,9 @@ export type Inspection = Partial<PointerHit> & {
   point: Point;
   expected: string | null;
   status: "unmeasured" | "observed" | "match" | "mismatch";
-  reasonCode?: "no-hit" | "covered" | "iframe-content" | "target-changed" | "invisible-target";
+  reasonCode?:
+    | "no-hit" | "covered" | "iframe-content" | "target-changed" | "invisible-target"
+    | "selector-count" | "target-missing" | "native-drag";
   reason?: string;
 };
 

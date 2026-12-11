@@ -16,16 +16,15 @@ Use this table during reviews and refactors. Fix issues in scope and list the re
 | `interface IUser` | `interface User` or `type User` | The name can describe the domain directly |
 | `Function`, `Object`, `{}` | Concrete function signature, `object`, or `Record<string, unknown>` | These broad types hide the intended shape |
 | Handwritten `x is Foo` for simple filters | Inferred predicate (TS 5.5+) | Reduces boilerplate |
-| `catch (e: any)` | `catch (e)` with `Error.isError(e)` or `instanceof` | Narrows the `unknown` error |
+| `catch (e: any)` | `catch (e)` with `e instanceof Error`, or `Error.isError(e)` (`lib: esnext` on TS 7.0, `es2026` on TS 7.1+) | Narrows the `unknown` error |
 | `throw new Error(msg + e.message)` | `throw new Error(msg, { cause: e })` | Preserves the error chain |
 | Flags such as `isLoading/isError/data?` | Discriminated union | Makes impossible states unrepresentable |
 | `experimentalDecorators` and `reflect-metadata` | TC39 decorators where the compiler or runtime supports them, or dependency injection through parameters | Check the integration's metadata requirements before changing decorator semantics |
 | `/// <reference ... />` | `import type` or `types` in tsconfig | Expresses the dependency directly |
 | Extension-based declarations such as `declare module "*.css"` | `declare module "*" with { type: "css" \| "text" \| "bytes" }` (TS 7.1+) | The type follows the attribute used by the runtime |
-| `if (!map.has(k)) map.set(k, v); map.get(k)!` | `map.getOrInsertComputed(k, () => v)` | Handles the operation without a non-null assertion |
-| `[...a, ...b]` just to iterate | `Iterator.concat(a, b)` | Iterates lazily without an intermediate array |
-| Custom hex or Base64 helpers or `Buffer` | `Uint8Array.prototype.toHex/toBase64`, `Uint8Array.fromHex/fromBase64` | Native byte array APIs |
-| `Promise.all([a, b])` and positional destructuring | `Promise.allKeyed({ a, b })` (esnext, check runtime support) | Names the results |
+| `if (!map.has(k)) map.set(k, v); map.get(k)!` | `map.getOrInsertComputed(k, () => v)` (`lib: esnext` on TS 7.0, `es2026` on TS 7.1+) | Handles the operation without a non-null assertion |
+| `[...a, ...b]` just to iterate | `Iterator.concat(a, b)` (TS 7.1+ with `lib: es2026`; TS 7.0 has no type for it) | Iterates lazily without an intermediate array |
+| Custom hex or Base64 helpers or `Buffer` | `Uint8Array.prototype.toHex/toBase64`, `Uint8Array.fromHex/fromBase64` (`lib: esnext` on TS 7.0, `es2026` on TS 7.1+) | Native byte array APIs |
 
 ## Modules and configuration
 
@@ -38,7 +37,7 @@ Use this table during reviews and refactors. Fix issues in scope and list the re
 | `baseUrl` and `paths` for aliases | For direct Node execution, use package.json `"imports": { "#internal/*": "./src/*" }`. For libraries, use relative imports or map emitted specifiers to compiled output. |
 | `moduleResolution: "node"` | `nodenext` for Node, or `bundler` with `module: preserve` for frontend bundlers |
 | `importsNotUsedAsValues` or relying solely on `isolatedModules` | `verbatimModuleSyntax: true` |
-| `target: "es5"` + `downlevelIteration` | `target: "es2026"` (TS 7.1+) |
+| `target: "es5"` + `downlevelIteration` | `target: "es2025"` (TS 7.0) or `"es2026"` (TS 7.1+) |
 | An `index.ts` barrel in every directory | Direct imports, with barrels for public library APIs when needed |
 | `export default` everywhere | Named exports |
 
@@ -62,10 +61,10 @@ Use this table during reviews and refactors. Fix issues in scope and list the re
 | `glob` or `fast-glob` for simple cases | `fs.glob` |
 | `chalk` / `colors` | `util.styleText` |
 | `yargs` or `commander` for simple CLIs | `util.parseArgs` |
-| `Buffer` in cross-platform code | `Uint8Array`, `TextEncoder`, `toBase64()` |
+| `Buffer` in cross-platform code | `Uint8Array`, `TextEncoder`, `toBase64()` (`lib: esnext` on TS 7.0, `es2026` on TS 7.1+) |
 | `bluebird` or `q` | Native `Promise` |
 | `new Promise((res, rej) => { resolveFn = res })` | `Promise.withResolvers()` |
-| `try { … } finally { conn.close() }` | `using` / `await using` (`lib: es2026`) |
+| `try { … } finally { conn.close() }` | `using` / `await using` (types from `lib: esnext` or `esnext.disposable`, or from `@types/node`) |
 | `arr.forEach(async x => …)` | `for…of` with `await`, or `Promise.all` |
 | `setTimeout` and a cancellation flag | `AbortController` or `AbortSignal` |
 | Custom `escapeRegExp` | `RegExp.escape` |

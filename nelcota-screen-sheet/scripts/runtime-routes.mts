@@ -92,7 +92,7 @@ export function runtimeRoutes(
         }
       };
     },
-    async index(browser: Browser, options: BrowserContextOptions): Promise<string | undefined> {
+    async index(browser: Browser, options: BrowserContextOptions, timeout: number): Promise<string | undefined> {
       const context = await browser.newContext(options);
       try {
         const response = await context.request.get(
@@ -100,7 +100,7 @@ export function runtimeRoutes(
           {
             headers: { Accept: "application/json" },
             maxRedirects: 0,
-            timeout: 5_000,
+            timeout,
           },
         );
         const headers = response.headers();

@@ -50,18 +50,18 @@ test("classifies cursor samples without Playwright", () => {
 
 function runAudit(
   t: TestContext,
-  value: CursorPlan & { discovery?: unknown },
+  value: (CursorPlan & { discovery?: unknown }) | "-",
   options: { html?: string; allowDrag?: boolean; discover?: boolean; strict?: boolean } = {},
 ) {
   const folder = mkdtempSync(join(tmpdir(), "nelcota-cursor-test-"));
   const planFile = join(folder, "plan.json");
   const exampleFile = join(folder, "controls.html");
 
-  writeFileSync(planFile, JSON.stringify(value));
+  if (value !== "-") writeFileSync(planFile, JSON.stringify(value));
   writeFileSync(exampleFile, options.html ?? renderControls());
 
   t.after(() => {
-    unlinkSync(planFile);
+    if (value !== "-") unlinkSync(planFile);
     unlinkSync(exampleFile);
     rmdirSync(folder);
   });
@@ -71,7 +71,7 @@ function runAudit(
     ...(options.discover ? ["--discover"] : []),
     ...(options.strict ? ["--strict"] : []),
   ];
-  const result = spawnSync(process.execPath, [script, example.href, planFile, ...flags], {
+  const result = spawnSync(process.execPath, [script, example.href, value === "-" ? "-" : planFile, ...flags], {
     encoding: "utf8",
     timeout: 30_000,
   });
@@ -82,6 +82,7 @@ function runAudit(
     discovery?: { controls: number; truncated: boolean; plan: CursorPlan; coverage: Coverage };
     menus?: {
       selector: string;
+      error?: string;
       coverage: Coverage;
       checks: PointResult[];
     }[];
@@ -563,4 +564,326 @@ test("distinguishes covered, offscreen and iframe samples", (t) => {
   assert.equal(checks[2]?.hover?.reasonCode, "iframe-content");
   assert.equal(checks[2]?.hover?.status, "unmeasured");
   assert.equal(checks[3]?.hover?.status, "match");
+});
+
+test("rejects a discovery placeholder plan without --discover as a usage error", () => {
+  const result = spawnSync(process.execPath, [script, "about:blank", "-"], { encoding: "utf8", timeout: 30_000 });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /^usage: node audit\.mts/);
+});
+
+test("discovers with - as the plan and keeps selectors unique across shadow boundaries", (t) => {
+  const { code, checks, discovery } = runAudit(t, "-", { discover: true, html: `<!doctype html>
+    <div><x-host>
+      <template shadowrootmode="open"><button style="cursor:pointer">Shadow</button><slot></slot></template>
+      <button style="cursor:pointer">Light</button>
+    </x-host></div>` });
+
+  assert.equal(code, 0);
+  assert.equal(discovery?.controls, 2);
+  assert.equal(discovery.coverage.status, "sampled");
+  assert.deepEqual(new Set(discovery.plan.checks.map(({ selector }) => selector.match(/>> nth=\d$/)?.[0])),
+    new Set([">> nth=0", ">> nth=1"]));
+  assert.ok(checks.every(({ source, hover }) => source === "discovered" && hover?.withinSelector));
+});
+
+test("discovers editable regions and additional ARIA widget roles", (t) => {
+  const { checks } = runAudit(t, "-", { discover: true, html: `<!doctype html>
+    <div contenteditable>Empty attribute</div>
+    <div contenteditable="plaintext-only">Plain text</div>
+    <div contenteditable="false">Read only</div>
+    <div role="textbox">Text box</div>
+    <div role="searchbox">Search box</div>
+    <div role="radio" aria-checked="false">Radio</div>
+    <div role="spinbutton">Spin button</div>
+    <div role="treeitem">Tree item</div>
+    <div role="gridcell">Grid cell</div>` });
+
+  const names = new Set(checks.map(({ label }) => label.split(" · ")[0]));
+  assert.deepEqual(names, new Set([
+    "Empty attribute", "Plain text", "Text box", "Search box", "Radio", "Spin button", "Tree item", "Grid cell",
+  ]));
+});
+
+test("samples disabled controls whose pointer events pass through in the initial viewport", (t) => {
+  const { code, checks, discovery } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [],
+    discovery: { expect: { disabled: "not-allowed", button: "pointer" } },
+  }, { discover: true, html: `<!doctype html>
+    <div id="surface" style="cursor:default">
+      <button id="save" disabled style="pointer-events:none;cursor:not-allowed">Save</button>
+      <button style="cursor:pointer">Continue</button>
+    </div>` });
+
+  assert.equal(code, 1);
+  assert.equal(discovery?.controls, 2);
+  assert.equal(discovery.coverage.mismatchedSamples, 3);
+  assert.ok(checks.filter(({ selector }) => selector === "#save").every(({ hover }) =>
+    hover?.status === "mismatch" && hover.cursor === "default" && hover.target?.id === "surface" &&
+    hover.disabled === "native" && hover.disabledPointerPassThrough));
+});
+
+test("reports a missing or duplicated planned control instead of an empty point", (t) => {
+  const { code, checks } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [{ selector: "#replaced", expect: "pointer" }, { selector: ".copied", expect: "pointer" }],
+  }, { html: `<!doctype html>
+    <button id="replaced" style="cursor:pointer"
+      onpointerenter="this.replaceWith(Object.assign(document.createElement('span'), {textContent:'Done'}))">Go</button>
+    <button class="copied" style="cursor:pointer" onpointerenter="this.after(this.cloneNode(true))">Copy</button>` });
+
+  assert.equal(code, 1);
+  assert.deepEqual(checks.map(({ source, hover }) => [source, hover?.reasonCode, hover?.selectorMatches]),
+    [["planned", "target-missing", 0], ["planned", "selector-count", 2]]);
+});
+
+test("reads the destination cursor when the drag duplicates the selected element", (t) => {
+  const { code, checks } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [{ selector: ".handle", expect: "grab", drag: { by: [100, 0], expectDuring: "grabbing" } }],
+  }, { allowDrag: true, html: `<!doctype html>
+    <style>
+      .handle { position:absolute; left:50px; top:50px; width:60px; height:30px; cursor:grab; user-select:none }
+      .handle.overlay { cursor:grabbing }
+    </style>
+    <div class="handle">Drag</div>
+    <script>
+      const handle = document.querySelector(".handle");
+      let overlay;
+      handle.addEventListener("pointerdown", (event) => {
+        overlay = handle.cloneNode(true);
+        overlay.classList.add("overlay");
+        document.body.append(overlay);
+        handle.setPointerCapture(event.pointerId);
+      });
+      handle.addEventListener("pointermove", (event) => {
+        if (overlay) Object.assign(overlay.style, { left: event.clientX - 30 + "px", top: event.clientY - 15 + "px" });
+      });
+      handle.addEventListener("pointerup", () => overlay?.remove());
+    </script>` });
+
+  assert.equal(code, 0);
+  const drag = checks[0]?.drag;
+  assert.ok(drag?.status === "measured");
+  assert.equal(drag.during.status, "match");
+  assert.equal(drag.during.selectorMatches, 2);
+});
+
+test("marks the cursor during native drag and drop as unmeasured", (t) => {
+  const { code, checks } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [{ selector: "#card", expect: "grab", drag: { by: [100, 0], expectDuring: "grabbing" } }],
+  }, { allowDrag: true, html: `<!doctype html>
+    <div id="card" draggable="true" style="width:80px;height:40px;cursor:grab">Card</div>` });
+
+  assert.equal(code, 1);
+  const drag = checks[0]?.drag;
+  assert.ok(drag?.status === "measured");
+  assert.equal(drag.during.reasonCode, "native-drag");
+  assert.equal(drag.during.status, "unmeasured");
+  assert.notEqual(drag.after.status, "unmeasured");
+});
+
+test("measures the menu inside a portal wrapper and reports readiness match counts", (t) => {
+  const { code, menus } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    timeout: 1_000,
+    checks: [],
+    menus: [
+      { selector: "#wrapper", open: [{ selector: "#open", action: "click" }], checks: [] },
+      {
+        selector: "#loaded-menu",
+        ready: "#loaded-menu [data-state=loaded]",
+        open: [{ selector: "#open", action: "click" }],
+        checks: [],
+      },
+    ],
+    discovery: { expect: { other: "pointer" } },
+  }, { html: `<!doctype html>
+    <button id="open" onclick="document.querySelectorAll('[hidden]').forEach((element) => element.hidden = false)">
+      Open
+    </button>
+    <div id="wrapper" hidden>
+      <div role="menu"><div id="portal-item" role="menuitem" style="cursor:pointer">Rename</div></div>
+    </div>
+    <div id="loaded-menu" role="menu" hidden>
+      <div role="menuitem" data-state="loaded" style="cursor:pointer">First</div>
+      <div role="menuitem" data-state="loaded" style="cursor:pointer">Second</div>
+    </div>` });
+
+  assert.equal(code, 1);
+  assert.equal(menus?.[0]?.coverage.status, "sampled");
+  assert.ok(menus[0].checks.every(({ selector, hover }) => selector === "#portal-item" && hover?.status === "match"));
+  assert.match(menus[1]?.error ?? "", /selector matched 1, ready matched 2/);
+});
+
+test("measures every visible inner menu of a wrapper, even next to the wrapper's own controls", (t) => {
+  const open = [{ selector: "#open", action: "click" }] as const;
+  const { code, menus } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    timeout: 1_000,
+    checks: [],
+    menus: ["#search-popover", "#menus-popover", "#closed-popover"].map((selector) => ({
+      selector, open: [...open], checks: [],
+    })),
+    discovery: { expect: { text: "text", other: "pointer" } },
+  }, { html: `<!doctype html>
+    <button id="open" onclick="document.querySelectorAll('.popover').forEach((element) => element.hidden = false)">
+      Open
+    </button>
+    <div id="search-popover" class="popover" hidden>
+      <input id="filter" aria-label="Filter" style="cursor:text">
+      <div role="listbox"><div id="slow" role="option" style="cursor:wait">Slow option</div></div>
+    </div>
+    <div id="menus-popover" class="popover" hidden>
+      <div role="listbox" hidden><div role="option">Cached option</div></div>
+      <div role="menu"><div id="rename" role="menuitem" style="cursor:pointer">Rename</div></div>
+      <div role="menu"><div id="pdf" role="menuitem" style="cursor:wait">Export PDF</div></div>
+    </div>
+    <div id="closed-popover" class="popover" hidden>
+      <button id="close" style="cursor:pointer">Close</button>
+      <div role="menu" hidden><div role="menuitem">Hidden item</div></div>
+    </div>` });
+
+  assert.equal(code, 1);
+  const selectors = (index: number) => [...new Set(menus?.[index]?.checks.map(({ selector }) => selector))].sort();
+  assert.deepEqual(selectors(0), ["#filter", "#slow"]);
+  assert.equal(menus?.[0]?.coverage.mismatchedSamples, 3);
+  assert.deepEqual(selectors(1), ["#pdf", "#rename"]);
+  assert.equal(menus?.[1]?.coverage.status, "sampled");
+  assert.equal(menus?.[1]?.coverage.mismatchedSamples, 3);
+  assert.equal(menus?.[2]?.coverage.status, "partial");
+  assert.match(menus?.[2]?.error ?? "", /1 menu or listbox containers inside #closed-popover were not visible/);
+});
+
+test("waits for an inner menu that appears after its wrapper", (t) => {
+  const { menus } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    timeout: 2_000,
+    checks: [],
+    menus: [{ selector: "#late-popover", open: [{ selector: "#open", action: "click" }], checks: [] }],
+    discovery: { expect: { other: "pointer" } },
+  }, { html: `<!doctype html>
+    <button id="open" onclick="
+      document.querySelector('#late-popover').hidden = false;
+      setTimeout(() => { document.querySelector('#late-menu').hidden = false; }, 250);
+    ">Open</button>
+    <div id="late-popover" hidden>
+      <p>Actions</p>
+      <div id="late-menu" role="menu" hidden><div id="late-item" role="menuitem" style="cursor:pointer">Rename</div></div>
+    </div>` });
+
+  assert.equal(menus?.[0]?.error, undefined);
+  assert.equal(menus?.[0]?.coverage.status, "sampled");
+  assert.ok(menus[0].checks.some(({ selector }) => selector === "#late-item"));
+});
+
+test("measures the cursor during a drag when the page cancels native drag on a link or image", (t) => {
+  const { code, checks } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: ["#link", "#image"].map((selector) => ({
+      selector, expect: "grab", drag: { by: [100, 0], expectDuring: "grabbing", expectAfter: "grab" },
+    })),
+  }, { allowDrag: true, html: `<!doctype html>
+    <style>
+      .handle { position:absolute; left:50px; display:block; width:80px; height:40px; cursor:grab; user-select:none }
+      .handle[data-dragging] { cursor:grabbing }
+    </style>
+    <a id="link" class="handle" style="top:50px" href="#target">Link card</a>
+    <img id="image" class="handle" style="top:150px" alt=""
+      src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='40'/%3E">
+    <script>
+      for (const handle of document.querySelectorAll(".handle")) {
+        handle.addEventListener("dragstart", (event) => event.preventDefault());
+        handle.addEventListener("pointerdown", (event) => {
+          handle.setPointerCapture(event.pointerId);
+          handle.dataset.dragging = "";
+        });
+        handle.addEventListener("pointermove", (event) => {
+          if (handle.hasPointerCapture(event.pointerId)) handle.style.left = event.clientX - 40 + "px";
+        });
+        handle.addEventListener("lostpointercapture", () => delete handle.dataset.dragging);
+      }
+    </script>` });
+
+  assert.equal(code, 0);
+  for (const check of checks) {
+    assert.ok(check.drag?.status === "measured");
+    assert.equal(check.drag.during.status, "match");
+    assert.equal(check.drag.during.cursor, "grabbing");
+  }
+});
+
+test("passes a native drag without a cursor expectation and reports drags that cannot start", (t) => {
+  const { code, checks } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [{ selector: "#card", expect: "grab", drag: { by: [100, 0] } }],
+  }, { allowDrag: true, html: `<!doctype html>
+    <div id="card" draggable="true" style="width:80px;height:40px;cursor:grab">Card</div>` });
+
+  assert.equal(code, 0);
+  const drag = checks[0]?.drag;
+  assert.ok(drag?.status === "measured");
+  assert.equal(drag.during.reasonCode, "native-drag");
+
+  const edge = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [{ selector: "#card", drag: { by: [2000, 0] } }],
+  }, { allowDrag: true, html: `<!doctype html><div id="card" style="width:80px;height:40px">Card</div>` });
+  assert.equal(edge.code, 1);
+  assert.ok(edge.checks[0]?.drag?.status === "unmeasured");
+  assert.equal(edge.checks[0].drag.reasonCode, "drag-end-outside-viewport");
+});
+
+test("keeps discovered samples when the hover adds a tooltip or changes the label", (t) => {
+  const { code, checks, discovery } = runAudit(t, "-", { discover: true, html: `<!doctype html>
+    <button id="save" style="cursor:pointer;position:relative"
+      onpointerenter="if (!this.querySelector('span')) this.insertAdjacentHTML('beforeend',
+        '<span role=tooltip style=position:absolute;top:30px>Save file</span>')"
+      onpointerleave="this.querySelector('span')?.remove()">Save</button>
+    <button id="copy" style="cursor:pointer" onpointerenter="this.ariaLabel = 'Copied'">Copy</button>` });
+
+  assert.equal(code, 0);
+  assert.equal(discovery?.coverage.status, "sampled");
+  assert.equal(checks.length, 6);
+  assert.ok(checks.every(({ hover }) => hover?.status === "observed" && hover.cursor === "pointer"));
+});
+
+test("counts menu and readiness selectors with the same query that waits for them", (t) => {
+  const { menus } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    timeout: 500,
+    checks: [],
+    menus: [{
+      selector: "x-host #menu", ready: "x-host #ready", open: [{ selector: "#trigger", action: "click" }], checks: [],
+    }],
+  }, { html: `<!doctype html>
+    <x-host id="host"><template shadowrootmode="open">
+      <button id="trigger">Open</button>
+      <div id="menu" role="menu" hidden><span id="ready">Ready</span><div role="menuitem">Item</div></div>
+    </template></x-host>
+    <script>
+      const root = document.querySelector("#host").shadowRoot;
+      root.querySelector("#trigger").onclick = () => root.querySelector("#menu").hidden = false;
+    </script>` });
+
+  assert.match(menus?.[0]?.error ?? "", /selector matched 0, ready matched 0/);
+});
+
+test("marks generated DOM-path selectors as unstable in the saved plan", (t) => {
+  const { discovery } = runAudit(t, "-", { discover: true, html: `<!doctype html>
+    <button id="stable" style="cursor:pointer">Stable</button>
+    <div><x-host>
+      <template shadowrootmode="open"><button style="cursor:pointer">Shadow</button><slot></slot></template>
+      <button style="cursor:pointer">Light</button>
+    </x-host></div>` });
+
+  const checks = discovery?.plan.checks ?? [];
+  assert.ok(checks.some(({ selector }) => selector === "#stable"));
+  for (const { selector, unstableSelector } of checks) {
+    assert.equal(unstableSelector, selector === "#stable" ? undefined : true);
+    assert.ok(!selector.includes(":visible"));
+  }
+  assert.ok(checks.some(({ selector }) => selector.endsWith(">> nth=1")));
 });

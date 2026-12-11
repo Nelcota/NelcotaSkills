@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import type { BrowserContextOptions } from "playwright";
 
@@ -29,6 +30,7 @@ export type SheetPlan = {
   locale?: string;
   colorScheme?: "light" | "dark";
   rowsPerSheet?: number;
+  navigationTimeout?: number;
 };
 
 export type Plan = {
@@ -40,6 +42,7 @@ export type Plan = {
   maxDiscoveredScreens: number;
   basePath?: string;
   ignoreQueryParams: string[];
+  navigationTimeout: number;
 };
 
 const DEFAULT_VIEWPORTS: Record<string, Size> = {
@@ -48,12 +51,25 @@ const DEFAULT_VIEWPORTS: Record<string, Size> = {
   desktop: [1440, 900],
 };
 
+const maxSlugLength = 80;
+
+// Keeps letters, marks and digits from every script and drops accents from Latin letters.
+// Labels without any, such as emoji, use their code points. Long slugs end in a hash of the label.
 export function screenSlug(text: string): string {
-  return text
-    .toLowerCase()
+  // Lowercase after NFKD, which can turn a letter such as ℌ into an uppercase H.
+  const characters = [...text
     .normalize("NFKD")
-    .replace(/[^\w]+/g, "-")
-    .replace(/^-|-$/g, "");
+    .toLowerCase()
+    .replace(/(\p{Script=Latin})\p{M}+/gu, "$1")
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
+    .replace(/^-|-$/g, "")
+    .normalize("NFC")];
+  const slug = characters.length || !text.trim()
+    ? characters
+    : [...[...text.trim()].map((character) => character.codePointAt(0)?.toString(16)).join("-")];
+  if (slug.length <= maxSlugLength) return slug.join("");
+  const hash = createHash("sha256").update(text).digest("hex").slice(0, 8);
+  return `${slug.slice(0, maxSlugLength).join("").replace(/-$/, "")}-${hash}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -136,18 +152,17 @@ function parseScreen(screen: unknown, index: number): Screen {
   return { label, path, click, waitFor: parseCondition(waitFor, index), fullPage, expectStatus, expectPath };
 }
 
+// Labels name rows exactly. Labels that share a slug get numbered screenshot files.
 function parseScreens(values: unknown[]): Screen[] {
   const screens = values.map(parseScreen);
-  const usedSlugs = new Set<string>();
+  const usedLabels = new Set<string>();
 
   for (const { label } of screens) {
-    const slug = screenSlug(label);
-
-    if (usedSlugs.has(slug)) {
+    if (usedLabels.has(label)) {
       throw new Error(`Two screens share the label "${label}"`);
     }
 
-    usedSlugs.add(slug);
+    usedLabels.add(label);
   }
 
   return screens;
@@ -169,6 +184,7 @@ export function parsePlan(value: unknown): Plan {
     maxDiscoveredScreens = 100,
     basePath,
     ignoreQueryParams = ["utm_*"],
+    navigationTimeout = 30_000,
   } = value;
 
   const sizes = parseViewports(viewports);
@@ -212,6 +228,10 @@ export function parsePlan(value: unknown): Plan {
     throw new Error("rowsPerSheet must be an integer from 1 to 20");
   }
 
+  if (!isIntegerIn(navigationTimeout, 1_000, 300_000)) {
+    throw new Error("navigationTimeout must be an integer from 1000 to 300000 milliseconds");
+  }
+
   return {
     viewports: sizes,
     screens: parseScreens(screens),
@@ -220,6 +240,7 @@ export function parsePlan(value: unknown): Plan {
     maxDiscoveredScreens,
     ...(basePath !== undefined && { basePath: new URL(basePath, "https://screen-sheet.invalid").pathname.replace(/\/+$/, "") }),
     ignoreQueryParams,
+    navigationTimeout,
     context: {
       reducedMotion: "reduce",
       ...(storageState === undefined ? {} : { storageState: resolve(storageState) }),

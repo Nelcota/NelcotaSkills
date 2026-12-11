@@ -15,11 +15,11 @@ description: Guide TypeScript implementation, review, and modernization, includi
 
 The repository's `npm run check` type-checks and tests the [order request handler](examples/order-request.mts), [route registry](examples/routes.mts), and [discriminated state renderer](examples/remote-data.mts). The order handler uses Zod 4. The other examples use TypeScript and Node.js alone.
 
-For a global installation, run the order example from its source checkout with the locked dependencies. See [how to run the examples](references/compatibility.md#run-the-examples).
+The order handler exports a function and has no entry point of its own. For a global installation, run its test from the source checkout with the locked dependencies. See [how to run the examples](references/compatibility.md#run-the-examples).
 
 ## Principles
 
-1. **Validate at runtime boundaries.** Validate HTTP, environment variables, files, queues, `JSON.parse`, and `localStorage` with a schema library such as Zod 4, Valibot, or ArkType. Derive the type from the schema. Treat external data as untrusted until validation succeeds.
+1. **Validate at runtime boundaries.** Validate HTTP, environment variables, files, queues, `JSON.parse`, and `localStorage` with a schema library such as Zod 4, Valibot, or ArkType. Derive the type from the schema. Treat external data as untrusted until validation succeeds. For the rules of one field, such as what counts as missing, whether `0` is valid, or inclusive bounds, use `nelcota-null-checks`.
 2. **Use erasable syntax for type stripping.** Enable `erasableSyntaxOnly: true` to catch constructs such as `enum`, namespaces with runtime values, parameter properties, and `import x = require()`. Check the target runtime's JavaScript syntax and APIs separately.
 3. **Use ESM.** Set `"type": "module"` and `verbatimModuleSyntax: true`. Use `import` and `export` for values and `import type` for types. Use CommonJS when required by a system you cannot change.
 4. **Infer locally and annotate boundaries.** Annotate parameters, return types of exported functions, and central data structures. Let the compiler infer the rest. Prefer `satisfies` when you need to check a shape while preserving narrower types.
@@ -34,7 +34,7 @@ For a global installation, run the order example from its source checkout with t
 - Handle missing values or adjust their types before using them. Avoid non-null assertions that silence a compiler error.
 - Use `type` for unions, aliases, and derived types. Use `interface` for object shapes intended for extension. Follow project conventions and avoid the `I` prefix.
 - Use `as const` objects and derived value unions for sets of named values.
-- Preserve error causes with `throw new Error(msg, { cause })`. Use named error classes or a `Result` for expected domain failures. Narrow `unknown` in `catch` with `Error.isError(e)` or `instanceof`.
+- Preserve error causes with `throw new Error(msg, { cause })`. Use named error classes or a `Result` for expected domain failures. Narrow `unknown` in `catch` with `instanceof Error`, or with `Error.isError(e)` when the project's `lib` types it (`esnext` on TS 7.0, `es2026` on TS 7.1+).
 - Propagate `AbortSignal`, handle promises with `no-floating-promises`, and use `Promise.withResolvers()` when a promise needs external resolution.
 - Use `using` or `await using` with `Symbol.dispose` or `Symbol.asyncDispose` to close files, locks, connections, and spans.
 - Use `Temporal` for calendar logic. Use `temporal-polyfill` where the runtime lacks support. Avoid `moment` and `Date` for new calendar logic.

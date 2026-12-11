@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { discoverChecks } from "./discovery.mts";
+import { countMenuMatches, discoverChecks } from "./discovery.mts";
 import { hasFailed, measureChecks } from "./measurement.mts";
 import type { PointResult } from "./measurement.mts";
 import { parseDiscovery, parsePlan } from "./plan.mts";
@@ -52,11 +52,11 @@ function sampleCoverage(items: PointResult[], discovery?: Discovery) {
   }
   const measuredSamples = matchedSamples + mismatchedSamples + observedSamples;
   const unmeasuredSamples = itemSamples - measuredSamples;
-  const { declaredItems, renderedSetItems, unknownItemCount, truncated } = discovery ?? {};
+  const { declaredItems, renderedSetItems, unknownItemCount, truncated, issues } = discovery ?? {};
   const incompleteSet = unknownItemCount ||
     (declaredItems !== undefined && (renderedSetItems ?? 0) < declaredItems);
   const status = measuredSamples === 0 ? "unmeasured" :
-    truncated || incompleteSet || unmeasuredSamples > 0 ? "partial" : "sampled";
+    truncated || incompleteSet || issues?.length || unmeasuredSamples > 0 ? "partial" : "sampled";
   return {
     status, itemSamples, measuredSamples, matchedSamples, mismatchedSamples, observedSamples, unmeasuredSamples,
     ...(declaredItems !== undefined && { declaredItems, renderedSetItems }),
@@ -85,14 +85,31 @@ async function measureMenu(
     await openMenu(page, menu);
 
     const discovery = await discoverChecks(page, options, menu, menuSelectors);
-    const { controls, truncated } = discovery;
+    const { controls, truncated, issues } = discovery;
     const items = await measureDiscovered(page, discovery, viewport, allowDrag);
     const planned = await measureChecks(page, { viewport, checks: menu.checks }, allowDrag);
     const coverage = sampleCoverage(items, discovery);
-    return { selector, controls, truncated, coverage, checks: [...planned, ...items] };
+    return {
+      selector, controls, truncated, coverage, checks: [...planned, ...items],
+      ...(issues.length && { error: issues.join("; ") }),
+    };
   } catch (error) {
     const coverage = sampleCoverage([]);
-    return { selector, coverage, checks: [], error: error instanceof Error ? error.message : String(error) };
+    const message = error instanceof Error ? error.message : String(error);
+    return { selector, coverage, checks: [], error: `${message}${await describeMatches(page, menu)}` };
+  }
+}
+
+// Discovery waits for exactly one visible menu container and readiness marker.
+// The counts use the discovery query, which matches each selector inside one document or shadow root.
+async function describeMatches(page: Page, menu: MenuPlan): Promise<string> {
+  try {
+    const { selector, ready } = await countMenuMatches(page, menu);
+    const counts = [`selector matched ${selector}`];
+    if (ready !== undefined) counts.push(`ready matched ${ready}`);
+    return ` (${counts.join(", ")}; each needs exactly one visible element)`;
+  } catch {
+    return "";
   }
 }
 
@@ -115,7 +132,7 @@ async function main() {
 
   try {
     const page = await browser.newPage({ viewport: plan.viewport });
-    page.setDefaultTimeout(5_000);
+    page.setDefaultTimeout(plan.timeout ?? 5_000);
 
     await page.goto(url, { waitUntil: "load" });
 

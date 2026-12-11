@@ -50,7 +50,7 @@ test("alignment in Chromium", async (t) => {
     const [report] = await measure(page, { containers: "main" });
 
     assert.equal(report?.rows.length, 2);
-    assert.ok(await page.locator("html > [data-gridline]").count());
+    assert.ok(await page.locator("html > [data-gridline-layer] > [data-gridline]").count());
   });
 
   await t.test("rejects null options at the browser boundary", async () => {
@@ -101,7 +101,7 @@ test("alignment in Chromium", async (t) => {
         "guide should change pixels inside the modal",
       );
 
-      const guides = dialog.locator("[data-gridline]");
+      const guides = page.locator("[data-gridline]");
       const guideCount = await guides.count();
       assert.ok(guideCount > 0);
       assert.equal(
@@ -354,6 +354,7 @@ test("alignment in Chromium", async (t) => {
     assert.equal(result.reports.length, 1);
     assert.deepEqual(result.reports[0]?.measurements.map(({ measuredPx, expectedPx, miss }) =>
       [measuredPx, expectedPx, miss]), [[40, 28, true], [8, 100, true]]);
+    assert.match(result.diagnostics[0]?.reason ?? "", /exactly one element, and that element must be visible/);
     assert.deepEqual(result.diagnostics.map(({ source, selector }) => [source, selector]), [
       ["ALIGNMENT", ".duplicate"], ["ALIGNMENT", "#missing"], ["ALIGNMENT", ".duplicate:last-child"],
       ["ALIGNMENT", "#missing"],
@@ -404,6 +405,148 @@ test("alignment in Chromium", async (t) => {
       assert.deepEqual(result?.resolved, []);
       assert.deepEqual(result?.unverified.map((issue) => issue.reason), [reason]);
     }
+  });
+
+  await t.test("measures RTL rows from the inline start and draws mirrored guides", async () => {
+    const icon = '<svg width="16" height="16"><rect width="16" height="16"/></svg>';
+    const row = (label: string, inset = 12) =>
+      `<div style="display:flex;align-items:center;gap:8px;height:32px;padding:0 ${inset}px">${icon}<span>${label}</span></div>`;
+    const capture = async (direction: "ltr" | "rtl") => {
+      await load(page, `<nav dir="${direction}" id="menu" style="width:300px">
+        ${row("Home")}${row("Settings and preferences")}${row("Help", 15)}<p style="margin:0 12px">Ragged words</p></nav>`);
+      const [report] = await measure(page, { containers: "#menu" });
+      assert.ok(report);
+      const guides = await page.locator("[data-gridline]").evaluateAll((marks) =>
+        marks.map((mark) => mark.getBoundingClientRect().left));
+      return { report, guides };
+    };
+
+    const ltr = await capture("ltr");
+    const rtl = await capture("rtl");
+    assert.equal(rtl.report.direction, "rtl");
+    assert.deepEqual(rtl.report.lines, ltr.report.lines);
+    assert.deepEqual(rtl.report.outliers, ltr.report.outliers);
+    assert.deepEqual(rtl.report.outliers.map(({ edge, px }) => [edge, px]),
+      [["leading", 15], ["label", 39], ["icon-column", 23]]);
+    const right = rtl.report.x + rtl.report.w;
+    const leading = rtl.report.measurements.find(({ location, miss }) => miss && location.endsWith("/ leading"));
+    assert.deepEqual([leading?.point.x, leading?.referencePoint?.x], [right - 15, right - 12]);
+    assert.deepEqual(rtl.guides, ltr.guides.map((x) => rtl.report.x + right - x));
+  });
+
+  await t.test("keeps guides on the measured edges under a transformed body", async () => {
+    await load(page, `<style>body { margin:30px; transform:translateZ(0) }</style>
+      <nav id="offset" style="width:300px;margin-left:50px"><p style="margin:0">One</p><p style="margin:0">Two</p></nav>`);
+    const [report] = await measure(page, { containers: "#offset" });
+    assert.ok(report?.lines.lead !== undefined);
+    const top = await page.locator("#offset").evaluate((nav) => nav.getBoundingClientRect().top);
+    const guide = await page.locator("[data-gridline]").first().evaluate((mark) => {
+      const { left, top } = mark.getBoundingClientRect();
+      return [left, top];
+    });
+    assert.deepEqual(guide, [report.x + report.lines.lead, top]);
+  });
+
+  await t.test("keeps page guides below an open popover and draws its own guides above it", async () => {
+    await load(page, `<style>body{margin:0}
+      #menu{position:fixed;inset:0 auto auto 0;margin:0;width:400px;height:300px;background:#fff;border:0;padding:0}</style>
+      <nav id="behind" style="height:500px;padding-left:50px"><p style="margin:0">One</p><p style="margin:0">Two</p></nav>
+      <div id="menu" popover><p style="margin:0 0 0 20px">First item</p><p style="margin:0 0 0 20px">Second item</p></div>`);
+    const menu = page.locator("#menu");
+    await menu.evaluate((element) => {
+      if (element instanceof HTMLElement) element.showPopover();
+    });
+    const before = await menu.screenshot();
+
+    const [report] = await measure(page, { containers: "#behind" });
+    assert.ok(report?.lines.lead !== undefined);
+    assert.equal(await page.locator("[data-gridline]").count() > 0, true);
+    assert.equal(await page.locator('[data-gridline-layer="page"]').evaluate((layer) => layer.matches(":popover-open")),
+      false);
+    assert.deepEqual(await menu.screenshot(), before, "page guides should stay below the open menu");
+    assert.equal(await menu.evaluate((element) => element.matches(":popover-open")), true);
+
+    await measure(page, { containers: "#menu" });
+    assert.notDeepEqual(await menu.screenshot(), before, "menu guides should paint above the menu");
+  });
+
+  await t.test("cuts overlay guides where a higher overlay covers them", async () => {
+    await load(page, `<style>
+      dialog{margin:0;inset:0 auto auto 0;width:300px;height:200px;padding:0 0 0 40px;border:0}
+      #submenu{position:fixed;margin:0;inset:0 auto auto 0;width:120px;height:200px;background:#fff;border:0;padding:0}
+      </style>
+      <dialog id="settings" aria-label="Settings"><p style="margin:0">One</p><p style="margin:0">Two</p>
+        <div id="submenu" popover></div></dialog>`);
+    await page.evaluate(() => {
+      document.querySelector("dialog")?.showModal();
+      document.querySelector<HTMLElement>("#submenu")?.showPopover();
+    });
+    const submenu = page.locator("#submenu");
+    const before = await submenu.screenshot();
+    const [report] = await measure(page, { containers: "#settings" });
+    assert.equal(report?.lines.lead, 40);
+    assert.deepEqual(await submenu.screenshot(), before, "dialog guides should not cover the submenu above it");
+  });
+
+  await t.test("ignores the page's popover and backdrop styles on the guide layer", async () => {
+    await load(page, `<style>body{margin:0;background:#fff}
+      ::backdrop{background:rgba(0,0,0,.5)}
+      [popover]:popover-open{transform:scale(.9);translate:10px 10px;opacity:.2;transition:opacity 2s}
+      div{padding:9px;border:3px solid blue}</style>
+      <nav id="styled" style="width:300px;height:300px;padding-left:50px"><p style="margin:0">One</p></nav>`);
+    const corner = { x: 600, y: 450, width: 100, height: 100 };
+    const before = await page.screenshot({ clip: corner });
+    const [report] = await measure(page, { containers: "#styled" });
+    const marks = await page.locator("[data-gridline]").evaluateAll((elements) =>
+      elements.map((mark) => [mark.getBoundingClientRect().left, mark.getBoundingClientRect().top]));
+    assert.deepEqual(marks, [[(report?.x ?? 0) + (report?.lines.lead ?? 0), 0]]);
+    assert.equal(await page.locator("[data-gridline-layer]").evaluate((layer) => getComputedStyle(layer).opacity), "1");
+    assert.deepEqual(await page.screenshot({ clip: corner }), before, "the guide layer should not dim the page");
+  });
+
+  await t.test("places page guides behind a modal under transformed html and body", async () => {
+    await load(page, `<style>html{transform:translate(12px, 6px)}body{margin:0;transform:translateX(40px)}</style>
+      <nav id="under" style="width:300px;padding-left:50px"><p style="margin:0">One</p><p style="margin:0">Two</p></nav>
+      <dialog><p>Modal</p></dialog>`);
+    await page.evaluate(() => document.querySelector("dialog")?.showModal());
+    const [report] = await measure(page, { containers: "#under" });
+    const top = await page.locator("#under").evaluate((nav) => nav.getBoundingClientRect().top);
+    const guide = await page.locator("[data-gridline]").first().evaluate((mark) => {
+      const { left, top } = mark.getBoundingClientRect();
+      return [left, top];
+    });
+    assert.deepEqual(guide, [(report?.x ?? 0) + (report?.lines.lead ?? 0), top]);
+    assert.equal(await page.locator('[data-gridline-layer="page"]').evaluate((layer) => layer.matches(":popover-open")),
+      false);
+  });
+
+  await t.test("leaves the overlay's children unchanged while drawing", async () => {
+    await load(page, `<style>dialog{padding:0;width:300px} dialog > :last-child{margin-bottom:0}
+      dialog > p{margin:0 0 40px}</style>
+      <dialog id="compact" aria-label="Compact"><p>One</p><p>Two</p></dialog>`);
+    const dialog = page.locator("dialog");
+    await dialog.evaluate((element) => {
+      if (element instanceof HTMLDialogElement) element.showModal();
+    });
+    const height = await dialog.evaluate((element) => element.getBoundingClientRect().height);
+    await measure(page, { containers: "#compact" });
+    assert.equal(await dialog.evaluate((element) => element.getBoundingClientRect().height), height);
+    assert.equal(await dialog.locator("[data-gridline], [data-gridline-layer]").count(), 0);
+  });
+
+  await t.test("reports rows that run opposite to their container", async () => {
+    await load(page, `<nav id="mixed" style="width:300px">
+      <p style="margin:0;padding:0 12px">Home</p><p style="margin:0;padding:0 12px">Settings</p>
+      <p dir="rtl" style="margin:0;padding:0 12px">Arabic label</p></nav>`);
+    const result = await page.evaluate(() => window.__gridlinesAudit({ containers: "#mixed", draw: false }));
+    assert.deepEqual(result.diagnostics.map(({ source, selector }) => [source, selector]), [["CONTAINERS", "#mixed"]]);
+    assert.match(result.diagnostics[0]?.reason ?? "", /^1 rows run opposite to the container direction \(y\d+ Arabic label\)/);
+
+    await load(page, `<nav id="vertical" dir="rtl" style="writing-mode:vertical-rl;height:200px">
+      <p style="margin:0">One</p><p style="margin:0">Two</p></nav>`);
+    const vertical = await page.evaluate(() => window.__gridlinesAudit({ containers: "#vertical", draw: false }));
+    assert.deepEqual(vertical.diagnostics, []);
+    assert.equal(vertical.reports[0]?.direction, "ltr");
   });
 });
 
@@ -456,7 +599,7 @@ test("headless audit identifies a prep module with a null default export", (t) =
   });
 
   assert.ifError(result.error);
-  assert.equal(result.status, 1);
+  assert.equal(result.status, 2);
   assert.ok(result.stderr.includes(`Expected a default-exported function in prep module: ${prep}`));
   assert.equal(existsSync(output), false);
 });
@@ -794,4 +937,135 @@ test("comparison separates an unmatched selector from a resolved deviation", () 
   assert.deepEqual(comparison.incomplete, [{
     name: "desktop", width: 1440, height: 900, before: [], after: changed.diagnostics,
   }]);
+});
+
+test("the headless audit rejects invalid input with exit code 2 before capturing", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "gridlines-input-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const audit = fileURLToPath(new URL("../nelcota-gridlines/scripts/audit.mts", import.meta.url));
+  const page = "data:text/html," + encodeURIComponent("<main><p>One</p><p>Two</p></main>");
+  const output = join(folder, "out");
+  const cases: [string[], Record<string, string>, RegExp][] = [
+    [[page, output, "abc"], {}, /Width must be an integer from 200 to 4000 CSS px, got: abc/],
+    [[page, output, "390px"], {}, /Width must be an integer/],
+    [[page, output, "800", "--nope"], {}, /Unknown option '--nope'[\s\S]*usage:/],
+    [[page, output, "800"], { SCHEME: "blue" }, /SCHEME must be light, dark or no-preference, got: blue/],
+    [[page, output, "800"], { SETTLE_MS: "soon" }, /SETTLE_MS must be a non-negative number/],
+    [[page, output, "800"], { SPACING: "{" }, /SPACING must be valid JSON/],
+    [[page, output, "800"], { ALIGNMENT: "[" }, /ALIGNMENT must be valid JSON/],
+    [[page, output, "800"], { CONTAINERS: "[[" }, /Invalid Gridlines options: SyntaxError: .*'\[\[' is not a valid selector/],
+    [[page, output, "800"], { SPACING: '[{"selector":"main"}]' }, /Invalid Gridlines options: TypeError: Each spacing rule needs/],
+    [["C:\\pages\\index.html", output, "800"], {}, /Pass a file URL instead of a Windows path/],
+    [["not a url", output, "800"], {}, /Invalid URL: not a url/],
+    [[page, output, "abc"], { PW_DIR: join(folder, "missing") }, /Width must be an integer/],
+    [[page, output, "800"], { PW_DIR: join(folder, "missing") }, /Could not load Playwright from .*missing/],
+    [[page, output, "800"], { CHROMIUM_PATH: join(folder, "missing-chromium.exe") }, /Could not launch Chromium/],
+  ];
+
+  for (const [args, env, message] of cases) {
+    const result = spawnSync(process.execPath, [audit, ...args], {
+      encoding: "utf8", timeout: 30_000,
+      env: { ...process.env, SETTLE_MS: "0", CONTAINERS: "", SPACING: "", ALIGNMENT: "", SCHEME: "", ...env },
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 2, `${args.join(" ")} ${JSON.stringify(env)}\n${result.stderr}`);
+    assert.match(result.stderr, message);
+    assert.doesNotMatch(result.stderr, /\n\s+at /, "input errors should not print a stack trace");
+    assert.equal(existsSync(output), false);
+  }
+});
+
+test("the headless audit reports load and prep failures with exit code 3", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "gridlines-failure-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const audit = fileURLToPath(new URL("../nelcota-gridlines/scripts/audit.mts", import.meta.url));
+  const compare = fileURLToPath(new URL("../nelcota-gridlines/scripts/compare.mts", import.meta.url));
+  const env = { ...process.env, SETTLE_MS: "0", TAG: "", CONTAINERS: "", SPACING: "", ALIGNMENT: "" };
+
+  const missing = join(folder, "single");
+  const unreachable = spawnSync(process.execPath,
+    [audit, pathToFileURL(join(folder, "missing.html")).href, missing, "800"], { encoding: "utf8", timeout: 30_000, env });
+  assert.ifError(unreachable.error);
+  assert.equal(unreachable.status, 3, unreachable.stderr);
+  assert.match(unreachable.stderr, /^Could not load file:.*missing\.html: net::ERR_FILE_NOT_FOUND/);
+  assert.doesNotMatch(unreachable.stderr, /\n\s+at /);
+  assert.equal(existsSync(missing), false);
+
+  const html = join(folder, "page.html");
+  const plan = join(folder, "plan.json");
+  const prep = join(folder, "prep.mts");
+  writeFileSync(html, '<main id="main"><p>One</p><p>Two</p></main>');
+  writeFileSync(plan, JSON.stringify({ containers: "#main",
+    viewports: { desktop: { width: 1000 }, phone: { width: 390 } } }));
+  writeFileSync(prep, `export default async (page) => {
+    if (page.viewportSize().width < 500) throw new Error("menu button not found");
+  };\n`);
+  const output = join(folder, "plan");
+  const failed = spawnSync(process.execPath, [audit, pathToFileURL(html).href, output, "--plan", plan, "--prep", prep],
+    { encoding: "utf8", timeout: 30_000, env });
+  assert.ifError(failed.error);
+  assert.equal(failed.status, 3, failed.stderr);
+  assert.match(failed.stderr, /The prep module failed: menu button not found \(viewport "phone"\)/);
+  const manifest = JSON.parse(readFileSync(join(output, "gridlines.json"), "utf8"));
+  assert.deepEqual(manifest.error, { viewport: "phone", message: "The prep module failed: menu button not found" });
+  assert.deepEqual(manifest.viewports.map(({ name }: ViewportReport) => name), ["desktop"]);
+  assert.ok(existsSync(join(output, "page-html-desktop-1000x900.png")));
+
+  const result = spawnSync(process.execPath, [compare, join(output, "gridlines.json"), join(output, "gridlines.json")],
+    { encoding: "utf8", timeout: 30_000 });
+  assert.equal(result.status, 0, result.stderr);
+  const { failed: failures, missingInAfter } = JSON.parse(result.stdout);
+  assert.deepEqual(failures.map(({ run, viewport }: { run: string; viewport: string }) => [run, viewport]),
+    [["before", "phone"], ["after", "phone"]]);
+  assert.deepEqual(missingInAfter, []);
+});
+
+test("the documented gallery plan compares both viewports without diagnostics", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "gridlines-documented-plan-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const guide = readFileSync(new URL("../nelcota-gridlines/references/execution.md", import.meta.url), "utf8");
+  const section = guide.slice(guide.indexOf("## Responsive plans and comparison"));
+  const [, documentedPlan] = /```json\n([\s\S]*?)```/.exec(section) ?? [];
+  assert.ok(documentedPlan, "execution.md should contain the responsive plan");
+  const plan = join(folder, "plan.json");
+  writeFileSync(plan, documentedPlan);
+
+  const audit = fileURLToPath(new URL("../nelcota-gridlines/scripts/audit.mts", import.meta.url));
+  const compare = fileURLToPath(new URL("../nelcota-gridlines/scripts/compare.mts", import.meta.url));
+  const gallery = new URL("../nelcota-gridlines/examples/card-gallery.html", import.meta.url).href;
+  const run = (output: string) => {
+    const result = spawnSync(process.execPath, [audit, gallery, join(folder, output), "--plan", plan], {
+      encoding: "utf8", timeout: 30_000,
+      env: { ...process.env, SETTLE_MS: "0", TAG: "", CONTAINERS: "main", SPACING: "", ALIGNMENT: "" },
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr.trim(), "[gridlines] --plan ignores CONTAINERS. Put these settings in the plan.");
+    return join(folder, output, "gridlines.json");
+  };
+
+  const result = spawnSync(process.execPath, [compare, run("before"), run("after")], { encoding: "utf8", timeout: 30_000 });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  const { comparisons, incomplete, unmeasured } = JSON.parse(result.stdout);
+  assert.deepEqual([incomplete, unmeasured], [[], []]);
+  assert.deepEqual(comparisons.map(({ name, persistent }: { name: string; persistent: unknown[] }) =>
+    [name, persistent.length]), [["phone", 0], ["desktop", 1]]);
+});
+
+test("documented commands point at existing scripts for their working directory", () => {
+  const skill = fileURLToPath(new URL("../nelcota-gridlines/", import.meta.url));
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  const sources = [
+    ["SKILL.md", skill],
+    ["references/execution.md", root],
+    ["examples/sidebar.html", root],
+  ] as const;
+
+  for (const [file, cwd] of sources) {
+    const text = readFileSync(join(skill, file), "utf8");
+    const scripts = [...text.matchAll(/node\s+([\w./-]*scripts\/\w+\.mts)/g)].flatMap(([, path]) => path ? [path] : []);
+    assert.ok(scripts.length, `${file} should document a script command`);
+    for (const script of scripts) assert.ok(existsSync(join(cwd, script)), `${file}: ${script} from ${cwd}`);
+  }
 });

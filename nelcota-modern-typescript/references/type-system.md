@@ -143,12 +143,14 @@ type Result<A extends Action> = Awaited<ReturnType<(typeof handlers)[A]>>;
 try {
   await save();
 } catch (e) {                 // e: unknown with useUnknownInCatchVariables in strict mode
-  if (Error.isError(e)) {     // ES2026 supports errors across realms. Fallback: e instanceof Error.
+  if (Error.isError(e)) {     // ES2026: recognizes errors across realms.
     logger.error(e.message, { cause: e.cause });
   }
   throw new Error("Failed to save the order", { cause: e });
 }
 ```
+
+`Error.isError` needs `lib: esnext` on TS 7.0 or `es2026` on TS 7.1+. With `lib: es2025`, as in the profiles for TS 7.0, use `e instanceof Error`.
 
 Narrow with `in`, `typeof`, `instanceof`, discriminants, `Array.isArray`, or predicates. TS 5.4 and later preserve narrowing in closures after the last assignment. TS 5.5 and later narrow `obj[key]` when `key` is constant.
 

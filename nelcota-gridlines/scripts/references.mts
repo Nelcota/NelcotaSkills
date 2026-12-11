@@ -35,7 +35,8 @@ export function measureReferences(input: unknown, geometry: Geometry, tolerance:
     const anchor = anchors.length === 1 ? anchors[0] : undefined;
     const anchorBounds = anchor && geometry.visibleBounds(anchor);
     if (!anchor || !anchorBounds) {
-      diagnostics.push({ source: "ALIGNMENT", selector: reference, reason: "reference must match exactly one visible element" });
+      diagnostics.push({ source: "ALIGNMENT", selector: reference,
+        reason: "reference must match exactly one element, and that element must be visible" });
       entry.skipped = selected.map((element) => ({ target: name(element), reason: "reference-unavailable" }));
       continue;
     }

@@ -20,15 +20,15 @@ test("preserves the quantity update outcomes for missing values, invalid text an
     [[0, false, NaN, Infinity], "type"],
     [["", " "], "blank"],
     [["12abc", "Infinity", "NaN", "1e2"], "format"],
-    [["9".repeat(400)], "non-finite"],
-    [["-0.01", "0", "-0.0", "0." + "0".repeat(323) + "1"], "range"],
+    [["-0.01", "0", "-0.0", "0.000", "+000", "-" + "9".repeat(400), "1000", "0001000", "9".repeat(400)], "range"],
+    [["0." + "0".repeat(323) + "1", "+0." + "0".repeat(400) + "5"], "precision"],
   ] as const) {
     for (const input of inputs) {
       assert.deepEqual(parseQuantityUpdate(input), { kind: "invalid", reason }, String(input));
     }
   }
 
-  for (const text of ["0.01", "99.99"]) {
+  for (const text of ["0.01", "99.99", "0." + "0".repeat(300) + "1", "000099"]) {
     assert.deepEqual(parseQuantityUpdate(text), { kind: "set", quantity: Number(text) }, text);
   }
 });

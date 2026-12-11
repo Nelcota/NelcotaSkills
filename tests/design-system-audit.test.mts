@@ -275,6 +275,52 @@ test("compares the rendered variant across viewport, container, theme and state 
   assert.deepEqual(aboveContainerBoundary.subject, aboveContainerBoundary.reference);
 });
 
+test("disabling the winning screen rule returns the wrapper to the shared reference", async (t) => {
+  const executablePath = process.env.CHROMIUM_PATH;
+  const browser = await chromium.launch(executablePath ? { executablePath } : {});
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 640, height: 844 } });
+  await page.setContent(renderToolbarAudit());
+
+  const affected = page.locator('[data-audit-case="compare-dark-narrow-loading"]');
+  const read = () => affected.evaluate((section) => {
+    const styles = (selector: string) => {
+      const button = section.querySelector(selector);
+      if (!button) throw new Error(`Missing ${selector}`);
+      const style = getComputedStyle(button);
+      return { inset: style.paddingInlineStart, background: style.backgroundColor };
+    };
+    return { reference: styles(".comparison-reference button"), subject: styles(".comparison-subject button") };
+  });
+
+  const before = await read();
+  assert.deepEqual(before.subject, { inset: "24px", background: "rgb(33, 71, 132)" });
+  assert.deepEqual(before.reference, { inset: "12px", background: "rgb(44, 69, 104)" });
+
+  // Disable the declarations of the winning rule, as unchecking them in DevTools Styles would.
+  const disabled = await page.evaluate(() => {
+    const find = (rules: CSSRuleList): CSSStyleRule | undefined => {
+      for (const rule of rules) {
+        if (rule instanceof CSSStyleRule && rule.selectorText.includes(".comparison-subject")) return rule;
+        const nested = rule instanceof CSSGroupingRule ? find(rule.cssRules) : undefined;
+        if (nested) return nested;
+      }
+      return undefined;
+    };
+    const rule = [...document.styleSheets].map((sheet) => find(sheet.cssRules)).find(Boolean);
+    if (!rule) return [];
+    const properties = [...rule.style];
+    for (const property of properties) rule.style.removeProperty(property);
+    return properties;
+  });
+  assert.ok(["padding-inline-start", "padding-inline-end", "background-color"]
+    .every((property) => disabled.includes(property)), disabled.join(", "));
+
+  const after = await read();
+  assert.deepEqual(after.subject, after.reference);
+  assert.deepEqual(after.reference, before.reference);
+});
+
 test("opens both overlays and measures tokens at their actual DOM mounts", async (t) => {
   const executablePath = process.env.CHROMIUM_PATH;
   const browser = await chromium.launch(executablePath ? { executablePath } : {});
@@ -300,4 +346,43 @@ test("opens both overlays and measures tokens at their actual DOM mounts", async
   assert.deepEqual(await read(mounted), { open: true, body: true, scopedToken: "", padding: "12px" });
   await page.keyboard.press("Escape");
   assert.equal((await read(mounted)).open, false);
+});
+
+test("the panel override starts at the 640 px boundary and the important layer rule hides the screen rule", async (t) => {
+  const executablePath = process.env.CHROMIUM_PATH;
+  const browser = await chromium.launch(executablePath ? { executablePath } : {});
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(new URL("../nelcota-design-system-audit/examples/filter-panel.html", import.meta.url).href);
+
+  const panels = () => page.locator("[data-example] .panel").evaluateAll((elements) =>
+    elements.map((element) => {
+      const style = getComputedStyle(element);
+      return [style.paddingInlineStart, style.paddingBlockStart];
+    }));
+  await page.setViewportSize({ width: 639, height: 800 });
+  assert.deepEqual(await panels(), [["12px", "12px"], ["12px", "12px"]]);
+  await page.setViewportSize({ width: 640, height: 800 });
+  assert.deepEqual(await panels(), [["14px", "16px"], ["16px", "16px"]]);
+
+  const layered = page.locator("#layered-button");
+  const inset = () => layered.evaluate((element) => getComputedStyle(element).paddingInlineStart);
+  assert.equal(await inset(), "12px");
+  const winning = await page.evaluate(() => {
+    const find = (rules: CSSRuleList): CSSStyleRule | undefined => {
+      for (const rule of rules) {
+        if (rule instanceof CSSStyleRule && rule.selectorText === ":where(.layered-button)") return rule;
+        const nested = rule instanceof CSSGroupingRule ? find(rule.cssRules) : undefined;
+        if (nested) return nested;
+      }
+      return undefined;
+    };
+    const rule = [...document.styleSheets].map((sheet) => find(sheet.cssRules)).find(Boolean);
+    if (!rule) return "";
+    const value = rule.style.getPropertyValue("padding-inline");
+    rule.style.removeProperty("padding-inline");
+    return value;
+  });
+  assert.equal(winning, "var(--space-3)");
+  assert.equal(await inset(), "24px");
 });

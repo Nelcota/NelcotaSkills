@@ -1,6 +1,7 @@
 <!doctype html>
-<!-- A sidebar with four planted misses. Run the probe on it to see what a report looks like:
-     PW_DIR=<dir with playwright> node nelcota-gridlines/scripts/audit.mts "file://$PWD/nelcota-gridlines/examples/sidebar.html" .gridlines 800 -->
+<!-- A sidebar with four planted misses. Run the probe on it from the repository root to see what a report looks like.
+     The command works in Bash and PowerShell 7. Set PW_DIR first when Playwright is installed elsewhere.
+     node ./nelcota-gridlines/scripts/audit.mts "$(node -p 'require("node:url").pathToFileURL("nelcota-gridlines/examples/sidebar.html").href')" .gridlines 800 -->
 <html lang="en">
   <head>
     <meta charset="utf-8">

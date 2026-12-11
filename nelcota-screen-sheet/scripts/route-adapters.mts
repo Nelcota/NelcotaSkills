@@ -45,6 +45,8 @@ function* htmlBuildPaths(directory: string, parent: string[] = []): Generator<st
     if (!entry.isFile() || !entry.name.endsWith(".html")) continue;
 
     const stem = entry.name.slice(0, -5);
+    // Hosts serve these root files as error and fallback pages, not as routes.
+    if (!parent.length && /^(?:200|404|500)$/.test(stem)) continue;
     const segments = stem === "index" ? parent : [...parent, stem];
     yield `/${segments.map(encodeURIComponent).join("/")}`;
   }
@@ -89,14 +91,14 @@ export const routeAdapters: ReadonlyMap<string, RouteAdapter> = new Map<string, 
     conventions: [
       {
         roots: ["app", "src/app"],
-        page: /^page\.(?:[jt]sx?)$/,
+        page: /^page\.(?:[jt]sx?|mdx)$/,
         directoryPage: true,
         groups: true,
         skipDirectory: /^(?:_|@|\(\.{1,3}\))/,
       },
       {
         roots: ["pages", "src/pages"],
-        page: /\.(?:[jt]sx?)$/,
+        page: /\.(?:[jt]sx?|mdx)$/,
         skipPage: /^(?:api\/|(?:_app|_document|_error|404|500)$)/,
       },
     ],
@@ -105,7 +107,7 @@ export const routeAdapters: ReadonlyMap<string, RouteAdapter> = new Map<string, 
     resolveAmbiguity: resolveNextAmbiguity,
   }],
   ["@sveltejs/kit", {
-    conventions: [{ roots: ["src/routes"], page: /^\+page\.svelte$/, directoryPage: true, groups: true }],
+    conventions: [{ roots: ["src/routes"], page: /^\+page(?:@[^.]*)?\.svelte$/, directoryPage: true, groups: true }],
     readBuildPaths: readHtmlBuild(".svelte-kit/output/prerendered/pages"),
   }],
   ["nuxt", {
