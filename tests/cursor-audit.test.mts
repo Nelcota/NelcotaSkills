@@ -757,6 +757,28 @@ test("measures every visible inner menu of a wrapper, even next to the wrapper's
   assert.match(menus?.[2]?.error ?? "", /1 menu or listbox containers inside #closed-popover were not visible/);
 });
 
+test("waits for an inner menu that appears after its wrapper", (t) => {
+  const { menus } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    timeout: 2_000,
+    checks: [],
+    menus: [{ selector: "#late-popover", open: [{ selector: "#open", action: "click" }], checks: [] }],
+    discovery: { expect: { other: "pointer" } },
+  }, { html: `<!doctype html>
+    <button id="open" onclick="
+      document.querySelector('#late-popover').hidden = false;
+      setTimeout(() => { document.querySelector('#late-menu').hidden = false; }, 250);
+    ">Open</button>
+    <div id="late-popover" hidden>
+      <p>Actions</p>
+      <div id="late-menu" role="menu" hidden><div id="late-item" role="menuitem" style="cursor:pointer">Rename</div></div>
+    </div>` });
+
+  assert.equal(menus?.[0]?.error, undefined);
+  assert.equal(menus?.[0]?.coverage.status, "sampled");
+  assert.ok(menus[0].checks.some(({ selector }) => selector === "#late-item"));
+});
+
 test("measures the cursor during a drag when the page cancels native drag on a link or image", (t) => {
   const { code, checks } = runAudit(t, {
     viewport: { width: 800, height: 600 },

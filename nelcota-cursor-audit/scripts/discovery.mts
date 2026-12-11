@@ -16,12 +16,18 @@ export type BrowserDiscovery = {
 };
 
 type MenuScope = Pick<MenuPlan, "selector" | "itemSelector" | "ready">;
-type SampleOptions = DiscoveryOptions & { menu?: MenuScope | undefined; menuSelectors: string[]; countOnly?: boolean };
+type SampleOptions = DiscoveryOptions & {
+  menu?: MenuScope | undefined;
+  menuSelectors: string[];
+  countOnly?: boolean;
+  // Identifies one discovery wait, so the time inner containers stayed hidden is not carried into the next one.
+  waitId?: string;
+};
 export type MatchCounts = { selector: number; ready?: number };
 
 // Playwright serializes this function and runs it in the browser, so it must not close over module values.
 function sample(
-  { maxControls, expect, menu, menuSelectors, countOnly }: SampleOptions,
+  { maxControls, expect, menu, menuSelectors, countOnly, waitId }: SampleOptions,
 ): BrowserDiscovery | MatchCounts | null {
   // Each selector is matched inside one document or open shadow root at a time.
   function* query(root: Document | ShadowRoot | Element, selector: string): Generator<Element> {
@@ -117,6 +123,15 @@ function sample(
     if (visible.some((element) => element.getAttribute("aria-busy") === "true")) return null;
     scopes.push(...visible);
     if (inner.length && !visible.length) {
+      // An inner menu can appear a frame or an animation after its wrapper. Keep waiting briefly before
+      // measuring only the wrapper's own controls.
+      if (waitId !== undefined) {
+        const key = Symbol.for("nelcota-cursor-audit.hidden-inner");
+        const store = globalThis as typeof globalThis & { [key: symbol]: { id: string; since: number } | undefined };
+        let hidden = store[key];
+        if (hidden?.id !== waitId) hidden = store[key] = { id: waitId, since: performance.now() };
+        if (performance.now() - hidden.since < 500) return null;
+      }
       issues.push(`${inner.length} menu or listbox containers inside ${menu.selector} were not visible`);
     }
   }
@@ -290,7 +305,7 @@ export async function discoverChecks(
   menu?: MenuScope,
   menuSelectors: string[] = [],
 ) {
-  const sampleOptions: SampleOptions = { ...options, menu, menuSelectors };
+  const sampleOptions: SampleOptions = { ...options, menu, menuSelectors, waitId: crypto.randomUUID() };
   // Wait for readiness and collect the candidates in the same browser evaluation.
   const handle = menu
     ? await page.waitForFunction(sample, sampleOptions)

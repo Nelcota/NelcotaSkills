@@ -237,6 +237,46 @@ test("tasks example audits mutations in Chromium", async (t) => {
     assert.deepEqual((await site.tasks()).map((task) => task.title), await titles(page));
   });
 
+  await t.test("keeps quiet about a failed save on a hidden task and resends it on undo", { timeout: 15_000 }, async (t) => {
+    const site = await startSite(t);
+    const page = await openTasks(browser, t, site.url, { clock: true });
+    const first = await holdWrite(page, "PATCH");
+
+    const passport = page.getByRole("checkbox", { name: "Renew passport" });
+    await passport.check();
+    const failing = await first.arrived;
+    await page.getByRole("button", { name: "Delete Renew passport" }).click();
+    await failing.fulfill({ status: 503 });
+    await page.locator("li[hidden][aria-busy=\"false\"]", { hasText: "Renew passport" }).waitFor({ state: "attached" });
+    // An empty alert is hidden, so read it by id.
+    assert.equal(await page.locator("#error").textContent(), "");
+
+    const retry = page.waitForRequest((request) => request.method() === "PATCH" && request !== failing.request());
+    await page.getByRole("button", { name: "Undo" }).click();
+    assert.deepEqual((await retry).postDataJSON(), { done: true });
+    await page.locator("li[aria-busy=\"false\"]").filter({ has: passport }).waitFor();
+    assert.ok(await passport.isChecked());
+    assert.equal((await site.tasks()).find((task) => task.id === "1")?.done, true);
+  });
+
+  await t.test("sends a choice that is still saving when the user leaves the page", { timeout: 15_000 }, async (t) => {
+    const site = await startSite(t);
+    const page = await openTasks(browser, t, site.url);
+    const first = await holdWrite(page, "PATCH");
+
+    await page.getByRole("checkbox", { name: "Renew passport" }).check();
+    await first.arrived;
+    await page.goto("about:blank");
+
+    // The held save never reaches the server, so only the keepalive save can set the task.
+    let done = false;
+    for (let attempt = 0; attempt < 50 && !done; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      done = (await site.tasks()).find((task) => task.id === "1")?.done === true;
+    }
+    assert.ok(done);
+  });
+
   await t.test("sends a pending delete when the user leaves the page", { timeout: 15_000 }, async (t) => {
     const site = await startSite(t);
     const page = await openTasks(browser, t, site.url);

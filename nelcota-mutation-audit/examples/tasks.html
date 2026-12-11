@@ -186,6 +186,8 @@
         } catch {
           // A task deleted while its save was pending no longer needs feedback.
           if (!entries.has(entry.task.id)) return;
+          // A task waiting for its undo window is hidden. Undo sends the choice again.
+          if (entry.deleted) return;
 
           entry.desired = entry.confirmed;
           entry.checkbox.checked = entry.confirmed;
@@ -259,8 +261,20 @@
         entry.remove.focus();
       });
 
-      // Send a delete that is still waiting for its undo window before the page goes away.
-      addEventListener("pagehide", () => void commitDelete({ keepalive: true }));
+      // Before the page goes away, send a delete that is still waiting for its undo window
+      // and every choice the server has not confirmed yet.
+      addEventListener("pagehide", () => {
+        void commitDelete({ keepalive: true });
+        for (const entry of entries.values()) {
+          if (entry.deleted || entry.desired === entry.confirmed) continue;
+          void fetch(taskUrl(entry), {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ done: entry.desired }),
+            keepalive: true,
+          });
+        }
+      });
 
       try {
         const response = await fetch("/api/tasks");

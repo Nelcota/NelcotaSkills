@@ -46,4 +46,4 @@ npx playwright install chromium
 node --test tests/mutation-audit.test.mts
 ```
 
-The tests fail a save and check the rollback of the checkbox and open count, change a task twice while its first save is pending and check that the last choice reaches the server, resume that save when a delete that interrupted it is undone, undo a delete before it is sent, restore a task whose delete fails, and check that a pending delete is sent when the user leaves the page.
+The tests fail a save and check the rollback of the checkbox and open count, change a task twice while its first save is pending and check that the last choice reaches the server, resume that save when a delete that interrupted it is undone, undo a delete before it is sent, restore a task whose delete fails, resend a save that failed while its task waited for undo, and check that a pending delete and a choice that is still saving are sent when the user leaves the page.
