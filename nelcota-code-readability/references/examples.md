@@ -10,12 +10,15 @@ Format examples change only layout: whitespace, line breaks, and the wrapping pu
 - [Inline JSX text](#text-around-inline-jsx) (format) preserves rendered spaces when the formatter wraps prose.
 - [Order state](#typescript-union-and-function) (format) wraps a union and separates a guard from its fallback.
 - [Pagination](#typescript-function-with-validation-calculations-and-a-return-value) (format) separates guards, calculations, and the return.
+- [Table schema](#table-schema-with-column-groups) (format) groups the columns of a schema object by role.
 - [Checkbox field](#checkbox-field-with-a-forwarded-callback) (refactor) simplifies a forwarding callback while preserving its contract.
 - [Results panel](#results-panel-with-prioritized-states) (refactor) makes state priority visible and preserves lazy rendering work.
 - [Step progress](#step-progress-with-related-props) (refactor) chooses related props together.
 - [Time summary](#typescript-time-summary-with-a-named-validation-condition) (refactor) names a duration check that uses `some`.
 - [Inventory report](#typescript-inventory-validation-inside-a-loop) (refactor) moves named item checks into a helper called inside the loop.
 - [Quiz summary](#typescript-quiz-summary-with-one-shared-condition) (refactor) groups three calculations under one `if`.
+- [Repeated foreign key](#schema-with-a-repeated-foreign-key-column) (refactor) moves a column repeated across tables into a factory.
+- [Auth configuration](#auth-configuration-with-shared-hooks-and-optional-options) (refactor) names shared conditions, keeps optional spreads, and extracts a typed hook.
 
 ## React component with content and an action
 
@@ -341,6 +344,71 @@ export function getPageWindow(totalItems: number, requestedPage: number, pageSiz
 - Leave a blank line after the guards. Keep `totalPages` and `currentPage` together because they establish which page to show.
 - Separate those values from the index calculations. Keep `startIndex`, `itemsOnPage`, and the exclusive `endIndex` together because they define the range for `slice`.
 - Leave a blank line before the final `return` so the result is easy to find.
+
+## Table schema with column groups
+
+This format example adds blank lines inside a Drizzle table definition and keeps every column in its original order.
+
+Before
+
+```ts
+import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+
+import { createdAt, updatedAt } from "./columns";
+import { users } from "./users";
+
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    token: text().notNull().unique(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    // Better Auth requires these columns. The auth server always leaves them empty.
+    ipAddress: text(),
+    userAgent: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [index().on(table.userId)],
+);
+```
+
+After
+
+```ts
+import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+
+import { createdAt, updatedAt } from "./columns";
+import { users } from "./users";
+
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+
+    token: text().notNull().unique(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+
+    // Better Auth requires these columns. The auth server always leaves them empty.
+    ipAddress: text(),
+    userAgent: text(),
+
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [index().on(table.userId)],
+);
+```
+
+- Keep the primary key and the owner reference together because they identify the row and the user it belongs to.
+- Separate the session data from the columns that exist only for the auth library. The comment now sits on top of the group it explains.
+- Keep the timestamps together at the end. The formatter decides where the `references` chain breaks, so leave that layout as it is.
 
 ## Checkbox field with a forwarded callback
 
@@ -680,3 +748,183 @@ return {
 ```
 
 The single guard shows that all three calculations need at least one attempt, and the zero defaults are visible together. Each calculation still runs only when there are attempts, in the same order. The `let` declarations are the cost of this layout. With one or two values, keep `const` and a short ternary for each one.
+
+## Schema with a repeated foreign key column
+
+This refactor moves a column definition that two tables repeat into a factory next to the project's existing `createdAt()` and `updatedAt()` helpers.
+
+Before
+
+```ts
+import { pgTable, text, uuid } from "drizzle-orm/pg-core";
+
+import { createdAt, updatedAt } from "./columns";
+import { users } from "./users";
+
+export const sessions = pgTable("sessions", {
+  id: uuid().primaryKey().defaultRandom(),
+  userId: uuid()
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+
+  token: text().notNull().unique(),
+
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const accounts = pgTable("accounts", {
+  id: uuid().primaryKey().defaultRandom(),
+  userId: uuid()
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+
+  providerId: text().notNull(),
+  accountId: text().notNull(),
+
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+```
+
+After
+
+```ts
+import { pgTable, text, uuid } from "drizzle-orm/pg-core";
+
+import { createdAt, updatedAt } from "./columns";
+import { users } from "./users";
+
+// Deleting a user also deletes the rows that belong to that user.
+const userIdColumn = () =>
+  uuid()
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" });
+
+export const sessions = pgTable("sessions", {
+  id: uuid().primaryKey().defaultRandom(),
+  userId: userIdColumn(),
+
+  token: text().notNull().unique(),
+
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const accounts = pgTable("accounts", {
+  id: uuid().primaryKey().defaultRandom(),
+  userId: userIdColumn(),
+
+  providerId: text().notNull(),
+  accountId: text().notNull(),
+
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+```
+
+- The factory returns a new column builder on each call, like `createdAt()`, so the tables never share one builder object.
+- The name says what the column is, and the comment records the cascade rule that both tables now share in one place.
+- Keep a table whose user reference differs, such as one with `onDelete: "set null"`, inline instead of adding options to the factory.
+- Confirm that the migration generator, such as `drizzle-kit generate`, reports no schema changes.
+
+## Auth configuration with shared hooks and optional options
+
+This refactor reorganizes a Better Auth configuration. It names a repeated environment check and two spread conditions, groups the options and the disabled paths, and moves a hook that two operations repeat into one function. It assumes `withoutProviderTokens` returns a copy of the record it receives without the provider tokens.
+
+Before
+
+```ts
+import { betterAuth } from "better-auth";
+
+import { withoutProviderTokens } from "./accounts";
+import { env } from "./env";
+
+export const auth = betterAuth({
+  appName: "Nelcota",
+  baseURL: env.BETTER_AUTH_URL,
+  secret: env.BETTER_AUTH_SECRET,
+  advanced: {
+    useSecureCookies: env.NODE_ENV === "production",
+    ipAddress: {
+      ...(env.AUTH_IP_HEADERS.length > 0 && { ipAddressHeaders: env.AUTH_IP_HEADERS }),
+      ...(env.AUTH_TRUSTED_PROXIES.length > 0 && { trustedProxies: env.AUTH_TRUSTED_PROXIES }),
+    },
+  },
+  // Every local request comes from one address, so the limit would block development.
+  rateLimit: { enabled: env.NODE_ENV === "production" },
+  // Account changes go through the app's own functions, which also write the audit log.
+  disabledPaths: [
+    "/update-user",
+    "/delete-user",
+    "/list-sessions",
+    "/revoke-session",
+    "/revoke-sessions",
+  ],
+  // Google tokens are only needed to finish the sign-in.
+  databaseHooks: {
+    account: {
+      create: { before: (account) => Promise.resolve({ data: withoutProviderTokens(account) }) },
+      update: { before: (account) => Promise.resolve({ data: withoutProviderTokens(account) }) },
+    },
+  },
+});
+```
+
+After
+
+```ts
+import { betterAuth } from "better-auth";
+
+import { withoutProviderTokens } from "./accounts";
+import { env } from "./env";
+
+const isProduction = env.NODE_ENV === "production";
+const hasIpHeaders = env.AUTH_IP_HEADERS.length > 0;
+const hasTrustedProxies = env.AUTH_TRUSTED_PROXIES.length > 0;
+
+// Generic, because the create hook passes a full account and the update hook a partial one.
+const dropProviderTokens = <T extends object>(account: T) =>
+  Promise.resolve({ data: withoutProviderTokens(account) });
+
+export const auth = betterAuth({
+  appName: "Nelcota",
+  baseURL: env.BETTER_AUTH_URL,
+  secret: env.BETTER_AUTH_SECRET,
+
+  advanced: {
+    useSecureCookies: isProduction,
+    ipAddress: {
+      ...(hasIpHeaders && { ipAddressHeaders: env.AUTH_IP_HEADERS }),
+      ...(hasTrustedProxies && { trustedProxies: env.AUTH_TRUSTED_PROXIES }),
+    },
+  },
+
+  // Every local request comes from one address, so the limit would block development.
+  rateLimit: { enabled: isProduction },
+
+  // Account changes go through the app's own functions, which also write the audit log.
+  disabledPaths: [
+    "/update-user",
+    "/delete-user",
+
+    "/list-sessions",
+    "/revoke-session",
+    "/revoke-sessions",
+  ],
+
+  // Google tokens are only needed to finish the sign-in.
+  databaseHooks: {
+    account: {
+      create: { before: dropProviderTokens },
+      update: { before: dropProviderTokens },
+    },
+  },
+});
+```
+
+- Blank lines separate the app settings, the cookie and IP settings, the rate limit, the disabled routes, and the hooks, so each comment sits on top of the option it explains.
+- `isProduction` shows that secure cookies and the rate limit follow one decision. This assumes `env` is parsed once at startup, so both reads see the same value.
+- The conditions matter: an empty array is truthy, so `ipAddressHeaders: []` would replace the library's default headers. Better Auth reads both options with a fallback (`||` and `??`), so `undefined` would behave like a missing key here and a ternary would also be safe. The spreads already read as "only when configured", so they stay and their conditions get names.
+- The disabled paths keep their order. Blank lines separate the user routes from the session routes.
+- Inline, each hook takes its parameter type from the option. The create hook passes a full account and the update hook a partial one, so `Account` as an annotation fails on the update hook. The generic parameter accepts both shapes, the option still checks the returned data, and `Promise.resolve` keeps the original form.
