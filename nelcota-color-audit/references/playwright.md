@@ -41,9 +41,9 @@ The runner disables transitions so every state is read in its final colors. For 
 
 - `text` groups the text nodes of one element. Visually hidden text, such as an `sr-only` label, is skipped. Text painted with `background-clip: text` is `unmeasured`.
 - `value` and `placeholder` measure the content box of inputs, text areas, and selects.
-- `boundary` compares each visible border, a non-inset `box-shadow` ring, and the field's fill with the pixels just outside it, and keeps the strongest.
+- `boundary` compares each visible border, a non-inset `box-shadow` ring, and the field's fill with the most common color in a 2px strip just outside it, and keeps the strongest. Using the most common color keeps the edge of a neighboring element in that strip from counting as the adjacent color.
 - `icon` measures the fills and strokes of an SVG in a button or link with no visible text, against the pixels behind the hidden SVG. Gradient paints are `unmeasured`.
-- `focus-indicator` focuses the element with `focus()`, confirms `:focus-visible`, and measures the outline and each `box-shadow` ring against the pixels beyond them. If focus adds neither, it compares the fill and borders with the unfocused state.
+- `focus-indicator` focuses the element with `focus()`, confirms `:focus-visible`, and measures the outline and each `box-shadow` ring against the most common color in a strip beyond them. If focus adds neither, it compares the fill and borders with the unfocused state.
 - `hover` moves the mouse to the center of the element. `active` uses the DevTools protocol to force `:active` without pressing the mouse, so no click handlers run.
 
 ## Report

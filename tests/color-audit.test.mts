@@ -195,14 +195,16 @@ test("discovers controls, groups identical ones, and finds a missing focus indic
     "passed");
 });
 
-test("accepts a box-shadow focus ring and a shadow-only field boundary", (t) => {
+test("accepts a box-shadow focus ring and a shadow-only field boundary next to another element", (t) => {
+  // The gray rule sits 5-7px left of the button, inside the strip sampled around its 4px ring.
   const result = run(t, page(`
     <input id="field" placeholder="Search" style="border: 0; box-shadow: 0 0 0 1px #767676; color: #111">
-    <button id="ring" style="border: 0; background: #111; color: #fff">Go</button>`,
+    <span style="display: inline-block; width: 2px; height: 40px; margin: 0 5px 0 16px; background: #777;
+      vertical-align: middle"></span><button id="ring" style="border: 0; background: #111; color: #fff">Go</button>`,
   "#field::placeholder { color: #6b6b6b } #ring:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #2563eb; }"),
   { states: [{ selector: "#ring", states: ["focus-visible"] }], autoStates: false });
 
-  assert.equal(result.status, 0);
+  assert.equal(result.status, 0, JSON.stringify(result.checks.filter(({ status }) => status !== "passed")));
   assert.match(find(result.checks, { kind: "boundary" })[0]?.detail ?? "", /box-shadow ring/);
   const ring = find(result.checks, { kind: "focus-indicator", selector: "#ring" })[0];
   assert.equal(ring?.status, "passed");

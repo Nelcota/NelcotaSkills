@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import type { Browser, CDPSession, Page } from "playwright";
 import { contrast, dominant, hex, isLargeText, measure, over, requiredRatio, round } from "./color.mts";
-import type { Bin, Rgb } from "./color.mts";
+import type { Bin, Rgb, Rgba } from "./color.mts";
 import { createColorProbe } from "./probe.mts";
 import type { Box, BoundaryItem, Chrome, ColorProbe, IconItem, Item, Pending, SampleRequest, TextItem } from "./probe.mts";
 import type { ColorPlan, StateName, Theme } from "./plan.mts";
@@ -31,6 +31,15 @@ type Draft = Omit<Check, "index" | "theme" | "context">;
 type Target = { id: number; selector: string; label: string; states: StateName[]; represents: number; source: "plan" | "auto" };
 
 const padding = 24;
+
+/**
+ * Paints a border, ring, or outline over the color that surrounds the element most, so the edge of a
+ * neighboring element inside the sampled strip does not count as the adjacent color.
+ */
+function adjacent(color: Rgba, surrounding: Rgb) {
+  const painted = over(color, surrounding);
+  return { ratio: contrast(painted, surrounding), color: painted };
+}
 
 function inset(box: Box, by: number): Box {
   const width = Math.max(1, box.width - 2 * by);
@@ -83,13 +92,13 @@ function boundaryCheck(item: BoundaryItem, bins: Record<string, Bin[]>): Draft {
   const candidates: { name: string; ratio: number; color: Rgb }[] = [];
   for (const { side, width, style, color } of item.borders) {
     if (width < 0.5 || ["none", "hidden"].includes(style) || color[3] < 0.01) continue;
-    const result = measure(color, outer);
-    if (result) candidates.push({ name: `${side} border`, ratio: result.worst, color: result.foreground });
+    const result = adjacent(color, outerColor);
+    candidates.push({ name: `${side} border`, ...result });
   }
   for (const { color, spread, inset } of item.shadows) {
     if (inset || spread < 0.5 || color[3] < 0.01) continue;
-    const result = measure(color, outer);
-    if (result) candidates.push({ name: "box-shadow ring", ratio: result.worst, color: result.foreground });
+    const result = adjacent(color, outerColor);
+    candidates.push({ name: "box-shadow ring", ...result });
   }
   const fill = dominant(bins[`${item.key}:fill`]);
   if (fill) candidates.push({ name: "background", ratio: contrast(fill, outerColor), color: fill });
@@ -144,13 +153,13 @@ function focusCheck(target: Target, before: Chrome, after: Chrome, bins: Record<
     }
     const candidates: { name: string; ratio: number; color: Rgb }[] = [];
     if (outline.style !== "none" && outline.width > 0 && outline.color[3] > 0.01) {
-      const result = measure(outline.color, outer);
-      if (result) candidates.push({ name: `${outline.width}px outline`, ratio: result.worst, color: result.foreground });
+      const result = adjacent(outline.color, outerColor);
+      candidates.push({ name: `${outline.width}px outline`, ...result });
     }
     for (const { color, spread, inset } of after.shadows) {
       if (inset || spread < 0.5 || color[3] < 0.01) continue;
-      const result = measure(color, outer);
-      if (result) candidates.push({ name: `${spread}px box-shadow ring`, ratio: result.worst, color: result.foreground });
+      const result = adjacent(color, outerColor);
+      candidates.push({ name: `${spread}px box-shadow ring`, ...result });
     }
     const best = candidates.reduce<(typeof candidates)[number] | null>(
       (top, candidate) => !top || candidate.ratio > top.ratio ? candidate : top, null);
