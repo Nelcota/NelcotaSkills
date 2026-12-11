@@ -27,7 +27,7 @@ Use truthiness when the rule genuinely groups every falsy value. A guard like `!
 
 ## Numbers and bounds
 
-- Use `Number.isNaN(value)` to detect `NaN` specifically. For a field that requires a finite number, use `typeof value === "number" && Number.isFinite(value)`. Add `Number.isInteger` or `Number.isSafeInteger` when the field requires that guarantee.
+- Use `Number.isNaN(value)` to detect `NaN` specifically. For a field that requires a finite number, use `typeof value === "number" && Number.isFinite(value)`. Add `Number.isInteger` or `Number.isSafeInteger` when the field requires that guarantee. Flag the global `isNaN` and `isFinite` when the input may not be a number: they coerce first, so `isNaN("")` is `false` and `isFinite(null)` is `true`.
 - Check numeric type and validity before comparing bounds. Both comparisons in `value < min || value > max` evaluate to `false` for `NaN`, so that guard alone accepts it. When bounds come from runtime input, validate both and reject inverted bounds before checking the value. Equal endpoints allow a single value when both ends are inclusive. An exclusive endpoint makes that interval empty.
 - Parse strings only when the field accepts numeric text. Check for blanks first because `Number("")` and `Number(" ")` both return `0`. Validate the whole string against the accepted format before converting it. A prefix parser such as `Number.parseFloat("12px")` returns `12` even when the field requires a unitless value.
 - When a bound applies to the exact decimal input, compare it before converting the full value to `number`. Use integer units for a fixed decimal scale or the project's decimal validator for more general comparisons. Check representability when the returned type is `number`.

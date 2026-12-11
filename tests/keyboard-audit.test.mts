@@ -284,6 +284,38 @@ test("starts Shift+Tab from a freshly opened modal and detects a transient focus
   assert.equal(correct.coverage.phases.find(({ phase }) => phase === "tab-backward")?.passed, 3);
 });
 
+function headingNativeDialog(html: string) {
+  return html.replace('<h1 id="dialog-title">', '<h1 id="dialog-title" tabindex="-1" autofocus>')
+    .replace(/(<input id="display-name"[^>]*) autofocus>/, "$1>");
+}
+
+test("accepts both browser UI visits of a native dialog whose initial focus is outside the sequence", (t) => {
+  const overrides = { initialFocus: "#dialog-title" };
+  const result = runExample(t, false, false, headingNativeDialog, overrides);
+
+  assert.equal(result.status, 0);
+  const backward = result.steps.filter(({ phase }) => phase === "tab-backward");
+  assert.deepEqual(backward.map(({ status, expected }) => [status, expected]), [
+    ["observed", "#done-settings"], ["passed", "#done-settings"], ["passed", "#cancel-settings"],
+    ["passed", "#display-name"], ["observed", "#done-settings"], ["passed", "#done-settings"],
+  ]);
+  assert.equal(result.coverage.phases.find(({ phase }) => phase === "tab-backward")?.passed, 4);
+
+  // Moving focus to the first control before the default Shift+Tab action adds a visit inside the cycle.
+  const leaking = runExample(t, false, false, (html) => headingNativeDialog(html).replace("</script>", `
+    document.querySelector('#settings-dialog').addEventListener('keydown', (event) => {
+      if (event.key === 'Tab' && event.shiftKey && document.activeElement.id === 'done-settings') {
+        document.querySelector('#display-name').focus();
+      }
+    });
+    </script>`), overrides);
+
+  assert.equal(leaking.status, 1);
+  const failing = leaking.steps.at(-1);
+  assert.deepEqual([failing?.phase, failing?.run, failing?.status, failing?.expected],
+    ["tab-backward", 2, "failed", "#cancel-settings"]);
+});
+
 test("waits for an asynchronous Tab destination inside the same modal", (t) => {
   const result = runExample(t, false, false, (html) => html.replace("</script>", `
     document.querySelector('#settings-dialog').addEventListener('keydown', (event) => {
@@ -483,18 +515,33 @@ test("names the phase of a cross-document navigation after Escape", (t) => {
   assert.equal(result.coverage.phases.find(({ phase }) => phase === "return-focus")?.unexecuted, 1);
 });
 
-test("rejects an invalid plan with exit code 2", (t) => {
+function runInvalidPlan(t: TestContext, overrides: Record<string, unknown>) {
   const output = mkdtempSync(join(tmpdir(), "nelcota-keyboard-test-"));
   t.after(() => rmSync(output, { recursive: true, force: true }));
   const plan = join(output, "plan.json");
-  writeFileSync(plan, JSON.stringify({ opener: "#open-settings", modal: "#settings-dialog",
-    initialFocus: "#display-name", tabOrder: [] }));
+  const sample = JSON.parse(readFileSync(new URL("examples/modal.json", skill), "utf8"));
+  writeFileSync(plan, JSON.stringify({ ...sample, ...overrides }));
   const page = new URL("examples/modal.html", skill).href;
   const script = fileURLToPath(new URL("scripts/audit.mts", skill));
   const result = spawnSync(process.execPath, [script, page, plan, output], { encoding: "utf8", timeout: 30_000 });
 
   assert.ifError(result.error);
   assert.equal(result.status, 2);
-  assert.match(result.stderr, /tabOrder must contain/);
+  assert.equal(result.stdout, "");
   assert.equal(existsSync(join(output, "keyboard-audit.json")), false);
+  return result.stderr;
+}
+
+test("rejects an invalid plan with exit code 2", (t) => {
+  assert.match(runInvalidPlan(t, { tabOrder: [] }), /tabOrder must contain/);
+});
+
+test("rejects an unknown plan key with exit code 2", (t) => {
+  assert.equal(runInvalidPlan(t, { returnfocus: "#unrelated-action" }),
+    'Unknown key "returnfocus" in the keyboard audit plan\n');
+});
+
+test("names the plan field of an invalid CSS selector before opening the page", (t) => {
+  assert.equal(runInvalidPlan(t, { tabOrder: ["#display-name", "#cancel-settings", "##done"] }),
+    'Invalid CSS selector in tabOrder[2]: "##done"\n');
 });

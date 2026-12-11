@@ -8,12 +8,13 @@
 // switch a tab or sign in before measuring.
 //
 // Exit codes: 0 measured, 1 no measurements or a --strict failure, 2 invalid input or no
-// usable Playwright or Chromium, 3 the page failed to load or the prep module threw.
+// usable Playwright or Chromium, 3 the page failed to load, the prep module threw or the
+// output could not be written.
 //
 // Optional environment:
 //   CHROMIUM_PATH  use an existing Chromium build instead of Playwright's
 //   SCHEME         light | dark (default: no preference)
-//   SETTLE_MS      wait after load before measuring (default 3000)
+//   SETTLE_MS      wait after DOMContentLoaded, before the prep module (default 3000)
 //   CONTAINERS     CSS selectors to measure instead of the defaults (single viewport only)
 //   ALIGNMENT      JSON array of explicit reference rules (single viewport only)
 //   SPACING        JSON array of optional spacing rules (single viewport only)
@@ -165,8 +166,12 @@ function firstLine(error: unknown): string {
 
 // Creates the output folder only before the first file, so a run that fails earlier leaves nothing behind.
 function writeOutput(file: string, data: string | Buffer): void {
-  mkdirSync(outDir, { recursive: true });
-  writeFileSync(join(outDir, file), data);
+  try {
+    mkdirSync(outDir, { recursive: true });
+    writeFileSync(join(outDir, file), data);
+  } catch (error) {
+    throw new AuditFailure(`Could not write ${join(outDir, file)}: ${firstLine(error)}`);
+  }
 }
 
 // Runs every option set on a blank page so malformed rules and selectors fail before any capture.
@@ -335,8 +340,8 @@ async function auditViewports(browser: Browser) {
 
     const measurements = audit.reports.flatMap((report) => report.measurements);
     const evidence = values.evidence
-      ? await writeFindings(browser, image, { width: viewport.width, height }, outDir, slug,
-        measurements.filter(({ miss }) => miss))
+      ? await step("Could not write the findings", () => writeFindings(browser, image,
+        { width: viewport.width, height }, outDir, slug, measurements.filter(({ miss }) => miss)))
       : new Map();
     if (values.evidence) console.log("findings: " + join(outDir, slug + "-findings.json"));
 
@@ -379,6 +384,10 @@ try {
   } else {
     await auditViewports(browser);
   }
+} catch (error) {
+  // Any other failure after launch, such as an unwritable output folder, also exits with 3 and no stack trace.
+  console.error(error instanceof AuditFailure ? error.message : `The audit failed: ${firstLine(error)}`);
+  process.exitCode = 3;
 } finally {
   await browser.close();
 }

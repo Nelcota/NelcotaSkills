@@ -34,8 +34,17 @@ export type Shot = {
   issues: string[];
 };
 
-export const errorText = (error: unknown) =>
-  (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "";
+// Keeps the message with its cause, such as the missing file behind a storage state error,
+// and drops Playwright's call log.
+export function errorText(error: unknown): string {
+  const lines = (error instanceof Error ? error.message : String(error)).split(/\r?\n/);
+  const end = lines.findIndex((line) => line.trim() === "Call log:");
+  return lines.slice(0, end === -1 ? undefined : end)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(0, 2)
+    .join(" ");
+}
 
 async function settle(page: Page) {
   await page.evaluate(async () => {
@@ -48,7 +57,9 @@ async function settle(page: Page) {
 }
 
 // Runs in Chromium, so it must not close over Node-side values.
-// Offenders are the innermost elements that cross the right edge of the page.
+// Offenders are the innermost elements that cross the right edge of the page, furthest first.
+// Fixed elements and their content do not widen the page, and an ancestor that clips or scrolls
+// horizontally contains its content, so only that ancestor can be an offender.
 function measureOverflow(): Overflow {
   const width = document.documentElement.clientWidth;
   const scrollWidth = document.documentElement.scrollWidth;
@@ -56,13 +67,22 @@ function measureOverflow(): Overflow {
   if (scrollWidth <= width + 1) return { width, scrollWidth, offenders: [] };
 
   const root = document.body ?? document.documentElement;
-  const crossing = [...root.querySelectorAll("*")].filter((element) => {
+  const contained = (element: Element) => {
+    if (getComputedStyle(element).position === "fixed") return true;
+    for (let ancestor = element.parentElement; ancestor && ancestor !== root; ancestor = ancestor.parentElement) {
+      const style = getComputedStyle(ancestor);
+      if (style.position === "fixed" || style.overflowX !== "visible") return true;
+    }
+    return false;
+  };
+  const crossing = [...root.querySelectorAll("*")].flatMap((element) => {
     const box = element.getBoundingClientRect();
-    return box.width > 0 && box.right > width + 1 && getComputedStyle(element).position !== "fixed";
+    return box.width > 0 && box.right > width + 1 && !contained(element) ? [{ element, right: box.right }] : [];
   });
-  const innermost = crossing.filter(
-    (element) => !crossing.some((other) => other !== element && element.contains(other)),
-  );
+  const innermost = crossing
+    .filter(({ element }) => !crossing.some((other) => other.element !== element && element.contains(other.element)))
+    .toSorted((a, b) => b.right - a.right)
+    .map(({ element }) => element);
   const describe = (element: Element) => {
     const classes = [...element.classList]
       .slice(0, 2)

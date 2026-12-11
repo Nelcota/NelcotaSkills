@@ -148,11 +148,17 @@ export function createSpacing(geometry: Geometry, tolerance: number) {
 
     // A spanning item can have one neighbour per uncovered part of its edge.
     let open: Range[] = [[from[edges.crossStart], from[edges.crossEnd]]];
+    // The nearest measured neighbour's far edge. An item starting beyond it is not a neighbour,
+    // even across a band that a shorter neighbour leaves open.
+    let nearestEnd = Infinity;
 
     for (const [index, neighbour] of ordered.entries()) {
       if (index <= fromIndex) continue;
 
       const to = neighbour.bounds;
+      // Items are ordered by start, so every later item also lies beyond.
+      if (to[edges.start] >= nearestEnd - tolerance) break;
+
       const start = to[edges.crossStart];
       const end = to[edges.crossEnd];
       const overlap = open.find(
@@ -162,6 +168,7 @@ export function createSpacing(geometry: Geometry, tolerance: number) {
       if (!overlap) continue;
 
       open = remainingRanges(open, [start, end]);
+      nearestEnd = Math.min(nearestEnd, to[edges.end]);
 
       const edge = Math.min(from[edges.end], to[edges.end]);
       const nextStart = to[edges.start];

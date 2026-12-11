@@ -887,3 +887,95 @@ test("marks generated DOM-path selectors as unstable in the saved plan", (t) => 
   }
   assert.ok(checks.some(({ selector }) => selector.endsWith(">> nth=1")));
 });
+
+test("measures discovered samples before a planned drag changes the page", (t) => {
+  const { code, checks, discovery } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [{ selector: "#handle", expect: "grab", drag: { by: [20, 0] } }],
+  }, { discover: true, allowDrag: true, html: `<!doctype html>
+    <ul id="list"><li><a href="#a">Alpha</a></li><li><a href="#b">Beta</a></li></ul>
+    <div id="handle" style="cursor:grab;width:80px;height:30px">Drag</div>
+    <script>handle.addEventListener("pointerup", () => list.append(list.firstElementChild));</script>` });
+
+  assert.equal(code, 0);
+  assert.equal(checks[0]?.drag?.status, "measured");
+  assert.ok(discovery && discovery.coverage.itemSamples > 0);
+  assert.equal(discovery.coverage.status, "sampled");
+  assert.ok(checks.every(({ status, hover }) => status !== "unmeasured" && hover?.reasonCode !== "target-changed"));
+});
+
+test("waits for discovery.ready before discovering a client-rendered viewport", (t) => {
+  const html = `<!doctype html><div id="app"></div>
+    <script>addEventListener("load", () => setTimeout(() => {
+      app.innerHTML = '<button id="save">Save</button><a href="#x">Link</a>';
+    }, 300));</script>`;
+  const plan = { viewport: { width: 800, height: 600 }, checks: [] };
+  assert.equal(runAudit(t, plan, { html, discover: true }).discovery?.controls, 0);
+
+  const { code, discovery } = runAudit(t, { ...plan, discovery: { ready: "#save" } }, { html, discover: true });
+  assert.equal(code, 0);
+  assert.equal(discovery?.controls, 2);
+  assert.equal(discovery.coverage.status, "sampled");
+});
+
+test("fails initial-viewport discovery that hits its cap without --strict", (t) => {
+  const { code, discovery } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [],
+    discovery: { maxControls: 1 },
+  }, { discover: true, html: "<!doctype html><button>One</button><button>Two</button>" });
+
+  assert.equal(code, 1);
+  assert.equal(discovery?.truncated, true);
+  assert.equal(discovery.coverage.status, "partial");
+});
+
+function runRejected(t: TestContext, value: unknown, flags: string[] = []) {
+  const folder = mkdtempSync(join(tmpdir(), "nelcota-cursor-test-"));
+  const planFile = join(folder, "plan.json");
+  writeFileSync(planFile, JSON.stringify(value));
+  t.after(() => {
+    unlinkSync(planFile);
+    rmdirSync(folder);
+  });
+  const result = spawnSync(process.execPath, [script, "about:blank", planFile, ...flags], {
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, "");
+  return result.stderr;
+}
+
+test("rejects unknown plan keys as a usage error naming the key and its place", (t) => {
+  const check = { selector: "#save" };
+  const menu = { selector: "#menu", open: [{ selector: "#trigger", action: "click" }] };
+  const cases: [unknown, string][] = [
+    [{ checks: [check], discover: { maxControls: 1 } }, 'Unknown key "discover" in the plan'],
+    [{ checks: [check], viewport: { width: 800, height: 600, scale: 2 } }, 'Unknown key "scale" in viewport'],
+    [{ checks: [{ selector: "#t", expected: "pointer" }] }, 'Unknown key "expected" in checks[0]'],
+    [{ checks: [check, { selector: "#b", drag: { by: [5, 0], expect_during: "grabbing" } }] },
+      'Unknown key "expect_during" in checks[1].drag'],
+    [{ menus: [{ ...menu, Ready: "#loaded" }] }, 'Unknown key "Ready" in menus[0]'],
+    [{ menus: [{ ...menu, open: [{ selector: "#trigger", action: "click", delay: 100 }] }] },
+      'Unknown key "delay" in menus[0].open[0]'],
+    [{ menus: [{ ...menu, checks: [{ selector: "#heading", Expect: "default" }] }] },
+      'Unknown key "Expect" in menus[0].checks[0]'],
+    [{ checks: [check], discovery: { max: 10 } }, 'Unknown key "max" in discovery'],
+  ];
+  for (const [value, message] of cases) assert.equal(runRejected(t, value).trim(), message);
+});
+
+test("rejects out-of-range sample offsets, timeouts, discovery caps and categories", (t) => {
+  const check = { selector: "#save" };
+  assert.match(runRejected(t, { checks: [{ ...check, at: [1, 0.5] }] }), /in check 1/);
+  assert.match(runRejected(t, { checks: [check], timeout: 99 }), /timeout needs an integer from 100 to 60000/);
+  assert.match(runRejected(t, { checks: [check], timeout: 60_001 }), /timeout needs an integer from 100 to 60000/);
+  assert.match(runRejected(t, { checks: [check], discovery: { maxControls: 201 } }, ["--discover"]),
+    /maxControls from 1 to 200/);
+  assert.match(runRejected(t, { checks: [check], discovery: { expect: { card: "pointer" } } }, ["--discover"]),
+    /discovery category "card"/);
+  assert.match(runRejected(t, { checks: [], timeout: 500, discovery: { ready: "#never" } }, ["--discover"]),
+    /^discovery\.ready #never did not match exactly one visible element/);
+});

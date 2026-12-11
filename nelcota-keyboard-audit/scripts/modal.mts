@@ -34,7 +34,6 @@ export async function auditModal(
     "close-modal": 1, "return-focus": 1,
   };
   const url = page.url();
-  const selectors = [plan.opener, plan.modal, plan.initialFocus, ...plan.tabOrder, plan.returnFocus];
   // A navigation request starts only a cross-document navigation, unlike pushState or a hash update.
   // An error is attributed to navigation only when the audited document was actually replaced.
   const marker = "__nelcotaKeyboardAuditDocument";
@@ -160,6 +159,7 @@ export async function auditModal(
         activePhase = phase;
         let current = staticStart && !forward ? 0 : start;
         // A native modal dialog meets the browser UI once per cycle, wherever the plan's cycle starts.
+        // The first press from an initial focus outside the sequence can meet it once more.
         let boundaryVisited = false;
         for (let count = 0; count < order.length + Number(staticStart); count++) {
           current = (current + (forward ? 1 : order.length - 1)) % order.length;
@@ -198,6 +198,7 @@ export async function auditModal(
             ...(status !== "passed" && { detail }),
           });
           if (status !== "passed") return false;
+          if (staticStart && count === 0) boundaryVisited = false;
         }
         return true;
       }
@@ -246,9 +247,6 @@ export async function auditModal(
 
   let error: string | undefined;
   try {
-    await page.evaluate((selectors) => {
-      for (const selector of selectors) document.querySelector(selector);
-    }, selectors);
     if (await runCycle(page, 1) === "reopen") {
       const reopened = await page.context().newPage();
       try {

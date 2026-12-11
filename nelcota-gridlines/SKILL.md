@@ -28,4 +28,4 @@ For responsive regressions, use a [multi-viewport plan and compare manifests](re
 
 Fix the shared rule, such as container padding, the `gap` token, or component alignment. Preserve intentional spacing, touch targets, and behavior. Repeat measurements for the same states and widths, check the deviations, and report location and before-and-after values. The tolerance is 1 CSS px and uses subpixel measurements. Report partially measured selectors and conflicting expectations. If an axis has no measured pairs, confirm that the selected structure has neighbors along that axis.
 
-Adapted from [pritamux/gridlines](https://github.com/pritamux/gridlines), including the gap check from [PR #3](https://github.com/pritamux/gridlines/pull/3). See the [original MIT license](LICENSE).
+Adapted from [pritamux/gridlines](https://github.com/pritamux/gridlines), including the gap check proposed in [PR #3](https://github.com/pritamux/gridlines/pull/3). See the [original MIT license](LICENSE).

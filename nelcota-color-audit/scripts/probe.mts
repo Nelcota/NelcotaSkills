@@ -5,20 +5,31 @@ export type Box = { x: number; y: number; width: number; height: number };
 export type Bin = { color: [number, number, number]; count: number };
 export type Side = { side: "top" | "right" | "bottom" | "left"; width: number; style: string; color: Rgba };
 export type Shadow = { color: Rgba; spread: number; inset: boolean };
+/** The nearest ancestor that paints an opaque background, with the opacity it and its own ancestors apply. */
+export type Group = { opacity: number; background: Rgba };
 
 type Base = { key: string; id: number; selector: string; label: string; box: Box; exempt: string | null };
 export type TextItem = Base & {
   kind: "text" | "placeholder" | "value";
   rects: Box[];
   color: Rgba;
+  /** Opacity applied to the text alone, over the background that `group` paints. */
   opacity: number;
+  /** Set when that background is itself faded, so the capture already shows it faded. */
+  group: Group | null;
   fontSize: number;
   fontWeight: number;
   approximate: string[];
   unmeasured: string | null;
 };
 export type BoundaryItem = Base & { kind: "boundary"; borders: Side[]; shadows: Shadow[] };
-export type IconItem = Base & { kind: "icon"; paints: Rgba[]; gradient: boolean };
+export type IconItem = Base & {
+  kind: "icon";
+  paints: Rgba[];
+  group: Group | null;
+  gradient: boolean;
+  approximate: string[];
+};
 export type Item = TextItem | BoundaryItem | IconItem;
 export type Pending = { key: string; selector: string; label: string; reason: "offscreen" | "covered" };
 export type Chrome = {
@@ -160,9 +171,32 @@ function installColorProbe() {
     return root instanceof ShadowRoot ? `${describe(root.host)} >> ${inner}` : inner;
   }
 
+  /** Text content without the contents of nested text areas and selects, which hold values. */
+  function readable(element: Element) {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let text = "";
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.parentElement?.closest("textarea,select,script,style")) text += ` ${node.textContent ?? ""}`;
+    }
+    return text.trim();
+  }
+
+  /** The accessible name of a form field, never its value, which can be a password or personal data. */
+  function fieldName(element: Element) {
+    const root = element.getRootNode() as Document | ShadowRoot;
+    const named = (element.getAttribute("aria-labelledby") ?? "").split(/\s+/).filter(Boolean)
+      .map((id) => { const source = root.getElementById(id); return source ? readable(source) : ""; }).join(" ").trim();
+    const labels = element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ||
+      element instanceof HTMLSelectElement ? [...element.labels ?? []].map(readable).join(" ").trim() : "";
+    const type = element.getAttribute("type");
+    return named || element.getAttribute("aria-label") || labels || element.getAttribute("title") ||
+      element.getAttribute("placeholder") || element.getAttribute("name") ||
+      (type ? `${element.localName}[type=${type}]` : element.localName);
+  }
+
   function label(element: Element, text?: string) {
-    const value = text ?? element.getAttribute("aria-label") ?? element.getAttribute("title") ??
-      element.textContent ?? "";
+    const value = text ?? (element.matches("input,textarea,select") ? fieldName(element)
+      : element.getAttribute("aria-label") ?? element.getAttribute("title") ?? element.textContent ?? "");
     return value.trim().replace(/\s+/g, " ").slice(0, 60);
   }
 
@@ -277,18 +311,36 @@ function installColorProbe() {
     return box.width >= 2 && box.height >= 4 ? box : toBox(rect);
   }
 
-  function textStyle(element: Element, style: CSSStyleDeclaration) {
-    const approximate = new Set<string>();
-    if (style.textShadow !== "none") approximate.add("text-shadow");
-    let opacity = 1;
+  /**
+   * Splits the opacity of an element and its ancestors at the nearest one that paints a background.
+   * Opacity below it fades the content over that background. Opacity from it upward fades the background
+   * too, and the capture already shows that, so it is returned as a group to apply only to the content.
+   */
+  function layers(element: Element, approximate: Set<string>, inner = 1) {
+    let opacity = inner;
+    let outer = 1;
+    let painter: CSSStyleDeclaration | null = null;
     for (const current of chain(element)) {
       const own = getComputedStyle(current);
-      opacity *= parseFloat(own.opacity);
+      if (!painter && (rgba(own.backgroundColor)[3] >= 0.01 || own.backgroundImage !== "none")) painter = own;
+      if (painter) outer *= parseFloat(own.opacity);
+      else opacity *= parseFloat(own.opacity);
       if (own.filter !== "none") approximate.add("filter");
       if (own.mixBlendMode !== "normal") approximate.add("mix-blend-mode");
     }
+    if (outer >= 0.999) return { opacity: opacity * outer, group: null };
+    const background = painter?.backgroundImage === "none" ? rgba(painter.backgroundColor) : null;
+    if (background && background[3] >= 0.999) return { opacity, group: { opacity: outer, background } };
+    // A faded gradient, image, or translucent color: what lies below it is unknown.
+    approximate.add("opacity over a translucent background");
+    return { opacity: opacity * outer, group: null };
+  }
+
+  function textStyle(element: Element, style: CSSStyleDeclaration, inner = 1) {
+    const approximate = new Set<string>();
+    if (style.textShadow !== "none") approximate.add("text-shadow");
     return {
-      opacity,
+      ...layers(element, approximate, inner),
       approximate: [...approximate],
       fontSize: parseFloat(style.fontSize),
       fontWeight: parseFloat(style.fontWeight) || 400,
@@ -373,6 +425,7 @@ function installColorProbe() {
         const style = getComputedStyle(element);
         let kind: "value" | "placeholder" = "value";
         let color = style.webkitTextFillColor;
+        let inner = 1;
         let text = "";
         if (element instanceof HTMLSelectElement) {
           text = element.selectedOptions[0]?.text ?? "";
@@ -381,17 +434,22 @@ function installColorProbe() {
           if (!text && element.placeholder) {
             kind = "placeholder";
             text = element.placeholder;
-            color = getComputedStyle(element, "::placeholder").color;
+            const placeholder = getComputedStyle(element, "::placeholder");
+            color = placeholder.webkitTextFillColor;
+            inner = parseFloat(placeholder.opacity);
           }
         }
         if (!text.trim()) continue;
         const id = identity(element);
         const key = `${kind}:${id}`;
-        const clipped = place(key, element, [contentBox(element, style)], text);
+        // A value is never used as a label: it can be a password or personal data.
+        const name = kind === "placeholder" ? text : undefined;
+        const clipped = place(key, element, [contentBox(element, style)], name);
         if (!clipped) continue;
         items.push({
-          key, id, kind, selector: describe(element), label: label(element, text), box: union(clipped),
-          rects: clipped, color: rgba(color), ...textStyle(element, style), exempt: disabled(element), unmeasured: null,
+          key, id, kind, selector: describe(element), label: label(element, name), box: union(clipped),
+          rects: clipped, color: rgba(color), ...textStyle(element, style, inner), exempt: disabled(element),
+          unmeasured: null,
         });
       }
     }
@@ -430,11 +488,14 @@ function installColorProbe() {
         const key = `icon:${id}`;
         if (!place(key, element, [box])) continue;
         const paints = new Map<string, Rgba>();
+        const approximate = new Set<string>();
+        const { group } = layers(svg, approximate);
         let gradient = false;
         for (const shape of svg.querySelectorAll("path,circle,rect,ellipse,line,polyline,polygon,text,use")) {
           if (!visible(shape)) continue;
           const style = getComputedStyle(shape);
-          const opacity = parseFloat(style.opacity);
+          // The shape's own opacity and that of every ancestor, such as a faded <g>, <svg>, or button.
+          const { opacity } = layers(shape, approximate);
           for (const [paint, paintOpacity, width] of [
             [style.fill, parseFloat(style.fillOpacity), 1],
             [style.stroke, parseFloat(style.strokeOpacity), parseFloat(style.strokeWidth)],
@@ -445,13 +506,16 @@ function installColorProbe() {
               continue;
             }
             const [r, g, b, a] = rgba(paint);
-            if (a * paintOpacity * opacity > 0.01) paints.set(paint, [r, g, b, a * paintOpacity * opacity]);
+            const alpha = a * paintOpacity * opacity;
+            // Keyed by the painted color, so the same color at another opacity is a separate paint.
+            if (alpha > 0.01) paints.set(`${r},${g},${b},${alpha.toFixed(3)}`, [r, g, b, alpha]);
           }
         }
         icons.set(id, svg);
         items.push({
           key, id, kind: "icon", selector: describe(element), label: label(element), box,
-          paints: [...paints.values()].slice(0, 4), gradient, exempt: disabled(element),
+          paints: [...paints.values()].sort((a, b) => b[3] - a[3]).slice(0, 4), group, gradient, approximate: [...approximate],
+          exempt: disabled(element),
         });
       }
     }

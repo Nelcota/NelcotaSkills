@@ -1,4 +1,4 @@
-type Route = { path: `/${string}`; auth: boolean };
+export type Route = { path: `/${string}`; auth: boolean };
 
 export const routes = {
   home: { path: "/", auth: false },

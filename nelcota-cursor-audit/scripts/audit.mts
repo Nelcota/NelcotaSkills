@@ -117,7 +117,7 @@ async function main() {
   const { url, planPath, allowDrag, discover, strict } = readArguments(process.argv.slice(2));
   const input: unknown = planPath === "-" ? {} : JSON.parse(readFileSync(planPath, "utf8"));
   const plan = parsePlan(input, discover);
-  const discoveryOptions = discover || plan.menus ? parseDiscovery(input) : undefined;
+  const discoveryOptions = parseDiscovery(input);
 
   const playwrightDir = resolve(process.env.PW_DIR || process.cwd());
   const require = createRequire(join(playwrightDir, "package.json"));
@@ -136,14 +136,15 @@ async function main() {
 
     await page.goto(url, { waitUntil: "load" });
 
-    if (discover && discoveryOptions) discovery = await discoverChecks(page, discoveryOptions);
-
-    checks = await measureChecks(page, plan, allowDrag);
-    if (discovery) {
+    // Discovered samples are measured before planned checks, whose drags can change the page.
+    if (discover) {
+      discovery = await discoverChecks(page, discoveryOptions);
       discoveredChecks = await measureDiscovered(page, discovery, plan.viewport, allowDrag);
     }
 
-    if (discoveryOptions && plan.menus) {
+    checks = await measureChecks(page, plan, allowDrag);
+
+    if (plan.menus) {
       const menuSelectors = plan.menus.map(({ selector }) => selector);
       for (const menu of plan.menus) {
         await page.goto(url, { waitUntil: "load" });

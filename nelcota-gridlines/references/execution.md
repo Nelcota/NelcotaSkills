@@ -40,7 +40,7 @@ The terminal reports alignment rows, gaps, explicit reference checks when config
 | `0` | The audit measured the page. Without `--strict`, deviations and diagnostics still exit with `0`. |
 | `1` | A viewport had no measurements, or `--strict` found deviations or diagnostics. The JSON and PNG are still written. |
 | `2` | Invalid arguments, widths, environment values, plans, prep modules, rules, or selectors, or Playwright or Chromium could not be loaded. Nothing is captured or written. |
-| `3` | The page failed to load, the prep module threw, or the page could not be measured or captured. The message names the step. |
+| `3` | The page failed to load, the prep module threw, the page could not be measured or captured, or an output file could not be written. The message names the step. |
 
 On code `3`, a single-viewport run writes nothing. A plan run keeps the files of the viewports measured before the failure, stops there, and writes `gridlines.json` with an `error` field that names the viewport and message. Use `--strict` in CI to also fail on deviations, selector diagnostics, a partially measured explicit selector, conflicting spacing expectations, or a requested axis with no measurable pairs. When rules disagree for the same container and axis, the runner records both expectations and skips that axis. The remaining rules and axes still run.
 

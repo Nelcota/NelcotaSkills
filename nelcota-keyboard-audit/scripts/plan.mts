@@ -23,8 +23,13 @@ function isIntegerIn(value: unknown, min: number, max: number): value is number 
   return typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
 }
 
+const planKeys = new Set(["opener", "modal", "initialFocus", "tabOrder", "returnFocus",
+  "maxOpenerTabs", "timeoutMs", "tabTimeoutMs", "returnFocusStableMs"]);
+
 export function parseModalPlan(value: unknown): ModalPlan {
   if (!isRecord(value)) throw new Error("The keyboard audit plan must be an object");
+  const unknown = Object.keys(value).find((key) => !planKeys.has(key));
+  if (unknown !== undefined) throw new Error(`Unknown key "${unknown}" in the keyboard audit plan`);
 
   const {
     opener, modal, initialFocus, tabOrder, returnFocus = opener,
@@ -51,4 +56,12 @@ export function parseModalPlan(value: unknown): ModalPlan {
     opener, modal, initialFocus, tabOrder, returnFocus, returnToOpener: returnFocus === opener,
     maxOpenerTabs, timeoutMs, tabTimeoutMs, returnFocusStableMs,
   };
+}
+
+export function planSelectors(plan: ModalPlan): [field: string, selector: string][] {
+  return [
+    ["opener", plan.opener], ["modal", plan.modal], ["initialFocus", plan.initialFocus],
+    ...plan.tabOrder.map((selector, index): [string, string] => [`tabOrder[${index}]`, selector]),
+    ["returnFocus", plan.returnFocus],
+  ];
 }

@@ -30,6 +30,21 @@ export function over([r, g, b, a]: Rgba, background: Rgb, opacity = 1): Rgb {
   ];
 }
 
+/** The nearest ancestor that paints an opaque background, with the opacity it and its own ancestors apply. */
+export type Group = { opacity: number; background: Rgba };
+
+/**
+ * Paints a color inside an opacity group over a pixel captured with the group's faded background
+ * already in it. The color is painted over the group's own background first, and the group's opacity
+ * applies only to what that changes, so the captured background is not faded twice.
+ */
+export function overGroup(color: Rgba, captured: Rgb, opacity: number, { opacity: faded, background }: Group): Rgb {
+  const inside = over(color, [background[0], background[1], background[2]], opacity);
+  const channel = (index: 0 | 1 | 2) =>
+    Math.min(255, Math.max(0, captured[index] + faded * (inside[index] - background[index])));
+  return [channel(0), channel(1), channel(2)];
+}
+
 export function hex(color: Rgb) {
   return `#${color.map((value) => Math.round(value).toString(16).padStart(2, "0")).join("")}`;
 }
@@ -61,12 +76,14 @@ export type Measurement = {
   uniform: boolean;
 };
 
-export function measure(foreground: Rgba, bins: Bin[] | undefined, opacity = 1): Measurement | null {
+export function measure(
+  foreground: Rgba, bins: Bin[] | undefined, opacity = 1, group: Group | null = null,
+): Measurement | null {
   const total = bins?.reduce((sum, { count }) => sum + count, 0) ?? 0;
   if (!bins || !total) return null;
 
   const rows = bins.map(({ color, count }) => {
-    const painted = over(foreground, color, opacity);
+    const painted = group ? overGroup(foreground, color, opacity, group) : over(foreground, color, opacity);
     return { ratio: contrast(painted, color), count, color, painted };
   }).sort((a, b) => a.ratio - b.ratio);
 

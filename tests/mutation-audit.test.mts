@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import type { IncomingMessage, RequestListener, Server } from "node:http";
+import { Readable } from "node:stream";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { chromium } from "playwright";
@@ -20,6 +22,7 @@ async function startSite(t: TestContext) {
   const url = `http://127.0.0.1:${address.port}/`;
 
   return {
+    server,
     url,
     async tasks(): Promise<Task[]> {
       const response = await fetch(new URL("api/tasks", url));
@@ -51,6 +54,47 @@ async function holdWrite(page: Page, method: string) {
     },
   );
   return { arrived: request.promise };
+}
+
+/**
+ * Holds the first PATCH at the server once its body arrives, so it can be applied
+ * after later saves, and records the bodies of the saves the server applies.
+ */
+function holdFirstSaveOnServer(server: Server) {
+  const [handle] = server.listeners("request") as RequestListener[];
+  assert.ok(handle);
+  server.removeAllListeners("request");
+  const arrived = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const applied: string[] = [];
+  let saves = 0;
+
+  server.on("request", (request: IncomingMessage, response) => {
+    if (request.method !== "PATCH") return void handle(request, response);
+
+    const first = ++saves === 1;
+    const chunks: Buffer[] = [];
+    request.on("data", (chunk: Buffer) => chunks.push(chunk));
+    request.on("end", async () => {
+      const body = Buffer.concat(chunks);
+      if (first) {
+        arrived.resolve();
+        await release.promise;
+      }
+      // The page may have aborted the request by now, so replay the buffered body.
+      const { method, url, headers } = request;
+      const replay = Object.assign(Readable.from([body]), { method, url, headers });
+      await handle(replay as unknown as IncomingMessage, response);
+      applied.push(body.toString("utf8"));
+    });
+  });
+  return { arrived: arrived.promise, release: () => release.resolve(), applied };
+}
+
+async function waitUntil(condition: () => boolean | Promise<boolean>) {
+  for (let attempt = 0; attempt < 50 && !(await condition()); attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
 }
 
 function recordWrites(page: Page, method: string) {
@@ -275,6 +319,26 @@ test("tasks example audits mutations in Chromium", async (t) => {
       done = (await site.tasks()).find((task) => task.id === "1")?.done === true;
     }
     assert.ok(done);
+  });
+
+  await t.test("keeps the last choice when the user leaves while an earlier save is pending", { timeout: 15_000 }, async (t) => {
+    const site = await startSite(t);
+    const firstSave = holdFirstSaveOnServer(site.server);
+    const page = await openTasks(browser, t, site.url);
+
+    const passport = page.getByRole("checkbox", { name: "Renew passport" });
+    await passport.check();
+    await firstSave.arrived;
+    await passport.uncheck();
+    await page.goto("about:blank");
+
+    // The keepalive save carries the last choice and lands before the held one.
+    await waitUntil(() => firstSave.applied.length === 1);
+    assert.deepEqual(firstSave.applied, ['{"done":false}']);
+    firstSave.release();
+    await waitUntil(() => firstSave.applied.length === 2);
+    assert.deepEqual(firstSave.applied, ['{"done":false}', '{"done":true}']);
+    assert.equal((await site.tasks()).find((task) => task.id === "1")?.done, false);
   });
 
   await t.test("sends a pending delete when the user leaves the page", { timeout: 15_000 }, async (t) => {

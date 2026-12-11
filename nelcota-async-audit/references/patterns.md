@@ -25,13 +25,14 @@ For example, if authorization takes 20 ms, the page takes 80 ms, and the count t
 
 ## Compare execution with one result held
 
-The [await comparison](../examples/compare-awaits.mts) uses the same page and count in four scenarios. It holds the first result and checks what was submitted by the caller and what actually began executing while that result was pending.
+The [await comparison](../examples/compare-awaits.mts) uses the same page and count in five scenarios. It holds the first result and checks what was submitted by the caller and what actually began executing while that result was pending.
 
 | Case | Submitted before the page settles | Executing before the page settles | Review conclusion |
 | --- | --- | --- | --- |
 | Await page, then start count | Page | Page | The caller serializes the reads. Check dependencies and resources before overlapping them. |
 | Start both, await each | Page and count | Page and count | The reads already overlap. A join can still improve rejection handling. |
 | Start both and join | Page and count | Page and count | The join preserves the overlap already present in the previous case. |
+| Start page, await briefly, then start count | Page and count | Page and count | The count starts a few microtasks later but still overlaps the pending page. |
 | Start both and join through a single slot | Page and count | Page | The resource serializes execution. Investigate the queue or reducing the calls. |
 
 Run the comparison with `node examples/compare-awaits.mts` from this skill's folder. It exercises successful reads. Use the order summary example to observe what happens when one concurrent read rejects.

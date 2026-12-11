@@ -4,6 +4,7 @@ import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { renderToolbarAudit } from "../nelcota-design-system-audit/examples/react-toolbar.mts";
 
@@ -19,6 +20,14 @@ test("the installed React example uses the working project's dependencies", (t) 
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(readFileSync(output, "utf8"), renderToolbarAudit());
+});
+
+test("the React example prints its usage without an output path", () => {
+  const script = new URL("../nelcota-design-system-audit/examples/react-toolbar.mts", import.meta.url);
+  const result = spawnSync(process.execPath, [fileURLToPath(script)], { encoding: "utf8", timeout: 15_000 });
+  assert.ifError(result.error);
+  assert.equal(result.status, 2);
+  assert.equal(result.stderr, "usage: node react-toolbar.mts <output.html>\n");
 });
 
 test("the filter panel example traces token, breakpoint and variant changes", async (t) => {

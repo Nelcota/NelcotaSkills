@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { auditModal } from "./modal.mts";
-import { parseModalPlan } from "./plan.mts";
+import { parseModalPlan, planSelectors } from "./plan.mts";
 
 async function main() {
   const { positionals, values } = parseArgs({
@@ -33,6 +33,15 @@ async function main() {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     context.setDefaultTimeout(plan.timeoutMs);
     const page = await context.newPage();
+    const invalid = await page.evaluate((entries) => entries.find(([, selector]) => {
+      try {
+        document.createDocumentFragment().querySelector(selector);
+        return false;
+      } catch {
+        return true;
+      }
+    }), planSelectors(plan));
+    if (invalid) throw new Error(`Invalid CSS selector in ${invalid[0]}: ${JSON.stringify(invalid[1])}`);
     await page.goto(target.href, { waitUntil: "load", timeout: 30_000 });
     const captureFocus = values["capture-focus"] ?? false;
     const audit = await auditModal(page, plan, { outDir, captureFocus });

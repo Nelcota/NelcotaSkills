@@ -29,6 +29,8 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
 export function createExampleServer() {
   const html = readFileSync(new URL("tasks.html", import.meta.url));
   const tasks = new Map(sampleTasks.map((task) => [task.id, { ...task }]));
+  /** The last save applied to each task, read from the page's `Write-Order` header. */
+  const lastSaves = new Map<string, { page: string; sequence: number }>();
 
   return createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", "http://localhost");
@@ -57,6 +59,17 @@ export function createExampleServer() {
       if (typeof done !== "boolean") {
         response.writeHead(400).end();
         return;
+      }
+
+      const [, page, sequence] = /^(\S+) (\d+)$/.exec(String(request.headers["write-order"] ?? "")) ?? [];
+      if (page !== undefined && sequence !== undefined) {
+        const last = lastSaves.get(task.id);
+        // A save that arrives after a newer one from the same page must not undo it.
+        if (last?.page === page && Number(sequence) <= last.sequence) {
+          response.writeHead(200, json).end(JSON.stringify(task));
+          return;
+        }
+        lastSaves.set(task.id, { page, sequence: Number(sequence) });
       }
 
       task.done = done;

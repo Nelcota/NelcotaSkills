@@ -48,4 +48,4 @@ Open the single screenshot when a detail is too small to judge on the sheet.
 
 ## Report
 
-Send the sheet images to the user, then list findings in severity order with the screen, viewport, issue, and likely cause at `file:line` when available. Reconcile captured URLs and states with the route inventory before calling the review complete. Report discovery warnings, reached limits, and uncaptured routes or states with their reasons. After a requested fix, capture again with the same plan and compare.
+Send the sheet images to the user, then list findings in severity order with the screen, viewport, issue, and likely cause at `file:line` when available. Reconcile captured URLs and states with the route inventory before calling the review complete. Report discovery warnings, reached limits, and uncaptured routes or states with their reasons. After a requested fix, capture again with the same plan into a new output folder and compare the new sheets with the earlier ones.

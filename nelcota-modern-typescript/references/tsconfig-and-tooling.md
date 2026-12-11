@@ -22,7 +22,7 @@
 
 ## 2. Node app that runs TypeScript directly
 
-Node executes TypeScript by stripping types. Use `tsc` separately for type checking and configuration. Dependencies must publish JavaScript because Node skips type stripping inside `node_modules`.
+Node executes TypeScript by stripping types. Use `tsc` separately for type checking and configuration. Dependencies must publish JavaScript because Node refuses to strip types inside `node_modules` and throws `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`.
 
 ```jsonc
 // tsconfig.json
@@ -194,7 +194,7 @@ Useful lint rules include `no-floating-promises`, `no-misused-promises`, `switch
 3. Remove every option listed under [Removed in TS 7](#removed-in-ts-7-the-build-fails), because TS 7 stops with an error. Replace `baseUrl` with relative `paths` or `"imports"`, choose `nodenext` or `bundler` instead of `moduleResolution: node`, raise `target` to at least `es2015`, use `verbatimModuleSyntax` instead of `importsNotUsedAsValues` or `preserveValueImports`, set `"types": [...]` explicitly, and review `rootDir`.
 4. Install a 7.x version compatible with the runtime and tools. Verify the version behind `rc` before running `npm i -D typescript@rc` to evaluate 7.1 RC.
 5. The profiles above use `es2025` for `target` and `lib` on TypeScript 7.0. With 7.1 or later, set both to `es2026` if that fits the execution and API support of the target runtime. Keep platform libraries such as `dom` where the project uses them. `es2026` still leaves out `Temporal` and the `using` types (`Symbol.dispose`, `DisposableStack`), which need `esnext` or, for disposables, `@types/node`.
-6. **Compiler API.** TS 7.1 introduces a new programmatic API through entry points including `typescript/sync`, `typescript/async`, `typescript/fs`, `typescript/ast`, and `typescript/ast/factory`. Its `API`, `Program`, and `Snapshot` objects are disposable. Check compatibility for typed linting, ts-morph, code generation, and Vue, Svelte, or Angular tooling. Tools that depend on the old API may need `@typescript/typescript6` alongside `tsc` 7.1.
+6. **Compiler API.** TS 7.1 introduces a new programmatic API through entry points including `typescript/sync`, `typescript/async`, `typescript/fs`, `typescript/ast`, and `typescript/ast/factory`. Its `API`, `Program`, and `Snapshot` objects are disposable. TS 7.0 ships only an earlier unstable form under `typescript/unstable/*`, such as `typescript/unstable/sync`, without `createProgram`, so the snippet below requires 7.1 or later. Check compatibility for typed linting, ts-morph, code generation, and Vue, Svelte, or Angular tooling. Tools that depend on the old API may need `@typescript/typescript6` alongside `tsc` 7.1.
 
 ```ts
 import { API } from "typescript/sync";

@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handleOrder } from "../nelcota-modern-typescript/examples/order-request.mts";
 import type { CreateOrder } from "../nelcota-modern-typescript/examples/order-request.mts";
-import { renderUser } from "../nelcota-modern-typescript/examples/remote-data.mts";
+import { assertNever, renderUser } from "../nelcota-modern-typescript/examples/remote-data.mts";
+import type { RemoteData, User } from "../nelcota-modern-typescript/examples/remote-data.mts";
 import { routes } from "../nelcota-modern-typescript/examples/routes.mts";
-import type { RouteName } from "../nelcota-modern-typescript/examples/routes.mts";
+import type { Route, RouteName } from "../nelcota-modern-typescript/examples/routes.mts";
 
 test("the order request example validates the JSON before saving", async () => {
   const saved: CreateOrder[] = [];
@@ -38,4 +39,30 @@ test("the route and state examples preserve literal types and narrow each state"
   assert.equal(renderUser({ status: "loading" }), "Loading…");
   assert.equal(renderUser({ status: "success", data: { name: "Alex" } }), "Alex");
   assert.equal(renderUser({ status: "error", error: new Error("Unavailable") }), "Unavailable");
+});
+
+test("the route and state examples reject invalid shapes and unhandled states at compile time", () => {
+  // The root `tsc --noEmit` fails if any `@ts-expect-error` below stops matching an error.
+  const invalid = {
+    // @ts-expect-error `satisfies` rejects a path without the leading slash.
+    home: { path: "home", auth: false },
+  } as const satisfies Record<string, Route>;
+  assert.equal(invalid.home.path, "home");
+
+  type WithStale = RemoteData<User> | { status: "stale" };
+  const render = (state: WithStale): string => {
+    switch (state.status) {
+      case "idle":
+      case "loading":
+        return state.status;
+      case "success":
+        return state.data.name;
+      case "error":
+        return state.error.message;
+      default:
+        // @ts-expect-error A new status reaches `assertNever` until the switch handles it.
+        return assertNever(state);
+    }
+  };
+  assert.throws(() => render({ status: "stale" }), /Unhandled case/);
 });

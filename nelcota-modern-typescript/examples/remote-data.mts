@@ -1,10 +1,10 @@
-type RemoteData<T, E = Error> =
+export type RemoteData<T, E = Error> =
   | { status: "idle" }
   | { status: "loading" }
   | { status: "success"; data: T }
   | { status: "error"; error: E };
 
-type User = { name: string };
+export type User = { name: string };
 
 export function renderUser(state: RemoteData<User>): string {
   switch (state.status) {
@@ -21,6 +21,6 @@ export function renderUser(state: RemoteData<User>): string {
   }
 }
 
-function assertNever(value: never): never {
+export function assertNever(value: never): never {
   throw new Error(`Unhandled case: ${JSON.stringify(value)}`);
 }
