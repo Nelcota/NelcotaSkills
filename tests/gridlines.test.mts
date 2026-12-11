@@ -101,7 +101,7 @@ test("alignment in Chromium", async (t) => {
         "guide should change pixels inside the modal",
       );
 
-      const guides = dialog.locator("[data-gridline]");
+      const guides = page.locator("[data-gridline]");
       const guideCount = await guides.count();
       assert.ok(guideCount > 0);
       assert.equal(
@@ -445,6 +445,108 @@ test("alignment in Chromium", async (t) => {
       return [left, top];
     });
     assert.deepEqual(guide, [report.x + report.lines.lead, top]);
+  });
+
+  await t.test("keeps page guides below an open popover and draws its own guides above it", async () => {
+    await load(page, `<style>body{margin:0}
+      #menu{position:fixed;inset:0 auto auto 0;margin:0;width:400px;height:300px;background:#fff;border:0;padding:0}</style>
+      <nav id="behind" style="height:500px;padding-left:50px"><p style="margin:0">One</p><p style="margin:0">Two</p></nav>
+      <div id="menu" popover><p style="margin:0 0 0 20px">First item</p><p style="margin:0 0 0 20px">Second item</p></div>`);
+    const menu = page.locator("#menu");
+    await menu.evaluate((element) => {
+      if (element instanceof HTMLElement) element.showPopover();
+    });
+    const before = await menu.screenshot();
+
+    const [report] = await measure(page, { containers: "#behind" });
+    assert.ok(report?.lines.lead !== undefined);
+    assert.equal(await page.locator("[data-gridline]").count() > 0, true);
+    assert.equal(await page.locator('[data-gridline-layer="page"]').evaluate((layer) => layer.matches(":popover-open")),
+      false);
+    assert.deepEqual(await menu.screenshot(), before, "page guides should stay below the open menu");
+    assert.equal(await menu.evaluate((element) => element.matches(":popover-open")), true);
+
+    await measure(page, { containers: "#menu" });
+    assert.notDeepEqual(await menu.screenshot(), before, "menu guides should paint above the menu");
+  });
+
+  await t.test("cuts overlay guides where a higher overlay covers them", async () => {
+    await load(page, `<style>
+      dialog{margin:0;inset:0 auto auto 0;width:300px;height:200px;padding:0 0 0 40px;border:0}
+      #submenu{position:fixed;margin:0;inset:0 auto auto 0;width:120px;height:200px;background:#fff;border:0;padding:0}
+      </style>
+      <dialog id="settings" aria-label="Settings"><p style="margin:0">One</p><p style="margin:0">Two</p>
+        <div id="submenu" popover></div></dialog>`);
+    await page.evaluate(() => {
+      document.querySelector("dialog")?.showModal();
+      document.querySelector<HTMLElement>("#submenu")?.showPopover();
+    });
+    const submenu = page.locator("#submenu");
+    const before = await submenu.screenshot();
+    const [report] = await measure(page, { containers: "#settings" });
+    assert.equal(report?.lines.lead, 40);
+    assert.deepEqual(await submenu.screenshot(), before, "dialog guides should not cover the submenu above it");
+  });
+
+  await t.test("ignores the page's popover and backdrop styles on the guide layer", async () => {
+    await load(page, `<style>body{margin:0;background:#fff}
+      ::backdrop{background:rgba(0,0,0,.5)}
+      [popover]:popover-open{transform:scale(.9);translate:10px 10px;opacity:.2;transition:opacity 2s}
+      div{padding:9px;border:3px solid blue}</style>
+      <nav id="styled" style="width:300px;height:300px;padding-left:50px"><p style="margin:0">One</p></nav>`);
+    const corner = { x: 600, y: 450, width: 100, height: 100 };
+    const before = await page.screenshot({ clip: corner });
+    const [report] = await measure(page, { containers: "#styled" });
+    const marks = await page.locator("[data-gridline]").evaluateAll((elements) =>
+      elements.map((mark) => [mark.getBoundingClientRect().left, mark.getBoundingClientRect().top]));
+    assert.deepEqual(marks, [[(report?.x ?? 0) + (report?.lines.lead ?? 0), 0]]);
+    assert.equal(await page.locator("[data-gridline-layer]").evaluate((layer) => getComputedStyle(layer).opacity), "1");
+    assert.deepEqual(await page.screenshot({ clip: corner }), before, "the guide layer should not dim the page");
+  });
+
+  await t.test("places page guides behind a modal under transformed html and body", async () => {
+    await load(page, `<style>html{transform:translate(12px, 6px)}body{margin:0;transform:translateX(40px)}</style>
+      <nav id="under" style="width:300px;padding-left:50px"><p style="margin:0">One</p><p style="margin:0">Two</p></nav>
+      <dialog><p>Modal</p></dialog>`);
+    await page.evaluate(() => document.querySelector("dialog")?.showModal());
+    const [report] = await measure(page, { containers: "#under" });
+    const top = await page.locator("#under").evaluate((nav) => nav.getBoundingClientRect().top);
+    const guide = await page.locator("[data-gridline]").first().evaluate((mark) => {
+      const { left, top } = mark.getBoundingClientRect();
+      return [left, top];
+    });
+    assert.deepEqual(guide, [(report?.x ?? 0) + (report?.lines.lead ?? 0), top]);
+    assert.equal(await page.locator('[data-gridline-layer="page"]').evaluate((layer) => layer.matches(":popover-open")),
+      false);
+  });
+
+  await t.test("leaves the overlay's children unchanged while drawing", async () => {
+    await load(page, `<style>dialog{padding:0;width:300px} dialog > :last-child{margin-bottom:0}
+      dialog > p{margin:0 0 40px}</style>
+      <dialog id="compact" aria-label="Compact"><p>One</p><p>Two</p></dialog>`);
+    const dialog = page.locator("dialog");
+    await dialog.evaluate((element) => {
+      if (element instanceof HTMLDialogElement) element.showModal();
+    });
+    const height = await dialog.evaluate((element) => element.getBoundingClientRect().height);
+    await measure(page, { containers: "#compact" });
+    assert.equal(await dialog.evaluate((element) => element.getBoundingClientRect().height), height);
+    assert.equal(await dialog.locator("[data-gridline], [data-gridline-layer]").count(), 0);
+  });
+
+  await t.test("reports rows that run opposite to their container", async () => {
+    await load(page, `<nav id="mixed" style="width:300px">
+      <p style="margin:0;padding:0 12px">Home</p><p style="margin:0;padding:0 12px">Settings</p>
+      <p dir="rtl" style="margin:0;padding:0 12px">Arabic label</p></nav>`);
+    const result = await page.evaluate(() => window.__gridlinesAudit({ containers: "#mixed", draw: false }));
+    assert.deepEqual(result.diagnostics.map(({ source, selector }) => [source, selector]), [["CONTAINERS", "#mixed"]]);
+    assert.match(result.diagnostics[0]?.reason ?? "", /^1 rows run opposite to the container direction \(y\d+ Arabic label\)/);
+
+    await load(page, `<nav id="vertical" dir="rtl" style="writing-mode:vertical-rl;height:200px">
+      <p style="margin:0">One</p><p style="margin:0">Two</p></nav>`);
+    const vertical = await page.evaluate(() => window.__gridlinesAudit({ containers: "#vertical", draw: false }));
+    assert.deepEqual(vertical.diagnostics, []);
+    assert.equal(vertical.reports[0]?.direction, "ltr");
   });
 });
 
@@ -855,6 +957,9 @@ test("the headless audit rejects invalid input with exit code 2 before capturing
     [[page, output, "800"], { SPACING: '[{"selector":"main"}]' }, /Invalid Gridlines options: TypeError: Each spacing rule needs/],
     [["C:\\pages\\index.html", output, "800"], {}, /Pass a file URL instead of a Windows path/],
     [["not a url", output, "800"], {}, /Invalid URL: not a url/],
+    [[page, output, "abc"], { PW_DIR: join(folder, "missing") }, /Width must be an integer/],
+    [[page, output, "800"], { PW_DIR: join(folder, "missing") }, /Could not load Playwright from .*missing/],
+    [[page, output, "800"], { CHROMIUM_PATH: join(folder, "missing-chromium.exe") }, /Could not launch Chromium/],
   ];
 
   for (const [args, env, message] of cases) {
@@ -868,6 +973,51 @@ test("the headless audit rejects invalid input with exit code 2 before capturing
     assert.doesNotMatch(result.stderr, /\n\s+at /, "input errors should not print a stack trace");
     assert.equal(existsSync(output), false);
   }
+});
+
+test("the headless audit reports load and prep failures with exit code 3", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "gridlines-failure-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const audit = fileURLToPath(new URL("../nelcota-gridlines/scripts/audit.mts", import.meta.url));
+  const compare = fileURLToPath(new URL("../nelcota-gridlines/scripts/compare.mts", import.meta.url));
+  const env = { ...process.env, SETTLE_MS: "0", TAG: "", CONTAINERS: "", SPACING: "", ALIGNMENT: "" };
+
+  const missing = join(folder, "single");
+  const unreachable = spawnSync(process.execPath,
+    [audit, pathToFileURL(join(folder, "missing.html")).href, missing, "800"], { encoding: "utf8", timeout: 30_000, env });
+  assert.ifError(unreachable.error);
+  assert.equal(unreachable.status, 3, unreachable.stderr);
+  assert.match(unreachable.stderr, /^Could not load file:.*missing\.html: net::ERR_FILE_NOT_FOUND/);
+  assert.doesNotMatch(unreachable.stderr, /\n\s+at /);
+  assert.equal(existsSync(missing), false);
+
+  const html = join(folder, "page.html");
+  const plan = join(folder, "plan.json");
+  const prep = join(folder, "prep.mts");
+  writeFileSync(html, '<main id="main"><p>One</p><p>Two</p></main>');
+  writeFileSync(plan, JSON.stringify({ containers: "#main",
+    viewports: { desktop: { width: 1000 }, phone: { width: 390 } } }));
+  writeFileSync(prep, `export default async (page) => {
+    if (page.viewportSize().width < 500) throw new Error("menu button not found");
+  };\n`);
+  const output = join(folder, "plan");
+  const failed = spawnSync(process.execPath, [audit, pathToFileURL(html).href, output, "--plan", plan, "--prep", prep],
+    { encoding: "utf8", timeout: 30_000, env });
+  assert.ifError(failed.error);
+  assert.equal(failed.status, 3, failed.stderr);
+  assert.match(failed.stderr, /The prep module failed: menu button not found \(viewport "phone"\)/);
+  const manifest = JSON.parse(readFileSync(join(output, "gridlines.json"), "utf8"));
+  assert.deepEqual(manifest.error, { viewport: "phone", message: "The prep module failed: menu button not found" });
+  assert.deepEqual(manifest.viewports.map(({ name }: ViewportReport) => name), ["desktop"]);
+  assert.ok(existsSync(join(output, "page-html-desktop-1000x900.png")));
+
+  const result = spawnSync(process.execPath, [compare, join(output, "gridlines.json"), join(output, "gridlines.json")],
+    { encoding: "utf8", timeout: 30_000 });
+  assert.equal(result.status, 0, result.stderr);
+  const { failed: failures, missingInAfter } = JSON.parse(result.stdout);
+  assert.deepEqual(failures.map(({ run, viewport }: { run: string; viewport: string }) => [run, viewport]),
+    [["before", "phone"], ["after", "phone"]]);
+  assert.deepEqual(missingInAfter, []);
 });
 
 test("the documented gallery plan compares both viewports without diagnostics", (t) => {

@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import type { Browser, Locator, Page } from "playwright";
+import { resolveIgnoreWrites } from "./plan.mts";
 import type { FormPlan } from "./plan.mts";
 import type { Outcome } from "./scenario-outcomes.mts";
 import { captureActivations, interceptSubmissions } from "./submission.mts";
@@ -34,11 +35,11 @@ export type Scenario = {
 
 const validationChecks = new Set<Definition["check"]>(["empty-submit", "field-message"]);
 
-// Playwright fills text-like inputs, textareas, and contenteditable elements.
+// The runner fills and empties text-like inputs, textareas, and contenteditable elements.
 function unsupportedControl(element: Element): string | null {
   if (element instanceof HTMLInputElement) {
-    return ["checkbox", "radio", "file", "submit", "button", "reset", "image", "hidden"].includes(element.type)
-      ? `input[type=${element.type}]` : null;
+    return ["text", "search", "tel", "url", "email", "password", "number"].includes(element.type)
+      ? null : `input[type=${element.type}]`;
   }
   if (element instanceof HTMLTextAreaElement || (element instanceof HTMLElement && element.isContentEditable)) return null;
   return element.localName;
@@ -46,7 +47,7 @@ function unsupportedControl(element: Element): string | null {
 
 export function createScenarioRunner(browser: Browser, url: URL, plan: FormPlan, outDir: string) {
   const endpoint = new URL(plan.endpoint, url);
-  const ignoreWrites = plan.ignoreWrites.map((prefix) => new URL(prefix, url).href);
+  const ignoreWrites = resolveIgnoreWrites(plan, url);
 
   return async function runScenario(
     { definition, mock, verify, subsequentMock }: Scenario,
@@ -64,6 +65,8 @@ export function createScenarioRunner(browser: Browser, url: URL, plan: FormPlan,
       const capture = await captureActivations(page);
       page.setDefaultTimeout(plan.timeoutMs);
       await page.goto(url.href, { waitUntil: "load", timeout: 30_000 });
+      interception.arm();
+      const navigated = () => interception.navigations() > 0 || interception.pageNavigations() > 0;
 
       const form = page.locator(plan.form);
       const locate = async (locator: Locator, selector: string) => {
@@ -90,7 +93,7 @@ export function createScenarioRunner(browser: Browser, url: URL, plan: FormPlan,
             ? { status: "unmeasured", evidence: { reason: "unsupported-control", unsupported, ...interception.counts() } }
             : await verify({ page, form, submit: form.locator(plan.submit), probe: interception, capture });
       } catch (error) {
-        if (!interception.navigations() && (!(error instanceof Error) ||
+        if (!navigated() && (!(error instanceof Error) ||
             (error.name !== "TimeoutError" && !/strict mode violation|element is not an? |element is neither|not attached|execution context was destroyed/i
               .test(error.message)))) throw error;
         outcome = {
@@ -99,11 +102,15 @@ export function createScenarioRunner(browser: Browser, url: URL, plan: FormPlan,
         };
       }
       // Validation checks still fail on any write. Response checks need a page that stays loaded.
-      if (interception.navigations() && (outcome.status !== "failed" || !validationChecks.has(definition.check))) {
+      // A native submission is a write navigation. A redirect or GET form replaces the page that shows the response.
+      if (navigated() && (outcome.status !== "failed" || !validationChecks.has(definition.check))) {
+        const native = interception.navigations() > 0;
         outcome = {
           status: "unmeasured",
-          evidence: { reason: "native-submission-unsupported", navigations: interception.navigations(),
-            ...interception.counts() },
+          evidence: { reason: native ? "native-submission-unsupported" : "page-navigated",
+            ...(native ? { navigations: interception.navigations() }
+              : { pageNavigations: interception.pageNavigations() }),
+            observedStatus: outcome.status, ...interception.counts() },
         };
       }
       const result = { ...definition, ...outcome, passed: outcome.status === "passed" };

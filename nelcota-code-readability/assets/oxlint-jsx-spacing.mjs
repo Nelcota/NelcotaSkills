@@ -5,7 +5,13 @@ function tagName(node) {
   }
 }
 
+// Follows nested conditions, such as `a ? (b ? <X /> : null) : null` or `a && (b ? <X /> : null)`.
 function rendersJsx(node) {
+  if (node.type === "LogicalExpression") return rendersJsx(node.right);
+  if (node.type === "ConditionalExpression") {
+    return rendersJsx(node.consequent) || rendersJsx(node.alternate);
+  }
+
   return node.type === "JSXElement" || node.type === "JSXFragment";
 }
 
@@ -15,12 +21,10 @@ function childName(node) {
   if (node.type !== "JSXExpressionContainer") return;
 
   const expression = node.expression;
-  const logical = expression.type === "LogicalExpression" && rendersJsx(expression.right);
-  const ternary =
-    expression.type === "ConditionalExpression" &&
-    (rendersJsx(expression.consequent) || rendersJsx(expression.alternate));
+  const conditional =
+    expression.type === "LogicalExpression" || expression.type === "ConditionalExpression";
 
-  if (logical || ternary) return "$conditional";
+  if (conditional && rendersJsx(expression)) return "$conditional";
 }
 
 const jsxGroupSpacing = {

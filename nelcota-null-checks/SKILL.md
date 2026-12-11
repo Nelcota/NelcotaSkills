@@ -5,7 +5,7 @@ description: Implement or review JavaScript and TypeScript validation guards for
 
 # Nelcota Null Checks
 
-Read the field's types, schema, and callers to establish which values it accepts, what counts as missing or empty, and whether each bound includes equality. Reuse the project's validators and error handling. Keep changes to existing behavior tied to the requested rule.
+Read the field's types, schema, and callers to establish which values it accepts, what counts as missing or empty, and whether each bound includes equality. Reuse the project's validators and error handling. For schema validation of a whole payload at a runtime boundary, use `nelcota-modern-typescript`. Keep changes to existing behavior tied to the requested rule.
 
 ## Return early from validation guards
 
@@ -43,7 +43,7 @@ A finite or range check also rejects some numbers. If you extract one into a hel
 
 ## Optional quantity update
 
-In the [optional quantity example](examples/quantity-update.mts), `undefined` leaves the quantity unchanged and `null` clears it. A supplied quantity must be decimal text in the interval `(0, 100]`. Signed negative text is outside the interval, so the parser rejects it before converting any part. The upper bound is an integer, so the parser can compare the whole part first and reject a nonzero fraction when that part equals 100. It then converts the validated text to a `number` and rejects zero, including positive text that rounds to zero. If the caller needs the exact fractional digits after validation, keep the decimal representation. A field that allows `0` or `false` should preserve those values according to its own contract.
+In the [optional quantity example](examples/quantity-update.mts), `undefined` leaves the quantity unchanged and `null` clears it. A supplied quantity must be decimal text in the interval `(0, 100]`. The parser compares the exact text with both bounds before converting the full value. Signed negative text and text with only zero digits are outside the interval. After removing the sign and leading zeros, a whole part longer than three digits exceeds 100, so very long text is rejected as out of range without overflowing to infinity. The upper bound is an integer, so the parser can then compare the whole part and reject a nonzero fraction when that part equals 100. Finally it converts the validated text to a `number`. Positive text that converts to zero is inside the interval but cannot be represented, so it is rejected with a separate precision reason. If the caller needs the exact fractional digits after validation, keep the decimal representation. A field that allows `0` or `false` should preserve those values according to its own contract.
 
 | Input | Outcome |
 | --- | --- |
@@ -52,9 +52,8 @@ In the [optional quantity example](examples/quantity-update.mts), `undefined` le
 | `0`, `false` | Reject the type |
 | `""`, `" "` | Reject as blank |
 | `"12abc"`, `"Infinity"`, `"NaN"`, `"1e2"` | Reject the format |
-| `"9".repeat(400)` | Reject because conversion produces infinity |
-| `"-0.01"`, `"-" + "9".repeat(400)`, `"0"`, `"100.01"`, `"100.000000000000001"` | Reject because the value is outside the interval |
-| `"0." + "0".repeat(323) + "1"` | Reject because conversion gives zero |
+| `"-0.01"`, `"-" + "9".repeat(400)`, `"0"`, `"0.000"`, `"100.01"`, `"100.000000000000001"`, `"1000"`, `"9".repeat(400)` | Reject because the value is outside the interval |
+| `"0." + "0".repeat(323) + "1"` | Reject because the value is in range but converts to zero |
 | `"0.01"`, `"99.99"`, `" 100 "`, `"+0100.000"` | Set the parsed quantity |
 
 ## Verify the changed rule

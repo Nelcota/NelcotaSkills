@@ -19,7 +19,7 @@ The order handler exports a function and has no entry point of its own. For a gl
 
 ## Principles
 
-1. **Validate at runtime boundaries.** Validate HTTP, environment variables, files, queues, `JSON.parse`, and `localStorage` with a schema library such as Zod 4, Valibot, or ArkType. Derive the type from the schema. Treat external data as untrusted until validation succeeds.
+1. **Validate at runtime boundaries.** Validate HTTP, environment variables, files, queues, `JSON.parse`, and `localStorage` with a schema library such as Zod 4, Valibot, or ArkType. Derive the type from the schema. Treat external data as untrusted until validation succeeds. For the rules of one field, such as what counts as missing, whether `0` is valid, or inclusive bounds, use `nelcota-null-checks`.
 2. **Use erasable syntax for type stripping.** Enable `erasableSyntaxOnly: true` to catch constructs such as `enum`, namespaces with runtime values, parameter properties, and `import x = require()`. Check the target runtime's JavaScript syntax and APIs separately.
 3. **Use ESM.** Set `"type": "module"` and `verbatimModuleSyntax: true`. Use `import` and `export` for values and `import type` for types. Use CommonJS when required by a system you cannot change.
 4. **Infer locally and annotate boundaries.** Annotate parameters, return types of exported functions, and central data structures. Let the compiler infer the rest. Prefer `satisfies` when you need to check a shape while preserving narrower types.

@@ -19,17 +19,82 @@ export function createGuideRenderer(geometry: Pick<Geometry, "query" | "composed
   const topLayerSelectors = [":modal", ":popover-open"]
     .filter((selector) => CSS.supports(`selector(${selector})`))
     .join(", ");
-  const guideLayers = new Map<HTMLElement, HTMLDivElement>();
-  // Page guides stay below an open modal and its backdrop.
-  const modalOpen = topLayerSelectors.includes(":modal") && geometry.query(":modal").length > 0;
+  // Content already in the top layer, such as a modal or an open menu.
+  const topLayer = topLayerSelectors ? geometry.query(topLayerSelectors) : [];
+  const root = document.documentElement;
 
-  function createSurface(overlay: HTMLElement): HTMLDivElement {
-    // A fixed top-layer popover uses viewport coordinates even inside a transformed modal or body.
-    const surface = document.createElement("div");
-    surface.dataset.gridlineLayer = "";
-    surface.setAttribute("popover", "manual");
-    surface.setAttribute("aria-hidden", "true");
-    Object.assign(surface.style, {
+  type Layer = { element: HTMLElement; left: number; top: number; scaleX: number; scaleY: number };
+  // The page layer uses the key null. Each overlay in the top layer gets its own layer.
+  const layers = new Map<Element | null, Layer | null>();
+
+  function important(element: HTMLElement, styles: Record<string, string>): void {
+    for (const [property, value] of Object.entries(styles)) {
+      element.style.setProperty(property, value, "important");
+    }
+  }
+
+  function hideBackdrops(): void {
+    const marker = "[data-gridline-layer]::backdrop";
+    const sheets = document.adoptedStyleSheets;
+    if (sheets.some((sheet) => [...sheet.cssRules].some(({ cssText }) => cssText.startsWith(marker)))) return;
+
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(`${marker} { display: none !important; background: none !important; backdrop-filter: none !important; }`);
+    document.adoptedStyleSheets = [...sheets, sheet];
+  }
+
+  function contains(ancestor: Element, element: Element | null): boolean {
+    for (let node = element; node; node = geometry.composedParent(node)) {
+      if (node === ancestor) return true;
+    }
+    return false;
+  }
+
+  // Hit-tests the overlap of two top-layer elements to see which one paints above.
+  function paintsAbove(other: Element, host: Element): boolean {
+    const a = other.getBoundingClientRect();
+    const b = host.getBoundingClientRect();
+    const left = Math.max(a.left, b.left);
+    const right = Math.min(a.right, b.right);
+    const top = Math.max(a.top, b.top);
+    const bottom = Math.min(a.bottom, b.bottom);
+    if (right <= left || bottom <= top) return false;
+
+    // Check the nested element first, because its content is also inside the outer one.
+    const order = contains(other, host) ? [host, other] : [other, host];
+    for (const element of document.elementsFromPoint((left + right) / 2, (top + bottom) / 2)) {
+      const owner = order.find((candidate) => contains(candidate, element));
+      if (owner) return owner === other;
+    }
+    return false;
+  }
+
+  // Overlay guides skip the parts of the viewport covered by top-layer content above their overlay.
+  function clipPath(host: Element): string {
+    const covers = topLayer.filter((other) => other !== host && paintsAbove(other, host));
+    if (!covers.length) return "none";
+
+    const holes = covers.map((other) => {
+      const { left, top, right, bottom } = other.getBoundingClientRect();
+      return `M${left} ${top}H${right}V${bottom}H${left}Z`;
+    });
+    return `path(evenodd, "M-100000 -100000H100000V100000H-100000Z${holes.join("")}")`;
+  }
+
+  function createLayer(host: Element | null): Layer | null {
+    if (!(root instanceof HTMLElement)) return null;
+
+    const element = document.createElement("div");
+    // Page guides stay below content already in the top layer. Overlay guides go above their overlay.
+    const promote = typeof element.showPopover === "function" && (host !== null || !topLayer.length);
+    element.dataset.gridlineLayer = host ? "overlay" : "page";
+    element.setAttribute("aria-hidden", "true");
+    if (promote) element.setAttribute("popover", "manual");
+
+    // The page's own rules for [popover], :popover-open or div must not move, fade or hide the guides.
+    important(element, {
+      all: "initial",
+      display: "block",
       position: "fixed",
       inset: "0",
       width: "auto",
@@ -39,45 +104,73 @@ export function createGuideRenderer(geometry: Pick<Geometry, "query" | "composed
       border: "0",
       background: "transparent",
       overflow: "visible",
-      pointerEvents: "none",
+      "pointer-events": "none",
+      "z-index": "2147483647",
+      transform: "none",
+      translate: "none",
+      scale: "none",
+      rotate: "none",
+      opacity: "1",
+      filter: "none",
+      transition: "none",
+      animation: "none",
+      visibility: "visible",
+      "clip-path": host ? clipPath(host) : "none",
     });
 
-    overlay.appendChild(surface);
-    guideLayers.set(overlay, surface);
+    // Attaching to the root element leaves the children of body, dialogs and popovers unchanged.
+    root.appendChild(element);
+    if (promote) {
+      hideBackdrops();
+      element.showPopover();
+    }
 
-    return surface;
+    // Outside the top layer, a transformed root element moves fixed descendants. Compensate for
+    // its translation and scale.
+    const rect = element.getBoundingClientRect();
+    return {
+      element,
+      left: rect.left,
+      top: rect.top,
+      scaleX: element.offsetWidth ? rect.width / element.offsetWidth : 1,
+      scaleY: element.offsetHeight ? rect.height / element.offsetHeight : 1,
+    };
   }
 
-  function guideLayer(container: Element): HTMLElement | null {
+  function layerFor(container: Element): Layer | null {
     let overlay: Element | null = container;
     while (overlay && (!topLayerSelectors || !overlay.matches(topLayerSelectors))) {
       overlay = geometry.composedParent(overlay);
     }
 
-    const page = !(overlay instanceof HTMLElement);
-    const host = overlay instanceof HTMLElement ? overlay : document.body ?? document.documentElement;
-    if (!(host instanceof HTMLElement)) return null;
-    if (typeof host.showPopover !== "function" || (page && modalOpen)) return host;
-
-    return guideLayers.get(host) ?? createSurface(host);
+    if (!layers.has(overlay)) layers.set(overlay, createLayer(overlay));
+    return layers.get(overlay) ?? null;
   }
 
-  function drawGuide(container: Element, style: Partial<CSSStyleDeclaration>): void {
-    const layer = guideLayer(container);
+  type Box = { x: number; y: number; width: number; height: number };
+
+  function drawGuide(container: Element, { x, y, width, height }: Box, border: Record<string, string>): void {
+    const layer = layerFor(container);
 
     if (!layer) return;
 
     const mark = document.createElement("div");
     mark.dataset.gridline = "";
     mark.setAttribute("aria-hidden", "true");
-    Object.assign(mark.style, {
-      position: "fixed",
-      zIndex: 2147483646,
-      pointerEvents: "none",
-      ...style,
+    important(mark, {
+      all: "initial",
+      display: "block",
+      position: "absolute",
+      "box-sizing": "content-box",
+      "pointer-events": "none",
+      left: `${(x - layer.left) / layer.scaleX}px`,
+      top: `${(y - layer.top) / layer.scaleY}px`,
+      width: `${width / layer.scaleX}px`,
+      height: `${height / layer.scaleY}px`,
+      ...border,
     });
 
-    layer.appendChild(mark);
+    layer.element.appendChild(mark);
   }
 
   function drawSpacing(container: Element, measurements: MeasuredGap[]): void {
@@ -90,21 +183,13 @@ export function createGuideRenderer(geometry: Pick<Geometry, "query" | "composed
       const length = Math.max(2, Math.abs(px));
 
       if (physicalAxis === "y") {
-        drawGuide(container, {
-          top: `${start}px`,
-          left: `${crossPosition}px`,
-          height: `${length}px`,
-          borderLeft: "2px dashed #d946ef",
-        });
+        drawGuide(container, { x: crossPosition, y: start, width: 0, height: length },
+          { "border-left": "2px dashed #d946ef" });
         continue;
       }
 
-      drawGuide(container, {
-        left: `${start}px`,
-        top: `${crossPosition}px`,
-        width: `${length}px`,
-        borderTop: "2px dashed #d946ef",
-      });
+      drawGuide(container, { x: start, y: crossPosition, width: length, height: 0 },
+        { "border-top": "2px dashed #d946ef" });
     }
   }
 
@@ -114,13 +199,8 @@ export function createGuideRenderer(geometry: Pick<Geometry, "query" | "composed
     const fromEnd = (offset: number) => rtl ? bounds.left + offset : bounds.right - offset;
 
     function verticalGuide(x: number, color: string): void {
-      drawGuide(container, {
-        left: `${x}px`,
-        top: `${bounds.top}px`,
-        height: `${bounds.height}px`,
-        width: "0",
-        borderLeft: `1px dashed ${color}`,
-      });
+      drawGuide(container, { x, y: bounds.top, width: 0, height: bounds.height },
+        { "border-left": `1px dashed ${color}` });
     }
 
     if (lines.lead !== undefined) verticalGuide(fromStart(lines.lead), "rgba(255,90,90,0.95)");
@@ -142,17 +222,13 @@ export function createGuideRenderer(geometry: Pick<Geometry, "query" | "composed
   function drawReference(container: Element, bounds: DOMRect, { axis, referencePoint }: ReferenceMeasurement): void {
     if (!referencePoint) return;
     const color = "#2dd4bf";
-    drawGuide(container, axis === "x" ? {
-      left: `${referencePoint.x}px`,
-      top: `${bounds.top}px`,
-      height: `${bounds.height}px`,
-      borderLeft: `2px dashed ${color}`,
-    } : {
-      left: `${bounds.left}px`,
-      top: `${referencePoint.y}px`,
-      width: `${bounds.width}px`,
-      borderTop: `2px dashed ${color}`,
-    });
+    if (axis === "x") {
+      drawGuide(container, { x: referencePoint.x, y: bounds.top, width: 0, height: bounds.height },
+        { "border-left": `2px dashed ${color}` });
+      return;
+    }
+    drawGuide(container, { x: bounds.left, y: referencePoint.y, width: bounds.width, height: 0 },
+      { "border-top": `2px dashed ${color}` });
   }
 
   return function renderGuides(targets: readonly GuideTarget[]): void {
@@ -160,10 +236,6 @@ export function createGuideRenderer(geometry: Pick<Geometry, "query" | "composed
       if (gaps) drawSpacing(container, gaps);
       drawAlignment(container, bounds, direction, lines);
       for (const reference of references) drawReference(container, bounds, reference);
-    }
-
-    for (const layer of guideLayers.values()) {
-      layer.showPopover();
     }
   };
 }

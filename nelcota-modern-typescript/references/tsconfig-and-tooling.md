@@ -208,7 +208,7 @@ const diagnostics = program.getSemanticDiagnostics();
 
 ### Removed in TS 7 (the build fails)
 
-TS 7.0 reports an error and does not check the project while any of these remain.
+TS 7.0 reports an error and exits with a failure while any of these remain. For TS5102 and TS5108, it also skips checking the project, so type errors stay hidden until you remove the option. For TS5023 and TS6046, it still reports type errors.
 
 | Option | TS 7.0 error |
 |---|---|
@@ -217,6 +217,8 @@ TS 7.0 reports an error and does not check the project while any of these remain
 | `target: "es5"` | TS5108, option value removed |
 | `target: "es3"` | TS6046, invalid `target` value |
 | `module: "amd"`, `"umd"`, or `"system"` | TS5108, option value removed |
+| `module: "none"` | TS6046, invalid `module` value |
+| `alwaysStrict: false` | TS5108, option value removed |
 | `esModuleInterop: false`, `allowSyntheticDefaultImports: false` | TS5108, option value removed |
 | `importsNotUsedAsValues`, `preserveValueImports` | TS5023, unknown option; use `verbatimModuleSyntax` |
 | `suppressImplicitAnyIndexErrors`, `keyofStringsOnly`, `noStrictGenericChecks` | TS5023, unknown option |

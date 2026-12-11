@@ -39,6 +39,9 @@ export type Direction = "ltr" | "rtl";
 
 export type Alignment = { direction: Direction; lines: AlignmentLines; outliers: Outlier[]; rows: AlignmentRow[] };
 
+// Rows whose items all run in the other direction, such as a dir="rtl" row in an LTR container.
+export type OppositeRows = { y: number; item: string }[];
+
 export function createAlignment(tolerance: number) {
   function centreY({ top, bottom }: DOMRect): number {
     return (top + bottom) / 2;
@@ -228,7 +231,7 @@ export function createAlignment(tolerance: number) {
     container: { key: string; name: string },
     ambiguous: Set<string>,
     direction: Direction = "ltr",
-  ): Alignment & { measurements: Measurement[] } {
+  ): Alignment & { measurements: Measurement[]; opposite: OppositeRows } {
     // RTL rows are mirrored so leading, icon and label offsets count from the inline start.
     const rtl = direction === "rtl";
     const flip = (x: number) => rtl ? bounds.left + bounds.right - x : x;
@@ -269,6 +272,9 @@ export function createAlignment(tolerance: number) {
     const checks = measuredRows.flatMap((row) =>
       checkRow(row, guides, reachesTrailing, bounds, container, ambiguous, flip));
     const outliers = checks.filter(({ measurement }) => measurement.miss).map(({ outlier }) => outlier);
-    return { direction, lines, outliers, rows, measurements: checks.map(({ measurement }) => measurement) };
+    const opposite = measuredRows.filter(({ source }) =>
+      source.items.every(({ element }) => getComputedStyle(element).direction !== direction))
+      .map(({ values }) => ({ y: values.y, item: values.lt }));
+    return { direction, lines, outliers, rows, measurements: checks.map(({ measurement }) => measurement), opposite };
   };
 }

@@ -25,7 +25,6 @@ Use this table during reviews and refactors. Fix issues in scope and list the re
 | `if (!map.has(k)) map.set(k, v); map.get(k)!` | `map.getOrInsertComputed(k, () => v)` (`lib: esnext` on TS 7.0, `es2026` on TS 7.1+) | Handles the operation without a non-null assertion |
 | `[...a, ...b]` just to iterate | `Iterator.concat(a, b)` (TS 7.1+ with `lib: es2026`; TS 7.0 has no type for it) | Iterates lazily without an intermediate array |
 | Custom hex or Base64 helpers or `Buffer` | `Uint8Array.prototype.toHex/toBase64`, `Uint8Array.fromHex/fromBase64` (`lib: esnext` on TS 7.0, `es2026` on TS 7.1+) | Native byte array APIs |
-| `Promise.all([a, b])` and positional destructuring | `Promise.allKeyed({ a, b })` (esnext, check runtime support) | Names the results |
 
 ## Modules and configuration
 
@@ -38,7 +37,7 @@ Use this table during reviews and refactors. Fix issues in scope and list the re
 | `baseUrl` and `paths` for aliases | For direct Node execution, use package.json `"imports": { "#internal/*": "./src/*" }`. For libraries, use relative imports or map emitted specifiers to compiled output. |
 | `moduleResolution: "node"` | `nodenext` for Node, or `bundler` with `module: preserve` for frontend bundlers |
 | `importsNotUsedAsValues` or relying solely on `isolatedModules` | `verbatimModuleSyntax: true` |
-| `target: "es5"` + `downlevelIteration` | `target: "es2026"` (TS 7.1+) |
+| `target: "es5"` + `downlevelIteration` | `target: "es2025"` (TS 7.0) or `"es2026"` (TS 7.1+) |
 | An `index.ts` barrel in every directory | Direct imports, with barrels for public library APIs when needed |
 | `export default` everywhere | Named exports |
 

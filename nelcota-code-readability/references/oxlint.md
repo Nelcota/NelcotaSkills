@@ -1,6 +1,6 @@
 # Enforce readability with Oxlint
 
-The configuration and plugin below were verified with Oxlint 1.97.0, Oxfmt 0.82.0, and `@stylistic/eslint-plugin` 6.1.0. `tests/code-readability.test.mts` covers the plugin rule. Use the target project's Oxlint version and merge the example into its existing configuration. Check its local plugins and effective overrides first. Reuse rules already providing the requested behavior. Preserve existing plugins, overrides, and lint scripts, including type-aware checks. Scope rules to the JSX or TypeScript files that use the convention. Apply the formatter first when checking candidate boundaries.
+The configuration and plugin below were verified with Oxlint 1.97.0, Oxfmt 0.82.0, and `@stylistic/eslint-plugin` 6.1.0. `tests/code-readability.test.mts` covers the plugin rule with a hand-built AST. It also runs the rule through Oxlint on a fixture when `oxlint` is installed or `OXLINT_BIN` points to its `bin/oxlint` script, and skips that test otherwise. Use the target project's Oxlint version and merge the example into its existing configuration. Check its local plugins and effective overrides first. Reuse rules already providing the requested behavior. Preserve existing plugins, overrides, and lint scripts, including type-aware checks. Scope rules to the JSX or TypeScript files that use the convention. Apply the formatter first when checking candidate boundaries.
 
 ## JSX sibling groups
 
@@ -21,7 +21,7 @@ Copy [the local plugin](../assets/oxlint-jsx-spacing.mjs) to `lint/oxlint-jsx-sp
 }
 ```
 
-Each key names a parent element by its exact tag name, including member names such as `form.Field`. Fragments cannot be parents. Its array lists direct children that start a new group after another element, fragment, or conditional JSX child. Use `$fragment` for `<>…</>`. Use `$conditional` for `&&`, `||`, or `??` expressions whose right side is JSX, and for ternaries with a JSX branch. Configure it only in parents where those expressions represent separate groups. Headings, descriptions, labels, and inputs can stay together by leaving them out of the arrays.
+Each key names a parent element by its exact tag name, including member names such as `form.Field`. Fragments cannot be parents. Its array lists direct children that start a new group after another element, fragment, or conditional JSX child. Use `$fragment` for `<>…</>`. Use `$conditional` for `&&`, `||`, or `??` expressions whose right side renders JSX, and for ternaries with a branch that renders JSX. Nested conditions count, such as `a ? (b ? <X /> : null) : null`. Configure it only in parents where those expressions represent separate groups. Headings, descriptions, labels, and inputs can stay together by leaving them out of the arrays.
 
 The rule fixes a single line break between configured siblings by inserting a blank line. It skips the first child, same-line siblings, and boundaries with comments, prose, or other expressions such as `map` calls. The configuration leaves container edges and render callbacks to Oxfmt.
 

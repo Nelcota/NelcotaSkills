@@ -278,7 +278,7 @@ JSON.parse(text, (key, value, { source }) => (key === "id" && source ? BigInt(so
 JSON.rawJSON("12345678901234567890");        // Serialize a large number without quotes.
 ```
 
-Proposals typed in `lib: ["esnext"]` require runtime support or a polyfill.
+The following proposals have no types in TS 7.0, even with `lib: ["esnext"]`, and Node 26 does not implement them. Use them only after the project's compiler types them and the target runtime supports them, or with a polyfill and your own declarations.
 
 ```ts
 const { user, orders } = await Promise.allKeyed({ user: getUser(id), orders: getOrders(id) });

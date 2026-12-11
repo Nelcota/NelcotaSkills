@@ -25,8 +25,11 @@ type QueueProgress = {
   limitReached: boolean;
 };
 
+type SkippedScreen = { url: string; origins: ScreenOrigin[] };
+
 export type DiscoveryReport = QueueProgress & {
   warnings: string[];
+  skipped?: SkippedScreen[];
   source?: SourceDiscovery & {
     unresolved: string[];
     ambiguous?: RouteCoverage["ambiguous"];
@@ -39,6 +42,7 @@ export function buildDiscoveryReport(
   runtimeLimited: boolean,
   basePath: string,
   routes?: RouteCoverage,
+  skipped: SkippedScreen[] = [],
 ): DiscoveryReport {
   const warnings = [...progress.warnings];
   if (runtimeLimited) {
@@ -53,7 +57,12 @@ export function buildDiscoveryReport(
       ambiguous: routes.ambiguous.map(({ path, patterns }) => ({ path: basePath + path, patterns: [...patterns] })),
     }),
   };
-  return { ...queue, warnings, ...(source && { source }) };
+  return {
+    ...queue,
+    warnings,
+    ...(skipped.length > 0 && { skipped: skipped.map(({ url, origins }) => ({ url, origins: [...origins] })) }),
+    ...(source && { source }),
+  };
 }
 
 export function meetsCaptureExpectation({ file, expectedUrl, expectedHttpStatus }: Shot): boolean {
@@ -84,9 +93,14 @@ export function buildCoverage(
   const missing = shots.filter((shot) => !meetsCaptureExpectation(shot)).length;
   const limitReached = discovery?.limitReached ?? false;
   const warnings = discovery?.warnings ?? [];
+  const skipped = discovery?.skipped ?? [];
+  // A project route skipped as a session or destructive action was never captured.
+  const skippedRoutes = skipped.filter(({ origins }) =>
+    origins.some((origin) => origin === "source" || origin === "build")).length;
 
   return {
-    complete: missing === 0 && unresolved.length === 0 && !ambiguous.length && !limitReached && !warnings.length,
+    complete: missing === 0 && unresolved.length === 0 && !ambiguous.length && !limitReached && !warnings.length &&
+      skippedRoutes === 0,
     requested: screens.length,
     captured: screens.length - missing,
     missing,
@@ -94,6 +108,7 @@ export function buildCoverage(
     ...(ambiguous.length > 0 && { ambiguous }),
     limitReached,
     warnings,
+    ...(skipped.length > 0 && { skipped }),
     screens,
   };
 }

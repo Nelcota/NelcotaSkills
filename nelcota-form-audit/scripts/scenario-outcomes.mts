@@ -11,7 +11,7 @@ type RequestCounts = {
 type Traffic = {
   beforeActivation: { posts: number };
   afterActivation: { blockedWrites: number };
-  unattributed: { posts: number };
+  unattributed: { posts: number; blockedWrites: number };
 };
 
 type ResponseFeedback = {
@@ -33,6 +33,7 @@ type FieldFeedback = {
   controlMatches?: number;
   messageMatches?: number;
   visibility?: "manual-review";
+  invalidStateUnavailable?: boolean;
 };
 
 export const inspectableSubmit = (attempt: SubmitAttempt) => attempt === "clicked" || attempt === "disabled";
@@ -47,7 +48,8 @@ export function validationStatus(
 ): Status {
   if (writes) return "failed";
   if (!inspectableSubmit(submitAttempt) ||
-    items.some(({ controlMatches, messageMatches }) => controlMatches !== undefined || messageMatches !== undefined)) {
+    items.some(({ controlMatches, messageMatches, invalidStateUnavailable }) =>
+      controlMatches !== undefined || messageMatches !== undefined || invalidStateUnavailable)) {
     return "unmeasured";
   }
   if (items.some(({ visibility }) => visibility === "manual-review")) return "manual-review";
@@ -62,7 +64,9 @@ function initialSubmissionIssue(
   if (requests.posts > 1 || traffic.afterActivation.blockedWrites > 0 || traffic.beforeActivation.posts > 0) {
     return "failed";
   }
-  if (submitAttempt !== "clicked" || time === null || traffic.unattributed.posts || missingSecondAttempt ||
+  // A write without a browser start time cannot be placed before or after the activation.
+  if (submitAttempt !== "clicked" || time === null || traffic.unattributed.posts ||
+    traffic.unattributed.blockedWrites || missingSecondAttempt ||
     response?.messageMatches || response?.delivered === false) return "unmeasured";
   if (response?.visibility === "manual-review") return "manual-review";
 }
@@ -78,7 +82,7 @@ export function preservationStatus(observation: SubmissionObservation, fieldsPre
 export function retryStatus(observation: SubmissionObservation, previousPosts: number): Status {
   const { submitAttempt, time, requests, traffic, response } = observation;
   if (response?.messageMatches || response?.delivered === false ||
-    (time !== null && traffic.unattributed.posts) ||
+    (time !== null && (traffic.unattributed.posts || traffic.unattributed.blockedWrites)) ||
     (submitAttempt === "clicked" && time === null) ||
     ["missing", "ambiguous", "unreachable"].includes(submitAttempt)) return "unmeasured";
   if (response?.visibility === "manual-review") return "manual-review";

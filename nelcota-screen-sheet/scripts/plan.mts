@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import type { BrowserContextOptions } from "playwright";
 
@@ -50,16 +51,24 @@ const DEFAULT_VIEWPORTS: Record<string, Size> = {
   desktop: [1440, 900],
 };
 
-// Keeps letters and digits from every script. Labels without any, such as emoji, use their code points.
+const maxSlugLength = 80;
+
+// Keeps letters, marks and digits from every script and drops accents from Latin letters.
+// Labels without any, such as emoji, use their code points. Long slugs end in a hash of the label.
 export function screenSlug(text: string): string {
-  const slug = text
+  const characters = [...text
     .toLowerCase()
     .normalize("NFKD")
-    .replace(/\p{M}+/gu, "")
-    .replace(/[^\p{L}\p{N}]+/gu, "-")
-    .replace(/^-|-$/g, "");
-  if (slug || !text.trim()) return slug;
-  return [...text.trim()].map((character) => character.codePointAt(0)?.toString(16)).join("-");
+    .replace(/(\p{Script=Latin})\p{M}+/gu, "$1")
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
+    .replace(/^-|-$/g, "")
+    .normalize("NFC")];
+  const slug = characters.length || !text.trim()
+    ? characters
+    : [...[...text.trim()].map((character) => character.codePointAt(0)?.toString(16)).join("-")];
+  if (slug.length <= maxSlugLength) return slug.join("");
+  const hash = createHash("sha256").update(text).digest("hex").slice(0, 8);
+  return `${slug.slice(0, maxSlugLength).join("").replace(/-$/, "")}-${hash}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -142,18 +151,17 @@ function parseScreen(screen: unknown, index: number): Screen {
   return { label, path, click, waitFor: parseCondition(waitFor, index), fullPage, expectStatus, expectPath };
 }
 
+// Labels name rows exactly. Labels that share a slug get numbered screenshot files.
 function parseScreens(values: unknown[]): Screen[] {
   const screens = values.map(parseScreen);
-  const usedSlugs = new Set<string>();
+  const usedLabels = new Set<string>();
 
   for (const { label } of screens) {
-    const slug = screenSlug(label);
-
-    if (usedSlugs.has(slug)) {
+    if (usedLabels.has(label)) {
       throw new Error(`Two screens share the label "${label}"`);
     }
 
-    usedSlugs.add(slug);
+    usedLabels.add(label);
   }
 
   return screens;

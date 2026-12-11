@@ -578,7 +578,12 @@ test("discovers routes across viewports and sitemap indexes alongside an explici
     { timeout: 60_000 },
   );
   const report = parseReport(result.stdout);
-  assert.deepEqual(report.discovery, { added: 6, limitReached: false, warnings: [] });
+  assert.deepEqual(report.discovery, {
+    added: 6,
+    limitReached: false,
+    warnings: [],
+    skipped: [{ url: `${origin}/sign-out`, origins: ["link"] }],
+  });
   assert.deepEqual(
     [...new Set(report.shots.map(({ url }) => url.slice(origin.length)))].sort(),
     ["/", "/#/settings", "/deep", "/linked", "/phone-only", "/private", "/sitemap-only"].sort(),
@@ -1172,17 +1177,79 @@ test("follows sitemap redirects and treats a protected or missing root sitemap a
   }
 });
 
-test("skips session and destructive links in paths, hash routes and query values", () => {
+test("skips session and destructive links in paths, hash routes and action parameters", () => {
   const base = new URL("https://app.example/");
   const skipped = [
     "/logout", "/logout.php", "/auth/logoff", "/users/sign_out", "/signoff", "/wp-login.php?action=logout",
     "/session/destroy", "/account/delete", "/newsletter/unsubscribe", "/account/deactivate", "/#/logout",
+    "/user/deleteAccount", "/logoutAll", "/Account/LogOff", "/items/delete-item", "/api/users/1?_method=DELETE",
+    "/#/settings?action=logout",
   ];
   for (const path of skipped) assert.equal(screenUrl(path, base), undefined, path);
 
-  for (const path of ["/settings", "/deleted-items", "/catalog?sort=price", "/#/settings"]) {
-    assert.ok(screenUrl(path, base), path);
-  }
+  const kept = [
+    "/settings", "/deleted-items", "/catalog?sort=price", "/#/settings", "/blog/how-to-delete-files",
+    "/search?q=delete", "/docs/api-reference/when-to-destroy-a-session", "/login?next=/logout", "/sign-in",
+  ];
+  for (const path of kept) assert.ok(screenUrl(path, base), path);
+});
+
+test("reports skipped project routes and leaves their coverage incomplete", async (t) => {
+  const project = writeProject(t, "next", [
+    "app/page.tsx", "app/blog/how-to-delete-files/page.tsx", "app/account/delete/page.tsx",
+  ]);
+  const { code, report, coverage } = await runHttpFixture(t, (request, response) => {
+    if (request.url === "/sitemap.xml") {
+      response.writeHead(404).end();
+      return;
+    }
+    response.writeHead(200, { "Content-Type": "text/html" }).end('<a href="/account/delete">Delete</a>');
+  }, "/", {}, "--project-root", project, "--require-coverage");
+
+  assert.equal(code, 1);
+  assert.deepEqual(report.shots.map(({ url }) => new URL(url).pathname).sort(), ["/", "/blog/how-to-delete-files"]);
+  assert.equal(report.discovery?.skipped?.length, 1);
+  assert.match(report.discovery?.skipped?.[0]?.url ?? "", /\/account\/delete$/);
+  assert.deepEqual(report.discovery?.skipped?.[0]?.origins, ["source", "link"]);
+  assert.equal(coverage.complete, false);
+  assert.deepEqual(coverage.skipped, report.discovery?.skipped);
+});
+
+test("reports a capture redirected to sign-out and labels discovered paths decoded", async (t) => {
+  const { code, report } = await runHttpFixture(t, (request, response) => {
+    if (request.url === "/sitemap.xml") {
+      response.writeHead(404).end();
+    } else if (request.url === "/go") {
+      response.writeHead(302, { Location: "/logout" }).end();
+    } else {
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" })
+        .end('<a href="/go">Go</a><a href="/caf%C3%A9">Café</a>');
+    }
+  }, "/", {});
+
+  assert.equal(code, 1);
+  const redirected = report.shots.find(({ url }) => new URL(url).pathname === "/go");
+  assert.match(redirected?.issues[0] ?? "", /^Reached a sign-out or destructive URL: .*\/logout/);
+  assert.ok(report.shots.some(({ screen }) => screen === "Route /café"));
+});
+
+test("applies the plan's navigation timeout to sitemap and route index requests", async (t) => {
+  const project = writeProject(t, "next", ["app/page.tsx", "app/products/[slug]/page.tsx"]);
+  const slowly = (response: Parameters<RequestListener>[1], type: string, body: string) =>
+    setTimeout(() => response.writeHead(200, { "Content-Type": type }).end(body), 5_500);
+  const { code, report } = await runHttpFixture(t, (request, response) => {
+    if (request.url === "/sitemap.xml") {
+      slowly(response, "application/xml", "<urlset><url><loc>/from-sitemap</loc></url></urlset>");
+    } else if (request.url === "/.well-known/screen-sheet.json") {
+      slowly(response, "application/json", JSON.stringify({ urls: ["/products/mug"] }));
+    } else {
+      response.writeHead(200, { "Content-Type": "text/html" }).end("<p>Page</p>");
+    }
+  }, "/", { navigationTimeout: 10_000 }, "--project-root", project);
+
+  assert.deepEqual(report.discovery?.warnings, []);
+  assert.equal(code, 0);
+  assert.deepEqual(report.shots.map(({ url }) => new URL(url).pathname).sort(), ["/", "/from-sitemap", "/products/mug"]);
 });
 
 test("applies the plan's navigation timeout to each page load", async (t) => {
@@ -1201,6 +1268,30 @@ test("applies the plan's navigation timeout to each page load", async (t) => {
   const long = await runHttpFixture(t, slow, "/", { screens, navigationTimeout: 5_000 });
   assert.equal(long.code, 0);
   assert.equal(long.report.shots[0]?.status, "ok");
+});
+
+test("opens a file directory link at its index.html and drops directories without one", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "nelcota-sheet-file-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  mkdirSync(join(folder, "guide"));
+  mkdirSync(join(folder, "assets"));
+  const page = (body: string) => `<!doctype html><meta name="viewport" content="width=device-width">${body}`;
+  writeFileSync(join(folder, "index.html"), page('<a href="./">Home</a><a href="guide/">Guide</a><a href="assets/">Assets</a>'));
+  writeFileSync(join(folder, "guide", "index.html"), page('<a href="../index.html">Home</a>'));
+  const plan = join(folder, "plan.json");
+  writeFileSync(plan, JSON.stringify({ viewports: { desktop: [800, 600] } }));
+  const result = spawnSync(
+    process.execPath,
+    [script, pathToFileURL(`${folder}/`).href, plan, join(folder, "out")],
+    { encoding: "utf8", timeout: 60_000 },
+  );
+
+  assert.equal(result.status, 0, result.stderr);
+  const { shots } = parseReport(result.stdout);
+  assert.deepEqual(shots.map(({ screen, status }) => [screen, status]), [
+    ["Route /index.html", "ok"],
+    ["Route /guide/index.html", "ok"],
+  ]);
 });
 
 test("starts file discovery at a directory's index.html", (t) => {
@@ -1234,5 +1325,27 @@ test("gives labels in any script their own slug", () => {
   assert.equal(screenSlug("設定"), "設定");
   assert.notEqual(screenSlug("🚀"), screenSlug("🎉"));
   assert.ok(screenSlug("🚀"));
+  for (const [first, second] of [["ดี", "ดู"], ["कि", "का"], ["カード", "ガード"]] as const) {
+    assert.notEqual(screenSlug(first), screenSlug(second), `${first} ${second}`);
+  }
   assert.doesNotThrow(() => parsePlan({ screens: [{ label: "設定", path: "/a" }, { label: "ホーム", path: "/b" }] }));
+  assert.doesNotThrow(() => parsePlan({ screens: [{ label: "Café", path: "/a" }, { label: "Cafe", path: "/b" }] }));
+});
+
+test("shortens long slugs with a hash that keeps them distinct", () => {
+  const first = screenSlug(`Route /search?q=${"a".repeat(250)}`);
+  const second = screenSlug(`Route /search?q=${"a".repeat(249)}b`);
+  assert.ok(first.length <= 89, first);
+  assert.match(first, /^route-search-q-a+-[\da-f]{8}$/);
+  assert.notEqual(first, second);
+});
+
+test("gives labels that share a slug their own screenshot files", (t) => {
+  const { code, stdout } = runSheet(t, {
+    screens: [{ label: "Café", path: "index.html" }, { label: "Cafe", path: "index.html" }],
+    viewports: { desktop: [800, 600] },
+  });
+  assert.equal(code, 0);
+  const files = parseReport(stdout).shots.map(({ file }) => file && file.split(/[\\/]/).at(-1));
+  assert.deepEqual(files, ["cafe-desktop.png", "cafe-desktop-2.png"]);
 });

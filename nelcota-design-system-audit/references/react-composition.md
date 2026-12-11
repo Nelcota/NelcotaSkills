@@ -24,7 +24,7 @@ Inspect the After ready toolbar at 1024 px and narrow it until Export wraps. Wit
 
 ## Verify states and transitions
 
-Compare the ready, disabled, and loading snapshots in the Before and After rows at desktop and phone widths. The After buttons use the secondary variant in all three states. The disabled and loading snapshots show a disabled control, and the loading snapshot includes `aria-busy="true"` and the visible “Exporting…” label.
+Compare the ready, disabled, and loading snapshots in the Before and After rows at desktop and phone widths. The After Export button uses the secondary variant in all three states, while Apply filters keeps the primary variant. The disabled and loading snapshots show a disabled control, and the loading snapshot includes `aria-busy="true"` and the visible “Exporting…” label.
 
 The generated HTML is a set of static examples. When the audit covers behavior, open the real flow. Trigger Export with test data and hold the response when needed to inspect the pending state. Check the variant and feedback before activation, while the operation is pending, and after the expected response. Record the action and what changed in the rendered control at each step.
 

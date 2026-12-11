@@ -2,13 +2,13 @@
 
 `scripts/audit.mts` runs directly on Node.js 26. It opens a URL in Chromium through Playwright and saves a 2× PNG and a JSON report. Use the project's Playwright installation or install it in a temporary directory.
 
-Run the commands below from the NelcotaSkills root. For a personal installation, use the skill directory that contains `SKILL.md`.
+Run the commands below from the NelcotaSkills root. For a personal installation, run them from the skill directory that contains `SKILL.md` and drop the `./nelcota-gridlines/` prefix from every path. For example, `./nelcota-gridlines/scripts/audit.mts` becomes `./scripts/audit.mts`.
 
 ## PowerShell
 
 ```powershell
 $env:PW_DIR = Join-Path ([IO.Path]::GetTempPath()) 'nelcota-gridlines-pw'
-npm.cmd install --prefix $env:PW_DIR playwright
+npm.cmd install --prefix $env:PW_DIR playwright@1.65.2
 node (Join-Path $env:PW_DIR 'node_modules/playwright/cli.js') install chromium
 
 $gallery = [Uri]::new((Resolve-Path './nelcota-gridlines/examples/card-gallery.html').Path).AbsoluteUri
@@ -21,7 +21,7 @@ Remove-Item Env:SPACING
 
 ```bash
 pw_dir="$(mktemp -d)"
-npm install --prefix "$pw_dir" playwright
+npm install --prefix "$pw_dir" playwright@1.65.2
 node "$pw_dir/node_modules/playwright/cli.js" install chromium
 
 gallery="$(node --input-type=module -e 'import { pathToFileURL } from "node:url"; console.log(pathToFileURL(process.argv[1]).href)' ./nelcota-gridlines/examples/card-gallery.html)"
@@ -33,13 +33,30 @@ At desktop width, the sample gallery has a 32 px gap between groups with an expe
 
 Spacing rules measure neighboring layout items, including slots and descendants promoted through `display: contents`. The requested `row` axis follows the block direction and `column` follows the inline direction. The JSON reports the corresponding `physicalAxis`, which is `x` or `y`. Gaps run between border boxes, so an item that does not stretch to its grid or flex track adds the unused track space to the measured gap. The tolerance uses unrounded coordinates and the terminal rounds values for display.
 
-The terminal reports alignment rows, gaps, explicit reference checks when configured, and deviations. An audit with no measurements exits with code `1` and still writes the JSON and PNG. Invalid arguments, widths, environment values, plans, prep modules, rules, or selectors exit with code `2` before any capture. Use `--strict` in CI to also fail on deviations, selector diagnostics, a partially measured explicit selector, conflicting spacing expectations, or a requested axis with no measurable pairs. When rules disagree for the same container and axis, the runner records both expectations and skips that axis. The remaining rules and axes still run.
+The terminal reports alignment rows, gaps, explicit reference checks when configured, and deviations. The exit codes are:
+
+| Code | Meaning |
+|---|---|
+| `0` | The audit measured the page. Without `--strict`, deviations and diagnostics still exit with `0`. |
+| `1` | A viewport had no measurements, or `--strict` found deviations or diagnostics. The JSON and PNG are still written. |
+| `2` | Invalid arguments, widths, environment values, plans, prep modules, rules, or selectors, or Playwright or Chromium could not be loaded. Nothing is captured or written. |
+| `3` | The page failed to load, the prep module threw, or the page could not be measured or captured. The message names the step. |
+
+On code `3`, a single-viewport run writes nothing. A plan run keeps the files of the viewports measured before the failure, stops there, and writes `gridlines.json` with an `error` field that names the viewport and message. Use `--strict` in CI to also fail on deviations, selector diagnostics, a partially measured explicit selector, conflicting spacing expectations, or a requested axis with no measurable pairs. When rules disagree for the same container and axis, the runner records both expectations and skips that axis. The remaining rules and axes still run.
 
 Each viewport has a `*-coverage.json` file with matched and measured counts, skipped targets and reasons, and diagnostics. Automatic discovery also records candidates excluded by visibility or the discovery size threshold. Those automatic exclusions are informational. Configure explicit selectors when coverage of specific targets matters. Selectors are queried in the document and in each open shadow root. A selector's CSS relationships stay within its tree. Audit iframe documents and closed shadow roots separately.
 
 Pass the page as a URL. Convert a local file with `pathToFileURL` as shown above, not as a Windows path. Use a short output-directory path on Windows. Inline URLs and non-file targets use a bounded label and stable URL hash in artifact names. Short local fixture filenames retain their readable names. Use separate folders for different runs.
 
-Red guides mark leading content, labels, boxes, and icon centers. Blue marks trailing edges, amber marks trailing control centers, magenta marks gap deviations, and teal marks explicit references. In an RTL container, the leading guides start from the right edge and the trailing guides from the left edge. Guides are drawn in the top layer at viewport positions, so transformed ancestors do not move them. While a modal is open, guides for the page behind it stay below the modal.
+Red guides mark leading content, labels, boxes, and icon centers. Blue marks trailing edges, amber marks trailing control centers, magenta marks gap deviations, and teal marks explicit references.
+
+The direction comes from the container's computed `direction`. In an RTL container with `writing-mode: horizontal-tb`, the leading guides start from the right edge and the trailing guides from the left edge. Vertical writing modes are measured with physical left and right edges and reported as `ltr`. A row whose items all run opposite to their container, such as a `dir="rtl"` row in an LTR menu, adds a `CONTAINERS` diagnostic with the row positions. Measure that row through its own container.
+
+Guides are drawn at the viewport positions of the call and attached to the root element after `body`, so the children of `body`, dialogs, and popovers do not change. A page style that depends on the root element's last child can still react. The guide layers override the page's styles for `div`, `[popover]`, `:popover-open`, and `::backdrop`:
+
+- With nothing in the top layer, the page guides go in the top layer, so transforms on `html` or `body` do not move them.
+- While a modal or popover is open, the page guides stay below it. They are drawn outside the top layer and compensate for a translated or scaled `html`. A rotated `html` element can still move them.
+- The guides for an open modal or popover are drawn in the top layer above it. Where another open overlay paints above that one, its guides are cut out.
 
 ## Explicit alignment references
 
@@ -64,7 +81,7 @@ The crops use the captured viewport. Findings outside it appear in the index wit
 
 ## Responsive plans and comparison
 
-Save a plan with named viewports. Names use lowercase letters, digits, `-`, and `_`. Each viewport needs an integer width from 200 to 4000, can override the default height of 900, and can supply its own `containers`, `spacing`, and `alignment`. Top-level `containers`, `spacing`, and `alignment` apply when a viewport omits them. Plan mode ignores the `CONTAINERS`, `SPACING`, and `ALIGNMENT` environment variables and warns when they are set.
+Save a plan with named viewports. Names use lowercase letters, digits, `-`, and `_`. Each viewport needs an integer width from 200 to 4000, can set an integer height in the same range instead of the default 900, and can supply its own `containers`, `spacing`, and `alignment`. Top-level `containers`, `spacing`, and `alignment` apply when a viewport omits them. Plan mode ignores the `CONTAINERS`, `SPACING`, and `ALIGNMENT` environment variables and warns when they are set.
 
 ```json
 {
@@ -73,7 +90,7 @@ Save a plan with named viewports. Names use lowercase letters, digits, `-`, and 
     "phone": {
       "width": 390,
       "height": 844,
-      "spacing": [{"selector": ".gallery", "row": 10}]
+      "spacing": [{"selector": ".gallery", "row": 10}, {"selector": ".cards", "row": 10}]
     },
     "desktop": {
       "width": 1440,
@@ -105,6 +122,7 @@ The comparison confirms a resolution when the same elements are measured against
 | `incomplete` | Viewports with a diagnostic in either run, with both diagnostic lists. They are not compared. |
 | `unmeasured` | Viewports with no measurements in either run. They are not compared. |
 | `missingInBefore`, `missingInAfter` | Viewports present in only one manifest, matched by name, width, and height. |
+| `failed` | Runs whose manifest has an `error`, with `run` (`before` or `after`), the failed `viewport`, and the `message`. Viewports that run did not reach appear under `missingInBefore` or `missingInAfter`. |
 
 A viewport is compared only when it appears in both manifests, both runs measured it, and neither run reported a diagnostic. Empty `comparisons` therefore does not mean that nothing changed. The command exits with `0` after a successful comparison and `2` when a manifest is invalid.
 
@@ -118,7 +136,7 @@ A viewport is compared only when it appears in both manifests, both runs measure
 | `ALIGNMENT` | JSON array of explicit rules with `selector`, `reference`, and `edge`. Single-viewport runs only. |
 | `SPACING` | JSON array of rules with `selector` and at least one axis, `row` or `column`. Single-viewport runs only. |
 | `SCHEME` | `light` or `dark` to emulate a color scheme preference. |
-| `SETTLE_MS` | Milliseconds to wait after page load. Defaults to 3000. |
+| `SETTLE_MS` | Milliseconds to wait after `DOMContentLoaded`, before the prep module runs. The runner does not wait for the `load` event. Defaults to 3000. |
 | `TAG` | Suffix to distinguish screenshots, such as `before` or `after`. |
 
 The width defaults to 1440 and must be an integer from 200 to 4000. Pass an optional `prep.mts` file after the width to open a specific state before measuring. It default-exports an `async (page) => { … }` function that waits for the desired state. Keep local audit screenshots and reports out of version control.

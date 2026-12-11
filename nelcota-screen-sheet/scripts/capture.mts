@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Browser, Page, Response } from "playwright";
-import { sameScreen } from "./discovery.mts";
+import { isSessionAction, sameScreen } from "./discovery.mts";
 import { screenSlug } from "./plan.mts";
 import type { CaptureCondition, Plan, Screen, Viewport } from "./plan.mts";
 
@@ -241,6 +241,11 @@ async function capture(
     const issues = collectIssues(statusIssue, overflow, relevantErrors());
     if (unexpectedDestination) {
       issues.unshift(`Unexpected destination: ${finalUrl} (expected ${expectedUrl})`);
+      // A redirect or script can reach sign-out after the request passed the discovery filter.
+      const destination = URL.parse(finalUrl);
+      if (destination && isSessionAction(destination)) {
+        issues.unshift(`Reached a sign-out or destructive URL: ${finalUrl}. Later captures may have lost the session`);
+      }
     }
     return {
       ...shot,

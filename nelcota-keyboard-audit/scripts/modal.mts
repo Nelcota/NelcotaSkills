@@ -35,13 +35,21 @@ export async function auditModal(
   };
   const url = page.url();
   const selectors = [plan.opener, plan.modal, plan.initialFocus, ...plan.tabOrder, plan.returnFocus];
-  let navigated = false;
-  const watchNavigation = (target: Page) => target.on("framenavigated", (frame) => {
-    if (frame === target.mainFrame()) navigated = true;
-  });
+  // A navigation request starts only a cross-document navigation, unlike pushState or a hash update.
+  // An error is attributed to navigation only when the audited document was actually replaced.
+  const marker = "__nelcotaKeyboardAuditDocument";
+  let activePhase: Phase = "reach-opener";
+  let crossDocument: Phase | undefined;
 
   async function runCycle(page: Page, run: 1 | 2): Promise<"done" | "reopen"> {
-    watchNavigation(page);
+    activePhase = "reach-opener";
+    const navigations: Phase[] = [];
+    page.on("request", (request) => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) navigations.push(activePhase);
+    });
+    await page.evaluate((marker) => {
+      Object.defineProperty(globalThis, marker, { value: true, configurable: true });
+    }, marker);
     const probe = await createFocusProbe(page, plan.modal);
     const record = async (step: Omit<Step, "run">) => {
       if (step.status === "failed" || step.status === "unmeasured" ||
@@ -93,6 +101,7 @@ export async function auditModal(
         });
         return "done";
       }
+      activePhase = "open-modal";
       await page.keyboard.press("Enter");
       const opening = await probe.evaluate((probe, timeout) => probe.waitForModal(true, timeout), plan.timeoutMs);
       const opened = opening.modalVisible && (!opening.nativeDialog || opening.nativeModal);
@@ -103,6 +112,7 @@ export async function auditModal(
       });
       if (!opened) return "done";
 
+      activePhase = "initial-focus";
       const initial = await probe.evaluate((probe, { selector, timeout }) => probe.waitForInitial(selector, timeout),
         { selector: plan.initialFocus, timeout: plan.timeoutMs });
       const inventory = await probe.evaluate((probe, selectors) => probe.scan(selectors), plan.tabOrder);
@@ -147,6 +157,7 @@ export async function auditModal(
       async function cycle(key: "Tab" | "Shift+Tab") {
         const forward = key === "Tab";
         const phase = forward ? "tab-forward" : "tab-backward";
+        activePhase = phase;
         let current = staticStart && !forward ? 0 : start;
         // A native modal dialog meets the browser UI once per cycle, wherever the plan's cycle starts.
         let boundaryVisited = false;
@@ -195,6 +206,7 @@ export async function auditModal(
       if (run === 1 && staticStart) return "reopen";
       if (!await cycle("Shift+Tab")) return "done";
 
+      activePhase = "close-modal";
       await probe.evaluate((probe) => probe.startRecording());
       await page.keyboard.press("Escape");
       const closing = await probe.evaluate((probe, timeout) => probe.waitForModal(false, timeout), plan.timeoutMs);
@@ -205,6 +217,7 @@ export async function auditModal(
       });
       if (!closed) return "done";
 
+      activePhase = "return-focus";
       const returnTarget = { selector: plan.returnFocus, ...(plan.returnToOpener && { identity: openerIdentity }) };
       const returned = await probe.evaluate((probe, options) =>
         probe.waitForReturn(options.target, options.timeout, options.stableMs),
@@ -219,6 +232,11 @@ export async function auditModal(
         ...(!stable && { detail }),
       });
       return "done";
+    } catch (cause) {
+      const replaced = await page.evaluate((marker) => !(marker in globalThis), marker)
+        .catch(() => navigations.length > 0);
+      if (replaced) crossDocument = navigations.at(-1) ?? activePhase;
+      throw cause;
     } finally {
       // A navigation destroys the probe's context. Cleanup must not hide the original error.
       await probe.evaluate((probe) => probe.dispose()).catch(() => undefined);
@@ -242,8 +260,9 @@ export async function auditModal(
     }
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause);
-    error = navigated ? `The page navigated during the audit. Full navigation on Enter is unsupported. ${message}` :
-      message;
+    error = crossDocument === undefined ? message :
+      `The page navigated to another document during the ${crossDocument} phase. ` +
+      `Cross-document navigation is unsupported. ${message}`;
   }
 
   const phaseCoverage = phases.map((phase) => {

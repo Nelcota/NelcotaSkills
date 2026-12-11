@@ -9,7 +9,10 @@ import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createExampleServer } from "../nelcota-form-audit/examples/site.mts";
 import type { auditForm } from "../nelcota-form-audit/scripts/form.mts";
-import { duplicateSubmissionStatus } from "../nelcota-form-audit/scripts/scenario-outcomes.mts";
+import { coversUrl, resolveIgnoreWrites } from "../nelcota-form-audit/scripts/plan.mts";
+import {
+  duplicateSubmissionStatus, preservationStatus, retryStatus,
+} from "../nelcota-form-audit/scripts/scenario-outcomes.mts";
 
 type Audit = Awaited<ReturnType<typeof auditForm>>;
 const skill = new URL("../nelcota-form-audit/", import.meta.url);
@@ -71,7 +74,9 @@ test("an observed duplicate write fails even when feedback cannot be measured", 
     submitAttempt: "clicked",
     time: 0,
     requests: { posts: 1, blockedWrites: 0 },
-    traffic: { beforeActivation: { posts: 0 }, afterActivation: { blockedWrites: 0 }, unattributed: { posts: 0 } },
+    traffic: {
+      beforeActivation: { posts: 0 }, afterActivation: { blockedWrites: 0 }, unattributed: { posts: 0, blockedWrites: 0 },
+    },
     response: { delivered: false, shown: false, visibility: "hidden" },
   } as const;
 
@@ -79,6 +84,83 @@ test("an observed duplicate write fails even when feedback cannot be measured", 
   assert.equal(duplicateSubmissionStatus({
     ...observation, requests: { ...observation.requests, posts: 2 },
   }, true, true, 1), "failed");
+});
+
+test("a blocked write without a browser start time leaves submission checks unmeasured", { timeout: 10_000 }, () => {
+  const traffic = {
+    beforeActivation: { posts: 0 }, afterActivation: { blockedWrites: 0 }, unattributed: { posts: 0, blockedWrites: 1 },
+  };
+  const observation = {
+    submitAttempt: "clicked", time: 0, requests: { posts: 1, blockedWrites: 1 }, traffic,
+    response: { delivered: true, shown: true, visibility: "visible" },
+  } as const;
+
+  assert.equal(preservationStatus(observation, true), "unmeasured");
+  assert.equal(duplicateSubmissionStatus(observation, true, true, 1), "unmeasured");
+  assert.equal(retryStatus({ ...observation, traffic: { ...traffic, beforeActivation: { posts: 1 } } }, 1), "unmeasured");
+  const attributed = { ...traffic, unattributed: { posts: 0, blockedWrites: 0 } };
+  assert.equal(preservationStatus({ ...observation, traffic: attributed }, true), "passed");
+});
+
+test("ignoreWrites matches at URL boundaries and cannot cover the endpoint or its origin", { timeout: 10_000 }, () => {
+  assert.equal(coversUrl("http://a.test/analytics", "http://a.test/analytics"), true);
+  assert.equal(coversUrl("http://a.test/analytics", "http://a.test/analytics/event?x=1"), true);
+  assert.equal(coversUrl("http://a.test/analytics", "http://a.test/analytics?x=1"), true);
+  assert.equal(coversUrl("http://a.test/analytics", "http://a.test/analytics-admin"), false);
+  assert.equal(coversUrl("http://a.test/analytics/", "http://a.test/analytics/event"), true);
+
+  const page = new URL("http://127.0.0.1:4173/form");
+  const plan = { endpoint: "/api/register" };
+  for (const prefix of ["/", "/api", "/api/register", "http://127.0.0.1:4173", "http://127.0.0.1:4173/api/"]) {
+    assert.throws(() => resolveIgnoreWrites({ ...plan, ignoreWrites: [prefix] }, page), /covers the endpoint/, prefix);
+  }
+  assert.deepEqual(resolveIgnoreWrites({ ...plan, ignoreWrites: ["/api/registered", "https://stats.test"] }, page),
+    ["http://127.0.0.1:4173/api/registered", "https://stats.test/"]);
+});
+
+test("the CLI exits with code 2 for an invalid plan or URL before launching a browser", { timeout: 60_000 }, async (t) => {
+  const output = mkdtempSync(join(tmpdir(), "nelcota-form-audit-plan-"));
+  t.after(() => rmSync(output, { recursive: true, force: true }));
+  const script = fileURLToPath(new URL("scripts/audit.mts", skill));
+  const base = JSON.parse(readFileSync(new URL("examples/registration.json", skill), "utf8"));
+  const cases: [string, Record<string, unknown>, RegExp][] = [
+    ["timeout below range", { timeoutMs: 99 }, /timeoutMs must be 100 to 30000/],
+    ["observation above range", { observationMs: 10_001 }, /observationMs must be 100 to 10000/],
+    ["fractional timeout", { timeoutMs: 1000.5 }, /timeoutMs/],
+    ["cross-origin endpoint", { endpoint: "https://api.test/register" }, /same-origin endpoint path/],
+    ["unknown empty field", { emptySubmitFields: ["#missing"] }, /emptySubmitFields/],
+    ["empty Enter target", { enterTarget: " " }, /enterTarget/],
+    ["non-boolean retry", { retryAfterError: "no" }, /retryAfterError/],
+    ["empty expected JSON", { expectedJson: {} }, /expectedJson/],
+    ["root ignore prefix", { ignoreWrites: ["/"] }, /covers the endpoint/],
+    ["parent ignore prefix", { ignoreWrites: ["/api"] }, /covers the endpoint/],
+    ["same-origin absolute ignore prefix", { ignoreWrites: ["http://127.0.0.1:9/"] }, /covers the endpoint/],
+    ["relative ignore prefix", { ignoreWrites: ["analytics"] }, /ignoreWrites must list/],
+  ];
+  const run = (url: string, plan: string) => new Promise<{ code: number | null; stdout: string; stderr: string }>(
+    (resolve, reject) => {
+      const child = spawn(process.execPath, [script, url, plan, join(output, "out")], { timeout: 30_000 });
+      let stdout = "";
+      let stderr = "";
+      child.stdout.setEncoding("utf8").on("data", (chunk: string) => { stdout += chunk; });
+      child.stderr.setEncoding("utf8").on("data", (chunk: string) => { stderr += chunk; });
+      child.on("error", reject);
+      child.on("close", (code) => resolve({ code, stdout, stderr }));
+    },
+  );
+
+  for (const [name, overrides, message] of cases) {
+    const plan = join(output, "plan.json");
+    writeFileSync(plan, JSON.stringify({ ...base, ...overrides }));
+    const result = await run("http://127.0.0.1:9/", plan);
+    assert.equal(result.code, 2, name);
+    assert.match(result.stderr, message, name);
+    assert.equal(result.stdout, "", name);
+  }
+  const plan = join(output, "plan.json");
+  writeFileSync(plan, JSON.stringify(base));
+  assert.equal((await run("ftp://127.0.0.1/", plan)).code, 2);
+  assert.equal(existsSync(join(output, "out", "form-audit.json")), false);
 });
 
 test("registration form audit in Chromium", async (t) => {
@@ -251,7 +333,16 @@ test("form audit regressions in Chromium", async (t) => {
       .replace("if (!broken) submit.disabled = true;", "queueMicrotask(() => { form.elements.fields.disabled = true; });")
       .replace("submit.disabled = false;", "form.elements.fields.disabled = false;"),
     "unsupported-controls": html.replace('<button type="submit"',
-      '<input type="checkbox" id="terms" name="terms"><select id="plan" name="plan"><option>pro</option></select>$&'),
+      '<input type="checkbox" id="terms" name="terms"><select id="plan" name="plan"><option>pro</option></select>' +
+      '<input type="date" id="birth" name="birth">$&'),
+    "correct": html,
+    "native-invalid-only": html.replaceAll('aria-invalid="false"', "")
+      .replace('field.setAttribute("aria-invalid", String(shown));', ""),
+    "aria-invalid-false": html.replace('field.setAttribute("aria-invalid", String(shown));', ""),
+    "redirect-success": html.replace('success.textContent = "Account created.";', 'location.assign("/done");'),
+    "done": "<!doctype html><title>Done</title><p>Welcome</p>",
+    "analytics-admin": html.replace("event.preventDefault();",
+      'event.preventDefault(); navigator.sendBeacon("/analytics-admin", "submit");'),
     "contenteditable": html.replace('<button type="submit"',
       '<div id="bio" contenteditable="true" aria-invalid="false"></div><p id="bio-error" hidden>Add a bio.</p>$&'),
   };
@@ -514,13 +605,15 @@ test("form audit regressions in Chromium", async (t) => {
     const report = await runExample(t, `${origin}/unsupported-controls`, 1, {
       ...timing,
       fields: [...planFields, { selector: "#terms", value: "on", error: { selector: "#terms-error" } },
-        { selector: "#plan", value: "pro", error: { selector: "#plan-error" } }],
+        { selector: "#plan", value: "pro", error: { selector: "#plan-error" } },
+        { selector: "#birth", value: "2000-01-01", error: { selector: "#birth-error" } }],
     });
     assert.equal(report.coverage.unmeasured, report.coverage.planned);
     for (const { evidence } of report.checks) {
       assert.equal(evidence.reason, "unsupported-control");
       assert.deepEqual(evidence.unsupported, [
         { selector: "#terms", control: "input[type=checkbox]" }, { selector: "#plan", control: "select" },
+        { selector: "#birth", control: "input[type=date]" },
       ]);
     }
   });
@@ -534,5 +627,49 @@ test("form audit regressions in Chromium", async (t) => {
     assert.deepEqual(recovery.evidence.fields, [
       { field: "#name", preserved: true }, { field: "#email", preserved: true }, { field: "#bio", preserved: true },
     ]);
+  });
+
+  // Generous timeouts keep these checks stable on a loaded machine. Each failure only waits for the limit.
+  const robust = { timeoutMs: 2500, observationMs: 150 };
+
+  await t.test("reads the invalid state from the accessibility tree", bounded, async (t) => {
+    for (const variant of ["native-invalid-only", "aria-invalid-false"]) {
+      const { checks } = await runExample(t, `${origin}/${variant}`, 1, robust);
+      const validation = checks.filter(({ check }) => check === "empty-submit" || check === "field-message");
+      assert.equal(validation.length, 3, variant);
+      for (const { status, evidence } of validation) {
+        assert.equal(status, "failed", variant);
+        const feedback = [evidence.feedback].flat() as { visible: boolean; associated: boolean; invalid: boolean }[];
+        assert.ok(feedback.every(({ visible, associated, invalid }) => visible && associated && !invalid), variant);
+      }
+    }
+  });
+
+  await t.test("reports a redirect after the response as a page navigation", bounded, async (t) => {
+    const { checks } = await runExample(t, `${origin}/redirect-success`, 1, robust);
+    assert.deepEqual(checks.filter(({ passed }) => passed).map(({ check }) => check),
+      ["empty-submit", "field-message", "field-message"]);
+    for (const { status, evidence } of checks.filter(({ passed }) => !passed)) {
+      assert.equal(status, "unmeasured");
+      assert.equal(evidence.reason, "page-navigated");
+      assert.ok(Number(evidence.pageNavigations) >= 1);
+    }
+  });
+
+  await t.test("blocks writes that only share the text of an ignored prefix", bounded, async (t) => {
+    const report = await runExample(t, `${origin}/analytics-admin`, 1, { ...robust, ignoreWrites: ["/analytics"] });
+    const recovery = report.checks.find(({ check }) => check === "preserve-on-error");
+    assert.equal(recovery?.status, "failed");
+    assert.equal(recovery.evidence.blockedWrites, 1);
+    assert.equal(recovery.evidence.ignoredWrites, 0);
+  });
+
+  await t.test("skips the retry when retryAfterError is false", bounded, async (t) => {
+    const report = await runExample(t, `${origin}/correct`, 0, { ...robust, retryAfterError: false });
+    const recovery = report.checks.find(({ check }) => check === "preserve-on-error");
+    assert.equal(recovery?.passed, true);
+    assert.equal(recovery.evidence.posts, 1);
+    assert.equal("retry" in recovery.evidence, false);
+    assert.equal(report.coverage.retryAfterError, "not-planned");
   });
 });

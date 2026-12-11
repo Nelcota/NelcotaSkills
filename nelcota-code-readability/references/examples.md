@@ -15,7 +15,7 @@ Format examples change only whitespace and line breaks. Refactor examples change
 - [Step progress](#step-progress-with-related-props) (refactor) chooses related props together.
 - [Time summary](#typescript-time-summary-with-a-named-validation-condition) (refactor) names a duration check that uses `some`.
 - [Inventory report](#typescript-inventory-validation-inside-a-loop) (refactor) moves named item checks into a helper called inside the loop.
-- [Quiz summary](#typescript-quiz-summary-with-one-shared-condition) (refactor) groups two calculations under one `if`.
+- [Quiz summary](#typescript-quiz-summary-with-one-shared-condition) (refactor) groups three calculations under one `if`.
 
 ## React component with content and an action
 
@@ -44,11 +44,7 @@ export function ProfileCard({ name, plan, onManage }: ProfileCardProps) {
 After
 
 ```tsx
-type ProfileCardProps = {
-  name: string;
-  plan: string;
-  onManage: () => void;
-};
+type ProfileCardProps = { name: string; plan: string; onManage: () => void };
 
 export function ProfileCard({ name, plan, onManage }: ProfileCardProps) {
   const title = `${name}'s subscription`;
@@ -66,7 +62,7 @@ export function ProfileCard({ name, plan, onManage }: ProfileCardProps) {
 }
 ```
 
-The heading and description stay together because both describe the subscription. The blank line before `<button>` makes the action easy to find. The opening tag fits within the print width, so the formatter keeps its props on one line.
+The heading and description stay together because both describe the subscription. The blank line before `<button>` makes the action easy to find. The type and the opening tag fit within the print width, so they stay on one line.
 
 ## React component with hooks, derived values, and handlers
 
@@ -451,7 +447,7 @@ Each branch keeps a progress number next to its label. Only the selected label i
 
 ## TypeScript time summary with a named validation condition
 
-This refactor names the duration check with `hasInvalidDuration`. It is a code improvement, not a formatting change. The predicate, is evaluated after the target guard and immediately before the duration guard.
+This refactor names the duration check with `hasInvalidDuration`. It is a code improvement, not a formatting change. The predicate is evaluated after the target guard and immediately before the duration guard.
 
 Before
 
@@ -498,7 +494,6 @@ export function summarizeTimeEntries(entries: readonly TimeEntry[], targetMinute
   const hasInvalidDuration = entries.some(
     ({ minutes }) => !Number.isInteger(minutes) || minutes < 0 || minutes > 1440,
   );
-
   if (hasInvalidDuration) {
     throw new RangeError("Entry duration must be between 0 and 1440 minutes.");
   }
@@ -530,7 +525,7 @@ export function summarizeTimeEntries(entries: readonly TimeEntry[], targetMinute
 }
 ```
 
-- Keep the duration rules in the predicate and use the named boolean in the guard.
+- Keep the duration rules in the predicate and use the named boolean in the guard. Keep the predicate next to the guard because it exists only for that check.
 - Leave a blank line between the unconditional total and the conditional billable total.
 
 ## TypeScript inventory validation inside a loop
@@ -591,14 +586,12 @@ type StockItem = {
 function checkStockItem(item: StockItem): void {
   const hasInvalidOnHandQuantity =
     !Number.isInteger(item.onHand) || item.onHand < 0 || item.onHand > 1_000_000;
-
   if (hasInvalidOnHandQuantity) {
     throw new RangeError("Invalid on-hand quantity.");
   }
 
   const hasInvalidReservedQuantity =
     !Number.isInteger(item.reserved) || item.reserved < 0 || item.reserved > item.onHand;
-
   if (hasInvalidReservedQuantity) {
     throw new RangeError("Invalid reserved quantity.");
   }
@@ -638,11 +631,11 @@ export function summarizeInventory(items: readonly StockItem[], lowStockThreshol
 }
 ```
 
-Keep item validation in one function. Call it inside the original loop before accumulating that item so the first failing item and error stay the same. Keep the on-hand guard before the reserved quantity check.
+Keep item validation in one function. Call it inside the original loop before accumulating that item so the first failing item and error stay the same. Keep the on-hand guard before the reserved quantity check, and keep each named state next to the guard that uses it.
 
 ## TypeScript quiz summary with one shared condition
 
-This refactor replaces two ternaries with one `if`. The fragments run after scoring has produced the attempt count, sum of scores, and list of passing student IDs. The refactor keeps the zero defaults together and calculates both metrics under one condition.
+This refactor replaces three ternaries that repeat one condition with one `if`. The fragments run after scoring has produced the attempt count, the sum of scores, the highest and lowest scores, and the list of passing student IDs. Before any attempt, the highest score is `-Infinity` and the lowest is `Infinity`, so every metric needs the guard.
 
 Before
 
@@ -651,11 +644,13 @@ const hasAttempts = attemptCount !== 0;
 
 const averageScore = hasAttempts ? Math.round(totalScore / attemptCount) : 0;
 const passRate = hasAttempts ? Math.round((passedStudentIds.length / attemptCount) * 100) : 0;
+const scoreRange = hasAttempts ? highestScore - lowestScore : 0;
 
 return {
   attemptCount,
   averageScore,
   passRate,
+  scoreRange,
   passedStudentIds,
 };
 ```
@@ -667,18 +662,21 @@ const hasAttempts = attemptCount !== 0;
 
 let averageScore = 0;
 let passRate = 0;
+let scoreRange = 0;
 
 if (hasAttempts) {
   averageScore = Math.round(totalScore / attemptCount);
   passRate = Math.round((passedStudentIds.length / attemptCount) * 100);
+  scoreRange = highestScore - lowestScore;
 }
 
 return {
   attemptCount,
   averageScore,
   passRate,
+  scoreRange,
   passedStudentIds,
 };
 ```
 
-The single guard shows that both calculations need a nonzero attempt count. With an empty list, both metrics stay at zero.
+The single guard shows that all three calculations need at least one attempt, and the zero defaults are visible together. Each calculation still runs only when there are attempts, in the same order. The `let` declarations are the cost of this layout. With one or two values, keep `const` and a short ternary for each one.

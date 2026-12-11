@@ -47,7 +47,10 @@ test("orders example audits asynchronous states in Chromium", async (t) => {
     const initialRequest = await initial.arrived;
 
     assert.ok(await page.getByRole("progressbar", { name: "Loading orders…" }).isVisible());
-    assert.equal(await page.getByRole("list").isVisible(), false);
+    const hiddenList = page.getByRole("list", { includeHidden: true });
+    assert.equal(await hiddenList.count(), 1);
+    assert.ok(await hiddenList.isHidden());
+    assert.equal(await page.getByRole("listitem", { includeHidden: true }).count(), 0);
 
     await initialRequest.continue();
     await page.getByRole("status").getByText("4 orders found.", { exact: true }).waitFor();

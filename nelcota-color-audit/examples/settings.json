@@ -1,0 +1,12 @@
+{
+  "scope": "main",
+  "themes": [
+    { "name": "light", "colorScheme": "light" },
+    { "name": "dark", "colorScheme": "dark" }
+  ],
+  "states": [
+    { "selector": "#save", "states": ["hover", "focus-visible", "active"] },
+    { "selector": "#guide", "states": ["hover", "focus-visible"] }
+  ],
+  "autoStates": false
+}

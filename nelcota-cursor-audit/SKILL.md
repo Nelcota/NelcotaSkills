@@ -16,7 +16,7 @@ Identify the interaction available at the mouse position. Compare the cursor, th
 | Text field or selectable text | Preserve the text cursor where the browser shows it. |
 | Draggable surface or handle | Use `grab` when the area can be grabbed and `grabbing` during the gesture. Use `move` when the cursor should communicate that an object can be moved. |
 | Resize handle | Indicate the axis or direction, such as `col-resize` at a column edge or `ns-resize` on a vertically adjustable split. |
-| Unavailable control | Remove the indication that the action is available. Use `not-allowed` if the project uses it to communicate temporary unavailability. |
+| Unavailable control | Remove the indication that the action is available. Use `not-allowed` if the project uses it to communicate temporary unavailability. A control with `pointer-events: none` never shows its own cursor, so put `not-allowed` on a wrapper that receives the pointer or remove `pointer-events: none`. |
 | Static content | Preserve the content's native cursor. |
 
 For editing surfaces, check the active mode. A canvas can use `crosshair` in drawing mode and `grab` in navigation mode. [MDN cursor reference](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/cursor)

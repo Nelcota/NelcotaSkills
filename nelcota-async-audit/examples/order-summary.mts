@@ -24,6 +24,8 @@ if (import.meta.main) {
   const page = Promise.withResolvers<Order[]>();
   const count = Promise.withResolvers<number>();
   const calls: string[] = [];
+  const pageStarted = Promise.withResolvers<void>();
+  const countStarted = Promise.withResolvers<void>();
 
   const reads: OrderReads = {
     authorize(userId) {
@@ -32,10 +34,12 @@ if (import.meta.main) {
     },
     loadPage(scope) {
       calls.push(`load page ${scope}`);
+      pageStarted.resolve();
       return page.promise;
     },
     count(scope) {
       calls.push(`count ${scope}`);
+      countStarted.resolve();
       return count.promise;
     },
   };
@@ -44,7 +48,8 @@ if (import.meta.main) {
   assert.deepEqual(calls, ["authorize user-1"]);
 
   authorization.resolve("shop-1");
-  await Promise.resolve();
+  // Wait for the observed starts instead of a fixed number of microtasks.
+  await Promise.all([pageStarted.promise, countStarted.promise]);
   assert.deepEqual(calls, ["authorize user-1", "load page shop-1", "count shop-1"]);
 
   count.resolve(42);

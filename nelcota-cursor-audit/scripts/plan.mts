@@ -17,12 +17,15 @@ export type Check = {
   expect?: string | undefined;
   at?: Pair | undefined;
   drag?: Drag | undefined;
+  // Set on generated DOM-path selectors, which change with the page structure.
+  unstableSelector?: true | undefined;
 };
 
 export type CursorPlan = {
   viewport: Viewport;
   checks: Check[];
   menus?: MenuPlan[];
+  timeout?: number | undefined;
 };
 
 export type MenuPlan = {
@@ -95,17 +98,17 @@ function parseCheck(value: unknown, index: number): Check {
     throw new Error(message);
   }
 
-  const { selector, label, expect, at, drag } = value;
+  const { selector, label, expect, at, drag, unstableSelector } = value;
 
   if (!isText(selector) || !isOptionalText(label) || !isOptionalText(expect)) {
     throw new Error(message);
   }
 
-  if (!isSampleOffset(at)) {
+  if (!isSampleOffset(at) || (unstableSelector !== undefined && unstableSelector !== true)) {
     throw new Error(message);
   }
 
-  const check = { selector, label, expect, at };
+  const check = { selector, label, expect, at, ...(unstableSelector === true && { unstableSelector: true as const }) };
 
   if (drag === undefined) {
     return check;
@@ -165,10 +168,14 @@ export function parsePlan(value: unknown, allowEmpty = false): CursorPlan {
     throw new Error("Plan must be an object");
   }
 
-  const { checks = [], menus = [], viewport = { width: 1440, height: 900 } } = value;
+  const { checks = [], menus = [], viewport = { width: 1440, height: 900 }, timeout } = value;
 
   if (!isRecord(viewport) || !isDimension(viewport.width) || !isDimension(viewport.height)) {
     throw new Error("viewport needs positive integer width and height");
+  }
+
+  if (timeout !== undefined && (!isDimension(timeout) || timeout < 100 || timeout > 60_000)) {
+    throw new Error("timeout needs an integer from 100 to 60000 milliseconds");
   }
 
   if (!Array.isArray(checks) || !Array.isArray(menus) || (!allowEmpty && !checks.length && !menus.length)) {
@@ -179,5 +186,6 @@ export function parsePlan(value: unknown, allowEmpty = false): CursorPlan {
     viewport: { width: viewport.width, height: viewport.height },
     checks: checks.map(parseCheck),
     ...(menus.length && { menus: menus.map(parseMenu) }),
+    ...(timeout !== undefined && { timeout }),
   };
 }

@@ -6,6 +6,7 @@ import type { Check, CursorPlan, Drag, Viewport } from "./plan.mts";
 
 type DragFailure = {
   status: "unmeasured";
+  reasonCode: "drag-start-unavailable" | "drag-end-outside-viewport";
   reason: string;
 };
 
@@ -80,7 +81,9 @@ export function hasFailed(result: PointResult): boolean {
   if (drag?.status === "unmeasured") return true;
   if (drag?.status !== "measured") return false;
 
-  return inspectionFailed(drag.during) || inspectionFailed(drag.after);
+  // Native drag feedback cannot be read. It only fails the run when the plan expects a cursor during the drag.
+  const nativeObservation = drag.during.reasonCode === "native-drag" && drag.during.expected === null;
+  return (!nativeObservation && inspectionFailed(drag.during)) || inspectionFailed(drag.after);
 }
 
 function inspectionFailed(inspection: Inspection): boolean {
@@ -166,24 +169,29 @@ async function measureDrag(
   viewport: Viewport,
 ): Promise<DragFailure | DragMeasurement> {
   if (hover.status === "unmeasured" || hover.disabled) {
-    return { status: "unmeasured", reason: "Drag start is covered or disabled" };
+    return {
+      status: "unmeasured", reasonCode: "drag-start-unavailable", reason: "Drag start is covered or disabled",
+    };
   }
 
   const [dx, dy] = drag.by;
   const end = { x: hover.point.x + dx, y: hover.point.y + dy };
 
   if (!isInViewport(end, viewport)) {
-    return { status: "unmeasured", reason: "Drag end is outside the viewport" };
+    return {
+      status: "unmeasured", reasonCode: "drag-end-outside-viewport", reason: "Drag end is outside the viewport",
+    };
   }
 
   // During native drag and drop, the browser or OS shows its own drag feedback instead of the CSS cursor.
-  const nativeDrag = await page.evaluate(startsNativeDrag, hover.point);
+  // A dragstart that the page cancels does not start it, so the cursor stays measurable.
+  await page.evaluate(watchNativeDrag, dragMarker);
   let during: Inspection;
   await page.mouse.down();
 
   try {
     await page.mouse.move(end.x, end.y, { steps: 8 });
-    during = nativeDrag
+    during = await page.evaluate(startedNativeDrag, dragMarker)
       ? {
         point: end, expected: drag.expectDuring ?? null, status: "unmeasured", reasonCode: "native-drag",
         reason: "Native drag and drop shows browser or OS feedback; verify the cursor visually",
@@ -191,11 +199,38 @@ async function measureDrag(
       : await inspectPoint(locator, end, drag.expectDuring, false);
   } finally {
     await page.mouse.up();
+    await page.evaluate(stopWatchingNativeDrag, dragMarker).catch(() => {});
   }
 
   const after = await inspectPoint(locator, end, drag.expectAfter, false);
 
   return { status: "measured", during, after };
+}
+
+const dragMarker = "nelcota-cursor-audit:dragstart";
+type DragWatch = { event: DragEvent | null; listener: (event: DragEvent) => void };
+
+// Playwright serializes these functions and runs them in the browser.
+function watchNativeDrag(marker: string): void {
+  const store = globalThis as unknown as Record<symbol, DragWatch | undefined>;
+  const key = Symbol.for(marker);
+  const watch: DragWatch = { event: null, listener: (event) => { watch.event ??= event; } };
+  if (store[key]) removeEventListener("dragstart", store[key].listener, true);
+  store[key] = watch;
+  addEventListener("dragstart", watch.listener, true);
+}
+
+function startedNativeDrag(marker: string): boolean {
+  const watch = (globalThis as unknown as Record<symbol, DragWatch | undefined>)[Symbol.for(marker)];
+  // The capture listener runs first, so defaultPrevented is read after every page handler has run.
+  return Boolean(watch?.event && !watch.event.defaultPrevented);
+}
+
+function stopWatchingNativeDrag(marker: string): void {
+  const store = globalThis as unknown as Record<symbol, DragWatch | undefined>;
+  const key = Symbol.for(marker);
+  if (store[key]) removeEventListener("dragstart", store[key].listener, true);
+  delete store[key];
 }
 
 function isInViewport({ x, y }: Point, { width, height }: Viewport): boolean {
@@ -225,29 +260,14 @@ async function inspectPoint(
   return classifyInspection(hit, point, expected, requireTarget);
 }
 
-// Playwright serializes these functions and runs them in the browser.
-function startsNativeDrag({ x, y }: Point): boolean {
-  let hit = document.elementFromPoint(x, y);
-  while (hit?.shadowRoot) {
-    const inner = hit.shadowRoot.elementFromPoint(x, y);
-    if (!inner || inner === hit) break;
-    hit = inner;
-  }
-  for (let element: Element | null = hit; element;) {
-    if (element instanceof HTMLElement && element.draggable) return true;
-    const root: Node = element.getRootNode();
-    element = element.assignedSlot ?? element.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
-  }
-  return false;
-}
-
 function readPointerTarget(
   elements: Element[],
   { point: { x, y }, identity, requireTarget }:
     { point: Point; identity: TargetIdentity | undefined; requireTarget: boolean },
 ): PointerHit | "target-changed" | { missingTarget: true; selectorMatches: number } | null {
   const control = elements.length === 1 ? elements[0] : undefined;
-  if (identity && (!control || !identity.snapshot?.matches(identity.index, control))) return "target-changed";
+  // The content was verified before the pointer moved. The hover itself may change labels or add tooltips.
+  if (identity && (!control || !identity.snapshot?.confirm(identity.index, control))) return "target-changed";
   if (!control && requireTarget) return { missingTarget: true, selectorMatches: elements.length };
 
   function composedParent(element: Element): Element | null {

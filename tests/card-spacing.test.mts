@@ -35,6 +35,11 @@ test("opt-in checks for rendered card gaps", async (t) => {
   });
 
   await t.test("reports a margin added to the CSS gap", async () => {
+    // The second group has a single row at this width, so its row rule has nothing to measure.
+    const { diagnostics } = await page.evaluate((opts) => window.__gridlinesAudit(opts), {
+      draw: false, spacing: rules(20),
+    });
+    assert.deepEqual(diagnostics, [{ source: "SPACING", selector: "Second group", reason: "no measurable row pairs in" }]);
     const reports = await measure(page, { spacing: rules(20) });
 
     assert.deepEqual(gapsFrom(reports, "Card gallery"), [
@@ -91,7 +96,13 @@ test("opt-in checks for rendered card gaps", async (t) => {
 
   await t.test("accepts the expected mobile gap with no horizontal neighbors", async () => {
     await page.setViewportSize({ width: 390, height: 900 });
-    const reports = await measure(page, { draw: false, spacing: rules(10) });
+    const { reports, diagnostics } = await page.evaluate((opts) => window.__gridlinesAudit(opts), {
+      draw: false, spacing: rules(10),
+    });
+    // Stacked cards have no horizontal neighbors, so the column rule reports both groups.
+    assert.deepEqual(diagnostics.map(({ selector, reason }) => [selector, reason]), [
+      ["First group", "no measurable column pairs in"], ["Second group", "no measurable column pairs in"],
+    ]);
     const gaps = reports.flatMap((r) => r.spacing?.gaps || []);
 
     assert.equal(gaps.length, 5);

@@ -1,4 +1,10 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
 type Range = [number, number];
@@ -31,6 +37,8 @@ type Child =
   | { kind: "fragment" }
   | { kind: "logical"; operator: "&&" | "||" | "??" }
   | { kind: "ternary" }
+  | { kind: "nested ternary" }
+  | { kind: "logical ternary" }
   | { kind: "map" }
   | { kind: "comment" }
   | { kind: "prose"; value: string };
@@ -90,6 +98,28 @@ function childNode(child: Child, start: number): { source: string; node: AstNode
         alternate: { type: "Literal", value: null },
       };
       return container(source, start, expression);
+    }
+    case "nested ternary": {
+      const source = "{a ? (b ? <B /> : null) : null}";
+      const expression = {
+        type: "ConditionalExpression",
+        consequent: {
+          type: "ConditionalExpression",
+          consequent: inner(source.indexOf("<")),
+          alternate: { type: "Literal", value: null },
+        },
+        alternate: { type: "Literal", value: null },
+      };
+      return container(source, start, expression);
+    }
+    case "logical ternary": {
+      const source = "{a && (b ? <B /> : null)}";
+      const right = {
+        type: "ConditionalExpression",
+        consequent: inner(source.indexOf("<")),
+        alternate: { type: "Literal", value: null },
+      };
+      return container(source, start, { type: "LogicalExpression", operator: "&&", right });
     }
     case "map":
       return container("{items.map(render)}", start, { type: "CallExpression" });
@@ -192,7 +222,7 @@ test("keeps CRLF line endings in the fix", () => {
   assert.ok(!/[^\r]\n/.test(fixed));
 });
 
-test("recognizes fragments and every logical operator with a JSX right side", () => {
+test("recognizes fragments, every logical operator, and nested conditions that render JSX", () => {
   const options = { Panel: ["$fragment", "$conditional"] };
   const parts: Array<Child | string> = [
     element("Title"),
@@ -204,9 +234,13 @@ test("recognizes fragments and every logical operator with a JSX right side", ()
     { kind: "logical", operator: "??" },
     "\n",
     { kind: "ternary" },
+    "\n",
+    { kind: "nested ternary" },
+    "\n",
+    { kind: "logical ternary" },
   ];
 
-  assert.equal(lint("Panel", parts, options).reports.length, 4);
+  assert.equal(lint("Panel", parts, options).reports.length, 6);
 });
 
 test("matches member-expression parents by their full tag name", () => {
@@ -231,3 +265,74 @@ test("skips first children, same-line siblings, comments, prose, and other expre
     assert.equal(lint("Stack", parts, options).reports.length, 0, JSON.stringify(parts));
   }
 });
+
+// The repository does not depend on Oxlint. Set OXLINT_BIN to an Oxlint `bin/oxlint` script, or
+// install `oxlint` where Node can resolve it, to also run the plugin through the real linter.
+function findOxlint() {
+  if (process.env.OXLINT_BIN) return process.env.OXLINT_BIN;
+
+  try {
+    const packageJson = createRequire(import.meta.url).resolve("oxlint/package.json");
+    return join(dirname(packageJson), "bin", "oxlint");
+  } catch {
+    return undefined;
+  }
+}
+
+const oxlint = findOxlint();
+
+test(
+  "fixes a fixture with the real Oxlint binary",
+  { skip: oxlint ? false : "Oxlint is not installed. Set OXLINT_BIN to run this test." },
+  (t) => {
+    const dir = mkdtempSync(join(tmpdir(), "nelcota-oxlint-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+    mkdirSync(join(dir, "lint"));
+    copyFileSync(fileURLToPath(pluginUrl), join(dir, "lint", "oxlint-jsx-spacing.mjs"));
+    writeFileSync(
+      join(dir, ".oxlintrc.json"),
+      JSON.stringify({
+        jsPlugins: ["./lint/oxlint-jsx-spacing.mjs"],
+        rules: { "nelcota-readability/jsx-group-spacing": ["error", authForm] },
+      }),
+    );
+
+    // Non-ASCII text before the boundaries checks that the plugin receives UTF-16 offsets.
+    const lines = [
+      "export const view = (",
+      "  <AuthForm>",
+      '    <form.Field name="café" />',
+      "    {error != null && (",
+      "      <AuthText>{error}</AuthText>",
+      "    )}",
+      "    {a ? (b ? <Notice /> : null) : null}",
+      "    <AuthButton />",
+      "  </AuthForm>",
+      ");",
+      "",
+    ];
+    const file = join(dir, "fixture.tsx");
+    writeFileSync(file, lines.join("\n"));
+
+    const run = (...args: string[]) =>
+      spawnSync(process.execPath, [oxlint ?? "", ...args, "fixture.tsx"], {
+        cwd: dir,
+        encoding: "utf8",
+        timeout: 60_000,
+      });
+
+    const first = run();
+    assert.equal(first.status, 1, first.stdout + first.stderr);
+    assert.equal(first.stdout.match(/jsx-group-spacing/g)?.length, 3, first.stdout);
+
+    run("--fix");
+    const expected = lines.flatMap((line, index) =>
+      [3, 6, 7].includes(index) ? ["", line] : line,
+    );
+    assert.equal(readFileSync(file, "utf8"), expected.join("\n"));
+
+    const second = run();
+    assert.equal(second.status, 0, second.stdout + second.stderr);
+  },
+);

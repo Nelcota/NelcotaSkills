@@ -139,11 +139,18 @@ function measureGridlines(options: GridlinesOptions, geometry: Geometry) {
     const items = inferredContainers.has(container) ? geometry.readItems(container, bounds) : [];
     const flexLines = inferredContainers.has(container) ? geometry.flexRows(container, items) : [];
     const { direction, writingMode } = getComputedStyle(container);
-    const { measurements, ...alignment } = measureAlignment(
+    const horizontal = writingMode === "horizontal-tb";
+    const { measurements, opposite, ...alignment } = measureAlignment(
       items, bounds, flexLines, context, geometry.ambiguousKeys(items.map(({ key }) => key)),
-      direction === "rtl" && writingMode === "horizontal-tb" ? "rtl" : "ltr",
+      direction === "rtl" && horizontal ? "rtl" : "ltr",
     );
     if (measurements.length) inferredMeasured.add(container);
+    // Leading and trailing guides follow the container, so a row in the other direction needs its own container.
+    if (horizontal && opposite.length) {
+      diagnostics.push({ source: "CONTAINERS", selector: context.name,
+        reason: `${opposite.length} rows run opposite to the container direction (${
+          opposite.map(({ y, item }) => `y${y} ${item}`).join(", ")}) in` });
+    }
     const expected = spacingTargets.get(container);
     const gaps = expected && spacing.measure(container, expected);
     if (expected && gaps) {

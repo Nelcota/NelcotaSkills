@@ -5,7 +5,10 @@
 //   node audit.mts <url> <outDir> --plan <plan.json> [--prep <prep.mts>] [--strict] [--evidence]
 //
 // The optional prep module default-exports async (page) => {} to open a menu,
-// switch a tab or sign in before measuring. Invalid input exits with code 2.
+// switch a tab or sign in before measuring.
+//
+// Exit codes: 0 measured, 1 no measurements or a --strict failure, 2 invalid input or no
+// usable Playwright or Chromium, 3 the page failed to load or the prep module threw.
 //
 // Optional environment:
 //   CHROMIUM_PATH  use an existing Chromium build instead of Playwright's
@@ -80,9 +83,6 @@ if (!url || !outDir || positionals.length > 4 ||
   fail(usage);
 }
 
-const require = createRequire(join(resolve(process.env.PW_DIR || process.cwd()), "package.json"));
-const { chromium }: typeof import("playwright") = require("playwright");
-
 if (!values.plan && !dimension(Number(width))) {
   fail(`Width must be an integer from 200 to 4000 CSS px, got: ${width}`);
 }
@@ -148,6 +148,27 @@ if (prepModule) {
   prep = (page) => run(page);
 }
 
+// Playwright loads only after every argument is valid, so a missing installation cannot hide an input error.
+const playwrightDir = resolve(process.env.PW_DIR || process.cwd());
+let chromium: typeof import("playwright").chromium;
+try {
+  ({ chromium } = createRequire(join(playwrightDir, "package.json"))("playwright"));
+} catch (error) {
+  fail(`Could not load Playwright from ${playwrightDir}. Set PW_DIR to a directory with node_modules/playwright. ` +
+    firstLine(error));
+}
+
+function firstLine(error: unknown): string {
+  const [line = ""] = errorMessage(error).split("\n");
+  return line.replace(/^(?:page|frame|locator|browserType)\.\w+: /, "");
+}
+
+// Creates the output folder only before the first file, so a run that fails earlier leaves nothing behind.
+function writeOutput(file: string, data: string | Buffer): void {
+  mkdirSync(outDir, { recursive: true });
+  writeFileSync(join(outDir, file), data);
+}
+
 // Runs every option set on a blank page so malformed rules and selectors fail before any capture.
 async function invalidOptions(browser: Browser, plans: ViewportPlan[]): Promise<string | undefined> {
   const page = await browser.newPage();
@@ -170,40 +191,52 @@ async function invalidOptions(browser: Browser, plans: ViewportPlan[]): Promise<
   }
 }
 
+class AuditFailure extends Error {}
+
+// Wraps a page step so a load or prep failure reports which step failed without a stack trace.
+async function step<T>(label: string, action: () => Promise<T> | T): Promise<T> {
+  try {
+    return await action();
+  } catch (error) {
+    throw new AuditFailure(`${label}: ${firstLine(error)}`);
+  }
+}
+
 async function captureViewport(
   browser: Browser,
   viewport: ViewportPlan,
   settings: {
     url: string;
-    outDir: string;
     slug: string;
     colorScheme: NonNullable<BrowserContextOptions["colorScheme"]>;
   },
 ) {
-  const { url, outDir, slug, colorScheme } = settings;
+  const { url, slug, colorScheme } = settings;
   const { width, height, containers, spacing, alignment } = viewport;
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme });
   const report = `${slug}.json`;
   const screenshot = `${slug}.png`;
 
   try {
-    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 240_000 });
+    await step(`Could not load ${url}`, () => page.goto(url, { waitUntil: "domcontentloaded", timeout: 240_000 }));
     await page.waitForTimeout(settleMs);
-    await prep?.(page);
+    await step("The prep module failed", () => prep?.(page));
 
     // Standalone SVG and XML documents may have no head for addScriptTag.
-    await page.evaluate(probeSource("audit"));
-    const audit = await page.evaluate((options) => window.__gridlinesAudit(options), { containers, spacing, alignment });
+    const audit = await step("Could not measure the page", async () => {
+      await page.evaluate(probeSource("audit"));
+      return page.evaluate((options) => window.__gridlinesAudit(options), { containers, spacing, alignment });
+    });
 
-    writeFileSync(join(outDir, report), JSON.stringify(audit.reports, null, 1));
-    const image = await page.screenshot({ path: join(outDir, screenshot) });
+    const image = await step("Could not capture the page", () => page.screenshot());
+    writeOutput(report, JSON.stringify(audit.reports, null, 1));
+    writeOutput(screenshot, image);
 
     return { audit, report, screenshot, image };
   } finally {
     await page.close();
   }
 }
-
 function printSummary(audit: GridlinesAudit, screenshot: string) {
   const formatPixels = (value: number | undefined) => (value === undefined ? "-" : `${Number(value.toFixed(2))}px`);
 
@@ -257,13 +290,27 @@ function printSummary(audit: GridlinesAudit, screenshot: string) {
 
 async function auditViewports(browser: Browser) {
   const outputs: ViewportReport[] = [];
+  let error: { viewport: string; message: string } | undefined;
 
   for (const viewport of viewports) {
     const { name, height } = viewport;
     const suffix = values.plan ? `${outputPart(name, name, 28)}-${viewport.width}x${height}` : width;
     const slug = `${targetSlug}-${suffix}${tag}`;
 
-    const { audit, report, screenshot, image } = await captureViewport(browser, viewport, { url, outDir, slug, colorScheme });
+    let capture: Awaited<ReturnType<typeof captureViewport>>;
+    try {
+      capture = await captureViewport(browser, viewport, { url, slug, colorScheme });
+    } catch (failure) {
+      if (!(failure instanceof AuditFailure)) throw failure;
+      // Keep the viewports already written. The remaining viewports would most likely fail the same way.
+      const scope = values.plan ? ` (viewport "${name}")` : "";
+      console.error(`${failure.message}${scope}`);
+      process.exitCode = 3;
+      error = { viewport: name, message: failure.message };
+      break;
+    }
+
+    const { audit, report, screenshot, image } = capture;
     const diagnostics = audit.diagnostics.map(formatDiagnostic);
 
     for (const diagnostic of diagnostics) {
@@ -272,7 +319,7 @@ async function auditViewports(browser: Browser) {
 
     const totals = printSummary(audit, join(outDir, screenshot));
     const coverageReport = `${slug}-coverage.json`;
-    writeFileSync(join(outDir, coverageReport), JSON.stringify({
+    writeOutput(coverageReport, JSON.stringify({
       name, width: viewport.width, height,
       status: !totals.measured ? "unmeasured" : diagnostics.length ? "partial" : "measured",
       coverage: audit.coverage, diagnostics,
@@ -309,14 +356,20 @@ async function auditViewports(browser: Browser) {
   }
 
   if (values.plan) {
-    const manifest = join(outDir, "gridlines.json");
-    writeFileSync(manifest, JSON.stringify({ version: 2, viewports: outputs }, null, 2));
-    console.log(`manifest: ${manifest}`);
+    // A failed run still writes the manifest, with the error and the viewports measured before it.
+    writeOutput("gridlines.json", JSON.stringify({ version: 2, viewports: outputs, ...(error && { error }) }, null, 2));
+    console.log(`manifest: ${join(outDir, "gridlines.json")}`);
   }
 }
 
 const executablePath = process.env.CHROMIUM_PATH;
-const browser = await chromium.launch(executablePath ? { executablePath } : {});
+let browser: Browser;
+try {
+  browser = await chromium.launch(executablePath ? { executablePath } : {});
+} catch (error) {
+  fail(`Could not launch Chromium${executablePath ? ` from CHROMIUM_PATH ${executablePath}` : ""}. ` +
+    `Install it with Playwright or set CHROMIUM_PATH. ${firstLine(error)}`);
+}
 
 try {
   const invalid = await invalidOptions(browser, viewports);
@@ -324,7 +377,6 @@ try {
     console.error(invalid);
     process.exitCode = 2;
   } else {
-    mkdirSync(outDir, { recursive: true });
     await auditViewports(browser);
   }
 } finally {

@@ -73,6 +73,25 @@ function parseFields(entries: unknown[]): Field[] {
   });
 }
 
+// A prefix matches the same URL or continues at a path or query boundary.
+export function coversUrl(prefix: string, href: string): boolean {
+  if (!href.startsWith(prefix)) return false;
+  const next = href[prefix.length];
+  return next === undefined || /[/?]$/.test(prefix) || next === "/" || next === "?";
+}
+
+// Ignored writes may not hide the submission endpoint or every write of its origin.
+export function resolveIgnoreWrites(plan: Pick<FormPlan, "endpoint" | "ignoreWrites">, page: URL): string[] {
+  const endpoint = new URL(plan.endpoint, page);
+  return plan.ignoreWrites.map((prefix) => {
+    const href = new URL(prefix, page).href;
+    if (coversUrl(href, endpoint.href)) {
+      throw new Error(`ignoreWrites prefix ${prefix} covers the endpoint or its whole origin`);
+    }
+    return href;
+  });
+}
+
 export function parseFormPlan(value: unknown): FormPlan {
   if (!isRecord(value)) throw new Error("The form audit plan must be an object");
 
@@ -107,6 +126,9 @@ export function parseFormPlan(value: unknown): FormPlan {
     isText(prefix) && (/^\/(?![\/\\])/.test(prefix) || /^https?:\/\/[^/]/i.test(prefix)))) {
     throw new Error("ignoreWrites must list same-origin paths or absolute HTTP URLs");
   }
+  // Paths resolve against the page origin. Absolute URLs are checked again once the page URL is known.
+  resolveIgnoreWrites({ endpoint, ignoreWrites: ignoreWrites.filter((prefix) => prefix.startsWith("/")) },
+    new URL("http://page-origin.invalid/"));
   const parsedFields = parseFields(fields);
   const selectors = parsedFields.map(({ selector }) => selector);
   const expectedEmpty = emptySubmitFields === undefined ? selectors : emptySubmitFields;

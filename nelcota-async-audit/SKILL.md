@@ -1,6 +1,6 @@
 ---
 name: nelcota-async-audit
-description: Review async execution in JavaScript and TypeScript code. Use to find blocking I/O, unnecessary async or await, accidental serialization, missing promise handling, and work that can run concurrently or finish in the background.
+description: Review async execution in JavaScript and TypeScript code. Use to find blocking I/O, unnecessary async or await, accidental serialization, missing promise handling, and work that can run concurrently or finish in the background. For loading, stale, or out-of-order results visible in a browser data view, use nelcota-async-state-audit.
 ---
 
 # Nelcota Async Audit
@@ -40,4 +40,4 @@ Trace the selected handler, job, or function from its normal caller to its obser
 
 For each finding, give the source location, the observed start and wait, the consequence to the caller, and the proposed change with its prerequisites. State what was verified and what still needs a trace, load measurement, or runtime confirmation. When editing, verify the caller contract, an affected failure path, and any ordering or cancellation guarantees the change relies on.
 
-Use [review examples](references/patterns.md) for common false positives and a worked dependency analysis. The [order summary example](examples/order-summary.mts) demonstrates authorization and failure handling. The [await comparison](examples/compare-awaits.mts) shows when a source-level change affects real overlap. Each example is self-contained and needs only Node.js 26. Run it with `node` and the file's path, such as `node examples/order-summary.mts` from this skill's folder. It exits with an error if an assertion fails.
+When the symptom is a browser view that shows stale rows, stuck loading, or an obsolete error, use `nelcota-async-state-audit` to reproduce it through the UI. Use [review examples](references/patterns.md) for common false positives and a worked dependency analysis. The [order summary example](examples/order-summary.mts) demonstrates authorization and failure handling. The [await comparison](examples/compare-awaits.mts) shows when a source-level change affects real overlap. Each example is self-contained and needs only Node.js 26. Run it with `node` and the file's path, such as `node examples/order-summary.mts` from this skill's folder. It exits with an error if an assertion fails.

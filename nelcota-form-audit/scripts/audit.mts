@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { auditForm } from "./form.mts";
-import { parseFormPlan } from "./plan.mts";
+import { parseFormPlan, resolveIgnoreWrites } from "./plan.mts";
 
 async function main() {
   const [url, planPath, output, ...extra] = process.argv.slice(2);
@@ -15,6 +15,7 @@ async function main() {
   if (!["http:", "https:"].includes(target.protocol)) throw new Error("Use an HTTP or HTTPS URL");
 
   const plan = parseFormPlan(JSON.parse(readFileSync(planPath, "utf8")));
+  resolveIgnoreWrites(plan, target);
   const outDir = resolve(output);
   const require = createRequire(join(resolve(process.env.PW_DIR || process.cwd()), "package.json"));
   const { chromium }: typeof import("playwright") = require("playwright");

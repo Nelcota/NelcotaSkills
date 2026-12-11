@@ -33,19 +33,27 @@ function isViewport(value: unknown, version: number): value is ViewportReport {
       (item.evidence === undefined || typeof item.evidence === "string"));
 }
 
-function readManifest(path: string): ViewportReport[] {
+type RunError = { viewport: string; message: string };
+
+function isRunError(value: unknown): value is RunError {
+  return record(value) && typeof value.viewport === "string" && typeof value.message === "string";
+}
+
+// A failed audit writes its manifest with an error and the viewports measured before the failure.
+function readManifest(path: string): { viewports: ViewportReport[]; error?: RunError } {
   const value: unknown = JSON.parse(readFileSync(path, "utf8"));
 
   if (!record(value) || (value.version !== 1 && value.version !== 2)) {
     throw new Error(`Invalid Gridlines manifest: ${path}`);
   }
-  const { version, viewports } = value;
-  if (!Array.isArray(viewports) || !viewports.length ||
+  const { version, viewports, error } = value;
+  if ((error !== undefined && !isRunError(error)) || !Array.isArray(viewports) ||
+      (!viewports.length && error === undefined) ||
       !viewports.every((viewport): viewport is ViewportReport => isViewport(viewport, version))) {
     throw new Error(`Invalid Gridlines manifest: ${path}`);
   }
 
-  return viewports;
+  return { viewports, ...(error !== undefined && { error }) };
 }
 
 if (import.meta.main) {
@@ -55,7 +63,13 @@ if (import.meta.main) {
       throw new Error("usage: node compare.mts <before/gridlines.json> <after/gridlines.json>");
     }
 
-    console.log(JSON.stringify(compareManifests(readManifest(before), readManifest(after)), null, 2));
+    const baseline = readManifest(before);
+    const current = readManifest(after);
+    const failed = [
+      ...(baseline.error ? [{ run: "before", ...baseline.error }] : []),
+      ...(current.error ? [{ run: "after", ...current.error }] : []),
+    ];
+    console.log(JSON.stringify({ ...compareManifests(baseline.viewports, current.viewports), failed }, null, 2));
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 2;

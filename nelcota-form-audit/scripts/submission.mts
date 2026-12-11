@@ -1,6 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import type { Locator, Page, Request } from "playwright";
+import { coversUrl } from "./plan.mts";
 
 export type SubmissionMock = {
   status: number;
@@ -116,6 +117,8 @@ export async function interceptSubmissions(
   const blockedWrites: (() => number | undefined)[] = [];
   let ignoredWrites = 0;
   let navigations = 0;
+  let pageNavigations = 0;
+  let armed = false;
   let finished = false;
 
   await context.route("**/*", async (route) => {
@@ -123,6 +126,12 @@ export async function interceptSubmissions(
     const method = request.method();
 
     if (readMethods.has(method)) {
+      // A redirect or GET form after the page loaded replaces the page that shows the response.
+      if (armed && request.isNavigationRequest()) {
+        try {
+          if (request.frame() === page.mainFrame()) pageNavigations++;
+        } catch {}
+      }
       await route.continue();
       return;
     }
@@ -133,7 +142,7 @@ export async function interceptSubmissions(
     // A native form submission navigates the page and cannot render a mocked JSON response.
     const navigation = request.isNavigationRequest();
     if (navigation) navigations++;
-    if (!submission && ignoreWrites.some((prefix) => url.href.startsWith(prefix))) {
+    if (!submission && ignoreWrites.some((prefix) => coversUrl(prefix, url.href))) {
       ignoredWrites++;
       await route.abort();
       return;
@@ -183,7 +192,12 @@ export async function interceptSubmissions(
         ...(ignoreWrites.length > 0 && since === undefined && { ignoredWrites }),
       };
     },
+    // Counts navigations of the loaded page, after the initial load.
+    arm() {
+      armed = true;
+    },
     navigations: () => navigations,
+    pageNavigations: () => pageNavigations,
     unattributed() {
       return { posts: posts.filter(({ time }) => time() === undefined).length,
         blockedWrites: blockedWrites.filter((time) => time() === undefined).length };
