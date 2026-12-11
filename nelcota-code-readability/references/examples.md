@@ -366,7 +366,7 @@ export const sessions = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     token: text().notNull().unique(),
     expiresAt: timestamp({ withTimezone: true }).notNull(),
-    // Better Auth requires these columns. The auth server never stores them.
+    // Better Auth requires these columns. The auth server always leaves them empty.
     ipAddress: text(),
     userAgent: text(),
     createdAt: createdAt(),
@@ -395,7 +395,7 @@ export const sessions = pgTable(
     token: text().notNull().unique(),
     expiresAt: timestamp({ withTimezone: true }).notNull(),
 
-    // Better Auth requires these columns. The auth server never stores them.
+    // Better Auth requires these columns. The auth server always leaves them empty.
     ipAddress: text(),
     userAgent: text(),
 
@@ -923,8 +923,8 @@ export const auth = betterAuth({
 });
 ```
 
-- Blank lines separate the identity, transport, rate limit, route, and hook options, so each comment sits on top of the option it explains.
-- `isProduction` shows that secure cookies and the rate limit follow one decision. The environment is read once at startup, so both reads see the same value.
-- The spreads stay. An empty `ipAddressHeaders` array would replace the library's default headers, so the key must be absent rather than set to an empty list. Naming the conditions makes that intent easier to read.
+- Blank lines separate the app settings, the cookie and IP settings, the rate limit, the disabled routes, and the hooks, so each comment sits on top of the option it explains.
+- `isProduction` shows that secure cookies and the rate limit follow one decision. This assumes `env` is parsed once at startup, so both reads see the same value.
+- The conditions matter: an empty array is truthy, so `ipAddressHeaders: []` would replace the library's default headers. Better Auth reads both options with a fallback (`||` and `??`), so `undefined` would behave like a missing key here and a ternary would also be safe. The spreads already read as "only when configured", so they stay and their conditions get names.
 - The disabled paths keep their order. Blank lines separate the user routes from the session routes.
 - Inline, each hook takes its parameter type from the option. The create hook passes a full account and the update hook a partial one, so `Account` as an annotation fails on the update hook. The generic parameter accepts both shapes, the option still checks the returned data, and `Promise.resolve` keeps the original form.
