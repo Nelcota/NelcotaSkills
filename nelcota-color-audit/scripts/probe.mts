@@ -70,6 +70,32 @@ function installColorProbe() {
     }
     [${hideAttribute}] * { visibility: hidden !important; }`);
 
+  /** Inline `color` values replaced while text is hidden, restored afterwards. */
+  const pinned = new Map<SVGElement, { value: string; priority: string }>();
+
+  /**
+   * Keeps SVG graphics painted while text is hidden. The hide style sets `color: transparent`, which would
+   * also clear every `currentColor` fill, stroke, and stop color. Each SVG element keeps its computed color
+   * as an inline `!important` value, which wins over the hide style.
+   */
+  function pinSvgColors(on: boolean) {
+    if (!on) {
+      for (const [element, { value, priority }] of pinned) element.style.setProperty("color", value, priority);
+      pinned.clear();
+      return;
+    }
+    const colors: [SVGElement, string][] = [];
+    for (const root of roots()) {
+      for (const element of root.querySelectorAll("svg, svg *")) {
+        if (element instanceof SVGElement && !pinned.has(element)) colors.push([element, getComputedStyle(element).color]);
+      }
+    }
+    for (const [element, color] of colors) {
+      pinned.set(element, { value: element.style.getPropertyValue("color"), priority: element.style.getPropertyPriority("color") });
+      element.style.setProperty("color", color, "important");
+    }
+  }
+
   const canvas = new OffscreenCanvas(1, 1);
   const context = canvas.getContext("2d", { willReadFrequently: true })!;
   const resolved = new Map<string, Rgba>();
@@ -240,6 +266,8 @@ function installColorProbe() {
   function visuallyHidden(element: Element) {
     for (const current of chain(element).slice(0, 4)) {
       const style = getComputedStyle(current);
+      // An element with display: contents has no box, so its empty rect says nothing about what it clips.
+      if (style.display === "contents") continue;
       const rect = current.getBoundingClientRect();
       const tiny = rect.width <= 2 || rect.height <= 2;
       if (style.clip !== "auto" && ["absolute", "fixed"].includes(style.position)) return true;
@@ -628,7 +656,9 @@ function installColorProbe() {
         for (const element of root.querySelectorAll(`[${hideAttribute}]`)) element.removeAttribute(hideAttribute);
       }
       if (on) for (const id of iconIds) icons.get(id)?.setAttribute(hideAttribute, "");
+      if (on) pinSvgColors(true);
       adopt(hide, on);
+      if (!on) pinSvgColors(false);
     },
     async loadBackground(base64: string) {
       const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
@@ -708,8 +738,10 @@ function installColorProbe() {
       return {
         focused: Boolean(active && (active === element || containsComposed(element, active))),
         focusVisible: Boolean(active?.matches(":focus-visible")),
-        exempt: disabled(element),
       };
+    },
+    inactive(id: number) {
+      return disabled(target(id));
     },
     blur() {
       const active = deepActive();

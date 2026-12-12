@@ -203,14 +203,15 @@ function measureGridlines(options: GridlinesOptions, geometry: Geometry) {
       !belowDiscoverySize.has(element) ? [] : [{
       target: name(element),
       reason: belowDiscoverySize.has(element) ? "below-discovery-size" :
-        geometry.visibleBounds(element) ? "no-alignment-measurements" : "hidden-or-boxless",
+        geometry.visibleBounds(element) ? "no-alignment-measurements" : geometry.skipReason(element),
     }]);
     const measured = candidates.length - skipped.length;
     coverage.unshift({
       source: "CONTAINERS", selector: containerSelector, matched: candidates.length, measured, skipped,
       ...(!options.containers && { discovery: "automatic" }),
     });
-    if (options.containers && (!candidates.length || skipped.length)) {
+    // Containers clipped away by a scroller that renders, as in a carousel, are reported but not a partial measurement.
+    if (options.containers && (!measured || skipped.some(({ reason }) => reason !== "clipped"))) {
       diagnostics.push({ source: "CONTAINERS", selector: options.containers,
         ...(candidates.length && { reason: `measured ${measured}/${candidates.length} matched containers for` }),
       });
@@ -221,7 +222,9 @@ function measureGridlines(options: GridlinesOptions, geometry: Geometry) {
     if (!matches.length) diagnostics.push({ source: "SPACING", selector });
     else {
       const visible = matches.filter((element) => geometry.visibleBounds(element)).length;
-      if (visible < matches.length) {
+      const clipped = matches.filter((element) =>
+        !geometry.visibleBounds(element) && geometry.skipReason(element) === "clipped").length;
+      if (!visible || visible + clipped < matches.length) {
         diagnostics.push({ source: "SPACING", selector, reason: visible
           ? `found ${visible}/${matches.length} visible containers for` : "selector matched no visible containers" });
       }
@@ -231,7 +234,7 @@ function measureGridlines(options: GridlinesOptions, geometry: Geometry) {
       const skipped = matches.flatMap((element) => spacingMeasured.get(element)?.has(axis) ? [] : [{
         target: name(element),
         reason: conflicts.get(element)?.has(axis) ? "conflicting-expectations" :
-          geometry.visibleBounds(element) ? "no-measurable-pairs" : "hidden-or-boxless",
+          geometry.visibleBounds(element) ? "no-measurable-pairs" : geometry.skipReason(element),
       }]);
       coverage.push({ source: "SPACING", selector, axis, expectedPx: expected[axis], matched: matches.length,
         measured: matches.length - skipped.length, skipped });

@@ -41,7 +41,7 @@ For HTTP and HTTPS, automatic discovery also scans the project in the current di
 
 Static page URLs are added to the same queue as links and sitemap entries. Routes conventionally used for APIs, private files, or error pages are excluded. Apps with custom route directories or route registration in code may need a plan to cover those URLs.
 
-A rest parameter follows the framework. In SvelteKit, Astro and Nuxt, `[...rest]` can match no segments, so `/a/b` covers `/a/[...rest]/b` and `/` covers a root `[...rest]`. In Next.js, `[...slug]` needs at least one segment and `[[...slug]]` can match none. When the project uses more than one of these frameworks, `[...rest]` needs at least one segment.
+A rest parameter follows the framework. In SvelteKit, Astro and Nuxt, `[...rest]` can match no segments, so `/a/b` covers `/a/[...rest]/b` and `/` covers a root `[...rest]`. In Next.js, `[...slug]` needs at least one segment and `[[...slug]]` can match none. When the scan detects none of these frameworks, or more than one, `[...rest]` needs at least one segment.
 
 ### Dynamic pages
 
@@ -99,6 +99,6 @@ The script writes one PNG per captured screen and size, one `sheet-N.html` and `
 
 The report's `coverage` property points to `coverage.json`. It records every queued screen and viewport, the requested and final URL, the screenshot path, the result, and reasons for missing captures. Origins describe how the URL was found, such as `plan`, `entry`, `link`, `sitemap`, `source`, `build`, `runtime`, or `index`. Interaction states are attributed to the plan. Discovery limits, skipped URLs and unresolved patterns are recorded alongside the screen list.
 
-Pass `--require-coverage` to make missing screens, skipped project routes or unverified patterns fail the run. A screenshot taken at an unexpected destination or HTTP status is kept as evidence and leaves the requested screen missing. An expected error page counts as captured. For overlapping Next.js patterns, a concrete capture credits the most specific route. If precedence is unknown or tied, the report records the path and candidate patterns under `ambiguous`. Use the project's route inventory to verify the remaining records and role-specific states.
+Pass `--require-coverage` to make missing screens, skipped project routes or unverified patterns fail the run. A screenshot taken at an unexpected destination or HTTP status is kept as evidence and leaves the requested screen missing. An expected error page counts as captured. For overlapping Next.js, SvelteKit, Astro or Nuxt patterns, a concrete capture credits the route the framework would render, such as `/[lang]` rather than `/[lang]/[...rest]` for `/en`. If precedence is unknown or tied, the report records the path and candidate patterns under `ambiguous`. Use the project's route inventory to verify the remaining records and role-specific states.
 
 Exit code `1` means a shot has `issues` or `failed`, discovery reported a warning or reached its screen limit, or the optional coverage requirement was not met. Exit code `2` means the plan is invalid or the run failed. Review the images for clipping, overlapping, and misalignment.

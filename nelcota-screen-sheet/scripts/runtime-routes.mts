@@ -19,8 +19,9 @@ export function runtimeRoutes(
   matches: (path: string) => boolean,
   add: (url: string, origin: "runtime" | "index") => void,
   basePath = "",
+  restMayBeEmpty = false,
 ) {
-  const inference = createRuntimeRouteInference(base, patterns, matches, basePath);
+  const inference = createRuntimeRouteInference(base, patterns, matches, basePath, restMayBeEmpty);
   let limited = false;
 
   function withinSize(size: number) {

@@ -71,12 +71,13 @@ export function createRuntimeRouteInference(
   patterns: readonly string[],
   matches: (path: string) => boolean,
   basePath = "",
+  restMayBeEmpty = false,
 ) {
   const collections = patterns.flatMap((pattern) => {
     // A SvelteKit matcher such as [id=integer] names the field before "=".
     const parameter = /^(\/.+)\/\[([\w-]+)(?:=\w+)?\]$/.exec(pattern);
     if (!parameter?.[1] || !parameter[2]) return [];
-    return [{ scope: routePattern(parameter[1]), name: parameter[2] }];
+    return [{ scope: routePattern(parameter[1], restMayBeEmpty), name: parameter[2] }];
   });
 
   function normalizeUrl(value: unknown): string | undefined {

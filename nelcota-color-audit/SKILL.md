@@ -14,7 +14,7 @@ Measure the colors a person actually sees. The runner reads each computed color 
 | Inline `<svg>` icon in a control with no visible text | 3:1 against the background behind the icon. |
 | Focus indicator | Outline or ring at 3:1 against its surroundings, or a 3:1 change from the unfocused colors. The browser's default ring passes. |
 
-Disabled controls are exempt and reported as `exempt`. Logos and decorative text are exempt too: exclude them with `ignore`.
+Disabled controls are exempt and reported as `exempt`. A focus indicator is exempt only when the control cannot take focus: an `aria-disabled` control that can still be focused needs a visible indicator. Logos and decorative text are exempt too: exclude them with `ignore`.
 
 1. Pick the screen and the themes it supports. Write a plan as described in [the Chromium runner reference](references/playwright.md#plan), or pass `-` to audit `body` in the light theme and discover controls for state checks. Add each theme the product ships, such as `prefers-color-scheme: dark` or a `.dark` class.
 2. Run [`scripts/audit.mts`](scripts/audit.mts) against the app's URL. The runner scrolls through up to `maxScreens` screens, then measures hover, focus-visible, and active on planned targets and on one control per distinct style.

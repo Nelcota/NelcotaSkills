@@ -100,10 +100,25 @@ function measureDom(page: Page, message: Message, controls: ElementHandle[]) {
         const box = ancestor.getBoundingClientRect();
         const viewX = box.left + ancestor.clientLeft;
         const viewY = box.top + ancestor.clientTop;
-        const x = viewX - ancestor.scrollLeft;
-        const y = viewY - ancestor.scrollTop;
         const rtl = styles.direction === "rtl";
-        if (bottom <= y || (rtl ? left >= x + ancestor.clientWidth : right <= x)) return hidden;
+        // The scroll range runs from 0 to its size, or from minus its size to 0 when the scroll origin is at the end
+        // of the axis: horizontally in RTL, and in a flex container that reverses that axis, as a chat or log panel
+        // with column-reverse does. A reversed axis cannot reach content past its end instead of before its start.
+        const flex = styles.display.includes("flex");
+        const column = styles.flexDirection.startsWith("column");
+        const wrapReverse = flex && styles.flexWrap === "wrap-reverse";
+        const reverseX = rtl !== (flex && (styles.flexDirection === "row-reverse" || (column && wrapReverse)));
+        const reverseY = flex && (styles.flexDirection === "column-reverse" || (!column && wrapReverse));
+        const rangeX = ancestor.scrollWidth - ancestor.clientWidth;
+        const rangeY = ancestor.scrollHeight - ancestor.clientHeight;
+        const [minX, maxX] = reverseX ? [-rangeX, 0] : [0, rangeX];
+        const [minY, maxY] = reverseY ? [-rangeY, 0] : [0, rangeY];
+        // The start and end edges of the content that scrolling can bring into view.
+        const startX = viewX - (ancestor.scrollLeft - minX);
+        const startY = viewY - (ancestor.scrollTop - minY);
+        const endX = viewX + ancestor.clientWidth + (maxX - ancestor.scrollLeft);
+        const endY = viewY + ancestor.clientHeight + (maxY - ancestor.scrollTop);
+        if ((reverseY ? top >= endY : bottom <= startY) || (reverseX ? left >= endX : right <= startX)) return hidden;
         // The scroll that brings the box into view, preferring its start edge, within the scroll range.
         const reveal = (start: number, end: number, viewStart: number, viewSize: number, startsAtEnd: boolean) => {
           const viewEnd = viewStart + viewSize;
@@ -112,13 +127,11 @@ function measureDom(page: Page, message: Message, controls: ElementHandle[]) {
           return start < viewStart ? viewStart - start : viewEnd - end;
         };
         const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
-        const rangeX = ancestor.scrollWidth - ancestor.clientWidth;
-        const rangeY = ancestor.scrollHeight - ancestor.clientHeight;
         // Moving the content by d needs a scroll position of scrollLeft - d, inside the scroll range.
         const dx = scrollsX ? clamp(reveal(left, right, viewX, ancestor.clientWidth, rtl),
-          ancestor.scrollLeft - (rtl ? 0 : rangeX), ancestor.scrollLeft + (rtl ? rangeX : 0)) : 0;
+          ancestor.scrollLeft - maxX, ancestor.scrollLeft - minX) : 0;
         const dy = scrollsY ? clamp(reveal(top, bottom, viewY, ancestor.clientHeight, false),
-          ancestor.scrollTop - rangeY, ancestor.scrollTop) : 0;
+          ancestor.scrollTop - maxY, ancestor.scrollTop - minY) : 0;
         left += dx;
         right += dx;
         top += dy;
@@ -169,16 +182,18 @@ function measureDom(page: Page, message: Message, controls: ElementHandle[]) {
         }
       }
       if (right <= left || bottom <= top) return hidden;
+      if (contains) escaping = styles.position === "fixed" ? "fixed" : styles.position === "absolute" ? "absolute" : null;
       // A modal dialog, an open popover, or a fullscreen element renders in the top layer, above its ancestors.
       if (ancestor.matches(":modal, :popover-open, :fullscreen")) break;
-      if (contains) escaping = styles.position === "fixed" ? "fixed" : styles.position === "absolute" ? "absolute" : null;
       const root = ancestor.getRootNode();
       ancestor = ancestor.assignedSlot ?? ancestor.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
     }
 
+    // Page scrolling reaches content before the viewport, but not a box fixed to the viewport, which moves with it.
     const page = document.scrollingElement ?? document.documentElement;
-    if (bottom + scrollY <= 0 || (getComputedStyle(page).direction === "rtl"
-      ? left + scrollX >= page.clientWidth : right + scrollX <= 0)) return hidden;
+    const [pageX, pageY] = escaping === "fixed" ? [0, 0] : [scrollX, scrollY];
+    if (bottom + pageY <= 0 || (getComputedStyle(page).direction === "rtl"
+      ? left + pageX >= page.clientWidth : right + pageX <= 0)) return hidden;
 
     if (clippingApplied) {
       const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
@@ -199,13 +214,22 @@ function measureDom(page: Page, message: Message, controls: ElementHandle[]) {
       if (!exposesText) return hidden;
     }
 
-    // The rendered text follows text-transform. The source text keeps the case the author wrote.
+    // The rendered text follows text-transform. The source text keeps the case the author wrote, and takes only
+    // the text of rendered elements, so text that the user cannot see does not match.
     const normalize = (value: string | null | undefined) => value?.replace(/\s+/g, " ").trim() ?? "";
+    const rendered = (node: Node) => node.parentElement !== null &&
+      !node.parentElement.closest("script, style, template") &&
+      node.parentElement.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    const sourceWalker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let source = "";
+    for (let node = sourceWalker.nextNode(); node; node = sourceWalker.nextNode()) {
+      if (rendered(node)) source += node.textContent;
+    }
     return {
       ...state,
       visibility: clippingNeedsReview ? "manual-review" as const : "visible" as const,
       text: normalize(element instanceof HTMLElement ? element.innerText : element.textContent),
-      sourceText: normalize(element.textContent),
+      sourceText: normalize(source),
     };
   }, controls);
 }

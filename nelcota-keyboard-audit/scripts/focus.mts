@@ -88,7 +88,8 @@ export function createFocusProbe(page: Page, modalSelector: string) {
       events.push({ element: focused, insideModal: contains(modal, focused), time: performance.now() });
     }
 
-    document.addEventListener("focusin", onFocus, true);
+    // The window capture listener sees focus before any listener on the document or the elements.
+    window.addEventListener("focusin", onFocus, true);
 
     function children(container: Element | ShadowRoot) {
       const assigned = container instanceof HTMLSlotElement ? container.assignedNodes() : [];
@@ -102,12 +103,33 @@ export function createFocusProbe(page: Page, modalSelector: string) {
       return element.checkVisibility({ visibilityProperty: true }) && element.getClientRects().length > 0;
     }
 
-    // An inert or unrendered subtree cannot receive focus. Without a box of its own, an element can still hold
-    // focusable children, so display: contents is checked through them.
+    const candidateSelector = 'a[href],area[href],button,input:not([type="hidden"]),select,textarea,summary,' +
+      'iframe,frame,[tabindex],[contenteditable]:not([contenteditable="false"]),audio[controls],video[controls]';
+
+    // Chromium makes a scroll container keyboard-focusable.
+    function scrollContainer(element: Element) {
+      const { overflowX, overflowY } = getComputedStyle(element);
+      const scrolls = (overflow: string) => overflow === "auto" || overflow === "scroll";
+      return (scrolls(overflowX) && element.scrollWidth > element.clientWidth) ||
+        (scrolls(overflowY) && element.scrollHeight > element.clientHeight);
+    }
+
+    function holdsFocusable(element: Element): boolean {
+      if (element.hasAttribute("inert")) return false;
+      if (element.checkVisibility({ visibilityProperty: true }) &&
+          ((element.matches(candidateSelector) && !element.matches(":disabled")) || scrollContainer(element))) {
+        return true;
+      }
+      return children(element).some(holdsFocusable);
+    }
+
+    // An inert or unrendered subtree, or one with nothing focusable, such as a backdrop, cannot receive focus.
+    // Without a box of its own, an element can still hold focusable children, so display: contents is checked
+    // through them.
     function excludesFocus(element: Element): boolean {
       if (element.hasAttribute("inert")) return true;
       if (getComputedStyle(element).display === "contents") return children(element).every(excludesFocus);
-      return !element.checkVisibility();
+      return !element.checkVisibility() || !holdsFocusable(element);
     }
 
     // Like a native modal dialog, a modal that makes everything beside its composed ancestor chain inert
@@ -172,8 +194,6 @@ export function createFocusProbe(page: Page, modalSelector: string) {
           insideModal: Boolean(element && contains(modal, element)) };
       });
       const candidates: FocusCandidate[] = [];
-      const candidateSelector = 'a[href],area[href],button,input:not([type="hidden"]),select,textarea,summary,' +
-        'iframe,frame,[tabindex],[contenteditable]:not([contenteditable="false"]),audio[controls],video[controls]';
 
       function visit(container: Element | ShadowRoot) {
         for (const element of children(container)) {
@@ -214,7 +234,7 @@ export function createFocusProbe(page: Page, modalSelector: string) {
         recording = true;
       },
       dispose() {
-        document.removeEventListener("focusin", onFocus, true);
+        window.removeEventListener("focusin", onFocus, true);
       },
       waitForTarget(selector: string, timeout: number) {
         return sampleUntil(() => inspect({ selector }), (state) => state.targetMatches === 1, timeout);
@@ -229,7 +249,7 @@ export function createFocusProbe(page: Page, modalSelector: string) {
         const landed = await sampleUntil(() => inspect({ selector }),
           (state) => state.frameFocused || (state.matchesExpected && state.insideModal), timeout);
         if (!landed.actual || !landed.matchesExpected || !landed.insideModal || landed.frameFocused) {
-          return { ...landed, moved: null, movedInsideModal: false, stable: false };
+          return { ...landed, landed: false, moved: null, movedInsideModal: false, stable: false };
         }
         const target = { selector, identity: landed.actual.identity };
         events = [];
@@ -240,6 +260,7 @@ export function createFocusProbe(page: Page, modalSelector: string) {
           const moved = events.find(({ element }) => identity(element) !== target.identity);
           return {
             ...state,
+            landed: true,
             moved: moved ? evidence(moved.element) : null,
             movedInsideModal: moved?.insideModal ?? false,
             stable: state.matchesExpected && state.insideModal && !state.frameFocused && !moved &&
@@ -253,26 +274,27 @@ export function createFocusProbe(page: Page, modalSelector: string) {
         return result;
       },
       async waitForTab(target: FocusTarget, timeout: number) {
-        // A guard counts only as the first focus of the key press, followed by nothing but the expected stop.
+        // A guard counts only as the first focus outside the modal during the key press, with nothing else but
+        // the expected stop. A trap that redirects from its own focusin listener can report the stop first.
         function pendingGuard() {
-          const [first, ...rest] = events;
-          return first && !first.insideModal && focusGuard(first.element) && target.identity !== undefined &&
-            rest.every(({ element }) => identity(element) === target.identity) ? first.element : undefined;
+          const guard = events.find(({ insideModal }) => !insideModal);
+          return guard && focusGuard(guard.element) && target.identity !== undefined &&
+            events.every((event) => event === guard || identity(event.element) === target.identity) ? guard : undefined;
         }
         function read() {
           const state = inspect(target);
           const guard = pendingGuard();
-          const escaped = events.find(({ element, insideModal }) => !insideModal && element !== guard);
+          const escaped = events.find((event) => !event.insideModal && event !== guard);
           const frame = events.find(({ element }) => element.matches("iframe,frame"));
           return { ...state, escaped: escaped ? evidence(escaped.element) : null,
-            focusGuard: guard && state.matchesExpected && state.insideModal ? evidence(guard) : null,
+            focusGuard: guard && state.matchesExpected && state.insideModal ? evidence(guard.element) : null,
             frameFocused: state.frameFocused || Boolean(frame) };
         }
         const result = await sampleUntil(read, (state) => Boolean(state.escaped || state.frameFocused ||
           state.browserBoundary || state.targetReplaced || !state.modalVisible || state.matchesExpected), timeout);
         // A guard that keeps focus, or sends it elsewhere, is focus outside the modal.
         const guard = pendingGuard();
-        if (guard && !result.focusGuard && !result.escaped) result.escaped = evidence(guard);
+        if (guard && !result.focusGuard && !result.escaped) result.escaped = evidence(guard.element);
         recording = false;
         return result;
       },

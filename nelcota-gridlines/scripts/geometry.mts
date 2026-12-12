@@ -103,59 +103,148 @@ export function createGeometry() {
     };
   }
 
-  // `clip-path: inset(...)` from the border box. Other shapes are treated as unclipped.
+  // Splits on whitespace outside parentheses, so `calc(50% - 1px)` stays one value.
+  function splitValues(value: string): string[] {
+    const values: string[] = [];
+    let depth = 0;
+    let current = "";
+    for (const character of value.trim()) {
+      if (character === "(") depth++;
+      else if (character === ")") depth--;
+      if (/\s/.test(character) && depth === 0) {
+        if (current) values.push(current);
+        current = "";
+      } else current += character;
+    }
+    if (current) values.push(current);
+    return values;
+  }
+
+  // A length, percentage or `calc()` of lengths and percentages added or subtracted. Anything else is undefined.
+  function resolveLength(value: string, size: number): number | undefined {
+    const terms = (/^calc\((.*)\)$/.exec(value)?.[1] ?? value).trim().split(/\s+/);
+    if (terms.length % 2 === 0) return;
+    let total = 0;
+    let sign = 1;
+    for (const [index, term] of terms.entries()) {
+      if (index % 2) {
+        if (term !== "+" && term !== "-") return;
+        sign = term === "-" ? -1 : 1;
+        continue;
+      }
+      const match = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(px|%)?$/i.exec(term);
+      if (!match?.[1]) return;
+      const number = parseFloat(match[1]);
+      if (!match[2] && number !== 0) return;
+      total += sign * (match[2] === "%" ? (number / 100) * size : number);
+    }
+    return total;
+  }
+
+  // `clip-path: inset(...)` from the border box. Other shapes, and insets that cannot be resolved, are unclipped.
   function insetRect(style: CSSStyleDeclaration, box: DOMRect): Clip | undefined {
-    const inset = /^inset\(([^)]*)\)/.exec(style.clipPath.trim())?.[1];
+    const inset = /^inset\((.*)\)$/.exec(style.clipPath.trim())?.[1];
     if (!inset) return;
-    const [top = "0", right = top, bottom = top, left = right] = inset.split(/\s+round\s+/)[0]!.trim().split(/\s+/);
-    const length = (value: string, size: number) =>
-      value.endsWith("%") ? (parseFloat(value) / 100) * size : parseFloat(value) || 0;
+    const [top = "0", right = top, bottom = top, left = right] = splitValues(inset.split(/\s+round\s+/)[0]!);
+    const sides = [resolveLength(top, box.height), resolveLength(right, box.width),
+      resolveLength(bottom, box.height), resolveLength(left, box.width)];
+    if (sides.some((side) => side === undefined)) return;
+    const [topPx = 0, rightPx = 0, bottomPx = 0, leftPx = 0] = sides;
+    return { left: box.left + leftPx, top: box.top + topPx, right: box.right - rightPx, bottom: box.bottom - bottomPx };
+  }
+
+  // The root's overflow, and the body's when the root's is visible, goes to the viewport and clips nothing here.
+  function clipsOverflow(element: Element): boolean {
+    const { documentElement, body } = element.ownerDocument;
+    if (element === documentElement) return false;
+    if (element !== body) return true;
+    const root = getComputedStyle(documentElement);
+    return root.overflowX !== "visible" || root.overflowY !== "visible";
+  }
+
+  // The overflow clip of a box, extended by `overflow-clip-margin` from its reference box for `overflow: clip`.
+  function overflowClip(style: CSSStyleDeclaration, box: DOMRect): Clip {
+    const margin = style.overflowClipMargin ?? "";
+    if ((style.overflowX !== "clip" && style.overflowY !== "clip") || !margin || margin === "0px") return box;
+    const px = (value: string) => parseFloat(value) || 0;
+    const distance = px(/-?[\d.]+px/.exec(margin)?.[0] ?? "0");
+    const reference = /content-box|padding-box|border-box/.exec(margin)?.[0] ?? "padding-box";
+    const inset = (side: "Left" | "Right" | "Top" | "Bottom") => reference === "border-box" ? 0 :
+      px(style[`border${side}Width`]) + (reference === "content-box" ? px(style[`padding${side}`]) : 0);
     return {
-      left: box.left + length(left, box.width),
-      top: box.top + length(top, box.height),
-      right: box.right - length(right, box.width),
-      bottom: box.bottom - length(bottom, box.height),
+      left: box.left + inset("Left") - distance,
+      top: box.top + inset("Top") - distance,
+      right: box.right - inset("Right") + distance,
+      bottom: box.bottom - inset("Bottom") + distance,
     };
   }
 
-  // Whether `rect` survives the overflow, `clip` and
-  // `clip-path: inset()` of `element` and its ancestors. `contents` applies the element's own overflow,
-  // as for its text. An absolute or fixed box escapes the overflow of ancestors outside its containing block.
-  function rendersArea(element: Element, rect: DOMRect, contents: boolean): boolean {
+  // Popovers, modal dialogs and fullscreen elements render in the top layer, above every ancestor's clip.
+  function isTopLayer(element: Element): boolean {
+    return [":popover-open", ":modal", ":fullscreen"].some((selector) => {
+      try {
+        return element.matches(selector);
+      } catch {
+        return false;
+      }
+    });
+  }
+
+  function containsFixed(style: CSSStyleDeclaration): boolean {
+    return style.transform !== "none" || style.translate !== "none" || style.rotate !== "none" ||
+      style.scale !== "none" || style.perspective !== "none" || style.filter !== "none" ||
+      (style.backdropFilter ?? "none") !== "none" ||
+      /transform|perspective|filter|translate|rotate|scale/.test(style.willChange) ||
+      /paint|layout|strict|content/.test(style.contain) || (style.containerType || "normal") !== "normal";
+  }
+
+  // Whether `rect` survives the overflow, `clip` and `clip-path: inset()` of `element` and its ancestors:
+  // "clipped" when an ancestor's overflow that itself renders cuts it away, as in a scroller, and "hidden"
+  // otherwise. `contents` applies the element's own overflow, as for its text. An absolute or fixed box
+  // escapes the overflow of ancestors outside its containing block, and a top-layer box escapes them all.
+  function renderedArea(element: Element, rect: DOMRect, contents: boolean): "rendered" | "clipped" | "hidden" {
     const area: Clip = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
     const intersect = (clip: Clip | undefined, x = true, y = true) => {
       if (!clip) return;
       if (x) [area.left, area.right] = [Math.max(area.left, clip.left), Math.min(area.right, clip.right)];
       if (y) [area.top, area.bottom] = [Math.max(area.top, clip.top), Math.min(area.bottom, clip.bottom)];
     };
+    // A hairline that is 1 px wide on its own, such as a divider, still renders.
+    const removed = () => {
+      const width = area.right - area.left;
+      const height = area.bottom - area.top;
+      return width <= 0 || height <= 0 || (width <= 1 && width < rect.width) || (height <= 1 && height < rect.height);
+    };
     let escaping: "none" | "absolute" | "fixed" = "none";
 
     for (let ancestor: Element | null = element; ancestor; ancestor = composedParent(ancestor)) {
       const style = getComputedStyle(ancestor);
       const box = ancestor.getBoundingClientRect();
-      const containsFixed = style.transform !== "none" || style.filter !== "none" ||
-        /paint|layout|strict|content/.test(style.contain);
-      if (ancestor !== element && (containsFixed || (escaping === "absolute" && style.position !== "static"))) {
+      if (ancestor !== element && (containsFixed(style) || (escaping === "absolute" && style.position !== "static"))) {
         escaping = "none";
       }
 
-      if ((ancestor !== element || contents) && escaping === "none" &&
+      if ((ancestor !== element || contents) && escaping === "none" && clipsOverflow(ancestor) &&
           style.display !== "inline" && style.display !== "contents") {
-        intersect(box, style.overflowX !== "visible", style.overflowY !== "visible");
+        intersect(overflowClip(style, box), style.overflowX !== "visible", style.overflowY !== "visible");
+        if (removed()) {
+          return box.width > 1 && box.height > 1 && renderedArea(ancestor, box, false) === "rendered"
+            ? "clipped" : "hidden";
+        }
       }
       intersect(clipRect(style, box));
       intersect(insetRect(style, box));
-      // A hairline that is 1 px wide on its own, such as a divider, still renders.
-      const width = area.right - area.left;
-      const height = area.bottom - area.top;
-      if (width <= 0 || height <= 0 || (width <= 1 && width < rect.width) || (height <= 1 && height < rect.height)) {
-        return false;
-      }
+      if (removed()) return "hidden";
+      if (isTopLayer(ancestor)) break;
 
       if (style.position === "fixed") escaping = "fixed";
       else if (style.position === "absolute" && escaping === "none") escaping = "absolute";
     }
-    return true;
+    return "rendered";
+  }
+
+  function rendersArea(element: Element, rect: DOMRect, contents: boolean): boolean {
+    return renderedArea(element, rect, contents) === "rendered";
   }
 
   function elementName(element: Element): string {
@@ -186,6 +275,13 @@ export function createGeometry() {
     const bounds = element.getBoundingClientRect();
     return bounds.width > 0 && bounds.height > 0 && isVisible(element) && !isIgnored(element) &&
       rendersArea(element, bounds, false) ? bounds : undefined;
+  }
+
+  // Why `visibleBounds` found no bounds: "clipped" when an ancestor that renders, such as a scroller, cuts it away.
+  function skipReason(element: Element): "clipped" | "hidden-or-boxless" {
+    const bounds = element.getBoundingClientRect();
+    return bounds.width > 0 && bounds.height > 0 && isVisible(element) && !isIgnored(element) &&
+      renderedArea(element, bounds, false) === "clipped" ? "clipped" : "hidden-or-boxless";
   }
 
   function ambiguousKeys(keys: Iterable<string>): Set<string> {
@@ -424,5 +520,5 @@ export function createGeometry() {
   }
 
   return { query, composedParent, flowChildren, elementName, elementKey, ambiguousKeys, visibleBounds,
-    readItems, inFlowBounds, flexRows };
+    skipReason, readItems, inFlowBounds, flexRows };
 }

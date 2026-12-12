@@ -1070,6 +1070,49 @@ test("measures a row action that the hover fades in instead of reporting it invi
   assert.equal(code, 0);
 });
 
+test("does not wait on unrelated animations before reporting an invisible control", (t) => {
+  const started = performance.now();
+  const { checks } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [{ selector: "#a", expect: "pointer" }, { selector: "#b", expect: "pointer" },
+      { selector: "#c", expect: "pointer" }],
+  }, { html: `<!doctype html>
+    <style>
+      @keyframes shade { from { background-color: white } to { background-color: #eee } }
+      main { animation: shade 30s 1 }
+      label { position: relative; display: inline-block; width: 120px; height: 40px; cursor: pointer }
+      label input { position: absolute; inset: 0; opacity: 0; cursor: pointer }
+    </style>
+    <main>
+      <label>Upload A<input type="file" id="a"></label>
+      <label>Upload B<input type="file" id="b"></label>
+      <label>Upload C<input type="file" id="c"></label>
+    </main>` });
+  const elapsed = performance.now() - started;
+
+  assert.equal(checks.length, 3);
+  assert.ok(checks.every(({ hover }) => hover?.reasonCode === "invisible-target"));
+  assert.ok(elapsed < 5_000, `took ${Math.round(elapsed)} ms`);
+});
+
+test("caps the fade-in wait for each control across all of its samples", (t) => {
+  const started = performance.now();
+  const { checks } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [1, 2, 3, 4, 5].map(() => ({ selector: "#hidden", expect: "pointer" })),
+  }, { html: `<!doctype html>
+    <style>
+      @keyframes stay-hidden { from { opacity: 0 } to { opacity: 0 } }
+      #hidden { width: 200px; height: 80px; cursor: pointer; opacity: 0; animation: stay-hidden 30s 1 }
+    </style>
+    <button id="hidden">Hidden</button>` });
+  const elapsed = performance.now() - started;
+
+  assert.equal(checks.length, 5);
+  assert.ok(checks.every(({ hover }) => hover?.reasonCode === "invisible-target"));
+  assert.ok(elapsed < 6_000, `took ${Math.round(elapsed)} ms`);
+});
+
 test("treats controls in a disabled fieldset's first legend and non-form controls inside it as enabled", (t) => {
   const { checks } = runAudit(t, {
     viewport: { width: 800, height: 600 },
@@ -1122,6 +1165,32 @@ test("counts rendered set positions per listbox when several declare the same si
   assert.equal(coverage?.status, "partial");
   assert.equal(coverage.declaredItems, 4);
   assert.equal(coverage.renderedSetItems, 3);
+});
+
+test("treats groups in one listbox that declare the same list-wide size as one set", (t) => {
+  const { menus } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [],
+    menus: [{ selector: "#portal", open: [{ selector: "#open", action: "click" }], checks: [] }],
+  }, { html: `<!doctype html>
+    <button id="open" onclick="portal.hidden = false">Open</button>
+    <div id="portal" hidden>
+      <div role="listbox">
+        <div role="group">
+          <div role="option" aria-setsize="4" aria-posinset="1">A one</div>
+          <div role="option" aria-setsize="4" aria-posinset="2">A two</div>
+        </div>
+        <div role="group">
+          <div role="option" aria-setsize="4" aria-posinset="3">B one</div>
+          <div role="option" aria-setsize="4" aria-posinset="4">B two</div>
+        </div>
+      </div>
+    </div>` });
+
+  const coverage = menus?.[0]?.coverage;
+  assert.equal(coverage?.declaredItems, 4);
+  assert.equal(coverage.renderedSetItems, 4);
+  assert.equal(coverage.status, "sampled");
 });
 
 test("names a discovered control by the text in its open shadow root", (t) => {

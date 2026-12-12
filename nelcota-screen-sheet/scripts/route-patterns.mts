@@ -77,6 +77,7 @@ export function createRouteMatcher(
   }
 
   return {
+    restMayBeEmpty: adapter?.restMayBeEmpty ?? false,
     matches,
     coverage,
     unmatched: (captured: string[]) => coverage(captured).unresolved,

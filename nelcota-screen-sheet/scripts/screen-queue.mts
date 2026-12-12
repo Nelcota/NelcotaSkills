@@ -237,7 +237,7 @@ export async function prepareScreens(
     sources && patterns.length
       ? runtimeRoutes(base, patterns, sources.matcher.matches, (url, origin) => {
           if (add(url, origin) && discovery.source) discovery.source.runtime++;
-        }, basePath)
+        }, basePath, sources.matcher.restMayBeEmpty)
       : undefined;
 
   const indexWarning = await runtime?.index(browser, plan.context, plan.navigationTimeout);

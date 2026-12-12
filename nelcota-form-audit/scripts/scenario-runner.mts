@@ -110,12 +110,15 @@ export function createScenarioRunner(browser: Browser, url: URL, plan: FormPlan,
       // A native submission is a write navigation. A redirect or GET form replaces the page that shows the response.
       if (navigated() && (outcome.status !== "failed" || !validationChecks.has(definition.check))) {
         const native = interception.navigations() > 0;
+        const { retry: _retry, ...beforeNavigation } = outcome.evidence;
         outcome = {
           status: "unmeasured",
           evidence: { reason: native ? "native-submission-unsupported" : "page-navigated",
             ...(native ? { navigations: interception.navigations() }
               : { pageNavigations: interception.pageNavigations() }),
             observedStatus: outcome.status, ...interception.counts(),
+            // The evidence measured before the navigation, such as the fields and the shown response.
+            beforeNavigation,
             // The retry keeps its own outcome, so the coverage reports that it ran.
             ...(outcome.evidence.retry !== undefined && { retry: outcome.evidence.retry }) },
         };

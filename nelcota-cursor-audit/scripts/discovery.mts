@@ -300,6 +300,8 @@ function sample(
   const sizes = ownControls.map((element) => Number(element.getAttribute("aria-setsize")));
   // aria-setsize and aria-posinset describe the set in one container, such as a listbox or a group.
   // Each container's largest declared set is counted separately and the totals are added up.
+  // Some sectioned lists, such as virtualized sections, put a list-wide size on the options of every group.
+  // Groups in one menu or listbox that declare the same size therefore count as one set.
   const setContainer = (item: Element) => {
     let element = composedParent(item);
     while (element && element !== container && !element.matches('[role="menu"], [role="listbox"], [role="group"]')) {
@@ -307,12 +309,19 @@ function sample(
     }
     return element ?? container;
   };
-  let declaredItems: number | undefined;
-  let renderedSetItems = 0;
-  for (const items of Map.groupBy(ownControls.keys(), (index) => setContainer(ownControls[index]!)).values()) {
-    const positives = items.map((index) => sizes[index]!).filter((size) => Number.isSafeInteger(size) && size > 0);
+  const sets = new Map<Element | Document, Map<number, number[]>>();
+  for (const [owner, indexes] of Map.groupBy(ownControls.keys(), (index) => setContainer(ownControls[index]!))) {
+    const positives = indexes.map((index) => sizes[index]!).filter((size) => Number.isSafeInteger(size) && size > 0);
     if (!positives.length) continue;
     const declaredSize = Math.max(...positives);
+    const list = owner !== container && owner instanceof Element && owner.matches('[role="group"]') ? setContainer(owner) : owner;
+    const bySize = sets.get(list) ?? new Map<number, number[]>();
+    sets.set(list, bySize);
+    bySize.set(declaredSize, [...bySize.get(declaredSize) ?? [], ...indexes]);
+  }
+  let declaredItems: number | undefined;
+  let renderedSetItems = 0;
+  for (const [declaredSize, items] of [...sets.values()].flatMap((bySize) => [...bySize])) {
     const declaredElements = items.filter((index) => sizes[index] === declaredSize).map((index) => ownControls[index]!);
     const positionAttributes = declaredElements.map((element) => element.getAttribute("aria-posinset"));
     const positions = new Set(positionAttributes.map(Number)

@@ -426,6 +426,18 @@ test("form audit regressions in Chromium", async (t) => {
       .replace("</style>", `html, body { height: 100%; overflow: hidden; }
         main { position: relative; height: calc(100% - 6rem); overflow: auto; }
         #name-error { position: absolute; left: -10000px; }</style>`),
+    // The planned text sits in a span the user cannot see, next to different visible text.
+    "hidden-span-error": html.replace('<p id="name-error" class="field-error" hidden>Enter your name.</p>',
+      '<p id="name-error" class="field-error" hidden><span style="display: none">Enter your name.</span>' +
+      "<span>Name is missing.</span></p>"),
+    // A chat or log panel that starts scrolled to its end, with the response messages at the top of its content.
+    "column-reverse-log": html.replace('<p id="server-error" role="alert"></p>\n        <p id="success" role="status"></p>',
+      '<div style="display: flex; flex-direction: column-reverse; height: 3rem; overflow: auto">' +
+      '<div style="flex: none; height: 300px"></div><p id="server-error" role="alert"></p><p id="success" role="status"></p></div>'),
+    // A toast fixed above the top of the viewport on a page that the submit click scrolls down.
+    "fixed-toast-above-page": html
+      .replace("</style>", "#success { position: fixed; top: -100px; left: 0; }</style>")
+      .replace('<button type="submit"', '<div style="height: 300vh"></div>$&'),
   };
   const fixtures = new Map(Object.entries(variants));
   const server = createServer((request, response) => {
@@ -851,5 +863,36 @@ test("form audit regressions in Chromium", async (t) => {
     const name = checks.find(({ check, field, invalidCase }) => check === "field-message" && field === "#name" &&
       invalidCase === undefined);
     assert.partialDeepStrictEqual(name?.evidence.feedback, { visible: false, associated: true, passed: false });
+  });
+
+  await t.test("does not match plan text that only a hidden part of the message contains", bounded, async (t) => {
+    const { checks } = await runExample(t, `${origin}/hidden-span-error`, 1, robust);
+    const name = checks.find(({ check, field, invalidCase }) => check === "field-message" && field === "#name" &&
+      invalidCase === undefined);
+    assert.partialDeepStrictEqual(name?.evidence.feedback, { visible: true, textMatches: false, passed: false });
+  });
+
+  await t.test("counts a message at the top of a column-reverse scroll container as visible", bounded, async (t) => {
+    const report = await runExample(t, `${origin}/column-reverse-log`, 0, robust);
+    assert.equal(report.coverage.status, "measured");
+  });
+
+  await t.test("treats a fixed toast above the viewport of a scrolled page as hidden", bounded, async (t) => {
+    const { checks } = await runExample(t, `${origin}/fixed-toast-above-page`, 1, robust);
+    const duplicate = checks.find(({ check }) => check === "duplicate-submit");
+    assert.equal(duplicate?.status, "failed");
+    assert.equal(duplicate.evidence.successShown, false);
+  });
+
+  await t.test("keeps the evidence measured before a redirect replaced the page", bounded, async (t) => {
+    const report = await runExample(t, `${origin}/redirect-success`, 1, robust);
+    const recovery = report.checks.find(({ check }) => check === "preserve-on-error");
+    assert.equal(recovery?.status, "unmeasured");
+    assert.partialDeepStrictEqual(recovery.evidence.beforeNavigation, {
+      errorShown: true,
+      fields: [{ field: "#name", preserved: true }, { field: "#email", preserved: true }],
+      response: { delivered: true, shown: true },
+    });
+    assert.equal("retry" in (recovery.evidence.beforeNavigation as object), false);
   });
 });

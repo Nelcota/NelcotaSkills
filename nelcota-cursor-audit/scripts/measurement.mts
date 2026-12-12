@@ -278,18 +278,33 @@ async function readPointerTarget(
   const isVisible = (element: Element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
 
   // The hover can start fading in a control, such as a row action, that starts at zero opacity.
-  // Let finite transitions on the control and its ancestors finish, for up to two seconds, before judging it.
+  // Let finite opacity or visibility transitions and animations on the control and its ancestors finish before
+  // judging it. Animations of other properties cannot make it visible. The wait is capped at two seconds per
+  // control across all of its samples.
   if (control && !isVisible(control)) {
+    const fades = new Set(["opacity", "visibility", "all"]);
+    const affectsVisibility = (animation: Animation) => {
+      if (animation instanceof CSSTransition) return fades.has(animation.transitionProperty);
+      const effect = animation.effect;
+      return effect instanceof KeyframeEffect &&
+        effect.getKeyframes().some((keyframe) => Object.keys(keyframe).some((property) => fades.has(property)));
+    };
     const running: Animation[] = [];
     for (let element: Element | null = control; element; element = composedParent(element)) {
       running.push(...element.getAnimations().filter((animation) =>
-        animation.playState === "running" && Number.isFinite(animation.effect?.getComputedTiming().endTime)));
+        animation.playState === "running" && Number.isFinite(animation.effect?.getComputedTiming().endTime) &&
+        affectsVisibility(animation)));
     }
-    if (running.length) {
+    const store = globalThis as unknown as Record<symbol, WeakMap<Element, number> | undefined>;
+    const budgets = store[Symbol.for("nelcota-cursor-audit:fade-in-budget")] ??= new WeakMap();
+    const budget = budgets.get(control) ?? 2_000;
+    if (running.length && budget > 0) {
+      const started = performance.now();
       await Promise.race([
         Promise.all(running.map((animation) => animation.finished.catch(() => {}))),
-        new Promise((resolve) => setTimeout(resolve, 2_000)),
+        new Promise((resolve) => setTimeout(resolve, budget)),
       ]);
+      budgets.set(control, budget - (performance.now() - started));
     }
   }
 

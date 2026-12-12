@@ -426,13 +426,22 @@ export async function auditColors(
     let before: Chrome | null = null;
     const focusBins: Record<string, Bin[]> = {};
     if (state === "focus-visible") {
+      // WCAG 2.4.7 exempts no control that can take focus, inactive or not: only one that cannot is exempt.
+      const inactive = await probe.evaluate((probe, id) => probe.inactive(id), target.id);
+      if (inactive) {
+        const { focused } = await probe.evaluate((probe, id) => probe.focus(id), target.id);
+        await probe.evaluate((probe) => probe.blur());
+        if (!focused) {
+          return add({ kind: "focus-indicator", selector: target.selector, label: target.label,
+            status: "exempt", ratio: null, required: 3, detail: inactive }, theme, state);
+        }
+      }
       before = await probe.evaluate((probe, id) => probe.chrome(id), target.id);
       Object.assign(focusBins, await backgrounds(page, probe, [],
         [{ key: "focus:before", boxes: [inset(before.box, borderWidth(before.borders) + 1)] }]));
     }
 
     let forced: number | null = null;
-    let exempt: string | null = null;
     try {
       if (state === "hover") {
         await page.mouse.move(shown.box.x + shown.box.width / 2, shown.box.y + shown.box.height / 2);
@@ -440,11 +449,6 @@ export async function auditColors(
         forced = await forcePseudo(cdp, probe, target.id);
       } else {
         const focus = await probe.evaluate((probe, id) => probe.focus(id), target.id);
-        exempt = focus.exempt;
-        if (!focus.focused && exempt) {
-          return add({ kind: "focus-indicator", selector: target.selector, label: target.label,
-            status: "exempt", ratio: null, required: 3, detail: exempt }, theme, state);
-        }
         if (!focus.focused) return unmeasured("The element did not receive focus.");
         if (!focus.focusVisible) return unmeasured("The focused element does not match :focus-visible.");
       }
@@ -453,6 +457,8 @@ export async function auditColors(
       const found = await probe.evaluate((probe, options) => probe.collect(options),
         { scope: plan.scope, ignore: plan.ignore, within: target.id, skip: [] });
       if (!before && !found.items.length) {
+        // A discovered control with nothing to measure, such as a checkbox or an image link, is skipped.
+        if (target.source === "auto") return;
         const scoped = await probe.evaluate((probe, { id, scope, ignore }) => probe.scoped(id, scope, ignore),
           { id: target.id, scope: plan.scope, ignore: plan.ignore });
         return unmeasured(scoped ? "No text, field, or icon was found in the element."
@@ -468,11 +474,7 @@ export async function auditColors(
       const bins = { ...focusBins, ...await backgrounds(page, probe, found.items, requests) };
 
       const added = found.items.map((item) => add(draftFor(item, bins, plan), theme, state));
-      if (before) {
-        const draft = focusCheck(target, before, after, bins);
-        added.push(add(exempt ? { ...draft, status: "exempt", detail: `${draft.detail ?? ""} ${exempt}`.trim() } : draft,
-          theme, state));
-      }
+      if (before) added.push(add(focusCheck(target, before, after, bins), theme, state));
 
       if (added.some(({ status }) => status === "failed" || status === "review")) {
         const viewport = page.viewportSize() ?? plan.viewport;

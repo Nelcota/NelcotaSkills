@@ -1053,6 +1053,34 @@ test("lets SvelteKit, Astro and Nuxt rest parameters match no segments, unlike N
   assert.equal(next.matches("/docs"), false);
 });
 
+test("credits the non-rest route when a SvelteKit, Astro or Nuxt rest parameter matches no segments", () => {
+  for (const framework of ["@sveltejs/kit", "astro", "nuxt"]) {
+    const lang = createRouteMatcher([], ["/[lang]", "/[lang]/[...rest]"], framework);
+    assert.deepEqual(lang.coverage(["/en"]), { unresolved: ["/[lang]/[...rest]"], ambiguous: [] }, framework);
+    const blog = createRouteMatcher([], ["/blog/[slug]", "/blog/[slug]/[...rest]"], framework);
+    assert.deepEqual(blog.coverage(["/blog/a"]), { unresolved: ["/blog/[slug]/[...rest]"], ambiguous: [] }, framework);
+  }
+});
+
+test("ranks SvelteKit matchers and optional parameters by precedence", () => {
+  const patterns = ["/[[lang]]", "/[id=integer]", "/[slug]", "/[...rest]"];
+  const kit = createRouteMatcher([], patterns, "@sveltejs/kit");
+  assert.deepEqual(kit.coverage(["/7"]).unresolved, ["/[[lang]]", "/[slug]", "/[...rest]"]);
+  const optional = createRouteMatcher([], ["/[[lang]]", "/[...rest]"], "@sveltejs/kit");
+  assert.deepEqual(optional.coverage(["/en"]), { unresolved: ["/[...rest]"], ambiguous: [] });
+  const required = createRouteMatcher([], ["/[[lang]]/about", "/[lang]/about"], "@sveltejs/kit");
+  assert.deepEqual(required.coverage(["/en/about"]), { unresolved: ["/[[lang]]/about"], ambiguous: [] });
+});
+
+test("infers collection routes under a rest segment that matches no segments", () => {
+  const base = new URL("https://app.example");
+  const patterns = ["/docs/[...path]/[slug]"];
+  const matcher = createRouteMatcher([], patterns, "@sveltejs/kit");
+  const inference = createRuntimeRouteInference(base, patterns, matcher.matches, "", matcher.restMayBeEmpty);
+  assert.deepEqual(inference.inferRoutes(new URL("/api/docs", base), [{ slug: "intro" }]),
+    [new URL("/docs/intro", base).href]);
+});
+
 test("uses the parameter name before a SvelteKit matcher", (t) => {
   const project = writeProject(t, "@sveltejs/kit", [
     "src/routes/products/[id=integer]/+page.svelte", "src/routes/[[lang=locale]]/about/+page.svelte",

@@ -52,7 +52,7 @@ export function measureReferences(input: unknown, geometry: Geometry, tolerance:
       const bounds = geometry.visibleBounds(element);
       if (!bounds || element === anchor) {
         entry.skipped.push({ target: name(element),
-          reason: element === anchor ? "same-as-reference" : "hidden-or-boxless" });
+          reason: element === anchor ? "same-as-reference" : geometry.skipReason(element) });
         return [];
       }
       return [{ element, bounds, key: geometry.elementKey(element) }];
@@ -60,7 +60,7 @@ export function measureReferences(input: unknown, geometry: Geometry, tolerance:
     entry.measured = matches.length;
     if (!matches.length) {
       diagnostics.push({ source: "ALIGNMENT", selector, reason: "target matched no visible elements distinct from the reference" });
-    } else if (entry.skipped.length) {
+    } else if (entry.skipped.some(({ reason }) => reason !== "clipped")) {
       diagnostics.push({ source: "ALIGNMENT", selector,
         reason: `measured ${entry.measured}/${entry.matched} targets for ${edge} against ${reference} in` });
     }

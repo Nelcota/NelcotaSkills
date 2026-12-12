@@ -519,3 +519,51 @@ test("numbers same-tag elements at the top of a shadow root", (t) => {
     assert.equal(find(result.checks, { selector: "#card >> p:nth-of-type(2)", context })[0]?.status, "failed", context);
   }
 });
+
+test("stays silent on discovered controls with nothing to measure, and reports an empty planned target", (t) => {
+  const html = page(`<label><input type="checkbox" id="remember"> Remember me</label> <input type="range" id="volume">
+    <a id="logo" href="#"><img alt="logo" width="40" height="40" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></a>`);
+
+  const discovered = run(t, html, "-", ["--strict"]);
+  assert.equal(discovered.status, 0, JSON.stringify(discovered.checks.filter(({ status }) => status !== "passed")));
+  assert.equal(find(discovered.checks, { context: "hover", status: "unmeasured" }).length, 0);
+
+  const planned = run(t, html, { states: [{ selector: "#logo", states: ["hover"] }], autoStates: false });
+  const empty = find(planned.checks, { selector: "#logo", context: "hover" })[0];
+  assert.equal(empty?.status, "unmeasured", JSON.stringify(empty));
+  assert.match(empty?.detail ?? "", /No text, field, or icon/);
+});
+
+test("exempts the focus indicator only of a disabled control that cannot take focus", (t) => {
+  const result = run(t, page(`
+    <button id="off" disabled>Disabled</button>
+    <button id="soft" aria-disabled="true" style="background: #eee; color: #555; border: 0">Save</button>`,
+  "#soft:focus-visible { outline: none; }"),
+  { states: ["#off", "#soft"].map((selector) => ({ selector, states: ["focus-visible"] })), autoStates: false });
+
+  assert.equal(find(result.checks, { selector: "#off", kind: "focus-indicator" })[0]?.status, "exempt");
+  const soft = find(result.checks, { selector: "#soft", kind: "focus-indicator" })[0];
+  assert.equal(soft?.status, "failed", JSON.stringify(soft));
+});
+
+test("measures text inside a display: contents wrapper with overflow: hidden", (t) => {
+  const result = run(t, page(`<div style="display: contents; overflow: hidden">
+    <p id="inner" style="color: #bbb">Light text in a wrapper with no box</p></div>`), { autoStates: false });
+
+  assert.equal(find(result.checks, { selector: "#inner" })[0]?.status, "failed", JSON.stringify(result));
+});
+
+test("keeps currentColor icons painted under text", (t) => {
+  const result = run(t, page(`
+    <div style="position: relative; width: 200px">
+      <button aria-label="Play" style="display: block; background: none; border: 0; padding: 0; color: #000">
+        <svg width="200" height="60" viewBox="0 0 200 60" style="display: block"><rect width="200" height="60" fill="currentColor"/></svg>
+      </button>
+      <span id="caption" style="position: absolute; left: 20px; top: 16px; color: #fff">Watch</span>
+    </div>`), { autoStates: false });
+
+  const caption = find(result.checks, { selector: "#caption", kind: "text" })[0];
+  assert.equal(caption?.status, "passed", JSON.stringify(caption));
+  assert.equal(caption?.background, "#000000");
+  assert.equal(result.checks.find(({ kind }) => kind === "icon")?.status, "passed");
+});

@@ -125,7 +125,7 @@ export async function auditModal(
         expected: plan.initialFocus, focused: initial.moved ?? initial.actual,
         insideModal: initial.moved ? initial.movedInsideModal : initial.insideModal,
         ...(initial.frameFocused && { detail: "The initial focus is inside an uninspected frame." }),
-        ...(!correctInitial && !initial.frameFocused && { detail: initial.moved || initial.matchesExpected ?
+        ...(!correctInitial && !initial.frameFocused && { detail: initial.landed ?
           "Focus left the initial target during the stabilization window." :
           "Focus did not land on the expected element inside the modal." }),
       });
@@ -203,6 +203,8 @@ export async function auditModal(
           const detail = destination.escaped ? "Focus left the modal during the key transition." :
             destination.frameFocused ? "Focus entered an uninspected frame." :
             destination.targetReplaced ? "The expected tab stop was replaced during the cycle." :
+            destination.browserBoundary && !destination.nativeModalEdge && !destination.inertIsolated ?
+              "Focus reached the browser UI from a modal whose surroundings are not inert." :
             !destination.insideModal ? "Focus left the modal." :
             !destination.modalVisible ? "The modal closed during Tab navigation." :
             "Focus landed on a different element inside the modal.";
