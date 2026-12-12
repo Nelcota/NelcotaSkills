@@ -260,11 +260,11 @@ async function inspectPoint(
   return classifyInspection(hit, point, expected, requireTarget);
 }
 
-function readPointerTarget(
+async function readPointerTarget(
   elements: Element[],
   { point: { x, y }, identity, requireTarget }:
     { point: Point; identity: TargetIdentity | undefined; requireTarget: boolean },
-): PointerHit | "target-changed" | { missingTarget: true; selectorMatches: number } | null {
+): Promise<PointerHit | "target-changed" | { missingTarget: true; selectorMatches: number } | null> {
   const control = elements.length === 1 ? elements[0] : undefined;
   // The content was verified before the pointer moved. The hover itself may change labels or add tooltips.
   if (identity && (!control || !identity.snapshot?.confirm(identity.index, control))) return "target-changed";
@@ -273,6 +273,24 @@ function readPointerTarget(
   function composedParent(element: Element): Element | null {
     const root: Node = element.getRootNode();
     return element.assignedSlot ?? element.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+  }
+
+  const isVisible = (element: Element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+
+  // The hover can start fading in a control, such as a row action, that starts at zero opacity.
+  // Let finite transitions on the control and its ancestors finish, for up to two seconds, before judging it.
+  if (control && !isVisible(control)) {
+    const running: Animation[] = [];
+    for (let element: Element | null = control; element; element = composedParent(element)) {
+      running.push(...element.getAnimations().filter((animation) =>
+        animation.playState === "running" && Number.isFinite(animation.effect?.getComputedTiming().endTime)));
+    }
+    if (running.length) {
+      await Promise.race([
+        Promise.all(running.map((animation) => animation.finished.catch(() => {}))),
+        new Promise((resolve) => setTimeout(resolve, 2_000)),
+      ]);
+    }
   }
 
   let hit = document.elementFromPoint(x, y);
@@ -318,8 +336,7 @@ function readPointerTarget(
     cursor: getComputedStyle(hit).cursor,
     target: { tag: hit.localName, id: hit.id || null },
     withinSelector,
-    ...(withinSelector && control &&
-      !control.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && { invisibleTarget: true }),
+    ...(withinSelector && control && !isVisible(control) && { invisibleTarget: true }),
     ...(disabledPointerPassThrough && { disabledPointerPassThrough: true }),
     ...(!control && { selectorMatches: elements.length }),
     disabled,

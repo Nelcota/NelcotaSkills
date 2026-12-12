@@ -54,8 +54,22 @@ export function createGeometry() {
     }
   }
 
+  // Computed colors end with a zero alpha when fully transparent, whatever their channels:
+  // rgba(255, 255, 255, 0), oklch(0.9 0.1 200 / 0) or color(srgb 1 1 1 / 0).
   function isTransparent(color: string): boolean {
-    return !color || /rgba\(0, 0, 0, 0\)|transparent/.test(color);
+    const value = color.trim();
+    return !value || value === "transparent" ||
+      /^rgba\([^)]*,\s*0(?:\.0*)?\)$/.test(value) || /\/\s*0(?:\.0*)?%?\s*\)$/.test(value);
+  }
+
+  // A shadow layer paints only with a visible color and a non-zero offset, blur or spread.
+  function hasShadow(shadow: string): boolean {
+    if (!shadow || shadow === "none") return false;
+    return shadow.split(/,(?![^(]*\))/).some((layer) => {
+      const color = /^\s*([a-z-]+\([^)]*\)|[a-z]+)/i.exec(layer)?.[1];
+      const lengths = layer.match(/-?[\d.]+px/g) ?? [];
+      return (color === undefined || !isTransparent(color)) && lengths.some((length) => parseFloat(length) !== 0);
+    });
   }
 
   function isVisible(element: Element): boolean {
@@ -153,9 +167,7 @@ export function createGeometry() {
       (side) =>
         parseFloat(style[`border${side}Width`]) > 0 && !isTransparent(style[`border${side}Color`]),
     );
-    const shadow = Boolean(style.boxShadow) && style.boxShadow !== "none";
-
-    return fill || border || shadow;
+    return fill || border || hasShadow(style.boxShadow);
   }
 
   function outerBox(element: Element | null, container: Element, containerBounds: DOMRect) {

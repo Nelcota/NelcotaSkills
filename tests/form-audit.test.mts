@@ -392,6 +392,26 @@ test("form audit regressions in Chromium", async (t) => {
         });
         </script>`),
     "notes-textarea": html.replace('<button type="submit"', '<textarea id="notes" name="notes"></textarea>$&'),
+    // The screen-reader-only pattern that moves text before the start of the page.
+    "offscreen-error": html.replace("</style>", "#name-error { position: absolute; left: -10000px; }</style>"),
+    // A modal dialog renders in the top layer, outside the clipping card that contains it in the DOM.
+    "dialog-in-clipped-card": html
+      .replace("<main>", '<div style="overflow: hidden; height: 0"><dialog id="modal"><main>')
+      .replace("</main>", "</main></dialog></div>")
+      .replace("<script>", '<script>document.getElementById("modal").showModal();'),
+    // A fixed box escapes the overflow clipping of a static ancestor.
+    "fixed-in-clipped-wrapper": html
+      .replace("<main>", '<div style="overflow: hidden; height: 0"><main style="position: fixed; inset: 0; overflow: auto">')
+      .replace("</main>", "</main></div>"),
+    // Clicking submit scrolls the panel and moves the response messages above its top, where scrolling reaches them.
+    "scrolled-panel": html
+      .replace("<main>", '<main style="height: 60vh; overflow: auto">')
+      .replace('<p id="server-error" role="alert"></p>\n        <p id="success" role="status"></p>', "")
+      .replace('<label for="name">', '<p id="server-error" role="alert"></p><p id="success" role="status"></p>$&')
+      .replace('<button type="submit"', '<div style="height: 300vh"></div>$&'),
+    // A display: contents wrapper generates no box, so its overflow clips nothing.
+    "contents-wrapper": html.replace(transparentEmail,
+      `<div style="display: contents; overflow: hidden">${transparentEmail}</div>`),
   };
   const fixtures = new Map(Object.entries(variants));
   const server = createServer((request, response) => {
@@ -773,5 +793,21 @@ test("form audit regressions in Chromium", async (t) => {
     const disabled = enter(await runExample(t, `${origin}/correct`, 0, { ...robust, enterTarget: "#register" }));
     assert.equal(disabled?.status, "passed");
     assert.partialDeepStrictEqual(disabled.evidence, { secondAttempt: "disabled", enterTarget: "#register", pendingPosts: 1 });
+  });
+
+  await t.test("treats an error moved before the start of the page as hidden", bounded, async (t) => {
+    const { checks } = await runExample(t, `${origin}/offscreen-error`, 1, robust);
+    assert.equal(checks.find(({ check }) => check === "empty-submit")?.status, "failed");
+    const name = checks.find(({ check, field, invalidCase }) => check === "field-message" && field === "#name" &&
+      invalidCase === undefined);
+    assert.partialDeepStrictEqual(name?.evidence.feedback, { visible: false, associated: true, passed: false });
+  });
+
+  await t.test("keeps a message visible when a clipping ancestor does not contain its box", bounded, async (t) => {
+    const variants = ["dialog-in-clipped-card", "fixed-in-clipped-wrapper", "contents-wrapper", "scrolled-panel"];
+    for (const variant of variants) {
+      const report = await runExample(t, `${origin}/${variant}`, 0, robust);
+      assert.equal(report.coverage.status, "measured", variant);
+    }
   });
 });

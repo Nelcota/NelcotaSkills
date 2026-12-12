@@ -66,8 +66,9 @@ function installColorProbe() {
       text-shadow: none !important;
       caret-color: transparent !important;
       text-decoration-color: transparent !important;
+      -webkit-text-stroke-color: transparent !important;
     }
-    [${hideAttribute}] { visibility: hidden !important; }`);
+    [${hideAttribute}] * { visibility: hidden !important; }`);
 
   const canvas = new OffscreenCanvas(1, 1);
   const context = canvas.getContext("2d", { willReadFrequently: true })!;
@@ -196,7 +197,7 @@ function installColorProbe() {
 
   function label(element: Element, text?: string) {
     const value = text ?? (element.matches("input,textarea,select") ? fieldName(element)
-      : element.getAttribute("aria-label") ?? element.getAttribute("title") ?? element.textContent ?? "");
+      : element.getAttribute("aria-label") ?? element.getAttribute("title") ?? readable(element));
     return value.trim().replace(/\s+/g, " ").slice(0, 60);
   }
 
@@ -221,6 +222,14 @@ function installColorProbe() {
   }
 
   function visible(element: Element) {
+    // An element with display: contents, such as a slot, has no box of its own, so checkVisibility()
+    // reports it hidden. Its text is shown when it is visible and its nearest ancestor with a box is shown.
+    if (getComputedStyle(element).display === "contents") {
+      if (getComputedStyle(element).visibility !== "visible") return false;
+      let box = parent(element);
+      while (box && getComputedStyle(box).display === "contents") box = parent(box);
+      return Boolean(box?.checkVisibility({ opacityProperty: true, contentVisibilityAuto: true }));
+    }
     return element.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true });
   }
 
@@ -379,7 +388,8 @@ function installColorProbe() {
     for (const root of roots()) {
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
-        const owner = node.parentElement;
+        // Slotted text inherits its colors from the slot in the shadow tree, not from the host.
+        const owner = node.assignedSlot ?? node.parentElement;
         if (!owner || !node.data.trim() || owner instanceof SVGElement) continue;
         if (owner.closest("script,style,noscript,template,title,textarea,select,option")) continue;
         if (!eligible(owner)) continue;
@@ -402,16 +412,19 @@ function installColorProbe() {
       const fill = rgba(style.webkitTextFillColor);
       const clippedBackground = [style.backgroundClip, style.getPropertyValue("-webkit-background-clip")]
         .some((value) => value.includes("text"));
+      const stroke = parseFloat(style.webkitTextStrokeWidth) > 0 ? rgba(style.webkitTextStrokeColor) : null;
+      // Outline text has a transparent fill and is seen by its stroke.
+      const color = fill[3] < 0.01 && stroke && stroke[3] >= 0.01 ? stroke : fill;
       // Text that nothing paints, such as a skeleton placeholder with a transparent color, cannot be seen.
-      if (fill[3] < 0.01 && !clippedBackground && !(parseFloat(style.webkitTextStrokeWidth) > 0)) continue;
+      if (color[3] < 0.01 && !clippedBackground) continue;
       const clipped = place(key, element, rects, text);
       if (!clipped) continue;
 
       items.push({
         key, id, kind: "text", selector: describe(element), label: label(element, text),
-        box: union(clipped), rects: clipped, color: fill, ...textStyle(element, style),
+        box: union(clipped), rects: clipped, color, ...textStyle(element, style),
         exempt: disabled(element),
-        unmeasured: clippedBackground && fill[3] < 0.01
+        unmeasured: clippedBackground && color[3] < 0.01
           ? "The text is painted with its background (background-clip: text)." : null,
       });
     }
@@ -687,6 +700,7 @@ function installColorProbe() {
       return {
         focused: Boolean(active && (active === element || containsComposed(element, active))),
         focusVisible: Boolean(active?.matches(":focus-visible")),
+        exempt: disabled(element),
       };
     },
     blur() {

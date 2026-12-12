@@ -63,7 +63,9 @@ export async function auditModal(
       probe.inspect(selector === undefined ? undefined : { selector }), selector);
 
     try {
-      let opener = await focus(plan.opener);
+      // An application can render the opener after the load event.
+      let opener = await probe.evaluate((probe, { selector, timeout }) => probe.waitForTarget(selector, timeout),
+        { selector: plan.opener, timeout: plan.timeoutMs });
       if (opener.targetMatches !== 1) {
         await record({ phase: "reach-opener", status: "failed", expected: plan.opener,
           focused: opener.actual, insideModal: opener.insideModal,
@@ -174,7 +176,7 @@ export async function auditModal(
           };
           let destination = await press();
 
-          if (!boundaryVisited && destination.nativeModal && destination.browserBoundary &&
+          if (!boundaryVisited && destination.nativeModalEdge && destination.browserBoundary &&
               !destination.escaped && !destination.frameFocused) {
             boundaryVisited = true;
             await record({ phase, key, status: "observed", expected: target.selector, focused: destination.actual,

@@ -406,6 +406,7 @@ export async function auditColors(
     }
 
     let forced: number | null = null;
+    let exempt: string | null = null;
     try {
       if (state === "hover") {
         await page.mouse.move(shown.box.x + shown.box.width / 2, shown.box.y + shown.box.height / 2);
@@ -413,6 +414,11 @@ export async function auditColors(
         forced = await forcePseudo(cdp, probe, target.id);
       } else {
         const focus = await probe.evaluate((probe, id) => probe.focus(id), target.id);
+        exempt = focus.exempt;
+        if (!focus.focused && exempt) {
+          return add({ kind: "focus-indicator", selector: target.selector, label: target.label,
+            status: "exempt", ratio: null, required: 3, detail: exempt }, theme, state);
+        }
         if (!focus.focused) return unmeasured("The element did not receive focus.");
         if (!focus.focusVisible) return unmeasured("The focused element does not match :focus-visible.");
       }
@@ -432,7 +438,11 @@ export async function auditColors(
       const bins = { ...focusBins, ...await probe.evaluate((probe, requests) => probe.sample(requests), requests) };
 
       const added = found.items.map((item) => add(draftFor(item, bins, plan), theme, state));
-      if (before) added.push(add(focusCheck(target, before, after, bins), theme, state));
+      if (before) {
+        const draft = focusCheck(target, before, after, bins);
+        added.push(add(exempt ? { ...draft, status: "exempt", detail: `${draft.detail ?? ""} ${exempt}`.trim() } : draft,
+          theme, state));
+      }
 
       if (added.some(({ status }) => status === "failed" || status === "review")) {
         const viewport = page.viewportSize() ?? plan.viewport;

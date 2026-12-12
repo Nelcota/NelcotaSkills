@@ -73,11 +73,24 @@ function measureDom(page: Page, message: Message, controls: ElementHandle[]) {
     let { left, right, top, bottom } = bounds;
     let clippingApplied = false;
     let clippingNeedsReview = false;
+    // Overflow clips only the boxes whose containing block chain passes through the clipping box.
+    // A fixed or absolute box skips the ancestors that do not contain it.
+    let escaping: "absolute" | "fixed" | null = null;
+    // Content before the start of a scroll container, as in the off-screen pattern for screen-reader-only text,
+    // cannot be scrolled into view. The nearest containing scroll container decides, otherwise the page.
+    let scrollerChecked = false;
+    const rootOverflow = getComputedStyle(document.documentElement).overflowX;
     for (let ancestor: Element | null = element; ancestor;) {
       const styles = getComputedStyle(ancestor);
+      const containsFixed = styles.transform !== "none" || styles.perspective !== "none" || styles.filter !== "none" ||
+        styles.backdropFilter !== "none" || styles.containerType !== "normal" ||
+        /paint|layout|strict|content/.test(styles.contain) || /transform|perspective|filter/.test(styles.willChange);
+      const contains = ancestor === element || escaping === null || containsFixed ||
+        (escaping === "absolute" && styles.position !== "static");
       const clipsX = ["hidden", "clip"].includes(styles.overflowX);
       const clipsY = ["hidden", "clip"].includes(styles.overflowY);
-      if ((clipsX || clipsY) && styles.display !== "inline") {
+      // An inline box or a display: contents box does not clip its content.
+      if ((clipsX || clipsY) && contains && !["inline", "contents"].includes(styles.display)) {
         if (styles.transform !== "none" || styles.overflowClipMargin !== "0px") {
           clippingNeedsReview = true;
         } else {
@@ -117,9 +130,27 @@ function measureDom(page: Page, message: Message, controls: ElementHandle[]) {
         }
       }
       if (right <= left || bottom <= top) return hidden;
+      // The root element, or the body when the root is not clipped, scrolls the page instead of its own box.
+      const scrollsPage = ancestor === document.documentElement ||
+        (ancestor === document.body && rootOverflow === "visible");
+      if (ancestor !== element && contains && !scrollerChecked && !scrollsPage &&
+          ["auto", "scroll"].includes(styles.overflowX) && styles.display !== "contents") {
+        scrollerChecked = true;
+        const box = ancestor.getBoundingClientRect();
+        const x = box.left + ancestor.clientLeft - ancestor.scrollLeft;
+        const y = box.top + ancestor.clientTop - ancestor.scrollTop;
+        if (bottom <= y || (styles.direction === "rtl" ? left >= x + ancestor.clientWidth : right <= x)) return hidden;
+      }
+      // A modal dialog, an open popover, or a fullscreen element renders in the top layer, above its ancestors.
+      if (ancestor.matches(":modal, :popover-open, :fullscreen")) break;
+      if (contains) escaping = styles.position === "fixed" ? "fixed" : styles.position === "absolute" ? "absolute" : null;
       const root = ancestor.getRootNode();
       ancestor = ancestor.assignedSlot ?? ancestor.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
     }
+
+    const page = document.scrollingElement ?? document.documentElement;
+    if (!scrollerChecked && (bottom + scrollY <= 0 || (getComputedStyle(page).direction === "rtl"
+      ? left + scrollX >= page.clientWidth : right + scrollX <= 0))) return hidden;
 
     if (clippingApplied) {
       const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);

@@ -1562,3 +1562,56 @@ test("fails a click or waitFor selector that matches more than one element", asy
     assert.match(shot.issues[0] ?? "", /strict mode violation: .* resolved to 2 elements/);
   }
 });
+
+test("skips a destructive path that carries a session path parameter", () => {
+  const base = new URL("https://app.example/");
+  for (const path of ["/account/delete;jsessionid=ABC123", "/items/delete-item;jsessionid=ABC123"]) {
+    assert.equal(screenUrl(path, base), undefined, path);
+  }
+  assert.ok(screenUrl("/settings;jsessionid=ABC123", base));
+});
+
+test("does not request image map areas marked as downloads", async (t) => {
+  const requested: string[] = [];
+  const { code, report } = await runHttpFixture(t, (request, response) => {
+    requested.push(request.url ?? "");
+    if (request.url === "/sitemap.xml") {
+      response.writeHead(404).end();
+      return;
+    }
+    response.writeHead(200, { "Content-Type": "text/html" }).end(request.url === "/"
+      ? '<map name="m"><area href="/export" download shape="rect" coords="0,0,10,10">' +
+        '<area href="/mapped" shape="rect" coords="10,0,20,10"></map>'
+      : "<p>Page</p>");
+  }, "/", {});
+
+  assert.equal(code, 0);
+  assert.ok(!requested.includes("/export"), requested.join(", "));
+  assert.deepEqual(report.shots.map(({ url }) => new URL(url).pathname), ["/", "/mapped"]);
+});
+
+test("accepts a destination that only adds an in-page anchor", async (t) => {
+  const { code, report } = await runHttpFixture(t, (_request, response) => {
+    response.writeHead(200, { "Content-Type": "text/html" })
+      .end('<h1 id="intro">Docs</h1><script>history.replaceState(null, "", "#intro")</script>');
+  }, "/", { screens: [{ label: "Docs", path: "/docs" }] }, "--require-coverage");
+
+  assert.equal(report.shots[0]?.status, "ok", report.shots[0]?.issues.join("; "));
+  assert.equal(code, 0);
+});
+
+test("lists each discovery origin once for a screen that a planned state also starts from", (t) => {
+  const { stdout } = runSheet(t, {
+    discover: true,
+    viewports: { desktop: [800, 600] },
+    screens: [
+      { label: "Home", path: "index.html" },
+      { label: "Sign in with error", path: "form.html", click: "#submit", waitFor: "#error:not(:empty)" },
+      { label: "Form", path: "form.html" },
+    ],
+  }, "--allow-actions");
+  const coverage = JSON.parse(readFileSync(parseReport(stdout).coverage, "utf8"));
+  for (const { screen, origins } of coverage.screens) {
+    assert.equal(new Set(origins).size, origins.length, `${screen}: ${origins.join(", ")}`);
+  }
+});

@@ -199,6 +199,14 @@ function sample(
 
   const sampledCards = new Set<Element>();
 
+  // Unlike closest(), this also leaves an open shadow root for the control that hosts it.
+  function insideControl(hit: Element): boolean {
+    for (let element: Element | null = hit; element; element = composedParent(element)) {
+      if (element.matches(interactive)) return true;
+    }
+    return false;
+  }
+
   function sampleCard(control: Element, name: string) {
     const card = control.parentElement?.closest('article, li, [role=listitem], [data-slot=card]');
     if (!card || card.matches(interactive) || sampledCards.has(card)) return;
@@ -208,7 +216,7 @@ function sample(
       const x = box.left + box.width * dx;
       const y = box.top + box.height * dy;
       const hit = hitAt(x, y);
-      if (!hit || !contains(card, hit) || hit.closest(interactive)) continue;
+      if (!hit || !contains(card, hit) || insideControl(hit)) continue;
 
       if (!checkAt(card, box, x, y, `${name} · surrounding card`, expect.surface)) continue;
       sampledCards.add(card);
@@ -293,9 +301,11 @@ function sample(
     },
     confirm(index, element) {
       if (targets[index]?.element !== element) return false;
-      // The hover can add a tooltip or change a label. Later samples of this element start from that state.
-      const identity = fingerprint(element);
-      for (const target of targets) if (target.element === element) target.identity = identity;
+      // The hover can add a tooltip or change a label. Later samples of this element, and of a card or control
+      // around it, start from that state.
+      for (const target of targets) {
+        if (contains(target.element, element)) target.identity = fingerprint(target.element);
+      }
       return true;
     },
   };

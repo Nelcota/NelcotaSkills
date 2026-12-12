@@ -24,7 +24,7 @@ node /path/to/nelcota-color-audit/scripts/audit.mts http://localhost:3000/settin
 
 ## Plan
 
-All fields are optional. `-` uses the defaults.
+All fields are optional. `-` uses the defaults. An unknown key, such as a misspelled field, is an invalid plan.
 
 - `scope` is a CSS selector, `body` by default. Only content inside a matching element is measured. `ignore` lists selectors to exclude, such as logos, decorative text, or a third-party widget.
 - `level` is `"AA"` by default or `"AAA"`.
@@ -39,10 +39,10 @@ All fields are optional. `-` uses the defaults.
 
 The runner disables transitions so every state is read in its final colors. For each screen or state it reads computed colors, hides all text with a temporary style, captures the viewport at a device scale of 1, and samples the pixels under each text box. Text color is painted over each sampled pixel with its own alpha and its ancestors' opacity. The capture already shows the background of a faded ancestor faded, so opacity from the nearest ancestor with a background upward is applied only to how the text changes that background: white text in `<div style="opacity: 0.6; background: #000">` is measured as white over the captured `#666`. When that background is a gradient, an image, or a translucent color, the result is approximate. The reported `ratio` is the 5th percentile across those pixels, `typical` is the median, and both are truncated to two decimals. Comparisons use the unrounded value.
 
-- `text` groups the text nodes of one element. Visually hidden text, such as an `sr-only` label, is skipped. Text painted with `background-clip: text` is `unmeasured`.
+- `text` groups the text nodes of one element. Visually hidden text, such as an `sr-only` label, is skipped. Text with a transparent fill and a `-webkit-text-stroke` is measured by its stroke color. Text painted with `background-clip: text` is `unmeasured`.
 - `value` and `placeholder` measure the content box of inputs, text areas, and selects. A placeholder uses the `-webkit-text-fill-color` and `opacity` of `::placeholder`.
 - `boundary` compares each visible border, a non-inset `box-shadow` ring, and the field's fill with the most common color in a 2px strip just outside it, and keeps the strongest. Using the most common color keeps the edge of a neighboring element in that strip from counting as the adjacent color.
-- `icon` measures the fills and strokes of an SVG in a button or link with no visible text, against the pixels behind the hidden SVG. Each paint is faded by the opacity of its shape and of every ancestor, the control included. Gradient paints are `unmeasured`.
+- `icon` measures the fills and strokes of an SVG in a button or link with no visible text, against the pixels behind its hidden shapes, so a background on the SVG itself counts. Each paint is faded by the opacity of its shape and of every ancestor, the control included. Gradient paints are `unmeasured`.
 - `focus-indicator` focuses the element with `focus()`, confirms `:focus-visible`, and measures the outline and each `box-shadow` ring against the most common color in a strip beyond them. If focus adds neither, it compares the fill and borders with the unfocused state.
 - `hover` moves the mouse to the center of the element. `active` uses the DevTools protocol to force `:active` without pressing the mouse, so no click handlers run.
 

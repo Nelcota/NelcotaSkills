@@ -51,7 +51,7 @@ test("classifies cursor samples without Playwright", () => {
 function runAudit(
   t: TestContext,
   value: (CursorPlan & { discovery?: unknown }) | "-",
-  options: { html?: string; allowDrag?: boolean; discover?: boolean; strict?: boolean } = {},
+  options: { html?: string; allowDrag?: boolean; discover?: boolean; strict?: boolean; hash?: string } = {},
 ) {
   const folder = mkdtempSync(join(tmpdir(), "nelcota-cursor-test-"));
   const planFile = join(folder, "plan.json");
@@ -66,6 +66,7 @@ function runAudit(
     rmdirSync(folder);
   });
   const example = pathToFileURL(exampleFile);
+  example.hash = options.hash ?? "";
   const flags = [
     ...(options.allowDrag ? ["--allow-drag"] : []),
     ...(options.discover ? ["--discover"] : []),
@@ -850,6 +851,21 @@ test("keeps discovered samples when the hover adds a tooltip or changes the labe
   assert.ok(checks.every(({ hover }) => hover?.status === "observed" && hover.cursor === "pointer"));
 });
 
+test("keeps the surrounding card sample when the hover adds a tooltip inside the control", (t) => {
+  const { code, checks, discovery } = runAudit(t, "-", { discover: true, html: `<!doctype html>
+    <article style="width:360px;height:120px;cursor:default">
+      <button id="save" style="cursor:pointer;position:relative"
+        onpointerenter="if (!this.querySelector('span')) this.insertAdjacentHTML('beforeend',
+          '<span role=tooltip style=position:absolute;top:30px>Save file</span>')"
+        onpointerleave="this.querySelector('span')?.remove()">Save</button>
+    </article>` });
+
+  assert.equal(code, 0);
+  assert.equal(discovery?.coverage.status, "sampled");
+  assert.ok(checks.some(({ label, hover }) =>
+    label.endsWith("· surrounding card") && hover?.status === "observed" && hover.cursor === "default"));
+});
+
 test("counts menu and readiness selectors with the same query that waits for them", (t) => {
   const { menus } = runAudit(t, {
     viewport: { width: 800, height: 600 },
@@ -978,4 +994,78 @@ test("rejects out-of-range sample offsets, timeouts, discovery caps and categori
     /discovery category "card"/);
   assert.match(runRejected(t, { checks: [], timeout: 500, discovery: { ready: "#never" } }, ["--discover"]),
     /^discovery\.ready #never did not match exactly one visible element/);
+});
+
+test("reads a plan saved with a UTF-8 byte order mark", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "nelcota-cursor-test-"));
+  const planFile = join(folder, "plan.json");
+  const exampleFile = join(folder, "controls.html");
+  // Windows PowerShell 5.1 writes this mark with Set-Content -Encoding UTF8 and Out-File.
+  writeFileSync(planFile, `﻿${JSON.stringify(readPlan())}`);
+  writeFileSync(exampleFile, renderControls());
+  t.after(() => {
+    unlinkSync(planFile);
+    unlinkSync(exampleFile);
+    rmdirSync(folder);
+  });
+  const result = spawnSync(process.execPath, [script, pathToFileURL(exampleFile).href, planFile], {
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.stderr, "");
+  assert.equal(result.status, 0);
+});
+
+test("reloads the page for each menu when the URL has a fragment", (t) => {
+  const menu = { selector: "#menu", open: [{ selector: "#trigger", action: "click" as const }], checks: [] };
+  const { code, menus } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    timeout: 1_000,
+    checks: [],
+    menus: [menu, menu],
+  }, { hash: "#/home", html: `<!doctype html>
+    <button id="trigger" style="cursor:pointer" onclick="menu.hidden = !menu.hidden">Open</button>
+    <div id="menu" role="menu" hidden><div role="menuitem" style="cursor:pointer">Item</div></div>` });
+
+  assert.deepEqual(menus?.map(({ coverage, error }) => [coverage.status, error]), [
+    ["sampled", undefined], ["sampled", undefined],
+  ]);
+  assert.equal(code, 0);
+});
+
+test("does not sample a card surface on a control's open shadow root content", (t) => {
+  const { code, checks } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [],
+    discovery: { expect: { button: "pointer", surface: "default" } },
+  }, { discover: true, html: `<!doctype html>
+    <article style="width:400px;height:120px;cursor:default;display:flex;align-items:center;justify-content:center">
+      <x-button role="button" aria-label="Open" style="cursor:pointer;display:block">
+        <template shadowrootmode="open"><span style="display:block;width:200px;height:100px">Open</span></template>
+      </x-button>
+    </article>` });
+
+  const card = checks.find(({ label }) => label.endsWith("· surrounding card"));
+  assert.equal(card?.hover?.cursor, "default");
+  assert.equal(code, 0);
+});
+
+test("measures a row action that the hover fades in instead of reporting it invisible", (t) => {
+  const { code, checks, discovery } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [{ selector: "#row-two .action", expect: "pointer" }],
+    discovery: { expect: { button: "pointer", surface: "default" } },
+  }, { discover: true, html: `<!doctype html>
+    <style>
+      li { width: 400px; height: 40px; cursor: default }
+      li .action { opacity: 0; transition: opacity 0.3s; cursor: pointer }
+      li:hover .action { opacity: 1 }
+    </style>
+    <ul><li>Row one <button class="action">Edit</button></li>
+      <li id="row-two">Row two <button class="action">Edit</button></li></ul>` });
+
+  assert.equal(discovery?.coverage.status, "sampled");
+  assert.ok(checks.every(({ hover }) => hover?.status === "match"));
+  assert.equal(code, 0);
 });

@@ -390,3 +390,74 @@ test("rejects an invalid plan with exit code 2", (t) => {
   assert.equal(result.status, 2);
   assert.match(result.stderr, /scope must be/);
 });
+
+test("rejects unknown plan keys, such as a misspelled field", () => {
+  assert.throws(() => parseColorPlan({ theme: [{ name: "dark", colorScheme: "dark" }] }), /Unknown key "theme"/);
+  assert.throws(() => parseColorPlan({ themes: [{ name: "dark", colorscheme: "dark" }] }), /Unknown key "colorscheme"/);
+  assert.throws(() => parseColorPlan({ states: [{ selector: "#a", state: ["hover"] }] }), /Unknown key "state"/);
+  assert.throws(() => parseColorPlan({ viewport: { width: 400, height: 800, scale: 2 } }), /Unknown key "scale"/);
+});
+
+test("hides text strokes for the background and measures outline text by its stroke", (t) => {
+  const result = run(t, page(`
+    <p id="stroked" style="font-size: 40px; color: #111; -webkit-text-stroke: 2px #111">Stroked</p>
+    <p id="outline" style="font-size: 40px; color: transparent; -webkit-text-stroke: 2px #111">Outline</p>`),
+  { autoStates: false });
+
+  for (const selector of ["#stroked", "#outline"]) {
+    const check = find(result.checks, { selector })[0];
+    assert.equal(check?.status, "passed", JSON.stringify(check));
+    assert.equal(check?.foreground, "#111111");
+    assert.equal(check?.background, "#ffffff");
+  }
+});
+
+test("keeps the SVG's own background when it hides an icon", (t) => {
+  const result = run(t, page(`
+    <button id="chip" aria-label="Add" style="background: #fff; border: 0; padding: 4px">
+      <svg width="24" height="24" viewBox="0 0 24 24" style="display: block; background: #000">
+        <path d="M4 12h16M12 4v16" fill="none" stroke="#fff" stroke-width="3"/></svg>
+    </button>`), { autoStates: false });
+
+  const icon = find(result.checks, { kind: "icon", selector: "#chip" })[0];
+  assert.equal(icon?.status, "passed", JSON.stringify(icon));
+  assert.equal(icon?.background, "#000000");
+});
+
+test("measures text in display: contents elements and slotted text with the slot's colors", (t) => {
+  const result = run(t, page(`
+    <p><span id="contents" style="display: contents; color: #bbb">Light text in a display contents span</span></p>
+    <x-button id="save">Save changes</x-button>
+    <template id="shadow"><style>button { background: #1d4ed8; color: #fff; border: 0; padding: 8px 16px; font: inherit; }</style>
+      <button><slot></slot></button></template>
+    <script>
+      customElements.define("x-button", class extends HTMLElement {
+        constructor() {
+          super();
+          this.attachShadow({ mode: "open" }).append(document.getElementById("shadow").content.cloneNode(true));
+        }
+      });
+    </script>`), { autoStates: false });
+
+  assert.equal(find(result.checks, { selector: "#contents" })[0]?.status, "failed");
+  const slotted = result.checks.find(({ selector }) => selector.startsWith("#save"));
+  assert.equal(slotted?.status, "passed", JSON.stringify(slotted));
+  assert.equal(slotted?.foreground, "#ffffff");
+  assert.equal(slotted?.background, "#1d4ed8");
+});
+
+test("keeps the contents of text areas out of state target labels", (t) => {
+  const result = spawn(t, page(`<div id="region" tabindex="0">Notes <textarea aria-label="Notes">private notes</textarea></div>`), "-");
+
+  const json = readFileSync(join(result.output, "color-audit.json"), "utf8");
+  assert.ok(json.includes('"#region"'), "the region is a state target");
+  assert.ok(!json.includes("private notes") && !result.stdout.includes("private notes"));
+});
+
+test("exempts the focus indicator of a disabled planned target", (t) => {
+  const result = run(t, page('<button id="off" disabled style="color: #999">Disabled</button>'),
+    { states: [{ selector: "#off", states: ["focus-visible", "hover"] }], autoStates: false }, ["--strict"]);
+
+  assert.equal(result.status, 0, JSON.stringify(result.checks));
+  assert.equal(find(result.checks, { selector: "#off", kind: "focus-indicator" })[0]?.status, "exempt");
+});

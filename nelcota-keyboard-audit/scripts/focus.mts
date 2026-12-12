@@ -90,6 +90,18 @@ export function createFocusProbe(page: Page, modalSelector: string) {
 
     document.addEventListener("focusin", onFocus, true);
 
+    function children(container: Element | ShadowRoot) {
+      const assigned = container instanceof HTMLSlotElement ? container.assignedNodes() : [];
+      return assigned.length ? assigned.filter((node): node is Element => node instanceof Element) :
+        [...(container instanceof Element && container.shadowRoot ? container.shadowRoot.children : container.children)];
+    }
+
+    // An element with display: contents has no box of its own, such as a custom element host around a dialog.
+    function visible(element: Element): boolean {
+      if (getComputedStyle(element).display === "contents") return children(element).some(visible);
+      return element.checkVisibility({ visibilityProperty: true }) && element.getClientRects().length > 0;
+    }
+
     function inspect(target?: FocusTarget) {
       const searchRoots = roots();
       const matches = resolve(modalSelector, searchRoots);
@@ -101,8 +113,10 @@ export function createFocusProbe(page: Page, modalSelector: string) {
       const pinnedMatch = focused && target?.identity !== undefined && identity(focused) === target.identity;
       const selectedMatch = selected && selected === focused;
       const nativeModal = modal?.matches("dialog:modal") ?? false;
-      const modalVisible = Boolean(modal && modal.checkVisibility({ visibilityProperty: true }) &&
-        modal.getClientRects().length);
+      // A native modal dialog around or inside the audited element meets the browser UI at its edge.
+      const nativeModalEdge = Boolean(modal && resolve("dialog:modal", searchRoots)
+        .some((dialog) => contains(dialog, modal) || contains(modal, dialog)));
+      const modalVisible = Boolean(modal && visible(modal));
       return {
         actual: focused ? evidence(focused) : null,
         matchesExpected: Boolean(documentFocused &&
@@ -118,6 +132,7 @@ export function createFocusProbe(page: Page, modalSelector: string) {
         nativeDialog: modal instanceof HTMLDialogElement,
         nativeDialogOpen: modal instanceof HTMLDialogElement && modal.open,
         nativeModal,
+        nativeModalEdge,
       };
     }
 
@@ -135,10 +150,7 @@ export function createFocusProbe(page: Page, modalSelector: string) {
         'iframe,frame,[tabindex],[contenteditable]:not([contenteditable="false"]),audio[controls],video[controls]';
 
       function visit(container: Element | ShadowRoot) {
-        const assigned = container instanceof HTMLSlotElement ? container.assignedNodes() : [];
-        const children = assigned.length ? assigned.filter((node): node is Element => node instanceof Element) :
-          [...(container instanceof Element && container.shadowRoot ? container.shadowRoot.children : container.children)];
-        for (const element of children) {
+        for (const element of children(container)) {
           if (element.hasAttribute("inert")) continue;
           const frame = element.matches("iframe,frame");
           if (element.matches(candidateSelector) && !element.matches(":disabled") &&
@@ -177,6 +189,9 @@ export function createFocusProbe(page: Page, modalSelector: string) {
       },
       dispose() {
         document.removeEventListener("focusin", onFocus, true);
+      },
+      waitForTarget(selector: string, timeout: number) {
+        return sampleUntil(() => inspect({ selector }), (state) => state.targetMatches === 1, timeout);
       },
       waitForModal(open: boolean, timeout: number) {
         return sampleUntil(() => inspect(), (state) => open

@@ -27,7 +27,8 @@ function words(segment: string): string[] {
 }
 
 function namesAction(segment: string): boolean {
-  const parts = words(segment.replace(/\.[a-z\d]+$/i, ""));
+  // Path parameters such as ;jsessionid=... and a file extension do not change the action.
+  const parts = words(segment.replace(/;.*$/s, "").replace(/\.[a-z\d]+$/i, ""));
   if (parts.some((part) => sessionWord.test(part))) return true;
   return parts.length <= 2 && destructiveVerb.test(parts[0] ?? "");
 }
@@ -40,9 +41,11 @@ export function isSessionAction(url: URL): boolean {
   return [...url.pathname.split("/"), ...hashPath.split("/"), ...actions].some(namesAction);
 }
 
-// Treats /settings, /settings/ and /settings/index.html as the same screen.
+// Treats /settings, /settings/, /settings/index.html and /settings#intro as the same screen.
+// A hash-router path such as /#/settings stays part of the key.
 export function screenKey(url: URL): string {
   const key = new URL(url);
+  if (!/^#!?\//.test(key.hash)) key.hash = "";
   key.pathname = key.pathname.replace(/\/index\.html$/i, "/");
   if (key.pathname.length > 1) key.pathname = key.pathname.replace(/\/+$/, "") || "/";
   return key.href;

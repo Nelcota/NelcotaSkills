@@ -115,7 +115,8 @@ async function describeMatches(page: Page, menu: MenuPlan): Promise<string> {
 
 async function main() {
   const { url, planPath, allowDrag, discover, strict } = readArguments(process.argv.slice(2));
-  const input: unknown = planPath === "-" ? {} : JSON.parse(readFileSync(planPath, "utf8"));
+  // Windows PowerShell 5.1 saves UTF-8 files with a byte order mark, which JSON.parse rejects.
+  const input: unknown = planPath === "-" ? {} : JSON.parse(readFileSync(planPath, "utf8").replace(/^\uFEFF/, ""));
   const plan = parsePlan(input, discover);
   const discoveryOptions = parseDiscovery(input);
 
@@ -147,6 +148,8 @@ async function main() {
     if (plan.menus) {
       const menuSelectors = plan.menus.map(({ selector }) => selector);
       for (const menu of plan.menus) {
+        // A URL that differs from the current one only by its fragment would not load a new document.
+        await page.goto("about:blank");
         await page.goto(url, { waitUntil: "load" });
         menus.push(await measureMenu(page, menu, plan.viewport, discoveryOptions, allowDrag, menuSelectors));
       }

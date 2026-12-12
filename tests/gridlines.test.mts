@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -134,6 +135,23 @@ test("alignment in Chromium", async (t) => {
       reports.map(({ container, w }) => [container, w]),
       [["Compact", 100]],
     );
+  });
+
+  await t.test("treats fully transparent fills, borders and shadows of any color as no box", async () => {
+    const invisible = [
+      "background-color: rgba(255, 255, 255, 0)",
+      "background-color: oklch(0.9 0.1 200 / 0)",
+      "border: 1px solid hsl(0 0% 100% / 0); padding-left: 19px",
+      "box-shadow: 0 0 #0000, 0 0 0 0 #fff",
+    ];
+    for (const style of invisible) {
+      await load(page, `<style>nav { width: 300px } a { display: block; width: 200px; padding: 8px 12px }</style>
+        <nav><a>Home</a><a>Projects</a><a style="padding-left: 20px; ${style}">Settings</a><a>Profile</a></nav>`);
+      const [report] = await measure(page, { containers: "nav", draw: false });
+      assert.deepEqual(report?.rows.map(({ leftKind, left }) => [leftKind, left]),
+        [["text", 12], ["text", 12], ["text", 20], ["text", 12]], style);
+      assert.deepEqual(report?.outliers.map(({ px, line }) => [px, line]), [[20, 12]], style);
+    }
   });
 
   await t.test("reports an 8 px vertical deviation within a single flex line", async () => {
@@ -1018,6 +1036,36 @@ test("the headless audit reports load and prep failures with exit code 3", (t) =
   assert.deepEqual(failures.map(({ run, viewport }: { run: string; viewport: string }) => [run, viewport]),
     [["before", "phone"], ["after", "phone"]]);
   assert.deepEqual(missingInAfter, []);
+});
+
+test("a plan run that cannot write a viewport's coverage or findings still writes the error manifest", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "gridlines-late-failure-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const audit = fileURLToPath(new URL("../nelcota-gridlines/scripts/audit.mts", import.meta.url));
+  const env = { ...process.env, SETTLE_MS: "0", TAG: "", CONTAINERS: "", SPACING: "", ALIGNMENT: "" };
+  const html = join(folder, "page.html");
+  const plan = join(folder, "plan.json");
+  writeFileSync(html, '<main id="main"><p>One</p><p>Two</p></main>');
+  writeFileSync(plan, JSON.stringify({ containers: "#main", spacing: [{ selector: "#main", row: 40 }],
+    viewports: { desktop: { width: 1000 }, phone: { width: 390 } } }));
+
+  for (const [blocked, extra] of [
+    ["page-html-phone-390x900-coverage.json", []],
+    ["page-html-phone-390x900-findings.json", ["--evidence"]],
+  ] as const) {
+    const output = join(folder, blocked);
+    // A directory with the file's name makes that one write fail after the capture succeeded.
+    mkdirSync(join(output, blocked), { recursive: true });
+    const result = spawnSync(process.execPath,
+      [audit, pathToFileURL(html).href, output, "--plan", plan, ...extra], { encoding: "utf8", timeout: 30_000, env });
+    assert.ifError(result.error);
+    assert.equal(result.status, 3, result.stderr);
+    assert.match(result.stderr, /\(viewport "phone"\)/);
+    assert.doesNotMatch(result.stderr, /\n\s+at /);
+    const manifest = JSON.parse(readFileSync(join(output, "gridlines.json"), "utf8"));
+    assert.equal(manifest.error.viewport, "phone");
+    assert.deepEqual(manifest.viewports.map(({ name }: ViewportReport) => name), ["desktop"]);
+  }
 });
 
 test("the headless audit reports an unwritable output folder with exit code 3", (t) => {

@@ -316,6 +316,55 @@ test("accepts both browser UI visits of a native dialog whose initial focus is o
     ["tab-backward", 2, "failed", "#cancel-settings"]);
 });
 
+test("waits for an opener that the application renders after the load event", (t) => {
+  const result = runExample(t, false, false, (html) => html.replace("</script>", `
+    const opener = document.querySelector('#open-settings');
+    const [parent, next] = [opener.parentNode, opener.nextSibling];
+    opener.remove();
+    addEventListener('load', () => setTimeout(() => parent.insertBefore(opener, next), 300));
+    </script>`));
+
+  assert.equal(result.status, 0);
+  assert.equal(result.steps.find(({ phase, status }) => phase === "reach-opener" && status === "passed")?.focused?.id,
+    "open-settings");
+});
+
+test("accepts the browser UI boundary of a native modal dialog around the audited element", (t) => {
+  const result = runExample(t, false, false, (html) => html
+    .replace('<dialog id="settings-dialog" aria-labelledby="dialog-title">',
+      '<dialog id="native"><div id="settings-dialog" role="dialog" aria-labelledby="dialog-title">')
+    .replace("</dialog>", "</div></dialog>")
+    .replace('commandfor="settings-dialog"', 'commandfor="native"'));
+
+  assert.equal(result.status, 0);
+  assert.equal(result.coverage.browserBoundaryObservations, 2);
+});
+
+test("audits a custom element host with display: contents around a native dialog", (t) => {
+  const result = runExample(t, false, false, () => `<!doctype html>
+    <button id="open-settings">Open</button>
+    <x-dialog id="settings-dialog">
+      <template shadowrootmode="open">
+        <style>:host { display: contents; }</style>
+        <dialog><slot></slot></dialog>
+      </template>
+      <input id="display-name" aria-label="Display name">
+      <button id="cancel-settings">Cancel</button>
+      <button id="done-settings">Done</button>
+    </x-dialog>
+    <script>
+      const host = document.querySelector('#settings-dialog');
+      document.querySelector('#open-settings').addEventListener('click', () => {
+        host.shadowRoot.querySelector('dialog').showModal();
+        document.querySelector('#display-name').focus();
+      });
+    </script>`);
+
+  assert.equal(result.status, 0);
+  assert.equal(result.coverage.browserBoundaryObservations, 2);
+  assert.equal(result.steps.at(-1)?.focused?.id, "open-settings");
+});
+
 test("waits for an asynchronous Tab destination inside the same modal", (t) => {
   const result = runExample(t, false, false, (html) => html.replace("</script>", `
     document.querySelector('#settings-dialog').addEventListener('keydown', (event) => {
