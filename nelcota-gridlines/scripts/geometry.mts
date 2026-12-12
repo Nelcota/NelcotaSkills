@@ -3,6 +3,7 @@ export type MeasuredItem = {
   bounds: DOMRect;
   kind: "box" | "text" | "icon";
   label: string;
+  optical?: true;
   key: string;
 };
 
@@ -39,6 +40,7 @@ export function createGeometry() {
   }
 
   function* renderedNodes(container: Element): Generator<Node> {
+    if (getComputedStyle(container).contentVisibility === "hidden") return;
     for (const node of composedChildren(container)) {
       if (node instanceof Element && (isIgnored(node) || getComputedStyle(node).display === "none")) continue;
       yield node;
@@ -75,14 +77,16 @@ export function createGeometry() {
   function isVisible(element: Element): boolean {
     if (getComputedStyle(element).visibility !== "visible") return false;
     for (let ancestor: Element | null = element; ancestor; ancestor = composedParent(ancestor)) {
-      if (Number(getComputedStyle(ancestor).opacity) === 0) return false;
+      const style = getComputedStyle(ancestor);
+      // content-visibility hides descendants while the element's own box still paints.
+      if (Number(style.opacity) === 0 || (ancestor !== element && style.contentVisibility === "hidden")) return false;
     }
     return true;
   }
 
   function isIgnored(element: Element): boolean {
     for (let ancestor: Element | null = element; ancestor; ancestor = composedParent(ancestor)) {
-      if (ancestor.matches("[data-gridline], [data-gridline-layer], canvas")) return true;
+      if (ancestor.matches("canvas")) return true;
     }
     return false;
   }
@@ -165,10 +169,10 @@ export function createGeometry() {
   // The overflow clip of a box, extended by `overflow-clip-margin` from its reference box for `overflow: clip`.
   function overflowClip(style: CSSStyleDeclaration, box: DOMRect): Clip {
     const margin = style.overflowClipMargin ?? "";
-    if ((style.overflowX !== "clip" && style.overflowY !== "clip") || !margin || margin === "0px") return box;
+    const clips = style.overflowX === "clip" || style.overflowY === "clip";
     const px = (value: string) => parseFloat(value) || 0;
-    const distance = px(/-?[\d.]+px/.exec(margin)?.[0] ?? "0");
-    const reference = /content-box|padding-box|border-box/.exec(margin)?.[0] ?? "padding-box";
+    const distance = clips ? px(/-?[\d.]+px/.exec(margin)?.[0] ?? "0") : 0;
+    const reference = clips ? /content-box|padding-box|border-box/.exec(margin)?.[0] ?? "padding-box" : "padding-box";
     const inset = (side: "Left" | "Right" | "Top" | "Bottom") => reference === "border-box" ? 0 :
       px(style[`border${side}Width`]) + (reference === "content-box" ? px(style[`padding${side}`]) : 0);
     return {
@@ -363,12 +367,29 @@ export function createGeometry() {
     items.push({ element: box, bounds: box.getBoundingClientRect(), kind: "box", label, key: elementKey(box) });
   }
 
+  let pen: CanvasRenderingContext2D | null | undefined;
+  function textInk(element: Element, text: string, bounds: DOMRect): DOMRect | undefined {
+    const style = getComputedStyle(element);
+    if (style.writingMode !== "horizontal-tb" || style.textTransform !== "none" || !style.font) return;
+    pen ??= document.createElement("canvas").getContext("2d");
+    if (!pen) return;
+    pen.font = style.font;
+    pen.direction = style.direction === "rtl" ? "rtl" : "ltr";
+    pen.textAlign = "left";
+    const metrics = pen.measureText(text);
+    const width = metrics.actualBoundingBoxLeft + metrics.actualBoundingBoxRight;
+    // Canvas cannot reliably reproduce wrapping, scaling or custom letter spacing.
+    if (!(width > 0) || Math.abs(metrics.width - bounds.width) > 1) return;
+    return new DOMRect(bounds.left - metrics.actualBoundingBoxLeft, bounds.top, width, bounds.height);
+  }
+
   function readText(
     nodes: Node[],
     container: Element,
     bounds: DOMRect,
     items: MeasuredItem[],
     seen: Set<Element>,
+    optical: boolean,
   ) {
     for (const node of nodes) {
       if (!(node instanceof Text)) continue;
@@ -392,7 +413,9 @@ export function createGeometry() {
 
       for (const textBounds of rendered) {
         if (textBounds.width > 1) {
-          items.push({ element, bounds: textBounds, kind: "text", label, key: elementKey(element, text) });
+          const ink = optical && rendered.length === 1 ? textInk(element, text, textBounds) : undefined;
+          items.push({ element, bounds: ink ?? textBounds, kind: "text", label, key: elementKey(element, text),
+            ...(ink && { optical: true }) });
         }
       }
     }
@@ -430,12 +453,12 @@ export function createGeometry() {
     }
   }
 
-  function readItems(container: Element, bounds: DOMRect): MeasuredItem[] {
+  function readItems(container: Element, bounds: DOMRect, optical = false): MeasuredItem[] {
     const items: MeasuredItem[] = [];
     const seen = new Set<Element>();
 
     const nodes = [...renderedNodes(container)];
-    readText(nodes, container, bounds, items, seen);
+    readText(nodes, container, bounds, items, seen, optical);
     readIcons(nodes, container, bounds, items, seen);
 
     return items.filter(
@@ -449,13 +472,9 @@ export function createGeometry() {
   }
 
   function inFlowBounds(element: Element): DOMRect | undefined {
-    const bounds = element.getBoundingClientRect();
     const { position } = getComputedStyle(element);
-
-    if (!bounds.width || !bounds.height || position === "absolute" || position === "fixed") return;
-    if (isIgnored(element) || !isVisible(element)) return;
-
-    return bounds;
+    if (position === "absolute" || position === "fixed") return;
+    return visibleBounds(element);
   }
 
   function flexRows(container: Element, items: MeasuredItem[]): FlexLine[] {
@@ -520,5 +539,5 @@ export function createGeometry() {
   }
 
   return { query, composedParent, flowChildren, elementName, elementKey, ambiguousKeys, visibleBounds,
-    skipReason, readItems, inFlowBounds, flexRows };
+    skipReason, readItems, inFlowBounds, flexRows, inkBounds, roots };
 }

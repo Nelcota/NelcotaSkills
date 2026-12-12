@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { parseArgs } from "node:util";
 import { compareManifests } from "./comparison.mts";
 import type { ComparableMeasurement, ViewportReport } from "./comparison.mts";
 
@@ -53,14 +54,27 @@ function readManifest(path: string): { viewports: ViewportReport[]; error?: RunE
     throw new Error(`Invalid Gridlines manifest: ${path}`);
   }
 
+  if (new Set(viewports.map(({ name }) => name)).size !== viewports.length) {
+    throw new Error(`Duplicate viewport name in Gridlines manifest: ${path}`);
+  }
+  for (const { measurements, deviations, measured, name } of viewports) {
+    if (!measurements) continue;
+    const keys = measurements.filter(({ miss }) => miss).map(({ key }) => key).sort();
+    const reported = deviations.map(({ key }) => key).sort();
+    if (measurements.length !== measured || JSON.stringify(keys) !== JSON.stringify(reported)) {
+      throw new Error(`Inconsistent Gridlines measurements for "${name}" in ${path}`);
+    }
+  }
   return { viewports, ...(error !== undefined && { error }) };
 }
 
 if (import.meta.main) {
   try {
-    const [, , before, after, ...extra] = process.argv;
+    const { positionals: [before, after, ...extra], values } = parseArgs({
+      allowPositionals: true, options: { "fail-on-regression": { type: "boolean" } },
+    });
     if (!before || !after || extra.length) {
-      throw new Error("usage: node compare.mts <before/gridlines.json> <after/gridlines.json>");
+      throw new Error("usage: node compare.mts <before/gridlines.json> <after/gridlines.json> [--fail-on-regression]");
     }
 
     const baseline = readManifest(before);
@@ -69,7 +83,26 @@ if (import.meta.main) {
       ...(baseline.error ? [{ run: "before", ...baseline.error }] : []),
       ...(current.error ? [{ run: "after", ...current.error }] : []),
     ];
-    console.log(JSON.stringify({ ...compareManifests(baseline.viewports, current.viewports), failed }, null, 2));
+    const result = compareManifests(baseline.viewports, current.viewports);
+    const summary = { compared: result.comparisons.length, added: 0, resolved: 0, persistent: 0,
+      improved: 0, worsened: 0, unverified: 0, missingChecks: 0, complete: true };
+    for (const viewport of result.comparisons) {
+      summary.added += viewport.added.length;
+      summary.resolved += viewport.resolved.length;
+      summary.persistent += viewport.persistent.length;
+      summary.unverified += viewport.unverified.length;
+      summary.missingChecks += viewport.missingChecks.length;
+      for (const { trend } of viewport.persistent) {
+        if (trend !== "stable") summary[trend]++;
+      }
+    }
+    summary.complete = !failed.length && !summary.unverified && !summary.missingChecks && !result.unmeasured.length &&
+      !result.incomplete.length && !result.missingInBefore.length && !result.missingInAfter.length &&
+      [...baseline.viewports, ...current.viewports].every(({ measurements }) => measurements !== undefined);
+    console.log(JSON.stringify({ summary, ...result, failed }, null, 2));
+    if (values["fail-on-regression"] && (!summary.complete || summary.added || summary.worsened)) {
+      process.exitCode = 1;
+    }
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 2;

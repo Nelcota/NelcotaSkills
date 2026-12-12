@@ -8,7 +8,32 @@ declare global {
   interface Window {
     reportEarlierRequestHandled: (outcome: "success" | "error") => Promise<void>;
     reportPreparingReadHandled: () => Promise<void>;
+    holdPreparingResult: () => Promise<void>;
+    lastOrderSignal?: AbortSignal | null | undefined;
   }
+}
+
+async function holdPreparingJson(page: Page) {
+  const parsed = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const handled = Promise.withResolvers<void>();
+  await page.exposeFunction("holdPreparingResult", () => {
+    parsed.resolve();
+    return release.promise;
+  });
+  await page.exposeFunction("reportPreparingReadHandled", () => handled.resolve());
+  await page.addInitScript(() => {
+    const parseJson = Response.prototype.json;
+    Response.prototype.json = async function () {
+      const data = await parseJson.call(this);
+      if (new URL(this.url).searchParams.get("status") === "preparing") {
+        await window.holdPreparingResult();
+        requestAnimationFrame(() => void window.reportPreparingReadHandled());
+      }
+      return data;
+    };
+  });
+  return { parsed: parsed.promise, release: release.resolve, handled: handled.promise };
 }
 
 async function holdOrders(page: Page, matches: (params: URLSearchParams) => boolean = () => true) {
@@ -152,6 +177,43 @@ test("orders example audits asynchronous states in Chromium", async (t) => {
     assert.equal(await unapplied.isVisible(), false);
   });
 
+  await t.test("keeps the last complete list when a successful response contains an invalid row", { timeout: 15_000 }, async (t) => {
+    const page = await browser.newPage();
+    t.after(() => page.close());
+    await page.goto(url);
+    const status = page.getByRole("status");
+    await status.getByText("4 orders found.", { exact: true }).waitFor();
+    const rows = page.getByRole("listitem");
+    const original = await rows.allTextContents();
+
+    const refresh = await holdOrders(page);
+    await page.getByRole("button", { name: "Refresh results" }).click();
+    await (await refresh.arrived).fulfill({ json: [
+      { id: "1028", customer: "Alex Lee", status: "Shipped", fulfillment: "Pickup" },
+      { customer: "Sam Chen", status: "Preparing", fulfillment: "Delivery" },
+    ] });
+    await page.getByRole("progressbar").waitFor({ state: "hidden" });
+    assert.equal(await status.textContent(), "Could not refresh orders. Showing previous results.");
+    assert.deepEqual(await rows.allTextContents(), original);
+    assert.equal(await page.getByRole("list").getAttribute("aria-busy"), "false");
+
+    const retry = await holdOrders(page);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await (await retry.arrived).fulfill({ json: [] });
+    await status.getByText("No orders match your search and filters.", { exact: true }).waitFor();
+    assert.equal(await rows.count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Try again" }).isVisible(), false);
+
+    const emptyRefresh = await holdOrders(page);
+    await page.getByRole("button", { name: "Refresh results" }).click();
+    const held = await emptyRefresh.arrived;
+    assert.ok(await page.getByRole("progressbar", { name: "Refreshing orders…" }).isVisible());
+    await held.fulfill({ contentType: "application/json", body: "{" });
+    await status.getByText("Could not refresh orders. The previous search found no orders.", { exact: true }).waitFor();
+    assert.equal(await rows.count(), 0);
+    assert.ok(await page.getByRole("button", { name: "Try again" }).isVisible());
+  });
+
   await t.test("ignores earlier failures while loading and earlier results after completion", { timeout: 15_000 }, async (t) => {
     const page = await browser.newPage();
     t.after(() => page.close());
@@ -229,6 +291,82 @@ test("orders example audits asynchronous states in Chromium", async (t) => {
     assert.equal(await search.inputValue(), "");
     assert.equal(await page.getByText("Unapplied changes", { exact: true }).isVisible(), false);
     assert.equal(await page.getByRole("progressbar").isVisible(), false);
+  });
+
+  await t.test("a delayed JSON continuation cannot replace the current error or retry target", { timeout: 15_000 }, async (t) => {
+    const page = await browser.newPage();
+    t.after(() => page.close());
+    const delayed = await holdPreparingJson(page);
+
+    await page.goto(url);
+    const status = page.getByRole("status");
+    await status.getByText("4 orders found.", { exact: true }).waitFor();
+    const apply = page.getByRole("button", { name: "Apply filters" });
+    await page.getByRole("radio", { name: "Preparing" }).check();
+    await apply.click();
+    await delayed.parsed;
+
+    const failure = await holdOrders(page, (params) => params.get("status") === "shipped");
+    await page.getByRole("radio", { name: "Shipped" }).check();
+    await apply.click();
+    const failed = await failure.arrived;
+    await failed.fulfill({ status: 503 });
+    await status.getByText("Could not load orders.", { exact: true }).waitFor();
+
+    delayed.release();
+    await delayed.handled;
+    assert.equal(await status.textContent(), "Could not load orders.");
+    assert.equal(await page.getByRole("listitem").count(), 0);
+    assert.equal(await page.getByRole("progressbar").isVisible(), false);
+    const retry = await holdOrders(page);
+    await page.getByRole("button", { name: "Try again" }).click();
+    const retried = await retry.arrived;
+    assert.equal(retried.request().url(), failed.request().url());
+    await retried.continue();
+    await status.getByText("3 orders found.", { exact: true }).waitFor();
+  });
+
+  await t.test("cancel invalidates a parsed result and retry uses a fresh signal", { timeout: 15_000 }, async (t) => {
+    const page = await browser.newPage();
+    t.after(() => page.close());
+    const delayed = await holdPreparingJson(page);
+    await page.addInitScript(() => {
+      const fetchOrders = window.fetch;
+      window.fetch = (url, options) => {
+        window.lastOrderSignal = options?.signal;
+        return fetchOrders(url, options);
+      };
+    });
+    await page.goto(url);
+    const status = page.getByRole("status");
+    const cancel = page.getByRole("button", { name: "Cancel" });
+    const retry = page.getByRole("button", { name: "Try again" });
+    await status.getByText("4 orders found.", { exact: true }).waitFor();
+    await page.getByRole("radio", { name: "Preparing" }).check();
+    await page.getByRole("button", { name: "Apply filters" }).click();
+    await delayed.parsed;
+    await cancel.press("Enter");
+    assert.equal(await page.evaluate(() => window.lastOrderSignal?.aborted), true);
+    assert.ok(await retry.evaluate((element) => element === document.activeElement));
+    delayed.release();
+    await delayed.handled;
+    assert.equal(await status.textContent(), "Loading canceled.");
+    assert.equal(await page.getByRole("listitem").count(), 0);
+    assert.equal(await page.getByRole("progressbar").isVisible(), false);
+    await retry.press("Enter");
+    await status.getByText("1 order found.", { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => window.lastOrderSignal?.aborted), false);
+
+    const warm = await holdOrders(page);
+    await page.getByRole("button", { name: "Refresh results" }).click();
+    const held = await warm.arrived;
+    const aborted = page.waitForEvent("requestfailed", (request) => request === held.request());
+    await cancel.click();
+    await aborted;
+    assert.equal(await status.textContent(), "Refresh canceled. Showing previous results.");
+    assert.equal(await page.getByRole("list").getAttribute("aria-busy"), "false");
+    assert.deepEqual(await page.getByRole("listitem").allTextContents(), ["#1024 · Alex Lee — Preparing, Delivery"]);
+    assert.ok(await retry.isVisible());
   });
 
   await t.test("keeps the latest read when the user returns to a pending filter", { timeout: 15_000 }, async (t) => {

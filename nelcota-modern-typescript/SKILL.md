@@ -1,25 +1,25 @@
 ---
 name: nelcota-modern-typescript
-description: Implement or review TypeScript models, runtime schemas, module resolution, compiler configuration, and migrations. Use when type safety or compiler and runtime compatibility drive the decision.
+description: Implement, debug, or review TypeScript type models, runtime validation, tsconfig, module resolution, and compiler migrations. Use when type safety, inference, emitted code, or compatibility with a runtime or bundler drives the task.
 ---
 
 # Nelcota Modern TypeScript
 
-## Establish compatibility
+Start with the failing example or the contract to preserve. For a snippet, state only assumptions that affect the answer. For project work, find the owning package, its consumers and its actual check, build and run commands. Keep existing conventions and dependencies unless changing them solves a demonstrated problem or the user requests it.
 
-For project changes, inspect the package, lockfile, effective tsconfig and extends chain, installed compiler, and actual CI and deployment runtimes. Identify who resolves modules and emits JavaScript. For isolated snippets, state only the assumptions that affect the solution.
+## Follow the relevant path
 
-Keep the existing validation library, test runner, module system, and conventions within scope. Separate required upgrades from changes that work today. Compiler acceptance and runtime support are independent checks.
+- **External data.** Keep untrusted input `unknown` until checked. Reuse the project's schema or guard. Distinguish input from parsed output, handle missing and falsy values according to the contract, and select public response fields explicitly. See the [order handler](examples/order-request.mts) and [application patterns](references/patterns.md).
+- **Type modeling.** Infer locals and protect public signatures. Use `satisfies` to check a [registry](examples/routes.mts), discriminants for alternative states and `never` to catch missing cases in a [renderer](examples/remote-data.mts). Check assignments through variables as well as fresh literals. Explain any unavoidable assertion or `any` and keep it local. See [inference, narrowing and brands](references/type-system.md).
+- **Modules and tooling.** Identify the installed compiler, effective config, resolver, emitter and runtime. Follow one failing import from source to execution. Use the [tooling profiles](references/tsconfig-and-tooling.md) for direct Node execution, emitted packages, bundlers and upgrades. Treat a package-wide ESM switch as a migration.
+- **Modernization.** Compare the [behavior of replacements](references/legacy-to-modern.md) before changing an API. Separate fixes supported today from optional upgrades. The [tested baseline](references/compatibility.md) describes these examples only.
 
-## Choose the relevant path
+## Verify the change
 
-- **External inputs.** Treat HTTP, JSON, storage, environment, and queue data as `unknown` until validated. Reuse an existing schema or guard and derive types from it. Distinguish malformed data, invalid fields, and downstream failures. Check missing, empty, and zero values against the field's contract. See the [order request handler](examples/order-request.mts) and [application patterns](references/patterns.md).
-- **Type modeling.** Infer local values. Annotate public boundaries where inference would leak implementation details. Use `satisfies` to check a [route registry](examples/routes.mts) while retaining its keys. Model exclusive states with discriminants and check exhaustiveness with `never` as in the [state renderer](examples/remote-data.mts). Narrow optional values and caught errors. Justify any unavoidable `any` or assertion at the boundary. Consult the [type system guide](references/type-system.md) for generics, brands, predicates, and inference.
-- **Modules and tools.** Match the [tooling profile](references/tsconfig-and-tooling.md) to the runtime. For native stripping, check `erasableSyntaxOnly`, type-only imports, and real source extensions. For emitted Node ESM, verify the emitted paths, preserving working `.js` specifiers or configuring relative extension rewriting when needed. Respect bundler resolution and legacy decorator requirements. Treat package-wide ESM changes as migrations.
-- **Modernization.** Compare [legacy replacements](references/legacy-to-modern.md) against actual semantics. Check mutation, identity, error causes, cancellation, resource disposal, and calendar or time-zone behavior as applicable. Prefer supported platform APIs before adding dependencies. The [tested baseline](references/compatibility.md) applies to these examples.
+Run the project's type check and exercise the affected path with its real loader or build. Pick checks that would fail under the original bug.
 
-## Verify and report
+- At a boundary, test accepted and rejected inputs, calls to storage, downstream failure and the response shape.
+- For a type contract, check a valid consumer and a misuse. Keep `@ts-expect-error` next to the minimal invalid expression in a checked test. Confirm the diagnostic is the intended one.
+- For a module change, run the built entry point and check a consumer against the published layout. Include each supported module format.
 
-Type-check with project settings and run the affected path with its actual loader or build. For a boundary, exercise a valid input and a rejected input and check whether side effects occurred. For state modeling, check that impossible combinations fail to type-check. For a migration, verify consumers of the emitted modules.
-
-In a review, lead with correctness and type safety, then modeling, compatible modernization, and relevant style. Give the location, impact, and smallest correction. Identify assumptions or checks still outstanding.
+For reviews, report concrete findings in impact order with the location, failing case and smallest correction. For implementation, summarize behavior changes and checks run. Identify remaining assumptions or unverified paths.

@@ -6,6 +6,7 @@
     "node": ">=26"
   },
   "scripts": {
+    "update:skills": "node scripts/update-skills.mts",
     "typecheck": "tsc --noEmit",
     "test": "node --test",
     "check": "npm run typecheck && npm test"

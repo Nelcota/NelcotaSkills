@@ -82,6 +82,16 @@ test("alignment in Chromium", async (t) => {
     assert.ok(await page.locator("html > [data-gridline-layer] > [data-gridline]").count());
   });
 
+  await t.test("redrawing and clearing guides preserves the page's own gridline attributes", async () => {
+    await load(page, '<nav data-gridline-layer><p data-gridline>Home</p><p>Settings</p></nav>');
+    for (const draw of [true, true, false]) {
+      const [report] = await measure(page, { containers: "nav", draw });
+      assert.deepEqual(report?.rows.map(({ lt }) => lt), ["Home", "Settings"]);
+      assert.equal(await page.locator("nav[data-gridline-layer] > [data-gridline]").count(), 1);
+      assert.equal(await page.locator("[data-nelcota-gridlines]").count(), draw ? 1 : 0);
+    }
+  });
+
   await t.test("rejects null and misspelled options at the browser boundary", async () => {
     await load(page, "<nav><p>First row</p><p>Second row</p></nav>");
     const cases = [
@@ -289,6 +299,78 @@ test("alignment in Chromium", async (t) => {
     assert.deepEqual(references.diagnostics, []);
     assert.deepEqual(references.coverage[0]?.skipped.map(({ reason }) => reason),
       ["clipped", "clipped", "clipped"]);
+  });
+
+  await t.test("limits spacing to requested pairs and follows a bordered carousel when scrolled", async () => {
+    await load(page, `
+      <nav><p>Home</p><p style="padding-left:20px">Indented</p></nav>
+      <section id="rail" style="display:flex;gap:10px;width:210px;overflow:auto;border:24px solid">
+        <div id="a" style="flex:none;width:100px">A</div>
+        <div id="b" style="flex:none;width:100px">B</div>
+        <div id="c" style="flex:none;width:100px;margin-left:6px;transform:translateY(5px)">C</div>
+      </section>`);
+    const spacing = [{ selector: "#rail", column: 10 }];
+    const audit = await page.evaluate((spacing) => window.__gridlinesAudit({ spacing }), spacing);
+    assert.deepEqual(audit.diagnostics, []);
+    assert.deepEqual(audit.coverage.map(({ source }) => source), ["SPACING"]);
+    assert.deepEqual(audit.reports.flatMap((r) => r.measurements.map((m) => [m.measuredPx, m.miss])), [[10, false]]);
+    const combined = await measure(page, { containers: "nav, #rail", spacing, draw: false });
+    assert.equal(combined[0]?.outliers.length, 1);
+    assert.equal(combined[1]?.rows[0]?.centreSpread, 0);
+    await page.locator("#rail").evaluate((rail) => { rail.scrollLeft = rail.scrollWidth; });
+    const [scrolled] = await measure(page, { spacing });
+    assert.deepEqual(scrolled?.spacing?.gaps.map(({ from, to, px, miss }) => [from, to, px, miss]),
+      [["#b [2]", "#c [3]", 16, true]]);
+    const ticks = await page.locator("[data-gridline]").evaluateAll((marks) =>
+      marks.filter((mark) => getComputedStyle(mark).borderLeftStyle === "solid")
+        .map((mark) => mark.getBoundingClientRect().x));
+    const check = scrolled?.measurements[0];
+    assert.deepEqual(ticks, [check?.referencePoint?.x, check?.point.x]);
+  });
+
+  await t.test("content-visibility hides descendants while preserving the parent's border box", async () => {
+    await load(page, `
+      <main style="display:grid;gap:12px">
+        <section id="collapsed" style="content-visibility:hidden;height:120px">Hidden text
+          <nav><p>Home</p><p style="margin-left:25px">Other</p></nav>
+        </section>
+        <section id="shown">Visible</section>
+      </main>`);
+    const audit = await page.evaluate(() => window.__gridlinesAudit({
+      containers: "#collapsed, nav", spacing: [{ selector: "main", row: 12 }],
+      alignment: [{ selector: "nav", reference: "#shown", edge: "left" }], draw: false,
+    }));
+    assert.deepEqual(audit.reports.flatMap((r) => r.rows), []);
+    assert.deepEqual(audit.reports.flatMap((r) => r.measurements.map((m) => m.measuredPx)), [12]);
+    assert.deepEqual(audit.coverage.find((entry) => entry.source === "ALIGNMENT")?.skipped,
+      [{ target: "nav", reason: "hidden-or-boxless" }]);
+  });
+
+  await t.test("scrolling to a different pair with identical labels cannot confirm a correction", async () => {
+    await load(page, `
+      <style>#rail {display:flex;width:210px;gap:10px;overflow:hidden} #rail div {flex:none;width:100px}</style>
+      <main id="rail"><div>A</div><div class="target" style="margin-left:10px">B</div>
+        <div>A</div><div class="target">B</div></main>
+      <div id="anchor" style="margin-left:110px">Anchor</div>`);
+    async function capture(scroll: number): Promise<ViewportReport> {
+      const { reports, diagnostics } = await page.evaluate((scroll) => {
+        const rail = document.querySelector("#rail")!;
+        rail.scrollLeft = scroll;
+        if (rail.scrollLeft !== scroll) throw new Error("Requested carousel position is unreachable");
+        return window.__gridlinesAudit({ draw: false, spacing: [{ selector: "#rail", column: 10 }],
+          alignment: [{ selector: ".target", reference: "#anchor", edge: "left" }] });
+      }, scroll);
+      assert.deepEqual(diagnostics, []);
+      const measurements = reports.flatMap((report) => report.measurements);
+      return { name: "desktop", width: 800, height: 600, report: "", screenshot: "", measured: measurements.length,
+        diagnostics: [], deviations: gridlineDeviations(measurements, new Map()), measurements };
+    }
+    const before = await capture(0);
+    const after = await capture(230);
+    assert.deepEqual([before.deviations.length, after.deviations.length], [2, 0]);
+    const [comparison] = compareManifests([before], [after]).comparisons;
+    assert.deepEqual(comparison?.resolved, []);
+    assert.deepEqual(comparison?.unverified.map(({ reason }) => reason), ["ambiguous", "ambiguous"]);
   });
 
   await t.test("resolves calc() in clip-path insets", async () => {
@@ -559,13 +641,17 @@ test("alignment in Chromium", async (t) => {
     assert.deepEqual(confirmed?.resolved.map(({ after }) => [after.measuredPx, after.expectedPx]), [[20, 20]]);
     for (const [baseline, current, reason] of [
       [before, removed, "not-remeasured"],
+      [removed, before, "no-baseline"],
       [before, changed, "reference-changed"],
+      [fixed, changed, "reference-changed"],
       [repeated, repeatedFixed, "ambiguous"],
       [legacy, fixed, "legacy-manifest"],
       [before, alternateGuide, "alternate-guide"],
+      [alternateGuide, before, "alternate-guide"],
     ] as const) {
       const [result] = compareManifests([baseline], [current]).comparisons;
       assert.deepEqual(result?.resolved, []);
+      assert.deepEqual(result?.added, []);
       assert.deepEqual(result?.unverified.map((issue) => issue.reason), [reason]);
     }
   });
@@ -1048,6 +1134,48 @@ test("compares responsive plans and reports a regression only on the affected vi
   assert.equal(comparisons[1].name, "desktop");
   assert.deepEqual(comparisons[1].resolved.map(({ changePx }: { changePx: number }) => changePx), [8]);
   assert.deepEqual(comparisons[1].added, []);
+  const gated = spawnSync(process.execPath, [compare, before, after, "--fail-on-regression"], { encoding: "utf8" });
+  assert.equal(gated.status, 1, gated.stderr);
+  assert.deepEqual(JSON.parse(gated.stdout).summary, {
+    compared: 2, added: 1, resolved: 1, persistent: 0, improved: 0, worsened: 0, unverified: 0, missingChecks: 0, complete: true,
+  });
+});
+
+test("regression checks compare absolute errors before rounding and flag missing evidence", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "gridlines-trend-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const compare = fileURLToPath(new URL("../nelcota-gridlines/scripts/compare.mts", import.meta.url));
+  function manifest(value: number, key = "gap") {
+    const measurements = [{ key, location: "Cards", measuredPx: value, expectedPx: 20, miss: true }];
+    const viewport = { name: "phone", width: 390, height: 844, measured: 1, diagnostics: [],
+      report: "", screenshot: "", measurements, deviations: gridlineDeviations(measurements, new Map()) };
+    const file = join(folder, key + value + ".json");
+    writeFileSync(file, JSON.stringify({ version: 2, viewports: [viewport] }));
+    return file;
+  }
+  const run = (after: string) => spawnSync(process.execPath,
+    [compare, manifest(24), after, "--fail-on-regression"], { encoding: "utf8" });
+  for (const [value, trend, status] of [[18, "improved", 0], [15, "stable", 0], [14.999, "worsened", 1]] as const) {
+    const result = run(manifest(value));
+    assert.equal(result.status, status, result.stderr);
+    assert.equal(JSON.parse(result.stdout).comparisons[0].persistent[0].trend, trend);
+  }
+  const unmatched = run(manifest(24, "different"));
+  assert.equal(unmatched.status, 1);
+  assert.equal(JSON.parse(unmatched.stdout).summary.complete, false);
+  const invalid = join(folder, "invalid.json");
+  const data = JSON.parse(readFileSync(manifest(24), "utf8"));
+  const moreChecks = join(folder, "more-checks.json");
+  data.viewports[0].measurements.push({ key: "extra", location: "Toolbar", measuredPx: 8, expectedPx: 8, miss: false });
+  data.viewports[0].measured++;
+  writeFileSync(moreChecks, JSON.stringify(data));
+  const dropped = spawnSync(process.execPath, [compare, moreChecks, manifest(24), "--fail-on-regression"],
+    { encoding: "utf8" });
+  assert.equal(dropped.status, 1);
+  assert.deepEqual(JSON.parse(dropped.stdout).comparisons[0].missingChecks, ["Toolbar"]);
+  data.viewports[0].deviations = [];
+  writeFileSync(invalid, JSON.stringify(data));
+  assert.equal(run(invalid).status, 2);
 });
 
 test("CLI links annotated crops to visible deviations and lists offscreen findings", (t) => {

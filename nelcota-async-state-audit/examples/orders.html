@@ -124,6 +124,7 @@
         <div id="pending" hidden>
           <label for="orders-progress">Loading orders…</label>
           <progress id="orders-progress"></progress>
+          <button type="button" id="cancel">Cancel</button>
         </div>
         <p id="request-status" role="status"></p>
         <button type="button" id="retry" hidden>Try again</button>
@@ -135,6 +136,7 @@
       const filters = document.querySelector("#order-filters");
       const unappliedFilters = document.querySelector("#unapplied-filters");
       const refresh = document.querySelector("#refresh");
+      const cancel = document.querySelector("#cancel");
       const retry = document.querySelector("#retry");
       const pending = document.querySelector("#pending");
       const progressLabel = pending.querySelector("label");
@@ -150,6 +152,12 @@
         }).toString();
       }
 
+      function isOrder(order) {
+        return ["id", "customer", "status", "fulfillment"].every((key) =>
+          typeof order?.[key] === "string" && order[key].trim().length > 0
+        );
+      }
+
       function orderRow(order) {
         const row = document.createElement("li");
         const identity = document.createElement("strong");
@@ -160,17 +168,41 @@
 
       let activeQuery = readFilters();
       let displayedQuery;
-      let latestRequest = 0;
+      let latestRequest;
 
       function updateFilterFeedback() {
         unappliedFilters.hidden = readFilters() === activeQuery;
       }
 
+      function previousResults() {
+        return results.childElementCount ? "Showing previous results." : "The previous search found no orders.";
+      }
+
+      function finishRequest() {
+        latestRequest = undefined;
+        if (document.activeElement === cancel) (retry.hidden ? refresh : retry).focus();
+        pending.hidden = true;
+        results.setAttribute("aria-busy", "false");
+      }
+
+      cancel.addEventListener("click", () => {
+        if (!latestRequest) return;
+        latestRequest.abort();
+        feedback.textContent = displayedQuery === activeQuery
+          ? `Refresh canceled. ${previousResults()}`
+          : "Loading canceled.";
+        retry.hidden = false;
+        finishRequest();
+        retry.focus();
+      });
+
       async function loadOrders(query) {
         activeQuery = query;
         updateFilterFeedback();
-        const request = ++latestRequest;
-        const keepPrevious = displayedQuery === query && results.childElementCount > 0;
+        // Keep superseded reads observable for the out-of-order comparison.
+        const request = new AbortController();
+        latestRequest = request;
+        const keepPrevious = displayedQuery === query;
 
         if (!keepPrevious) {
           results.replaceChildren();
@@ -185,10 +217,13 @@
         retry.hidden = true;
 
         try {
-          const response = await fetch(`${filters.action}?${query}`);
+          const response = await fetch(`${filters.action}?${query}`, { signal: request.signal });
           if (!response.ok) throw new Error(`Orders request failed with status ${response.status}`);
           const orders = await response.json();
           if (request !== latestRequest) return;
+          if (!Array.isArray(orders) || !orders.every(isOrder)) {
+            throw new Error("Invalid orders response");
+          }
 
           results.replaceChildren(...orders.map(orderRow));
           results.hidden = orders.length === 0;
@@ -200,14 +235,11 @@
           if (request !== latestRequest) return;
 
           feedback.textContent = keepPrevious
-            ? "Could not refresh orders. Showing previous results."
+            ? `Could not refresh orders. ${previousResults()}`
             : "Could not load orders.";
           retry.hidden = false;
         } finally {
-          if (request === latestRequest) {
-            pending.hidden = true;
-            results.setAttribute("aria-busy", "false");
-          }
+          if (request === latestRequest) finishRequest();
         }
       }
 

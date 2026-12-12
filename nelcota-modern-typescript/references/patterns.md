@@ -1,332 +1,131 @@
-# Application Patterns
+# Application patterns
 
-## Contents
-1. Boundary validation
-2. Typed configuration and environment variables
-3. Exceptions and `Result`
-4. Domain modeling
-5. Dependency injection without a framework
-6. Asynchronous work
-7. Resource management with `using`
-8. Iterators and generators
-9. Dates with `Temporal`
-10. Native collections
-11. Module organization
-12. When to use classes
+## Parse once at the boundary
 
----
+Read external data as `unknown`. Reuse the project's validator. In Zod 4, `z.input<typeof Schema>` describes accepted input and `z.output<typeof Schema>` (also `z.infer`) describes the parsed value. They can differ after defaults or transformations. Pass parsed values to the domain. Use the async parser if any refinement or transform is asynchronous.
 
-## 1. Boundary validation
+The [order handler](../examples/order-request.mts) assumes an upstream HTTP layer limits body size and handles transport failures. Its example contract is explicit.
 
-Treat incoming data as `unknown` until it passes validation. Define the schema and derive the type from it. The [checked order request example](../examples/order-request.mts) uses Zod 4 to handle malformed JSON and invalid order data. Its save function receives only the validated order.
+| Input or event | Result |
+|---|---|
+| Empty body or broken JSON | 400 with a syntax error message, no save |
+| Invalid UUID, empty item list, blank SKU, unsafe or nonpositive integer quantity, or null coupon | 400 with validation errors, no save |
+| Omitted coupon or empty string | Both accepted and kept distinct |
+| Extra fields on the order or an item | Stripped before saving, as in [Zod's default object policy](https://zod.dev/api#objects) |
+| Valid input | Save once, then return 201 with only the generated ID |
+| Read or storage failure | Propagate to the caller, even for a `SyntaxError` |
 
-For library-agnostic code, such as a framework, accept `StandardSchemaV1` from `@standard-schema/spec`.
+Here the SKU must contain at least one non-whitespace character. The handler preserves the original spelling. Use the real contract when adapting this example. Choose rejection, stripping or passthrough deliberately at every nesting level. Use strict objects if extra keys must fail. Flattened field errors group nested issues under the top-level field. Preserve issue paths when the UI needs an item index. Keep internal exception details out of public responses.
 
-## 2. Typed configuration and environment variables
+## Environment and coercion
 
-Validate `process.env` at startup and export a frozen object. This example defaults an unset `PORT` to 3000 and requires a decimal port from 1 to 65535 when it is set.
+Validate configuration once at startup. This example defaults only an unset port. Trimming happens before a decimal digit check, so blank strings, exponents and hexadecimal values cannot become valid ports through numeric coercion.
 
 ```ts
-// src/config.ts
 import * as z from "zod";
 
 const Env = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.string().trim().regex(/^[0-9]+$/)
     .transform(Number)
-    .pipe(z.number().int().min(1).max(65535))
+    .pipe(z.int().min(1).max(65535))
     .prefault("3000"),
-  DATABASE_URL: z.url(),
 });
 
-export const config = Object.freeze(Env.parse(process.env));
-```
-
-## 3. Exceptions and `Result`
-
-- **Expected domain failure.** Return a `Result` for insufficient balance, an expired coupon, or a validation error that the caller needs to handle.
-- **Unexpected failure.** Throw an exception with `cause` for infrastructure errors or bugs and let a central handler catch it.
-
-```ts
-export type Result<T, E> =
-  | { ok: true; value: T }
-  | { ok: false; error: E };
-
-export const ok = <T>(value: T) => ({ ok: true, value }) as const;
-export const err = <E>(error: E) => ({ ok: false, error }) as const;
-
-type ApplyCouponError =
-  | { type: "not_found" }
-  | { type: "expired"; expiredAt: Temporal.Instant }
-  | { type: "min_total"; required: Cents };
-
-function applyCoupon(cart: Cart, code: string): Result<Cart, ApplyCouponError> { /* … */ }
-
-const r = applyCoupon(cart, code);
-if (!r.ok) {
-  switch (r.error.type) { /* exhaustive */ }
+export function readConfig(env: NodeJS.ProcessEnv) {
+  return Object.freeze(Env.parse(env));
 }
 ```
 
-Consider `neverthrow` or `Effect` for large `Result` pipelines. Agree with the team before introducing Effect because it changes how the application is written.
+Call `readConfig(process.env)` at the composition root. For booleans, parse the supported spellings explicitly. JavaScript converts the string `"false"` to true with `Boolean`. A URL check alone does not restrict protocols or reachable hosts.
 
-Declare error class fields explicitly. A parameter property like `constructor(readonly x)` is incompatible with `erasableSyntaxOnly`.
+## State transitions and dependencies
 
-```ts
-export class NotFoundError extends Error {
-  override name = "NotFoundError";
-  readonly resource: string;
-  readonly id: string;
-  constructor(resource: string, id: string, options?: ErrorOptions) {
-    super(`${resource} ${id} not found`, options);
-    this.resource = resource;
-    this.id = id;
-  }
-}
-```
-
-## 4. Domain modeling
-
-Model data with immutable types and use pure functions for transitions. Represent state as a union.
+Keep the caller's error convention. This use case returns expected domain failures and propagates unexpected storage failures. The clock and save operation are injectable so tests can observe exactly which effects happen.
 
 ```ts
-type Order =
-  | { status: "draft"; id: OrderId; items: readonly Item[] }
-  | { status: "placed"; id: OrderId; items: readonly Item[]; placedAt: Temporal.Instant }
-  | { status: "cancelled"; id: OrderId; reason: string };
+type Draft = { status: "draft"; id: string; items: readonly string[] };
+type Placed = Omit<Draft, "status"> & { status: "placed"; placedAt: string };
+type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };
 
-function place(order: Extract<Order, { status: "draft" }>, now: Temporal.Instant): Order {
-  if (order.items.length === 0) throw new Error("Empty order");
-  return { ...order, status: "placed", placedAt: now };
-}
-```
-
-The signature prevents `place` from receiving a canceled order at compile time.
-
-## 5. Dependency injection without a framework
-
-Pass dependencies as parameters. Keep containers, decorators, and `reflect-metadata` out of this pattern.
-
-```ts
-// Ports describe what the use case needs.
-type PlaceOrderDependencies = {
-  orders: {
-    save(order: Order): Promise<void>;
-    byId(id: OrderId): Promise<Order | undefined>;
+export async function place(
+  order: Draft,
+  deps: { now: () => Date; save: (order: Placed) => Promise<void> },
+): Promise<Result<Placed, "empty_order">> {
+  if (order.items.length === 0) return { ok: false, error: "empty_order" };
+  const placed: Placed = {
+    ...order, status: "placed", placedAt: deps.now().toISOString(),
   };
-  clock: { now(): Temporal.Instant };
-  events: { publish(event: DomainEvent): Promise<void> };
-};
-
-export function makePlaceOrder({ orders, clock, events }: PlaceOrderDependencies) {
-  return async function placeOrder(id: OrderId) {
-    const order = await orders.byId(id);
-
-    if (!order) {
-      throw new NotFoundError("Order", id);
-    }
-
-    if (order.status !== "draft") {
-      return err({ type: "not_draft", status: order.status } as const);
-    }
-
-    const placed = place(order, clock.now());
-
-    await orders.save(placed);
-    await events.publish({ type: "order:placed", orderId: id });
-
-    return ok(placed);
-  };
+  await deps.save(placed);
+  return { ok: true, value: placed };
 }
-
-// The composition root (main.ts) knows the concrete implementations.
-const placeOrder = makePlaceOrder({ orders: pgOrders(db), clock: systemClock, events: bus });
 ```
 
-A nonexistent order throws because the caller supplied an invalid ID. An order in the wrong state is an expected domain failure and returns a `Result`. Tests can supply simple fakes.
+Narrow an existing order to `Draft` before calling. If other writers can change it concurrently, verify the expected state or version in the storage operation. When saving and publishing must succeed together, use the project's transaction or outbox mechanism. Two consecutive awaits can leave a saved record without a published event.
 
-## 6. Asynchronous work
+## Async work
+
+Check HTTP status before decoding. Keep the caller's cancellation signal when adding a timeout. This example expects a successful JSON body. Model a 204 response separately when the endpoint permits it.
 
 ```ts
-// Combine timeout and cancellation.
-async function fetchJson(url: string, { signal }: { signal?: AbortSignal } = {}) {
-  const signals = [AbortSignal.timeout(5_000)];
-
-  if (signal) {
-    signals.push(signal);
-  }
-
+export async function fetchJson(url: URL, signal?: AbortSignal): Promise<unknown> {
+  const timeout = AbortSignal.timeout(5_000);
   const response = await fetch(url, {
-    signal: AbortSignal.any(signals),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
-
   if (!response.ok) {
-    throw new Error(`HTTP ${response.status} for ${url}`);
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error(`HTTP ${response.status}`);
   }
-
-  const payload: unknown = await response.json();
-  return payload; // Validate the result before use.
+  const body: unknown = await response.json();
+  return body;
 }
-
-// Run concurrently and collect failures.
-const requests = urls.map((url) => fetchJson(url));
-const results = await Promise.allSettled(requests);
-
-// Create a promise that can be resolved externally.
-const { promise, resolve, reject } = Promise.withResolvers<string>();
-
-// Normalize a sync or async function that may throw.
-const value = await Promise.try(() => maybeSyncOrAsync());
-
-// Collect an async iterable into an array (lib esnext on TS 7.0, es2026 on TS 7.1+).
-const rows = await Array.fromAsync(db.stream("select * from t"));
 ```
 
-Keep the following rules when coordinating asynchronous work.
-- Accept `signal?: AbortSignal` in asynchronous I/O functions and pass it through.
-- Use `for…of` with `await` for sequential work or `Promise.all` for concurrent work.
-- Limit concurrency for large batches with `p-limit` or a pool.
-- Handle rejections for background promises, as in `void task().catch(log)`.
+Validate the result before use. For independent work use `Promise.all` when any failure rejects the operation, or inspect every `Promise.allSettled` result when partial success matters. Neither bounds concurrency or cancels the remaining work. Preserve ordering where side effects depend on it. For a large batch use bounded workers or consume an async iterable incrementally.
 
-## 7. Resource management with `using`
+## Pagination and iterators
 
-Use `using` for automatic resource cleanup. `lib: esnext` (or `esnext.disposable`) types `Symbol.dispose`, `DisposableStack`, and `AsyncDisposableStack` on TS 7.0 and 7.1; `es2026` does not include them. In Node projects, `@types/node` also declares them. Verify support in Node and target browsers.
+Check the protocol's end marker explicitly. This generator treats only `undefined` as the end and preserves an empty cursor. Pass a closure if the client method relies on `this`.
 
 ```ts
-function openTempDir(): AsyncDisposable & { path: string } {
-  const path = mkdtempSync(join(tmpdir(), "job-"));
-  return { path, [Symbol.asyncDispose]: () => rm(path, { recursive: true, force: true }) };
-}
+type Page<T> = { items: readonly T[]; next?: string };
 
-async function runJob() {
-  await using dir = openTempDir();         // Clean up on scope exit, including errors.
-  await using tx = await db.transaction(); // Requires AsyncDisposable support in the client.
-  using span = tracer.startSpan("job");
-  // …
-}
-
-// Register multiple resources discovered at runtime.
-await using stack = new AsyncDisposableStack();
-const a = stack.use(await connectA());
-stack.defer(() => console.log("cleaned up"));
-```
-
-## 8. Iterators and generators
-
-ES2025 iterator helpers are lazy and avoid intermediate arrays.
-
-```ts
-function* naturals() { let n = 0; while (true) yield n++; }
-
-const firstEvenSquares = naturals()
-  .filter((n) => n % 2 === 0)
-  .map((n) => n * n)
-  .take(5)
-  .toArray(); // [0, 4, 16, 36, 64]
-
-// Paginate with an async generator.
-async function* paginate<T>(fetchPage: (cursor?: string) => Promise<{ items: T[]; next?: string }>) {
+export async function* paginate<T>(
+  fetchPage: (cursor: string | undefined) => Promise<Page<T>>,
+) {
   let cursor: string | undefined;
   do {
     const page = await fetchPage(cursor);
     yield* page.items;
     cursor = page.next;
-  } while (cursor);
+  } while (cursor !== undefined);
 }
-
-for await (const user of paginate(api.listUsers)) { /* … */ }
 ```
 
-## 9. Dates with `Temporal`
+Validate the page shape and guard against repeated cursors when the provider can loop. For a synchronous iterator, helpers such as `filter` and `take` defer work until consumption. Materializing with `toArray` or `Array.fromAsync` requires a finite input that fits in memory.
 
-`Temporal` is global in Node 26 and current supporting browsers. Use `lib: esnext` for its types and `temporal-polyfill` where the runtime lacks support.
+## Resource lifetime
+
+Use `using` with a synchronous disposer or `await using` for asynchronous cleanup when the build and runtime support it. Register a cleanup callback when a resource only exposes `close()`. In this Node example, the directory exists until the callback settles, including a rejection.
 
 ```ts
-const now = Temporal.Now.instant();                        // Absolute point in time for logs and timestamps.
-const today = Temporal.Now.plainDateISO("America/Sao_Paulo"); // Calendar date.
-const due = today.add({ days: 30 });
-const meeting = Temporal.ZonedDateTime.from("2026-12-10T14:00[America/Sao_Paulo]");
-const diff = due.since(today).days;
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-// Serialize as ISO strings and parse with a schema at the boundary.
-const Schema = z.object({ dueDate: z.iso.date().transform((s) => Temporal.PlainDate.from(s)) });
+export async function withJobDir<T>(run: (path: string) => Promise<T>): Promise<T> {
+  await using stack = new AsyncDisposableStack();
+  const path = await mkdtemp(join(tmpdir(), "job-"));
+  stack.defer(() => rm(path, { recursive: true, force: true }));
+  return await run(path);
+}
 ```
 
-Use `Instant` for a point in time, `ZonedDateTime` for a point in time with a time zone, `PlainDate`, `PlainTime`, or `PlainDateTime` for calendar values without a time zone, and `Duration` for a span. Prefer Temporal for new calendar arithmetic and reserve older date libraries for existing code.
+Returning the promise directly could dispose the directory before the job finishes. Test both success and failure. Disposal runs in reverse registration order and cleanup can also fail. Preserve explicit transaction commit and rollback logic.
 
-## 10. Native collections
+## Calendar and collection semantics
 
-```ts
-Object.groupBy(orders, (o) => o.status);      // Partial<Record<status, Order[]>> because groups can be absent.
-Map.groupBy(orders, (o) => o.customerId);
-items.toSorted((a, b) => a.price - b.price);  // Leaves items unchanged.
-items.with(0, replacement);
-items.findLast((i) => i.active);
-new Set(a).union(new Set(b));                 // intersection, difference, isSubsetOf…
-structuredClone(deep);                       // Clones without a JSON round trip.
-crypto.randomUUID();
-RegExp.escape(userInput);
+Use an instant for an event and a calendar date for a due date. When converting between them, specify the business time zone and the policy for skipped or repeated local times. Adding one calendar day can differ from adding 24 elapsed hours. Check [Temporal availability](compatibility.md) and the wire format before migrating.
 
-// ES2026 (lib es2026, TS 7.1+; on TS 7.0, lib esnext types only the Map, WeakMap, and Uint8Array methods)
-cache.getOrInsertComputed(key, (k) => expensive(k)); // Compute missing values in a Map or WeakMap.
-counts.getOrInsert(word, 0);
-Iterator.concat(listA, listB, genC()).filter(isActive).toArray();
-Uint8Array.fromBase64(b64); bytes.toBase64(); // Works in cross-platform code.
-bytes.toHex(); Uint8Array.fromHex(hex);
-Math.sumPrecise(values);                      // Not available in Node 26: use a polyfill or keep the existing sum.
-JSON.parse(text, (key, value, { source }) => (key === "id" && source ? BigInt(source) : value)); // Primitive source text preserves precision.
-JSON.rawJSON("12345678901234567890");        // Serialize a large number without quotes.
-```
-
-The following proposals have no types in TS 7.0, even with `lib: ["esnext"]`, and Node 26 does not implement them. Use them only after the project's compiler types them and the target runtime supports them, or with a polyfill and your own declarations.
-
-```ts
-const { user, orders } = await Promise.allKeyed({ user: getUser(id), orders: getOrders(id) });
-for (const [a, b] of Iterator.zip([xs, ys])) { /* … */ }
-for (const batch of rows.values().chunks(500)) await insertBatch(batch);
-```
-
-Check native APIs before adding `lodash`. Consider the typed, tree-shakeable utilities in `es-toolkit` or `remeda` for other cases.
-
-## 11. Module organization
-
-- Organize by feature or domain, such as `src/orders/` and `src/billing/`.
-- Use named exports for predictable refactoring and auto-imports.
-- Limit barrel files to public library entry points to reduce dependency cycles and support tree shaking.
-- For a Node app that runs TypeScript directly, define source aliases with package.json `"imports"`, such as `#internal/orders/place.ts`. Use relative imports or aliases that resolve to compiled output in published libraries.
-- Give each module a single responsibility and keep related code together.
-- Keep types next to the code that uses them. Reserve shared type modules for types with multiple consumers.
-
-### Import attributes for assets (TS 7.1+)
-
-Declare types by import attribute so TypeScript can catch missing `with` clauses and match what the runtime returns. Place declarations in a project-wide `.d.ts` file and keep them out of published libraries.
-
-```ts
-// src/assets.d.ts
-declare module "*" with { type: "css" } { const sheet: CSSStyleSheet; export default sheet; }
-declare module "*" with { type: "text" } { const text: string; export default text; }
-declare module "*" with { type: "bytes" } { const bytes: Uint8Array; export default bytes; }
-```
-
-```ts
-import theme from "./theme.css" with { type: "css" };
-import readme from "../README.md" with { type: "text" };
-document.adoptedStyleSheets.push(theme);
-```
-
-`import source` (TS 7.1 with `module` set to `esnext`, `nodenext`, or `preserve`) loads a compiled WebAssembly module before instantiation. It can replace a manual `fetch` followed by `WebAssembly.compileStreaming`.
-
-```ts
-import source Engine from "./engine.wasm";
-const instance = await WebAssembly.instantiate(Engine, imports);
-```
-
-## 12. When to use classes
-
-Use a class for encapsulated mutable state with identity and a lifecycle, such as a connection client, cache, or pool, or when an API requires a class, such as `Error` or Web Components.
-
-- Use `#field` for runtime-private fields.
-- Mark overrides explicitly with `noImplicitOverride`.
-- Declare fields explicitly to keep TypeScript syntax erasable.
-- Use `static` blocks for complex initialization.
-- Use TC39 decorators when the build transforms them or the target runtime supports them natively.
+For grouping, `Object.groupBy` produces a null-prototype object with possibly missing groups. `Map.groupBy` preserves key identity. Check for a missing group before indexing. Use `toSorted` when callers should retain the original array. `structuredClone` handles cycles but cannot preserve arbitrary methods or custom class behavior. See the [migration checks](legacy-to-modern.md) before replacing existing utilities.

@@ -13,5 +13,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["nelcota-*/**/*.mts", "tests/**/*.mts"]
+  "include": ["nelcota-*/**/*.mts", "scripts/**/*.mts", "tests/**/*.mts"]
 }

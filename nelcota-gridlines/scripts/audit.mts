@@ -26,6 +26,8 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import type { Browser, BrowserContextOptions, Page } from "playwright";
+import { renderReport } from "./report.mts";
+import { nextWidth, sweepWidths, transitions } from "./sweep.mts";
 import { writeFindings } from "./evidence.mts";
 import { gridlineDeviations } from "./comparison.mts";
 import type { ViewportReport } from "./comparison.mts";
@@ -34,7 +36,7 @@ import type { ViewportPlan } from "./plan.mts";
 import { formatDiagnostic, probeSource } from "./probe.mts";
 import type { GridlinesAudit } from "./probe.mts";
 
-const usage = "usage: node audit.mts <url> <outDir> [width] [prep.mts] [--plan plan.json] [--prep prep.mts] [--strict] [--evidence]";
+const usage = "usage: node audit.mts <url> <outDir> [width] [prep.mts] [--plan plan.json] [--prep prep.mts] [--strict] [--evidence] [--auto] [--html] [--sweep 390,768,1440] [--refine]";
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -51,6 +53,8 @@ function readArgs() {
       allowPositionals: true,
       options: {
         strict: { type: "boolean" }, evidence: { type: "boolean" },
+        auto: { type: "boolean" }, html: { type: "boolean" },
+        sweep: { type: "string" }, refine: { type: "boolean" },
         plan: { type: "string" }, prep: { type: "string" },
       },
     });
@@ -79,6 +83,8 @@ function readPlan(path: string): ViewportPlan[] {
 const { values, positionals } = readArgs();
 const [url = "", outDir = "", width = "1440", prepPath] = positionals;
 
+const sweeping = values.sweep !== undefined;
+if ((values.refine && !sweeping) || (sweeping && (values.plan !== undefined || positionals.length > 2))) fail(usage);
 if (!url || !outDir || positionals.length > 4 ||
   (values.plan && positionals.length > 2) || (values.prep && prepPath)) {
   fail(usage);
@@ -90,21 +96,31 @@ if (!values.plan && !(/^[1-9]\d*$/.test(width) && dimension(Number(width)))) {
   fail(`Width must be an integer from 200 to 4000 CSS px, got: ${width}`);
 }
 
-const ignored = ["CONTAINERS", "SPACING", "ALIGNMENT"].filter((name) => process.env[name]);
+const ignored = ["CONTAINERS", "SPACING", "ALIGNMENT", "PADDING", "REPEAT"].filter((name) => process.env[name]);
 if (values.plan && ignored.length) {
   console.warn(`[gridlines] --plan ignores ${ignored.join(", ")}. Put these settings in the plan.`);
 }
 
-const viewports: ViewportPlan[] = values.plan
-  ? readPlan(values.plan)
-  : [{
-      name: "default",
-      width: Number(width),
-      height: 900,
-      containers: process.env.CONTAINERS || undefined,
-      alignment: readJson("ALIGNMENT", process.env.ALIGNMENT),
-      spacing: readJson("SPACING", process.env.SPACING),
-    }];
+function singleViewport(width: number): ViewportPlan {
+  return { name: sweeping ? "w" + width : "default", width, height: 900, auto: values.auto,
+    containers: process.env.CONTAINERS || undefined,
+    alignment: readJson("ALIGNMENT", process.env.ALIGNMENT),
+    spacing: readJson("SPACING", process.env.SPACING),
+    padding: readJson("PADDING", process.env.PADDING),
+    repeat: readJson("REPEAT", process.env.REPEAT) };
+}
+function readViewports(): ViewportPlan[] {
+  if (values.plan) return readPlan(values.plan).map((plan) => ({ ...plan, auto: plan.auto ?? values.auto }));
+  try {
+    return values.sweep === undefined ? [singleViewport(Number(width))] : sweepWidths(values.sweep).map(singleViewport);
+  } catch (error) {
+    return fail(errorMessage(error));
+  }
+}
+const viewports = readViewports();
+const html = values.html || sweeping || viewports.some(({ auto }) => !!auto);
+const multi = !!values.plan || sweeping;
+const crops = values.evidence || values.html;
 const scheme = process.env.SCHEME || "no-preference";
 const colorScheme = scheme === "light" || scheme === "dark" || scheme === "no-preference"
   ? scheme : fail(`SCHEME must be light, dark or no-preference, got: ${scheme}`);
@@ -181,11 +197,11 @@ async function invalidOptions(browser: Browser, plans: ViewportPlan[]): Promise<
   const page = await browser.newPage();
   try {
     await page.evaluate(probeSource("audit"));
-    for (const { name, containers, spacing, alignment } of plans) {
+    for (const { name, width: _width, height: _height, ...settings } of plans) {
       try {
         await page.evaluate((options) => {
           window.__gridlinesAudit(options);
-        }, { containers, spacing, alignment, draw: false });
+        }, { ...settings, draw: false });
       } catch (error) {
         const [line = ""] = errorMessage(error).split("\n");
         const scope = values.plan ? ` for viewport "${name}"` : "";
@@ -219,7 +235,7 @@ async function captureViewport(
   },
 ) {
   const { url, slug, colorScheme } = settings;
-  const { width, height, containers, spacing, alignment } = viewport;
+  const { width, height, name: _name, ...options } = viewport;
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme });
   const report = `${slug}.json`;
   const screenshot = `${slug}.png`;
@@ -232,7 +248,13 @@ async function captureViewport(
     // Standalone SVG and XML documents may have no head for addScriptTag.
     const audit = await step("Could not measure the page", async () => {
       await page.evaluate(probeSource("audit"));
-      return page.evaluate((options) => window.__gridlinesAudit(options), { containers, spacing, alignment });
+      return page.evaluate(async (options) => {
+        if (document.fonts?.status === "loading") {
+          await Promise.race([document.fonts.ready, new Promise((_, reject) =>
+            setTimeout(() => reject(new Error("Fonts did not settle within 10 seconds")), 10000))]);
+        }
+        return window.__gridlinesAudit(options);
+      }, options);
     });
 
     const image = await step("Could not capture the page", () => page.screenshot());
@@ -248,21 +270,22 @@ function printSummary(audit: GridlinesAudit, screenshot: string) {
   const formatPixels = (value: number | undefined) => (value === undefined ? "-" : `${Number(value.toFixed(2))}px`);
 
   for (const report of audit.reports) {
+    if (!report.rows.length && !report.spacing && !report.measurements.some((m) => m.miss)) continue;
     const { lead, box, iconCentre, label, trailing, trailCentre } = report.lines;
 
     console.log(`\n## ${report.container}${report.direction === "rtl" ? " (rtl)" : ""}  x${report.x} w${report.w}`);
-    console.log(
-      `   lead ${formatPixels(lead)}  box ${formatPixels(box)}  icon centre ${formatPixels(iconCentre)}  label ${formatPixels(label)}  trailing ${formatPixels(trailing)}  trailing centre ${formatPixels(trailCentre)}`,
-    );
-
-    for (const outlier of report.outliers) {
-      const { y, edge, px, line, item } = outlier;
-      console.log(`   MISS y${y} ${edge}: ${formatPixels(px)} vs ${formatPixels(line)}  ${item}`);
+    if (report.rows.length) {
+      console.log(
+        `   lead ${formatPixels(lead)}  box ${formatPixels(box)}  icon centre ${formatPixels(iconCentre)}  label ${formatPixels(label)}  trailing ${formatPixels(trailing)}  trailing centre ${formatPixels(trailCentre)}`,
+      );
     }
 
     for (const check of report.measurements) {
-      if (!("axis" in check) || !check.miss) continue;
+      if (!check.miss) continue;
       console.log(`   MISS ${check.location}: ${formatPixels(check.measuredPx)} vs ${formatPixels(check.expectedPx)}`);
+      console.log(`   ${check.confidence} confidence · ${check.basis}${check.token ? " · " + check.token : ""}`);
+      if (check.cause) console.log("   " + check.cause);
+      if (check.hints?.length) console.log("   Inspect " + check.hints.join(", "));
     }
 
     if (!report.spacing) continue;
@@ -271,17 +294,13 @@ function printSummary(audit: GridlinesAudit, screenshot: string) {
     console.log(
       `   spacing row ${formatPixels(expected.row)}  column ${formatPixels(expected.column)}  (${gaps.length} measured)`,
     );
-
-    for (const gap of gaps.filter(({ miss }) => miss)) {
-      console.log(`   MISS ${gap.axis} gap: ${formatPixels(gap.px)} vs ${formatPixels(gap.expected)}  ${gap.from} → ${gap.to}`);
-    }
   }
   console.log(`\ncapture: ${screenshot}`);
 
   const totals = audit.reports.reduce(
-    (totals, { rows, spacing, measurements }) => ({
+    (totals, { rows, measurements }) => ({
       rows: totals.rows + rows.length,
-      gaps: totals.gaps + (spacing?.gaps.length ?? 0),
+      gaps: totals.gaps + measurements.filter((check) => check.category === "spacing").length,
       references: totals.references + measurements.filter((check) => "axis" in check).length,
       deviations: totals.deviations + measurements.filter(({ miss }) => miss).length,
       checks: totals.checks + measurements.length,
@@ -299,17 +318,22 @@ async function auditViewports(browser: Browser) {
   const outputs: ViewportReport[] = [];
   let error: { viewport: string; message: string } | undefined;
 
+  const initialCount = viewports.length;
   for (const viewport of viewports) {
     const { name, height } = viewport;
-    const suffix = values.plan ? `${outputPart(name, name, 28)}-${viewport.width}x${height}` : width;
+    const suffix = multi ? `${outputPart(name, name, 28)}-${viewport.width}x${height}` : width;
     const slug = `${targetSlug}-${suffix}${tag}`;
 
     try {
       outputs.push(await auditViewport(browser, viewport, slug));
+      if (values.refine && outputs.length === viewports.length && outputs.length - initialCount < 32) {
+        const midpoint = nextWidth(outputs);
+        if (midpoint) viewports.push(singleViewport(midpoint));
+      }
     } catch (failure) {
       if (!(failure instanceof AuditFailure)) throw failure;
       // Keep the viewports already written. The remaining viewports would most likely fail the same way.
-      const scope = values.plan ? ` (viewport "${name}")` : "";
+      const scope = multi ? ` (viewport "${name}")` : "";
       console.error(`${failure.message}${scope}`);
       process.exitCode = 3;
       error = { viewport: name, message: failure.message };
@@ -317,10 +341,23 @@ async function auditViewports(browser: Browser) {
     }
   }
 
-  if (values.plan) {
-    // A failed run still writes the manifest, with the error and the viewports measured before it.
-    writeOutput("gridlines.json", JSON.stringify({ version: 2, viewports: outputs, ...(error && { error }) }, null, 2));
+  if (sweeping) outputs.sort((a, b) => a.width - b.width);
+  const ranges = sweeping ? transitions(outputs) : [];
+  if (multi || (html && outputs.length)) {
+    writeOutput("gridlines.json", JSON.stringify({ version: 2, viewports: outputs, ...(error && { error }),
+      ...(sweeping && { transitions: ranges }) }, null, 2));
     console.log(`manifest: ${join(outDir, "gridlines.json")}`);
+    if (sweeping) {
+      const plan = Object.fromEntries(viewports.toSorted((a, b) => a.width - b.width)
+        .map(({ name, ...settings }) => [name, settings]));
+      writeOutput("sweep-plan.json", JSON.stringify({ viewports: plan }, null, 2));
+      for (const range of ranges) console.log(`Widths ${range.from}–${range.to}px · ${range.incomplete ? "incomplete" :
+        "+" + range.appeared.length + " / −" + range.disappeared.length}`);
+    }
+    if (html) {
+      writeOutput("gridlines.html", renderReport(outputs, ranges, error));
+      console.log("report: " + join(outDir, "gridlines.html"));
+    }
   }
 }
 
@@ -351,11 +388,11 @@ async function auditViewport(browser: Browser, viewport: ViewportPlan, slug: str
   }
 
   const measurements = audit.reports.flatMap((report) => report.measurements);
-  const evidence = values.evidence
+  const evidence = crops
     ? await step("Could not write the findings", () => writeFindings(browser, image,
       { width: viewport.width, height }, outDir, slug, measurements.filter(({ miss }) => miss)))
     : new Map();
-  if (values.evidence) console.log("findings: " + join(outDir, slug + "-findings.json"));
+  if (crops) console.log("findings: " + join(outDir, slug + "-findings.json"));
 
   return {
     name,
@@ -367,6 +404,7 @@ async function auditViewport(browser: Browser, viewport: ViewportPlan, slug: str
     diagnostics,
     coverage: audit.coverage,
     coverageReport,
+    ...(crops && { findingsReport: slug + "-findings.json" }),
     deviations: gridlineDeviations(measurements, evidence),
     measurements: measurements.map(({ point: _point, referencePoint: _referencePoint, ...measurement }) => measurement),
   };

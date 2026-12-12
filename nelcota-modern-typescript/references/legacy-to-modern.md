@@ -1,83 +1,53 @@
-# Legacy to Modern TypeScript
+# Modernization checks
 
-Use this table during reviews and refactors. Fix issues in scope and list the remaining findings as suggestions.
+Start with a concrete failure, maintenance cost or requested migration. Preserve public signatures, wire values, exceptions and side effects. Prefer the smallest change supported by the current build and [runtime](compatibility.md). A working test runner, bundler or library can stay in place.
 
 ## Language and types
 
-| Legacy | Modern | Why |
-|---|---|---|
-| `enum Status { A, B }` | `const Status = {...} as const` and a derived union | Type stripping cannot erase `enum` declarations |
-| `namespace Utils {}` | ES modules | ES modules provide standard module scoping |
-| `constructor(private repo: Repo)` | Declared field with assignment, or a factory | Parameter properties require transformation |
-| `any` | `unknown` with narrowing or validation | `any` bypasses type checking |
-| `data as User` on external data | Schema library such as Zod, Valibot, or ArkType with `parse` | Type assertions provide no runtime validation |
-| `const x: Config = {...}` when literals matter | `const x = {...} satisfies Config` | Checks the shape and preserves narrower types |
-| `value!` | Handle `undefined` or adjust the type | A non-null assertion can hide a bug |
-| `interface IUser` | `interface User` or `type User` | The name can describe the domain directly |
-| `Function`, `Object`, `{}` | Concrete function signature, `object`, or `Record<string, unknown>` | These broad types hide the intended shape |
-| Handwritten `x is Foo` for simple filters | Inferred predicate (TS 5.5+) | Reduces boilerplate |
-| `catch (e: any)` | `catch (e)` with `e instanceof Error`, or `Error.isError(e)` (`lib: esnext` on TS 7.0, `es2026` on TS 7.1+) | Narrows the `unknown` error |
-| `throw new Error(msg + e.message)` | `throw new Error(msg, { cause: e })` | Preserves the error chain |
-| Flags such as `isLoading/isError/data?` | Discriminated union | Makes impossible states unrepresentable |
-| `experimentalDecorators` and `reflect-metadata` | TC39 decorators where the compiler or runtime supports them, or dependency injection through parameters | Check the integration's metadata requirements before changing decorator semantics |
-| `/// <reference ... />` | `import type` or `types` in tsconfig | Expresses the dependency directly |
-| Extension-based declarations such as `declare module "*.css"` | One `declare module "*" with { type: "..." }` per attribute type, such as `"css"`, `"text"`, or `"bytes"` (TS 7.1+); see [Import attributes for assets](patterns.md#import-attributes-for-assets-ts-71) | The type follows the attribute used by the runtime |
-| `if (!map.has(k)) map.set(k, v); map.get(k)!` | `map.getOrInsertComputed(k, () => v)` (`lib: esnext` on TS 7.0, `es2026` on TS 7.1+) | Handles the operation without a non-null assertion |
-| `[...a, ...b]` just to iterate | `Iterator.concat(a, b)` (TS 7.1+ with `lib: es2026`; TS 7.0 has no type for it) | Iterates lazily without an intermediate array |
-| Custom hex or Base64 helpers or `Buffer` | `Uint8Array.prototype.toHex/toBase64`, `Uint8Array.fromHex/fromBase64` (`lib: esnext` on TS 7.0, `es2026` on TS 7.1+) | Native byte array APIs |
-
-## Modules and configuration
-
-| Legacy | Modern |
+| Candidate change | What to verify first |
 |---|---|
-| `require()` / `module.exports` | `import` / `export`, `"type": "module"` |
-| `import x = require("x")` or `export =` | `import x from "x"` or named exports |
-| `__dirname`, `__filename` | `import.meta.dirname`, `import.meta.filename` |
-| `JSON.parse(fs.readFileSync("x.json"))` | `import data from "./x.json" with { type: "json" }` |
-| `baseUrl` and `paths` for aliases | For direct Node execution, use package.json `"imports": { "#internal/*": "./src/*" }`. For libraries, use relative imports or map emitted specifiers to compiled output. |
-| `moduleResolution: "node"` | `nodenext` for Node, or `bundler` with `module: preserve` for frontend bundlers |
-| `importsNotUsedAsValues` or relying solely on `isolatedModules` | `verbatimModuleSyntax: true` |
-| `target: "es5"` + `downlevelIteration` | `target: "es2025"` (TS 7.0) or `"es2026"` (TS 7.1+) |
-| An `index.ts` barrel in every directory | Direct imports, with barrels for public library APIs when needed |
-| `export default` everywhere | Named exports |
+| Replace an enum with an `as const` object and a derived value union | Check serialized values, numeric reverse lookup, declaration merging and existing imports. A type union alone provides no runtime object. |
+| Convert a namespace to modules | Check runtime initialization, global consumers and merged declarations. Type-only ambient declarations serve a different purpose. |
+| Replace a parameter property for native stripping | Declare the field and assign it in the constructor. Check base class initialization, decorators and property visibility. |
+| Replace `any` or `as User` with `unknown` | Narrow with evidence. Parse external input and use the parsed output. An assertion, generic argument or `satisfies` check cannot validate a payload. |
+| Replace a broad annotation with `satisfies` | Check the resulting inferred values and the emitted API. Use `as const` only where literal and readonly behavior is intended. |
+| Replace a non-null assertion with a guard | Decide whether absence means failure, default, skip or retry. Preserve valid falsy values. |
+| Replace boolean flags with a state union | Include legitimate combinations such as refreshing with prior data. Test values passed through variables and exhaustive switches. |
+| Replace a handwritten predicate with inference | Check both outcomes and the compiler version. A truthiness filter can lose zero and empty strings. |
+| Wrap a failure with `new Error(message, { cause })` | Preserve error identity when callers rely on `instanceof`, error codes or abort reasons. Avoid exposing the cause in a public response. |
 
-## Runtime and libraries
+See [type modeling](type-system.md) for worked examples.
 
-| Legacy | Modern |
+## Modules, builds and tools
+
+| Candidate change | What to verify first |
 |---|---|
-| `ts-node`, `ts-node-dev`, `babel-node` | `node file.ts`, or `tsx` if the code uses non-erasable syntax |
-| `nodemon` | `node --watch` |
-| `dotenv` | `node --env-file=.env` or `process.loadEnvFile()` with schema validation |
-| `axios`, `node-fetch`, `request` | Native `fetch` with `AbortSignal.timeout` |
-| `moment`, or `date-fns` and `dayjs` in new code | `Temporal` |
-| `uuid` | `crypto.randomUUID()` |
-| `lodash.groupBy` | `Object.groupBy` when callers can use a null-prototype object, or `Map.groupBy` when keys should retain their identity |
-| `lodash.cloneDeep` | `structuredClone` for structured-cloneable data. Keep the existing clone strategy when inputs contain functions or callers depend on custom prototypes. |
-| `lodash.uniq` | `[...new Set(values)]` for value or object-identity deduplication in input order |
-| `lodash.isEqual` | Keep a deep-equality function that supports the data types and comparison behavior the callers expect |
-| `JSON.parse(JSON.stringify(x))` | Use `structuredClone(x)` for cloning supported values. Preserve JSON serialization when callers rely on JSON's coercion or omission rules. |
-| `arr.sort()` on a shared array | `arr.toSorted()` |
-| `rimraf`, `mkdirp` | `fs.rm({ recursive: true })`, `fs.mkdir({ recursive: true })` |
-| `glob` or `fast-glob` for simple cases | `fs.glob` |
-| `chalk` / `colors` | `util.styleText` |
-| `yargs` or `commander` for simple CLIs | `util.parseArgs` |
-| `Buffer` in cross-platform code | `Uint8Array`, `TextEncoder`, `toBase64()` (`lib: esnext` on TS 7.0, `es2026` on TS 7.1+) |
-| `bluebird` or `q` | Native `Promise` |
-| `new Promise((res, rej) => { resolveFn = res })` | `Promise.withResolvers()` |
-| `try { … } finally { conn.close() }` | `using` / `await using` (types from `lib: esnext` or `esnext.disposable`, or from `@types/node`) |
-| `arr.forEach(async x => …)` | `for…of` with `await`, or `Promise.all` |
-| `setTimeout` and a cancellation flag | `AbortController` or `AbortSignal` |
-| Custom `escapeRegExp` | `RegExp.escape` |
-| `events.EventEmitter` in browser code | `EventTarget` and `CustomEvent` |
+| CommonJS to ESM | Check package scope, default and named imports, dynamic loading, circular initialization, top-level await, file paths and consumers. `"type": "module"` also affects sibling scripts and configuration files. |
+| Replace `__dirname` with `import.meta.dirname` | Check Node support, file URLs and whether the old path was relative to the process working directory or to the module. |
+| Load JSON via `with { type: "json" }` | Check loader support, `resolveJsonModule`, output location, module caching and whether the file must be reread. |
+| Use `import type` or `verbatimModuleSyntax` | Preserve runtime registration, augmentation and metadata. Inspect emitted imports. |
+| Replace `paths` with package `imports` | Check both source and compiled entry points. Mappings to `src` can break a package shipping only `dist`. |
+| Replace a transformer with Node type stripping | Test the minimum runtime, aliases, decorators, TSX and non-erasable syntax. Keep a separate type check. |
+| Switch compiler, lint, test or build tools | Verify plugins, mocks, coverage, watch behavior, code generation, output formats and declarations. Compare measured results before recommending a replacement. |
 
-## Tooling
+Use the [configuration guide](tsconfig-and-tooling.md) to diagnose loader failures and migrate compiler options.
 
-| Legacy | Modern |
+## Runtime behavior
+
+| Candidate change | What to verify first |
 |---|---|
-| TSLint | typescript-eslint (flat config), Biome, or Oxlint |
-| `.eslintrc.*` | `eslint.config.ts` (flat config) |
-| Jest with `ts-jest` or Babel | Vitest or `node:test` |
-| Webpack with `ts-loader` for new apps | Vite for frontend apps, or direct execution on Node |
-| `tsup` or Rollup with many plugins for new libraries | `tsc` or `tsdown` |
-| Slow `tsc` 5.x in CI | Native `tsc` in TS 7 |
-| `skipLibCheck: false` by default in an app | `skipLibCheck: true` to check app code while skipping dependency declaration validation |
+| HTTP client to `fetch` | Handle non-2xx responses, decoding, empty bodies, headers, interceptors, retries and caller cancellation. A timeout does not undo a write. |
+| Async `forEach` to a loop or a promise collection | Decide ordering, concurrency limit and failure behavior. Await all required effects before reporting success. |
+| Cancellation flag to `AbortSignal` | Pass the signal to work that observes it. Check already-aborted calls and stale completions. |
+| `try/finally` to `using` or `await using` | Verify disposal protocol, cleanup order, pending promises and behavior when both work and cleanup fail. |
+| Date library to Temporal | Compare instant versus local date, time zone, DST transitions, end-of-month behavior, parsing and serialization. |
+| UUID helper to `crypto.randomUUID()` | Confirm the contract expects a random version 4 UUID and the API exists on the target platform. |
+| Mutating `sort` to `toSorted` | Check caller-visible mutation, array identity, comparator and sparse input. |
+| Clone helper or JSON round trip to `structuredClone` | Check functions, prototypes, cycles, dates and JSON-specific omission or conversion rules. |
+| Deduplication or grouping to `Set`, `Map.groupBy` or `Object.groupBy` | Check identity versus structural comparison, key coercion, order and absent groups. |
+| Map initialization to `getOrInsertComputed` | Preserve the difference between a missing key and a stored `undefined`. Keep expensive computation inside the callback. |
+| Eager arrays to lazy iterators | Check when data is read, side effects, repeated consumption and early termination. |
+| Buffer helpers to `Uint8Array` or `TextEncoder` | Verify encoding, URL-safe alphabet, padding, invalid data handling, and whether a slice copies or shares storage. |
+| Environment loader to Node's `--env-file` | Compare precedence, missing files, quoting and expansion. Validate values after loading. |
+
+Exercise one normal case and the edge case most likely to change. Keep the existing behavior when the replacement cannot meet the contract.

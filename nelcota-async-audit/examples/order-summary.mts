@@ -11,9 +11,10 @@ type OrderReads = {
 export async function getOrderSummary(reads: OrderReads, userId: string) {
   const scope = await reads.authorize(userId);
 
+  // Both reads may start independently. Capture setup throws before they can interrupt the join.
   const [orders, total] = await Promise.all([
-    reads.loadPage(scope),
-    reads.count(scope),
+    Promise.try(() => reads.loadPage(scope)),
+    Promise.try(() => reads.count(scope)),
   ]);
 
   return { orders, total };

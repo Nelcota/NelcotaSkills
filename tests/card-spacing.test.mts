@@ -148,6 +148,20 @@ test("opt-in checks for rendered card gaps", async (t) => {
     );
   });
 
+  await t.test("finds the next occupied row independently in each column of a spanning card", async () => {
+    await page.setContent(`
+      <main aria-label="Staggered" style="display:grid;grid-template-columns:100px 100px;grid-auto-rows:40px;gap:10px">
+        <div id="top" style="grid-column:span 2"></div>
+        <div id="left"></div>
+        <div id="right" style="grid-row:3;grid-column:2"></div>
+      </main>`);
+    await page.addScriptTag({ content: probeSource() });
+    const reports = await measure(page, { draw: false, spacing: [{ selector: "main", row: 10 }] });
+    assert.deepEqual(gapsFrom(reports, "Staggered").map(({ to, px, miss }) => [to, px, miss]), [
+      ["#left [2]", 10, false], ["#right [3]", 60, true],
+    ]);
+  });
+
   await t.test("skips items beyond a shorter neighbour", async () => {
     await page.setContent(`
       <div aria-label="Toolbar" style="display:flex;align-items:center;gap:20px">

@@ -1,3 +1,5 @@
+import { createLengths, styleHints } from "./lengths.mts";
+import type { Length } from "./lengths.mts";
 import type { Geometry } from "./geometry.mts";
 import { rejectUnknownKeys } from "./plan.mts";
 
@@ -16,6 +18,8 @@ type Gap = {
 
 export type MeasuredGap = {
   gap: Gap;
+  hints: string[];
+  distributed: boolean;
   keys: [string, string];
   ambiguous: boolean;
   edge: number;
@@ -25,7 +29,7 @@ export type MeasuredGap = {
 
 export type SpacingReport = { expected: SpacingTargets; gaps: Gap[] };
 
-type SpacingItem = { bounds: DOMRect; name: string; key: string };
+type SpacingItem = { element: Element; bounds: DOMRect; name: string; key: string };
 type Range = [start: number, end: number];
 
 type SpacingGeometry = Pick<Geometry,
@@ -33,11 +37,9 @@ type SpacingGeometry = Pick<Geometry,
 >;
 
 export function createSpacing(geometry: SpacingGeometry, tolerance: number) {
-  function validGap(value: unknown): value is number {
-    return typeof value === "number" && Number.isFinite(value) && value >= 0;
-  }
+  const lengths = createLengths();
 
-  function readRule(rule: unknown): { selector: string; expected: SpacingTargets } {
+  function readRule(rule: unknown): { selector: string; expected: Partial<Record<Axis, Length>> } {
     const message = "Each spacing rule needs a selector and at least one non-negative gap in px";
 
     if (typeof rule !== "object" || rule === null || !("selector" in rule)) {
@@ -57,7 +59,7 @@ export function createSpacing(geometry: SpacingGeometry, tolerance: number) {
       throw new TypeError(message);
     }
 
-    if ((row !== undefined && !validGap(row)) || (column !== undefined && !validGap(column))) {
+    if ((row !== undefined && !lengths.valid(row)) || (column !== undefined && !lengths.valid(column))) {
       throw new TypeError(message);
     }
 
@@ -81,13 +83,30 @@ export function createSpacing(geometry: SpacingGeometry, tolerance: number) {
       return { ...entry, matches: geometry.query(entry.selector) };
     });
     const expectations = new Map<Element, { axis: Axis; selector: string; value: number }[]>();
+    const diagnostics: { selector: string; reason: string }[] = [];
+    const tokens = new Map<Element, Partial<Record<Axis, string>>>();
+    const unresolved = new Map<Element, Set<Axis>>();
+    const requested = new Map<Element, Set<Axis>>();
     for (const { selector, expected, matches } of plan) {
       for (const container of matches) {
         if (!geometry.visibleBounds(container)) continue;
         const entries = expectations.get(container) ?? [];
         for (const axis of ["row", "column"] as const) {
-          const value = expected[axis];
-          if (value !== undefined) entries.push({ axis, selector, value });
+          const input = expected[axis];
+          if (input === undefined) continue;
+          const axes = requested.get(container) ?? new Set<Axis>();
+          axes.add(axis);
+          requested.set(container, axes);
+          const value = lengths.resolve(container, input);
+          if (value === undefined) {
+            diagnostics.push({ selector, reason: `cannot resolve ${axis} token ${input} in` });
+            const failed = unresolved.get(container) ?? new Set<Axis>();
+            failed.add(axis);
+            unresolved.set(container, failed);
+            continue;
+          }
+          if (typeof input === "string") tokens.set(container, { ...tokens.get(container), [axis]: input });
+          entries.push({ axis, selector, value });
         }
         expectations.set(container, entries);
       }
@@ -95,11 +114,11 @@ export function createSpacing(geometry: SpacingGeometry, tolerance: number) {
 
     const targets = new Map<Element, SpacingTargets>();
     const conflicts = new Map<Element, Set<Axis>>();
-    const diagnostics: { selector: string; reason: string }[] = [];
     for (const [container, entries] of expectations) {
       const expected: SpacingTargets = {};
       const conflicting = new Set<Axis>();
       for (const [axis, rules] of Map.groupBy(entries, ({ axis }) => axis)) {
+        if (unresolved.get(container)?.has(axis)) continue;
         const values = new Set(rules.map(({ value }) => value));
         if (values.size === 1) {
           for (const value of values) expected[axis] = value;
@@ -114,7 +133,7 @@ export function createSpacing(geometry: SpacingGeometry, tolerance: number) {
       targets.set(container, expected);
       if (conflicting.size) conflicts.set(container, conflicting);
     }
-    return { plan, targets, conflicts, diagnostics };
+    return { plan, targets, conflicts, diagnostics, tokens, unresolved, requested };
   }
 
   function remainingRanges(ranges: Range[], [start, end]: Range): Range[] {
@@ -154,17 +173,11 @@ export function createSpacing(geometry: SpacingGeometry, tolerance: number) {
 
     // A spanning item can have one neighbour per uncovered part of its edge.
     let open: Range[] = [[from[edges.crossStart], from[edges.crossEnd]]];
-    // The nearest measured neighbour's far edge. An item starting beyond it is not a neighbour,
-    // even across a band that a shorter neighbour leaves open.
-    let nearestEnd = Infinity;
+    const neighbours: DOMRect[] = [];
 
-    for (const [index, neighbour] of ordered.entries()) {
-      if (index <= fromIndex) continue;
-
+    for (let index = fromIndex + 1; index < ordered.length; index++) {
+      const neighbour = ordered[index]!;
       const to = neighbour.bounds;
-      // Items are ordered by start, so every later item also lies beyond.
-      if (to[edges.start] >= nearestEnd - tolerance) break;
-
       const start = to[edges.crossStart];
       const end = to[edges.crossEnd];
       const overlap = open.find(
@@ -173,15 +186,30 @@ export function createSpacing(geometry: SpacingGeometry, tolerance: number) {
 
       if (!overlap) continue;
 
+      // A shorter neighbour blocks a later item in its own band, but leaves other columns open.
+      const behind = neighbours.some((box) =>
+        to[edges.start] >= box[edges.end] - tolerance &&
+        Math.min(box[edges.crossEnd], end) - Math.max(box[edges.crossStart], start) > tolerance);
       open = remainingRanges(open, [start, end]);
-      nearestEnd = Math.min(nearestEnd, to[edges.end]);
+      if (behind) {
+        if (!open.length) break;
+        continue;
+      }
+      neighbours.push(to);
 
       const edge = Math.min(from[edges.end], to[edges.end]);
       const nextStart = to[edges.start];
       const px = nextStart - edge;
       const miss = Math.abs(px - expected) > tolerance;
 
+      const sides = physicalAxis === "x" ? ["margin-right", "margin-left"] : ["margin-bottom", "margin-top"];
+      const distributed = [item, neighbour].some(({ element }, i) =>
+        String(element.computedStyleMap?.().get(sides[i]!)) === "auto");
+      const hints = [item, neighbour].flatMap(({ element, name }, i) =>
+        styleHints(element).filter((hint) => hint.startsWith(sides[i]! + ":") || /^(transform|translate|top|left):/.test(hint))
+          .map((hint) => name + " " + hint));
       measurements.push({
+        hints, distributed,
         gap: { axis, physicalAxis, px, expected, from: item.name, to: neighbour.name, miss },
         keys: [item.key, neighbour.key],
         ambiguous: ambiguous.has(item.key) || ambiguous.has(neighbour.key),
@@ -196,20 +224,23 @@ export function createSpacing(geometry: SpacingGeometry, tolerance: number) {
 
   function measure(container: Element, expected: SpacingTargets): MeasuredGap[] {
     const items: SpacingItem[] = [];
+    const children = [...geometry.flowChildren(container)];
+    const keys = children.map((child) => geometry.elementKey(child));
 
-    for (const [index, child] of [...geometry.flowChildren(container)].entries()) {
+    for (const [index, child] of children.entries()) {
       const bounds = geometry.inFlowBounds(child);
       if (!bounds) continue;
 
       items.push({
-        bounds,
+        element: child, bounds,
         name: `${child.id ? `#${child.id}` : geometry.elementName(child)} [${index + 1}]`,
-        key: geometry.elementKey(child),
+        key: keys[index]!,
       });
     }
 
     const measurements: MeasuredGap[] = [];
-    const ambiguous = geometry.ambiguousKeys(items.map(({ key }) => key));
+    // Scrolling can replace a pair with identically labelled siblings outside the original clip.
+    const ambiguous = geometry.ambiguousKeys(keys);
     const horizontalWriting = getComputedStyle(container).writingMode === "horizontal-tb";
 
     for (const [axis, target] of Object.entries(expected)) {

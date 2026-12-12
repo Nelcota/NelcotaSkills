@@ -15,9 +15,7 @@ async function startThenAwait(reads: Reads) {
   const page = reads.page();
   const count = reads.count();
 
-  // This comparison uses reads that fulfill. If count rejected while page is pending, the rejection
-  // would have no handler: Node's default --unhandled-rejections=throw mode would end the process,
-  // and a browser would fire unhandledrejection. The order summary example covers a joined rejection.
+  // Success-only comparison. A count rejection could go unhandled while page is pending.
   const orders = await page;
   const total = await count;
   return { orders, total };
@@ -25,8 +23,7 @@ async function startThenAwait(reads: Reads) {
 
 async function startAfterShortAwait(reads: Reads) {
   const page = reads.page();
-  // Yield twice to let the queued page read start before submitting the count.
-  await Promise.resolve();
+  // Yield once while the page is already running.
   await Promise.resolve();
   const count = reads.count();
   const [orders, total] = await Promise.all([page, count]);

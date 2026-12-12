@@ -1,8 +1,8 @@
 export type RemoteData<T, E = Error> =
-  | { status: "idle" }
-  | { status: "loading" }
-  | { status: "success"; data: T }
-  | { status: "error"; error: E };
+  | { status: "idle"; data?: never; error?: never }
+  | { status: "loading"; data?: never; error?: never }
+  | { status: "success"; data: T; error?: never }
+  | { status: "error"; error: E; data?: never };
 
 export type User = { name: string };
 
@@ -21,6 +21,6 @@ export function renderUser(state: RemoteData<User>): string {
   }
 }
 
-export function assertNever(value: never): never {
-  throw new Error(`Unhandled case: ${JSON.stringify(value)}`);
+export function assertNever(_value: never): never {
+  throw new Error("Unhandled case");
 }

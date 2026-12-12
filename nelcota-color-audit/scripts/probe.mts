@@ -22,7 +22,7 @@ export type TextItem = Base & {
   approximate: string[];
   unmeasured: string | null;
 };
-export type BoundaryItem = Base & { kind: "boundary"; borders: Side[]; shadows: Shadow[] };
+export type BoundaryItem = Base & { kind: "boundary"; borders: Side[]; shadows: Shadow[]; opacity: number };
 export type IconItem = Base & {
   kind: "icon";
   paints: Rgba[];
@@ -34,6 +34,7 @@ export type Item = TextItem | BoundaryItem | IconItem;
 export type Pending = { key: string; selector: string; label: string; reason: "offscreen" | "covered" };
 export type Chrome = {
   box: Box;
+  opacity: number;
   outline: { style: string; width: number; offset: number; color: Rgba };
   shadows: Shadow[];
   borders: Side[];
@@ -59,9 +60,9 @@ function installColorProbe() {
   const freeze = new CSSStyleSheet();
   freeze.replaceSync("*, *::before, *::after { transition: none !important; }");
   const hide = new CSSStyleSheet();
+  // Hide glyphs without changing currentColor backgrounds, borders, shadows or SVG paints.
   hide.replaceSync(`
     *, *::before, *::after, *::placeholder, *::marker {
-      color: transparent !important;
       -webkit-text-fill-color: transparent !important;
       text-shadow: none !important;
       caret-color: transparent !important;
@@ -69,32 +70,6 @@ function installColorProbe() {
       -webkit-text-stroke-color: transparent !important;
     }
     [${hideAttribute}] * { visibility: hidden !important; }`);
-
-  /** Inline `color` values replaced while text is hidden, restored afterwards. */
-  const pinned = new Map<SVGElement, { value: string; priority: string }>();
-
-  /**
-   * Keeps SVG graphics painted while text is hidden. The hide style sets `color: transparent`, which would
-   * also clear every `currentColor` fill, stroke, and stop color. Each SVG element keeps its computed color
-   * as an inline `!important` value, which wins over the hide style.
-   */
-  function pinSvgColors(on: boolean) {
-    if (!on) {
-      for (const [element, { value, priority }] of pinned) element.style.setProperty("color", value, priority);
-      pinned.clear();
-      return;
-    }
-    const colors: [SVGElement, string][] = [];
-    for (const root of roots()) {
-      for (const element of root.querySelectorAll("svg, svg *")) {
-        if (element instanceof SVGElement && !pinned.has(element)) colors.push([element, getComputedStyle(element).color]);
-      }
-    }
-    for (const [element, color] of colors) {
-      pinned.set(element, { value: element.style.getPropertyValue("color"), priority: element.style.getPropertyPriority("color") });
-      element.style.setProperty("color", color, "important");
-    }
-  }
 
   const canvas = new OffscreenCanvas(1, 1);
   const context = canvas.getContext("2d", { willReadFrequently: true })!;
@@ -317,6 +292,10 @@ function installColorProbe() {
     }));
   }
 
+  function edgeOpacity(element: Element) {
+    return chain(element).reduce((opacity, current) => opacity * parseFloat(getComputedStyle(current).opacity), 1);
+  }
+
   function shadows(value: string): Shadow[] {
     if (!value || value === "none") return [];
     const layers: string[] = [];
@@ -468,7 +447,7 @@ function installColorProbe() {
         if (!eligible(element) || !visible(element)) continue;
         const style = getComputedStyle(element);
         let kind: "value" | "placeholder" = "value";
-        let color = style.webkitTextFillColor;
+        let textPaint = style;
         let inner = 1;
         let text = "";
         if (element instanceof HTMLSelectElement) {
@@ -478,9 +457,8 @@ function installColorProbe() {
           if (!text && element.placeholder) {
             kind = "placeholder";
             text = element.placeholder;
-            const placeholder = getComputedStyle(element, "::placeholder");
-            color = placeholder.webkitTextFillColor;
-            inner = parseFloat(placeholder.opacity);
+            textPaint = getComputedStyle(element, "::placeholder");
+            inner = parseFloat(textPaint.opacity);
           }
         }
         if (!text.trim()) continue;
@@ -492,7 +470,8 @@ function installColorProbe() {
         if (!clipped) continue;
         items.push({
           key, id, kind, selector: describe(element), label: label(element, name), box: union(clipped),
-          rects: clipped, color: rgba(color), ...textStyle(element, style, inner), exempt: disabled(element),
+          rects: clipped, color: rgba(textPaint.webkitTextFillColor), ...textStyle(element, textPaint, inner),
+          exempt: disabled(element),
           unmeasured: null,
         });
       }
@@ -514,7 +493,8 @@ function installColorProbe() {
         const style = getComputedStyle(element);
         items.push({
           key, id, kind: "boundary", selector: describe(element), label: label(element),
-          box, borders: sides(style), shadows: shadows(style.boxShadow), exempt: disabled(element),
+          box, borders: sides(style), shadows: shadows(style.boxShadow), opacity: edgeOpacity(element),
+          exempt: disabled(element),
         });
       }
     }
@@ -541,7 +521,7 @@ function installColorProbe() {
           // The shape's own opacity and that of every ancestor, such as a faded <g>, <svg>, or button.
           const { opacity } = layers(shape, approximate);
           for (const [paint, paintOpacity, width] of [
-            [style.fill, parseFloat(style.fillOpacity), 1],
+            [shape instanceof SVGLineElement ? "none" : style.fill, parseFloat(style.fillOpacity), 1],
             [style.stroke, parseFloat(style.strokeOpacity), parseFloat(style.strokeWidth)],
           ] as const) {
             if (paint === "none" || !(width > 0)) continue;
@@ -659,9 +639,7 @@ function installColorProbe() {
         for (const element of root.querySelectorAll(`[${hideAttribute}]`)) element.removeAttribute(hideAttribute);
       }
       if (on) for (const id of iconIds) icons.get(id)?.setAttribute(hideAttribute, "");
-      if (on) pinSvgColors(true);
       adopt(hide, on);
-      if (!on) pinSvgColors(false);
     },
     async loadBackground(base64: string) {
       const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
@@ -678,8 +656,8 @@ function installColorProbe() {
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       return { moved: screen === 0 || scrollY > before + 1, y: scrollY };
     },
-    register(element: Element) {
-      return { id: identity(element), selector: describe(element), label: label(element) };
+    register(element: Element, scope: string, ignore: string[]) {
+      return { id: identity(element), label: label(element), inScope: inScope(element, scope, ignore) };
     },
     candidates(scope: string, ignore: string[], max: number): Candidate[] {
       const selector = "a[href],button,input:not([type=hidden]),select,textarea,summary," +
@@ -707,6 +685,7 @@ function installColorProbe() {
       const style = getComputedStyle(element);
       return {
         box: toBox(element.getBoundingClientRect()),
+        opacity: edgeOpacity(element),
         outline: {
           style: style.outlineStyle,
           width: parseFloat(style.outlineWidth) || 0,
@@ -717,9 +696,6 @@ function installColorProbe() {
         borders: sides(style),
         background: rgba(style.backgroundColor),
       };
-    },
-    scoped(id: number, scope: string, ignore: string[]) {
-      return inScope(target(id), scope, ignore);
     },
     reveal(id: number) {
       const element = target(id);

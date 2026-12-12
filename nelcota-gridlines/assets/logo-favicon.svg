@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 608 608" role="img" aria-labelledby="t">
+  <title id="t">Logo</title>
+  <style>g{fill:#111}@media(prefers-color-scheme:dark){g{fill:#fff}}</style>
+  <g>
+    <path d="M16 136A120 120 0 0 1 136 16L448 16L526 94L407.03 212.97A24 24 0 0 1 390.06 220L232 220A12 12 0 0 0 220 232L220 304L100 424L16 424Z"/>
+    <path d="M592 472A120 120 0 0 1 472 592L160 592L82 514L200.97 395.03A24 24 0 0 1 217.94 388L376 388A12 12 0 0 0 388 376L388 304L508 184L592 184Z"/>
+  </g>
+</svg>

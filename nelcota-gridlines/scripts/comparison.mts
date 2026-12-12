@@ -2,7 +2,8 @@ import type { Measurement } from "./measurement.mts";
 import type { GridlinesCoverage } from "./probe.mts";
 
 export type ComparableMeasurement = Pick<
-  Measurement, "key" | "location" | "measuredPx" | "expectedPx" | "miss" | "ambiguous" | "referenceKeys" | "physicalAxis"
+  Measurement, "key" | "location" | "measuredPx" | "expectedPx" | "miss" | "ambiguous" | "referenceKeys" | "physicalAxis" |
+  "category" | "basis" | "confidence" | "token" | "support" | "hints" | "cause"
 >;
 
 type Deviation = {
@@ -24,6 +25,7 @@ export type ViewportReport = {
   measurements?: ComparableMeasurement[];
   coverage?: GridlinesCoverage[];
   coverageReport?: string;
+  findingsReport?: string;
 };
 
 function viewportInfo({ name, width, height }: ViewportReport) {
@@ -44,12 +46,17 @@ export function gridlineDeviations(
 
 function compareMeasurements(previous: ViewportReport, current: ViewportReport) {
   const added: Deviation[] = [];
+  const missingChecks: string[] = [];
   const resolved: (Deviation & { after: ComparableMeasurement })[] = [];
-  const persistent: { before: Deviation; after: Deviation }[] = [];
+  const persistent: {
+    before: Deviation;
+    after: Deviation;
+    trend: "improved" | "worsened" | "stable";
+  }[] = [];
   const unverified: {
     before: Deviation | ComparableMeasurement | undefined;
     after: Deviation | ComparableMeasurement | undefined;
-    reason: "legacy-manifest" | "not-remeasured" | "ambiguous" | "reference-changed" | "reference-unrecorded" |
+    reason: "legacy-manifest" | "no-baseline" | "not-remeasured" | "ambiguous" | "reference-changed" | "reference-unrecorded" |
       "alternate-guide";
   }[] = [];
 
@@ -59,7 +66,7 @@ function compareMeasurements(previous: ViewportReport, current: ViewportReport) 
       ...previous.deviations.map((before) => ({ before, after: undefined, reason: "legacy-manifest" as const })),
       ...current.deviations.map((after) => ({ before: undefined, after, reason: "legacy-manifest" as const })),
     );
-    return { added, resolved, persistent, unverified };
+    return { added, resolved, persistent, unverified, missingChecks };
   }
 
   const beforeDeviations = Map.groupBy(previous.deviations, ({ key }) => key);
@@ -67,6 +74,19 @@ function compareMeasurements(previous: ViewportReport, current: ViewportReport) 
   const beforeMeasurements = Map.groupBy(previous.measurements, ({ key }) => key);
   const afterMeasurements = Map.groupBy(current.measurements, ({ key }) => key);
   const keys = new Set([...beforeDeviations.keys(), ...afterDeviations.keys()]);
+
+  // Passing gaps can lose coverage or silently switch design tokens between plans.
+  for (const [key, checks] of beforeMeasurements) {
+    if (keys.has(key)) continue;
+    const next = afterMeasurements.get(key) ?? [];
+    for (const check of checks.slice(next.length)) missingChecks.push(check.location);
+    const [before] = checks;
+    const [after] = next;
+    if (before && after && (measurementKind(key) === "spacing" || before.category === "padding" && before.basis === "rule") &&
+        (before.expectedPx !== after.expectedPx || before.physicalAxis !== after.physicalAxis || before.token !== after.token)) {
+      unverified.push({ before, after, reason: "reference-changed" });
+    }
+  }
 
   for (const key of keys) {
     const [beforeMiss] = beforeDeviations.get(key) ?? [];
@@ -81,53 +101,61 @@ function compareMeasurements(previous: ViewportReport, current: ViewportReport) 
       continue;
     }
 
-    if (before && after) {
-      const previousReferences = before.referenceKeys;
-      const currentReferences = after.referenceKeys;
-      if (before.expectedPx !== after.expectedPx ||
-          (before.physicalAxis && after.physicalAxis && before.physicalAxis !== after.physicalAxis) ||
-          (previousReferences && currentReferences &&
-            JSON.stringify(previousReferences.toSorted()) !== JSON.stringify(currentReferences.toSorted()))) {
-        unverified.push({ before, after, reason: "reference-changed" });
-        continue;
-      }
-      if ((!previousReferences?.length || !currentReferences?.length) && inferredGuide(key)) {
-        unverified.push({ before, after, reason: "reference-unrecorded" });
-        continue;
-      }
-    }
-
-    if (beforeMiss == null) {
-      if (afterMiss) added.push(afterMiss);
+    if (!before || !after) {
+      unverified.push({ before: beforeMiss ?? before, after: afterMiss ?? after,
+        reason: !before ? "no-baseline" : "not-remeasured" });
       continue;
     }
 
-    if (after == null) {
-      unverified.push({ before: beforeMiss, after, reason: "not-remeasured" });
+    const previousReferences = before.referenceKeys;
+    const currentReferences = after.referenceKeys;
+    const kind = measurementKind(key);
+    if (kind === "spacing" && (!before.physicalAxis || !after.physicalAxis)) {
+      unverified.push({ before, after, reason: "reference-unrecorded" });
+      continue;
+    }
+    if (before.expectedPx !== after.expectedPx || before.token !== after.token ||
+        (before.basis && after.basis && before.basis !== after.basis) ||
+        (before.physicalAxis && after.physicalAxis && before.physicalAxis !== after.physicalAxis) ||
+        (previousReferences && currentReferences &&
+          JSON.stringify(previousReferences.toSorted()) !== JSON.stringify(currentReferences.toSorted()))) {
+      unverified.push({ before, after, reason: "reference-changed" });
+      continue;
+    }
+    if ((!previousReferences?.length || !currentReferences?.length) &&
+        (kind === "inferred" || before.basis === "peers" || after.basis === "peers")) {
+      unverified.push({ before, after, reason: "reference-unrecorded" });
       continue;
     }
 
-    if (afterMiss) {
-      persistent.push({ before: beforeMiss, after: afterMiss });
+    const beforeError = Math.abs(before.measuredPx - before.expectedPx);
+    const afterError = Math.abs(after.measuredPx - after.expectedPx);
+    if ((!beforeMiss && beforeError > 1) || (!afterMiss && afterError > 1)) {
+      unverified.push({ before, after, reason: "alternate-guide" });
       continue;
     }
-
-    if (Math.abs(after.measuredPx - after.expectedPx) <= 1) {
+    if (beforeMiss && afterMiss) {
+      const change = afterError - beforeError;
+      const trend = change > 1 ? "worsened" : change < -1 ? "improved" : "stable";
+      persistent.push({ before: beforeMiss, after: afterMiss, trend });
+    } else if (beforeMiss) {
       resolved.push({ ...beforeMiss, after });
-      continue;
+    } else if (afterMiss) {
+      added.push(afterMiss);
     }
-
-    unverified.push({ before: beforeMiss, after, reason: "alternate-guide" });
   }
-  return { added, resolved, persistent, unverified };
+  return { added, resolved, persistent, unverified, missingChecks };
 }
 
-function inferredGuide(key: string): boolean {
+function measurementKind(key: string): "spacing" | "inferred" | "other" {
   try {
     const parts: unknown = JSON.parse(key);
-    return Array.isArray(parts) && parts[1] === "inferred" && parts[2] !== "vertical-centre";
+    if (!Array.isArray(parts) || parts[0] === "reference") return "other";
+    if (parts[1] === "spacing") return "spacing";
+    if (parts[1] === "inferred" && parts[2] !== "vertical-centre") return "inferred";
+    return "other";
   } catch {
-    return false;
+    return "other";
   }
 }
 

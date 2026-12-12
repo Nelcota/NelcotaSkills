@@ -3,8 +3,11 @@ import type { Check, Draft } from "./checks.mts";
 import type { ColorPlan, StateName } from "./plan.mts";
 import type { ColorProbe } from "./probe.mts";
 
-export type Target = { id: number; selector: string; label: string; states: StateName[]; represents: number; source: "plan" | "auto" };
-export type RecordCheck = (draft: Draft, context: Check["context"]) => Check;
+export type Target = {
+  id: number; selector: string; label: string; states: StateName[];
+  represents: number; source: "plan" | "auto"; inScope: boolean;
+};
+export type RecordCheck = (draft: Draft, context: Check["context"], inScope?: boolean) => Check;
 
 export function unmeasured(target: Pick<Target, "selector" | "label">, state: StateName, detail: string): Draft {
   const focus = state === "focus-visible";
@@ -40,7 +43,8 @@ export async function discoverTargets(page: Page, probe: ColorProbe, plan: Color
     }
     const handle = await locator.elementHandle();
     try {
-      const registered = await probe.evaluate((probe, element) => probe.register(element!), handle);
+      const registered = await probe.evaluate((probe, { element, scope, ignore }) => probe.register(element, scope, ignore),
+        { element: handle!, scope: plan.scope, ignore: plan.ignore });
       include({ ...registered, selector, states, represents: 1, source: "plan" });
     } finally {
       await handle?.dispose();
@@ -50,7 +54,7 @@ export async function discoverTargets(page: Page, probe: ColorProbe, plan: Color
     const candidates = await probe.evaluate((probe, { scope, ignore, max }) => probe.candidates(scope, ignore, max),
       { scope: plan.scope, ignore: plan.ignore, max: plan.maxAutoStates });
     for (const candidate of candidates) {
-      include({ ...candidate, states: ["focus-visible", "hover"], source: "auto" });
+      include({ ...candidate, states: ["focus-visible", "hover"], source: "auto", inScope: true });
     }
   }
   return targets;

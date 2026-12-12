@@ -68,7 +68,7 @@ async function focusVisible({ page, probe, target, skip, measure, add }: Interac
       const { focused } = await probe.evaluate((probe, id) => probe.focus(id), id);
       if (!focused) {
         add({ kind: "focus-indicator", selector, label, status: "exempt", ratio: null, required: 3,
-          detail: inactive }, "focus-visible");
+          detail: inactive }, "focus-visible", target.inScope);
         return;
       }
       await probe.evaluate((probe) => probe.blur());
@@ -114,9 +114,7 @@ async function measureState(audit: Audit, target: Target, state: StateName, base
   if (!before && !found.items.length) {
     // A discovered control with nothing to measure, such as a checkbox or an image link, is skipped.
     if (target.source === "auto") return;
-    const scoped = await probe.evaluate((probe, { id, scope, ignore }) => probe.scoped(id, scope, ignore),
-      { id: target.id, scope: plan.scope, ignore: plan.ignore });
-    add(unmeasured(target, state, scoped ? "No text, field, or icon was found in the element."
+    add(unmeasured(target, state, target.inScope ? "No text, field, or icon was found in the element."
       : "The element is outside the scope or ignored, so its text is not measured."), state);
     return;
   }
@@ -130,7 +128,7 @@ async function measureState(audit: Audit, target: Target, state: StateName, base
   const bins = { ...baseline?.bins, ...await backgrounds(page, probe, found.items, requests) };
 
   const added = found.items.map((item) => add(draftFor(item, bins, plan), state));
-  if (before) added.push(add(focusCheck(target, before, after, bins), state));
+  if (before) added.push(add(focusCheck(target, before, after, bins), state, target.inScope));
   await saveEvidence(audit, state, after.box, added);
 }
 

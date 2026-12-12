@@ -1,3 +1,4 @@
+import { styleHints } from "./lengths.mts";
 import type { Geometry } from "./geometry.mts";
 import type { Measurement } from "./measurement.mts";
 import { rejectUnknownKeys } from "./plan.mts";
@@ -71,7 +72,7 @@ export function measureReferences(input: unknown, geometry: ReferenceGeometry, t
         reason: `measured ${entry.measured}/${entry.matched} targets for ${edge} against ${reference} in` });
     }
 
-    const ambiguous = geometry.ambiguousKeys(matches.map(({ key }) => key));
+    const ambiguous = geometry.ambiguousKeys(selected.map((element) => geometry.elementKey(element)));
     const anchorKey = geometry.elementKey(anchor);
     for (const { element, bounds, key } of matches) {
       const measuredPx = coordinate(bounds);
@@ -79,7 +80,10 @@ export function measureReferences(input: unknown, geometry: ReferenceGeometry, t
       const y = bounds.top + bounds.height / 2;
       const label = name(element);
       const measurement: ReferenceMeasurement = {
+        category: "alignment", basis: "rule", confidence: "high",
+        ...(Math.abs(measuredPx - expectedPx) > tolerance && { hints: styleHints(element) }),
         axis: horizontal ? "x" : "y",
+        physicalAxis: horizontal ? "x" : "y",
         key: JSON.stringify(["reference", selector, key, reference, anchorKey, edge]),
         location: `${selector} / ${label} / ${edge} against ${reference}`,
         measuredPx,

@@ -2,6 +2,7 @@ import type { AlignmentLines, Direction } from "./alignment.mts";
 import type { MeasuredGap } from "./spacing.mts";
 import type { ReferenceMeasurement } from "./references.mts";
 import type { Geometry } from "./geometry.mts";
+import type { Measurement } from "./measurement.mts";
 
 export type GuideTarget = {
   container: Element;
@@ -10,18 +11,19 @@ export type GuideTarget = {
   lines: AlignmentLines;
   gaps: MeasuredGap[] | undefined;
   references: ReferenceMeasurement[];
+  deviations: Measurement[];
 };
 
 export function createGuideRenderer(geometry: Pick<Geometry, "query" | "composedParent">) {
-  geometry.query("[data-gridline], [data-gridline-layer]")
-    .forEach((guide) => guide.remove());
+  const root = document.documentElement;
+  const layerSelector = "[data-nelcota-gridlines][data-gridline-layer]";
+  root.querySelectorAll(":scope > " + layerSelector).forEach((layer) => layer.remove());
 
   const topLayerSelectors = [":modal", ":popover-open"]
     .filter((selector) => CSS.supports(`selector(${selector})`))
     .join(", ");
   // Content already in the top layer, such as a modal or an open menu.
   const topLayer = topLayerSelectors ? geometry.query(topLayerSelectors) : [];
-  const root = document.documentElement;
 
   type Layer = { element: HTMLElement; left: number; top: number; scaleX: number; scaleY: number };
   // The page layer uses the key null. Each overlay in the top layer gets its own layer.
@@ -34,7 +36,7 @@ export function createGuideRenderer(geometry: Pick<Geometry, "query" | "composed
   }
 
   function hideBackdrops(): void {
-    const marker = "[data-gridline-layer]::backdrop";
+    const marker = layerSelector + "::backdrop";
     const sheets = document.adoptedStyleSheets;
     if (sheets.some((sheet) => [...sheet.cssRules].some(({ cssText }) => cssText.startsWith(marker)))) return;
 
@@ -88,6 +90,7 @@ export function createGuideRenderer(geometry: Pick<Geometry, "query" | "composed
     // Page guides stay below content already in the top layer. Overlay guides go above their overlay.
     const promote = typeof element.showPopover === "function" && (host !== null || !topLayer.length);
     element.dataset.gridlineLayer = host ? "overlay" : "page";
+    element.dataset.nelcotaGridlines = "";
     element.setAttribute("aria-hidden", "true");
     if (promote) element.setAttribute("popover", "manual");
 
@@ -231,11 +234,25 @@ export function createGuideRenderer(geometry: Pick<Geometry, "query" | "composed
       { "border-top": `2px dashed ${color}` });
   }
 
+  function drawDeviation(container: Element, { physicalAxis, point, referencePoint }: Measurement): void {
+    // Opposing ticks keep both positions visible even when the miss is just over 1 px.
+    if (!referencePoint) return;
+    const horizontal = physicalAxis === "x";
+    const tick = ({ x, y }: Measurement["point"], offset: number, color: string) => {
+      const box = horizontal ? { x, y: y + offset, width: 0, height: 8 }
+        : { x: x + offset, y, width: 8, height: 0 };
+      drawGuide(container, box, { [horizontal ? "border-left" : "border-top"]: `2px solid ${color}` });
+    };
+    tick(referencePoint, -8, "#2dd4bf");
+    tick(point, 0, "#e879f9");
+  }
+
   return function renderGuides(targets: readonly GuideTarget[]): void {
-    for (const { container, bounds, direction, lines, gaps, references } of targets) {
+    for (const { container, bounds, direction, lines, gaps, references, deviations } of targets) {
       if (gaps) drawSpacing(container, gaps);
       drawAlignment(container, bounds, direction, lines);
       for (const reference of references) drawReference(container, bounds, reference);
+      for (const deviation of deviations) drawDeviation(container, deviation);
     }
   };
 }

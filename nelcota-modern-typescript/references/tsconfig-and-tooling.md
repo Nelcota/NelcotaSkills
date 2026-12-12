@@ -1,134 +1,57 @@
-# tsconfig, package.json, and tooling
+# TypeScript configuration and module resolution
 
-## Contents
-1. Choose a project profile
-2. tsconfig for a Node app that runs TypeScript directly
-3. tsconfig for a published library
-4. tsconfig for a bundled frontend
-5. package.json for direct execution and publication
-6. Run, test, and lint
-7. Migrate to TS 7.x
-8. Legacy options
+## Diagnose the actual project
 
----
+Run the package's scripts first. Use its local compiler and the same working directory as CI. In a workspace, follow `extends` and project references to the config that owns the failing file. A solution config can have an empty file list and delegate all checks to `tsc -b`.
 
-## 1. Choose a project profile
-
-| Profile | `module` | Emits JavaScript? | Relative imports |
-|---|---|---|---|
-| Node app or script (Node 26) | `nodenext` | No, Node runs `.ts` directly | `./x.ts` |
-| npm library | `nodenext` | Yes, `.js` and `.d.ts` | `./x.ts` with `rewriteRelativeImportExtensions` |
-| Frontend, such as Vite | `preserve` | No, the bundler emits JavaScript | Extensionless or `./x.ts` |
-
-## 2. Node app that runs TypeScript directly
-
-Node executes TypeScript by stripping types. Use `tsc` separately for type checking and configuration. Dependencies must publish JavaScript because Node refuses to strip types inside `node_modules` and throws `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`.
-
-```jsonc
-// tsconfig.json
-{
-  "compilerOptions": {
-    "target": "es2025",
-    "lib": ["es2025"],
-    "module": "nodenext",
-    "types": ["node"],            // TS 6+ defaults types to [].
-    "noEmit": true,
-    "allowImportingTsExtensions": true,
-
-    // Type safety
-    "strict": true,               // Explicit even though TS 6+ enables it by default.
-    "noUncheckedIndexedAccess": true,
-    "exactOptionalPropertyTypes": true,
-    "noImplicitOverride": true,
-    "noFallthroughCasesInSwitch": true,
-
-    // Compatible with type stripping
-    "erasableSyntaxOnly": true,
-    "verbatimModuleSyntax": true,
-
-    "noUncheckedSideEffectImports": true,
-    "resolveJsonModule": true,
-    "skipLibCheck": true
-  },
-  "include": ["src", "test"]
-}
+```sh
+tsc --version
+tsc -p tsconfig.json --showConfig
+tsc -p tsconfig.json --listFilesOnly
+tsc -p tsconfig.json --traceResolution --noEmit
 ```
 
-These options check type-stripping constraints and enforce stricter types.
-- `erasableSyntaxOnly` rejects constructs that require transformation, such as `enum`, namespaces with values, and parameter properties. Check that Node also supports the JavaScript syntax, APIs, and imports you use.
-- TypeScript can accept standard decorators with `erasableSyntaxOnly` enabled, while Node 26 rejects the syntax at startup. For decorated code, use a build that transforms decorators and run the emitted JavaScript. [Node.js TypeScript support](https://nodejs.org/api/typescript.html#typescript-features)
-- `verbatimModuleSyntax` requires `import type` for type-only imports and preserves other imports in JavaScript. This matches Node's type-stripping behavior.
-- `noUncheckedIndexedAccess` makes indexed access such as `arr[i]` or `record[key]` include `undefined` when applicable.
-- `exactOptionalPropertyTypes` distinguishes an absent property from a property set to `undefined`.
+Use the trace for one failing specifier. Compare its resolved declaration or source file with the code loaded by the runtime. Check the nearest `package.json`, `type`, `imports`, `exports` conditions and file extensions. Passing source filenames directly to `tsc` can bypass project settings or trigger a configuration error. Preserve project build mode when checking references.
 
-## 3. Published library
+| Who runs the code? | TypeScript settings | What must resolve? |
+|---|---|---|
+| Node strips source types | `nodenext`, `noEmit` | Actual source files such as `./x.ts` |
+| Node loads emitted JS | `nodenext` or a matching fixed Node mode | Output files such as `./x.js` |
+| A bundler transforms source | `preserve`, `bundler`, `noEmit` | Imports supported by that bundler and its plugins |
 
-```jsonc
+The profiles below use the [example baseline](compatibility.md). Select the relevant options for an existing project. `target` controls emitted syntax, `lib` supplies ambient API declarations, and `types` controls automatic inclusion of type packages. None installs a polyfill. Keep production, browser and test globals separate. `skipLibCheck` skips declaration checking and can hide dependency conflicts. Check library consumers with it off.
+
+## Direct Node execution
+
+[Node's type stripping](https://nodejs.org/api/typescript.html) ignores `tsconfig.json`. It neither type-checks nor lowers JavaScript. Use explicit relative extensions, including in dynamic imports. `.mts` is ESM, `.cts` is CommonJS and `.ts` follows the rules for `.js`. This app chooses ESM with `"type": "module"`.
+
+```json app/tsconfig.json
 {
   "compilerOptions": {
     "target": "es2025",
     "lib": ["es2025"],
     "module": "nodenext",
     "types": ["node"],
-    "rootDir": "src",
-    "outDir": "dist",
-    "declaration": true,
-    "declarationMap": true,
-    "sourceMap": true,
-    "isolatedDeclarations": true, // Explicit export types support fast, stable declaration generation.
-    "rewriteRelativeImportExtensions": true, // Write ./x.ts and emit ./x.js.
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
     "erasableSyntaxOnly": true,
-    "verbatimModuleSyntax": true,
-    "skipLibCheck": true
+    "verbatimModuleSyntax": true
   },
-  "include": ["src"]
+  "include": ["src", "test"]
 }
 ```
 
-Use `tsc` for a typical build, or `tsdown` for bundling and multiple output formats. Publish ESM, adding CJS when consumers require it. Node 22.12+ and Node 24 support `require(esm)`.
-
-With `rewriteRelativeImportExtensions`, a source export such as `export { order } from "./domain/order.ts"` becomes `export { order } from "./domain/order.js"` in the emitted JavaScript. The rewrite applies to relative specifiers. For an internal alias in a published package, configure the package's `imports` so the emitted specifier resolves to compiled JavaScript, then test it from an installed tarball.
-
-## 4. Frontend with a bundler
-
-```jsonc
-{
-  "compilerOptions": {
-    "target": "es2025",
-    "lib": ["es2025", "dom"],
-    "module": "preserve",        // Uses bundler module resolution.
-    "noEmit": true,
-    "jsx": "react-jsx",           // Include when applicable.
-    "types": ["vite/client"],
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
-    "erasableSyntaxOnly": true,
-    "verbatimModuleSyntax": true,
-    "allowImportingTsExtensions": true,
-    "skipLibCheck": true
-  },
-  "include": ["src"]
-}
-```
-
-## 5. package.json for direct execution and publication
-
-For a Node app that runs source files directly, keep source aliases private to the package.
-
-```jsonc
+```json app/package.json
 {
   "name": "@acme/orders-app",
   "private": true,
   "type": "module",
   "engines": { "node": ">=26" },
-  "imports": {
-    "#internal/*": "./src/*" // import { order } from "#internal/domain/order.ts"
-  },
+  "imports": { "#internal/*": "./src/*" },
   "scripts": {
-    "dev": "node --watch --env-file-if-exists=.env src/main.ts",
     "start": "node src/main.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test"
@@ -140,16 +63,41 @@ For a Node app that runs source files directly, keep source aliases private to t
 }
 ```
 
-When targeting Node 24, the `#/` form requires Node 24.14 or later. Use a named prefix such as `#internal/` to support earlier Node 24 releases, and verify native type stripping against the minimum Node version you support. [Node.js subpath imports](https://nodejs.org/download/release/v24.22.2/docs/api/packages.html#subpath-imports)
+- `import { order } from "#internal/domain/order.ts"` uses the package's private mapping. TypeScript `paths` alone cannot teach Node how to load that specifier.
+- Use `import type` and `export type` for erased bindings. Preserve side effects separately with a value import such as `import "./register.ts"` when required.
+- `erasableSyntaxOnly` catches enums, parameter properties and namespaces with runtime code. Native execution still excludes TSX, stripping dependencies inside `node_modules` and syntax the runtime cannot parse. For decorators, check the transform and metadata requirements even if type checking passes.
 
-For an ESM library that emits JavaScript, pair this manifest with the library profile above and use relative imports within `src`.
+## Emitted Node ESM package
 
-```jsonc
+Keep working `./x.js` specifiers when they already match the output. TypeScript can resolve them to `x.ts` during checking. For a project that also runs source directly, [relative extension rewriting](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-5-7.html#path-rewriting-for-relative-paths) in TS 5.7+ allows `./x.ts` in source. A relative `./x.mts` becomes `./x.mjs`. Aliases, package specifiers and computed paths require separate verification.
+
+```json library/tsconfig.json
+{
+  "compilerOptions": {
+    "target": "es2025",
+    "lib": ["es2025"],
+    "module": "nodenext",
+    "types": [],
+    "rootDir": "src",
+    "outDir": "dist",
+    "declaration": true,
+    "noEmitOnError": true,
+    "rewriteRelativeImportExtensions": true,
+    "verbatimModuleSyntax": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true
+  },
+  "include": ["src"]
+}
+```
+
+```json library/package.json
 {
   "name": "@acme/orders",
   "version": "1.0.0",
   "type": "module",
-  "files": ["dist", "src"],
+  "files": ["dist"],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -160,69 +108,59 @@ For an ESM library that emits JavaScript, pair this manifest with the library pr
     "build": "tsc -p tsconfig.json",
     "prepack": "npm run build"
   },
-  "devDependencies": {
-    "typescript": "7.0.2",
-    "@types/node": "^26"
-  }
+  "devDependencies": { "typescript": "7.0.2" }
 }
 ```
 
-- The package includes `src` so consumers can navigate from declaration maps to the corresponding TypeScript files. The public entry point uses `dist`.
-- Put the `"types"` condition first in `"exports"`.
-- Use the project's package manager, or consider pnpm with `catalog:` for monorepos.
+This library uses no Node globals. Add Node declarations when needed and ensure consumers can resolve any public type dependencies. Keep `types` first within an export condition group. With separate ESM and CommonJS outputs, match declarations to each format, including `.d.mts` and `.d.cts` where appropriate.
 
-## 6. Run, test, and lint
+Check the JavaScript and declarations independently. In this profile, TypeScript 7.0.2 emits a re-export from `"./value.ts"` as `"./value.js"` in JavaScript. The declaration can still refer to `"./value.ts"`. Trace the consumer's resolution to `value.d.ts` before changing that path or shipping source files.
 
-| Task | Modern | Legacy to avoid |
-|---|---|---|
-| Run `.ts` | `node file.ts` for syntax supported by native type stripping. Use a compiler or runner configured to transform features such as decorators when needed. | `ts-node`, `ts-node-dev`, `babel-node` |
-| Watch | `node --watch` | `nodemon` |
-| Env | `node --env-file=.env` / `process.loadEnvFile()` | `dotenv` |
-| CLI arguments | `util.parseArgs` | `yargs` or `commander` for simple CLIs |
-| Tests | `node:test` with `node:assert`, or Vitest | Jest with `ts-jest` or Babel |
-| Type check | `tsc` (TS 7) in CI and pre-push | Editor checks alone |
-| Lint | typescript-eslint with flat config (`eslint.config.ts`) and typed linting (`projectService: true`), type-aware Oxlint, or Biome | `.eslintrc`, TSLint |
-| Format | Prettier or Biome | — |
-| Library build | `tsc` or `tsdown` | Multiple Rollup plugins or `tsup` in new projects |
+Build cleanly, inspect JS and declarations, then test the packed files from an isolated consumer. Import by package name, including any public subpaths. Check the minimum supported compiler and runtime. Test `require` if promised. [Node's synchronous ESM loading](https://nodejs.org/api/modules.html#loading-ecmascript-modules-using-require) requires a compatible Node release and a graph without top-level `await`. Verify the returned export shape.
 
-Useful lint rules include `no-floating-promises`, `no-misused-promises`, `switch-exhaustiveness-check`, `no-unnecessary-condition`, `consistent-type-imports`, `no-explicit-any`, and `prefer-nullish-coalescing`.
+## Bundled frontend
 
-## 7. Migrate to TS 7.x
-
-1. Check `npm view typescript dist-tags`. `latest` is stable, `beta` and `rc` are prereleases, and `next` is nightly.
-2. If migrating from TS 5 or earlier, first migrate to TS 6 and resolve deprecation warnings. Treat `ignoreDeprecations` as temporary.
-3. Remove every option listed under [Removed in TS 7](#removed-in-ts-7-the-build-fails), because TS 7 stops with an error. Replace `baseUrl` with relative `paths` or `"imports"`, choose `nodenext` or `bundler` instead of `moduleResolution: node`, raise `target` to at least `es2015`, use `verbatimModuleSyntax` instead of `importsNotUsedAsValues` or `preserveValueImports`, set `"types": [...]` explicitly, and review `rootDir`.
-4. Install a 7.x version compatible with the runtime and tools. Verify the version behind `rc` before running `npm i -D typescript@rc` to evaluate 7.1 RC.
-5. The profiles above use `es2025` for `target` and `lib` on TypeScript 7.0. With 7.1 or later, set both to `es2026` if that fits the execution and API support of the target runtime. Keep platform libraries such as `dom` where the project uses them. `es2026` still leaves out `Temporal` and the `using` types (`Symbol.dispose`, `DisposableStack`), which need `esnext` or, for disposables, `@types/node`.
-6. **Compiler API.** TS 7.1 introduces a new programmatic API through entry points including `typescript/sync`, `typescript/async`, `typescript/fs`, `typescript/ast`, and `typescript/ast/factory`. Its `API`, `Program`, and `Snapshot` objects are disposable. TS 7.0 ships only an earlier unstable form under `typescript/unstable/*`, such as `typescript/unstable/sync`, without `createProgram`, so the snippet below requires 7.1 or later. Check compatibility for typed linting, ts-morph, code generation, and Vue, Svelte, or Angular tooling. Tools that depend on the old API may need `@typescript/typescript6` alongside `tsc` 7.1.
-
-```ts
-import { API } from "typescript/sync";
-
-using api = new API();
-using program = api.createProgram(["src/main.ts"], { strict: true, noEmit: true });
-const diagnostics = program.getSemanticDiagnostics();
+```json frontend/tsconfig.json
+{
+  "compilerOptions": {
+    "target": "es2025",
+    "lib": ["es2025", "dom", "dom.iterable"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    "types": [],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["src"]
+}
 ```
 
-## 8. Legacy options
+Add the framework's JSX settings and ambient types such as `vite/client` only when installed. Check how the bundler resolves aliases and handles asset imports. A wildcard declaration can hide a missing file. A declaration for an import attribute cannot add loader support. Run the production build and open the relevant route. Check SSR, workers and test runners separately when they resolve imports differently.
 
-### Removed in TS 7 (the build fails)
+For a loader that selects asset types by attribute, the [TypeScript 7.1 release candidate](https://devblogs.microsoft.com/typescript/announcing-typescript-7-1-rc/) documents ambient declarations such as `declare module "*" with { type: "text" } { const text: string; export default text; }`. Keep this syntax outside the 7.0 profile. Check both the attributed import and the missing-attribute case against the installed compiler, including any existing wildcard declarations.
 
-TS 7.0 reports an error and exits with a failure while any of these remain. For TS5102 and TS5108, it also skips checking the project, so type errors stay hidden until you remove the option. For TS5023 and TS6046, it still reports type errors.
+## Migrating to TypeScript 7
 
-| Option | TS 7.0 error |
+1. Record diagnostics and output under the current compiler. When upgrading from 5.x, a 6.x check can expose deprecations before they become errors. Inspect inherited configs and tool peer requirements.
+2. Check [TypeScript 6 defaults](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-6-0.html) including `strict`, `types`, `rootDir` and module resolution. Specify the intended values where output layout or ambient globals matter.
+3. Address [removed options](#removed-options-in-typescript-70), then run the full check again. Configuration errors can mask source diagnostics. Raising `target` requires a runtime check or a separate downstream transform.
+4. Verify tools that use the compiler API separately. [TypeScript 7.0](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/) does not expose the old API at the package root. Check the exact package exports before using a newer API. For an older consumer, verify whether it requires a compatible `typescript` peer or supports `@typescript/typescript6`. Confirm which binary each script invokes.
+5. Compare declarations, output paths and diagnostics. Run the existing tests, typed lint, framework checks, code generation and affected consumers as applicable. Keep unrelated changes to runner, linter or module format out of a compiler upgrade.
+
+### Removed options in TypeScript 7.0
+
+| Setting to check | Migration decision |
 |---|---|
-| `baseUrl`, `downlevelIteration`, `outFile` | TS5102, option removed |
-| `moduleResolution: "node"`/`"node10"` or `"classic"` | TS5108, option value removed |
-| `target: "es5"` | TS5108, option value removed |
-| `target: "es3"` | TS6046, invalid `target` value |
-| `module: "amd"`, `"umd"`, or `"system"` | TS5108, option value removed |
-| `module: "none"` | TS6046, invalid `module` value |
-| `alwaysStrict: false` | TS5108, option value removed |
-| `esModuleInterop: false`, `allowSyntheticDefaultImports: false` | TS5108, option value removed |
-| `importsNotUsedAsValues`, `preserveValueImports` | TS5023, unknown option; use `verbatimModuleSyntax` |
-| `suppressImplicitAnyIndexErrors`, `keyofStringsOnly`, `noStrictGenericChecks` | TS5023, unknown option |
+| `baseUrl` | Rebase each `paths` target relative to its config, including `./`. Check bare imports formerly resolved by `baseUrl` alone and real runtime resolution. |
+| `moduleResolution: node`, `node10` or `classic` | Match the host and choose a compatible `module` setting. Verify package export conditions. |
+| `outFile`, `module: amd`, `umd`, `system` or `none` | Preserve the required output format with a compatible build step. |
+| `target: es3` or `es5`, `downlevelIteration` | Use a supported target starting at ES2015 and check iteration and older clients. |
+| `alwaysStrict: false`, `esModuleInterop: false`, `allowSyntheticDefaultImports: false` | Check strict execution, default imports and CommonJS consumers after removal. |
+| `importsNotUsedAsValues`, `preserveValueImports` | Audit type-only and side-effect imports before enabling `verbatimModuleSyntax`. |
+| `suppressImplicitAnyIndexErrors`, `keyofStringsOnly`, `noStrictGenericChecks` | Fix key constraints and generic signatures exposed by the migration. |
 
-### Discouraged
-
-- `experimentalDecorators` and `emitDecoratorMetadata`. TS 7.0 still accepts them. Keep them only where an older framework requires legacy decorator behavior.
+Legacy decorators and `emitDecoratorMetadata` require a separate compatibility decision. Preserve them where the framework consumes that metadata.

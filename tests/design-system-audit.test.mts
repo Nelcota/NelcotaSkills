@@ -4,30 +4,39 @@ import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { renderToolbarAudit } from "../nelcota-design-system-audit/examples/react-toolbar.mts";
 
-test("the installed React example uses the working project's dependencies", (t) => {
+test("the installed React example validates arguments before resolving React", (t) => {
   const folder = mkdtempSync(join(tmpdir(), "nelcota-react-audit-"));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   const script = join(folder, "react-toolbar.mts");
-  const output = join(folder, "toolbar.html");
   copyFileSync(new URL("../nelcota-design-system-audit/examples/react-toolbar.mts", import.meta.url), script);
-  const result = spawnSync(process.execPath, [script, output], {
-    encoding: "utf8", env: { ...process.env, REACT_DIR: "" }, timeout: 15_000,
-  });
-  assert.ifError(result.error);
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(readFileSync(output, "utf8"), renderToolbarAudit());
+  for (const args of [[], ["--reference"], ["--unknown"], ["one.html", "two.html"]]) {
+    const result = spawnSync(process.execPath, [script, ...args], {
+      cwd: folder, encoding: "utf8", env: { ...process.env, REACT_DIR: "", NODE_PATH: "" }, timeout: 15_000,
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 2, result.stderr);
+    assert.equal(result.stderr, "usage: node react-toolbar.mts [--reference] <output.html>\n");
+  }
 });
 
-test("the React example prints its usage without an output path", () => {
-  const script = new URL("../nelcota-design-system-audit/examples/react-toolbar.mts", import.meta.url);
-  const result = spawnSync(process.execPath, [fileURLToPath(script)], { encoding: "utf8", timeout: 15_000 });
-  assert.ifError(result.error);
-  assert.equal(result.status, 2);
-  assert.equal(result.stderr, "usage: node react-toolbar.mts <output.html>\n");
+test("the installed React example renders both pages with the working project's dependencies", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "nelcota-react-audit-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const script = join(folder, "react-toolbar.mts");
+  copyFileSync(new URL("../nelcota-design-system-audit/examples/react-toolbar.mts", import.meta.url), script);
+  for (const referenceOnly of [false, true]) {
+    const output = join(folder, referenceOnly ? "reference.html" : "toolbar.html");
+    const args = referenceOnly ? ["--reference", output] : [output];
+    const result = spawnSync(process.execPath, [script, ...args], {
+      encoding: "utf8", env: { ...process.env, REACT_DIR: "" }, timeout: 15_000,
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(readFileSync(output, "utf8"), renderToolbarAudit({ referenceOnly }));
+  }
 });
 
 test("the filter panel example traces token, breakpoint and variant changes", async (t) => {
@@ -78,36 +87,52 @@ test("the React snapshots show the shared variant in ready, disabled, and loadin
 
   const page = await browser.newPage({ viewport: { width: 1024, height: 768 } });
   await page.setContent(renderToolbarAudit());
-  const read = () => page.locator("[data-example]").evaluateAll((toolbars) =>
-    toolbars.map((toolbar) => {
-      const button = toolbar.querySelector<HTMLButtonElement>("button:last-child");
-      if (!button) throw new Error("Missing Export button");
-
+  const read = () => page.locator("[data-example]").evaluateAll((toolbars) => {
+    const inspect = (button: HTMLButtonElement) => {
+      const style = getComputedStyle(button);
       return {
-        key: toolbar.getAttribute("data-example"),
-        inset: getComputedStyle(button).paddingInlineStart,
-        gap: getComputedStyle(toolbar).columnGap,
-        background: getComputedStyle(button).backgroundColor,
+        visible: button.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+        label: button.innerText,
+        intent: button.dataset.intent,
+        size: button.dataset.size,
+        inset: style.paddingInlineStart,
+        background: style.backgroundColor,
         disabled: button.disabled,
         busy: button.getAttribute("aria-busy"),
       };
-    }),
+    };
+    return toolbars.map((toolbar) => ({
+      key: toolbar.getAttribute("data-example"),
+      gap: getComputedStyle(toolbar).columnGap,
+      buttons: [...toolbar.querySelectorAll("button")].map(inspect),
+    }));
+  });
+
+  const primary = { intent: "primary", size: "regular", background: "rgb(33, 71, 132)" };
+  const secondary = { intent: "secondary", size: "compact", background: "rgb(230, 238, 248)" };
+  const expected = (spacing: string) => ["ready", "disabled", "loading"].flatMap((state) =>
+    ["before", "after"].map((phase) => ({
+      key: `${phase}-${state}`,
+      gap: spacing,
+      buttons: [
+        { ...primary, visible: true, label: "Apply filters", inset: "16px", disabled: false, busy: null },
+        {
+          ...(phase === "before" ? primary : secondary),
+          visible: true,
+          label: state === "loading" ? "Exporting…" : "Export",
+          inset: phase === "before" ? "12px" : spacing,
+          disabled: state !== "ready",
+          busy: state === "loading" ? "true" : null,
+        },
+      ],
+    })),
   );
 
-  const baseline = await read();
-  assert.equal(baseline.length, 6);
-  assert.ok(baseline.every(({ inset, gap }) => inset === "12px" && gap === "12px"));
-
+  assert.deepEqual(await read(), expected("12px"));
   await page.setViewportSize({ width: 390, height: 844 });
+  assert.deepEqual(await read(), expected("12px"));
   await page.evaluate(() => document.documentElement.style.setProperty("--space-3", "20px"));
-
-  const changed = await read();
-  assert.ok(changed.every(({ gap }) => gap === "20px"));
-  assert.deepEqual(changed.map(({ inset }) => inset), ["12px", "20px", "12px", "20px", "12px", "20px"]);
-  assert.ok(changed.filter(({ key }) => key?.startsWith("after-"))
-    .every(({ background }) => background === "rgb(230, 238, 248)"));
-  assert.deepEqual(changed.map(({ disabled }) => disabled), [false, false, true, true, true, true]);
-  assert.deepEqual(changed.map(({ busy }) => busy), [null, null, null, null, "true", "true"]);
+  assert.deepEqual(await read(), expected("20px"));
 });
 
 test("a toolbar alias follows its local scope and is lost outside that scope", async (t) => {
@@ -232,10 +257,11 @@ test("compares the rendered variant across viewport, container, theme and state 
   const browser = await chromium.launch(executablePath ? { executablePath } : {});
   t.after(() => browser.close());
   const page = await browser.newPage();
+  const baseline = await browser.newPage();
   await page.setContent(renderToolbarAudit());
+  await baseline.setContent(renderToolbarAudit({ referenceOnly: true }));
 
-  const comparisons = page.locator("[data-audit-case]");
-  const read = () => comparisons.evaluateAll((cases) =>
+  const read = (target: typeof page) => target.locator("[data-audit-case]").evaluateAll((cases) =>
     cases.map((section) => {
       const actions = section.querySelector(".comparison-actions");
       const reference = section.querySelector(".comparison-reference button");
@@ -255,33 +281,59 @@ test("compares the rendered variant across viewport, container, theme and state 
     }));
 
   for (const width of [390, 639, 640, 699, 700, 1024]) {
-    await page.setViewportSize({ width, height: 844 });
-    const cases = await read();
-    const [, light, wide, ready] = cases;
-    assert.equal(cases.length, 4);
-    assert.ok(cases.every(({ subjectVariant, referenceVariant }) =>
-      subjectVariant.join("/") === referenceVariant.join("/")));
-    const affected = cases[0];
+    for (const target of [page, baseline]) await target.setViewportSize({ width, height: 844 });
+    const cases = await read(page);
+    const controls = await read(baseline);
+    assert.equal(controls.length, 4);
+    for (const control of controls) {
+      assert.deepEqual(control.subject, control.reference);
+      assert.deepEqual(control.subjectVariant, control.referenceVariant);
+    }
+    const [affected, ...otherControls] = controls;
     assert.equal(affected?.id, "compare-dark-narrow-loading");
     assert.deepEqual(affected.subjectVariant, ["secondary", "compact", "true"]);
     assert.deepEqual(affected.reference, { inset: "12px", background: "rgb(44, 69, 104)" });
-    assert.deepEqual(affected.subject,
-      width === 640 || width === 699 ? { inset: "24px", background: "rgb(33, 71, 132)" } : affected.reference);
-    assert.ok(light && wide && ready);
-    assert.deepEqual(light.subject, light.reference);
-    assert.deepEqual(wide.subject, wide.reference);
-    assert.deepEqual(ready.subject, ready.reference);
+    const expectedSubject = width >= 640 && width < 700
+      ? { inset: "24px", background: "rgb(33, 71, 132)" }
+      : affected.reference;
+    assert.deepEqual(cases, [{ ...affected, subject: expectedSubject }, ...otherControls]);
     if (width >= 639) assert.deepEqual(cases.map(({ width }) => width), [320, 320, 400, 320]);
   }
 
-  await page.setViewportSize({ width: 640, height: 844 });
-  await comparisons.first().locator(".comparison-actions").evaluate((element) => {
-    if (!(element instanceof HTMLElement)) throw new Error("Missing query container");
-    element.style.inlineSize = "321px";
-  });
-  const [aboveContainerBoundary] = await read();
+  for (const target of [page, baseline]) {
+    await target.setViewportSize({ width: 640, height: 844 });
+    await target.locator(".comparison-actions").first().evaluate((element) => {
+      if (!(element instanceof HTMLElement)) throw new Error("Missing query container");
+      element.style.inlineSize = "321px";
+    });
+  }
+  const [aboveContainerBoundary] = await read(page);
   assert.equal(aboveContainerBoundary?.width, 321);
-  assert.deepEqual(aboveContainerBoundary.subject, aboveContainerBoundary.reference);
+  assert.deepEqual(aboveContainerBoundary, (await read(baseline))[0]);
+});
+
+test("the independent reference exposes a screen rule that affects both buttons on the audited page", async (t) => {
+  const executablePath = process.env.CHROMIUM_PATH;
+  const browser = await chromium.launch(executablePath ? { executablePath } : {});
+  t.after(() => browser.close());
+  const viewport = { width: 700, height: 844 };
+  const page = await browser.newPage({ viewport });
+  const baseline = await browser.newPage({ viewport });
+  await page.setContent(renderToolbarAudit());
+  await baseline.setContent(renderToolbarAudit({ referenceOnly: true }));
+
+  const insets = (target: typeof page) => target.locator('[data-audit-case="compare-dark-narrow-loading"] button')
+    .evaluateAll((buttons) => buttons.map((button) => getComputedStyle(button).paddingInlineStart));
+  assert.deepEqual(await insets(page), ["12px", "12px"]);
+  const override = await page.addStyleTag({
+    content: '@layer screen { [data-audit-theme="dark"] .button[aria-busy="true"] { padding-inline: 24px } }',
+  });
+  assert.deepEqual(await insets(page), ["24px", "24px"]);
+  assert.deepEqual(await insets(baseline), ["12px", "12px"]);
+  await override.evaluate((element) => {
+    element.parentNode?.removeChild(element);
+  });
+  assert.deepEqual(await insets(page), await insets(baseline));
 });
 
 test("disabling the winning screen rule returns the wrapper to the shared reference", async (t) => {

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plain text preview · Nelcota</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f7f8fa; color: #17243a; font: 1rem/1.55 system-ui, sans-serif; }
+    main { width: min(38rem, 90%); margin: 10vh auto; }
+    h1 { margin-bottom: .5rem; font-size: clamp(1.8rem, 5vw, 2.6rem); letter-spacing: -.04em; }
+    p { margin: 0 0 2rem; color: #475569; }
+    label, h2 { display: block; margin: 1.5rem 0 .5rem; font-size: 1rem; font-weight: 650; }
+    textarea, output {
+      display: block; width: 100%; min-height: 6rem; padding: 1rem; border-radius: .6rem;
+      border: 1px solid #8593a6; font: inherit; background: white; color: inherit;
+    }
+    textarea { resize: vertical; }
+    textarea:focus-visible { outline: 3px solid #164fa2; outline-offset: 3px; }
+    output { white-space: pre-wrap; overflow-wrap: anywhere; background: #e4f4ee; border-color: #83b3a2; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Plain text preview</h1>
+    <p>Edit the note below. The preview should show every character, including the angle brackets around the tags.</p>
+    <label for="note">Note</label>
+    <textarea id="note" rows="3" spellcheck="false">&lt;em&gt;Draft&lt;/em&gt; &amp; "Review"</textarea>
+    <h2 id="preview-label">Preview</h2>
+    <output id="preview" for="note" aria-labelledby="preview-label"></output>
+  </main>
+  <script>
+    const note = document.querySelector("#note");
+    const preview = document.querySelector("#preview");
+    function renderPreview() {
+      preview.textContent = note.value;
+    }
+    note.addEventListener("input", renderPreview);
+    renderPreview();
+  </script>
+</body>
+</html>

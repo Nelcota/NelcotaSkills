@@ -1,6 +1,13 @@
 # Audit an action composed in React
 
-Run `node examples/react-toolbar.mts <output.html>` from the installed skill folder with Node 26. Set `REACT_DIR` to a directory containing `node_modules/react` and `node_modules/react-dom` if they are installed elsewhere. Open the output in Chromium. The [React fixture](../examples/react-toolbar.mts) pre-renders ready, disabled, and loading states. These snapshots show styling only. Exercise transitions in the actual app.
+Run both commands from the installed skill folder with Node 26. If React and React DOM are installed elsewhere, set `REACT_DIR` to the project directory containing their `node_modules`.
+
+```sh
+node examples/react-toolbar.mts toolbar.html
+node examples/react-toolbar.mts --reference reference.html
+```
+
+Open both files in Chromium at the same viewport width. The [React fixture](../examples/react-toolbar.mts) renders the screen in `toolbar.html`. The independent `reference.html` loads only the shared theme and component styles. Both pages are static snapshots.
 
 ## Trace the contract
 
@@ -10,9 +17,19 @@ Run `node examples/react-toolbar.mts <output.html>` from the installed skill fol
 
 ## Compare the rendered variant
 
-The rendered variant comparison puts the shared `Button` beside the screen wrapper inside the same container. Inspect both at a `640px` viewport in the dark, narrow, loading case. Both expose `secondary`, `compact`, and `aria-busy="true"`. The shared reference computes to a `12px` inline inset and `rgb(44, 69, 104)` background. The wrapper computes to `24px` and `rgb(33, 71, 132)` because the screen rule wins under the combined media, container, theme, and loading conditions.
+At a `640px` viewport, inspect the dark, narrow, loading case on both pages. Confirm that the query container measures `320px` and the buttons expose `secondary`, `compact`, and `aria-busy="true"`. The shared `Button` in `reference.html` computes to a `12px` inline inset and `rgb(44, 69, 104)` background. The wrapper in `toolbar.html` computes to `24px` and `rgb(33, 71, 132)` because the screen rule wins under the combined media, container, theme, and loading conditions.
 
 Trace the requested props through the wrapper to the DOM node that owns the styles. Match the reference's state, theme, and container before comparing computed properties. Temporarily disable the winning screen rule in DevTools and confirm that both values return to the shared reference. Compare the wrapper again just below and above the viewport range, at a wider container, and with the light and ready controls. [CSS container queries](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Containment/Container_queries)
+
+To see how a same-page comparison can miss a deviation, restore the rule, set both viewports to `700px` and add the following rule only to `toolbar.html`.
+
+```css
+@layer screen {
+  [data-audit-theme="dark"] .button[aria-busy="true"] { padding-inline: 24px; }
+}
+```
+
+Both buttons on the screen now measure `24px` in the dark loading case. The independent page still measures `12px`. Remove the temporary rule and confirm that both pages return to `12px`.
 
 For live overlays and inheritance, use the [filter-panel audit](worked-example.md#live-overlay-mounts).
 
@@ -50,8 +67,8 @@ Use the report columns from the skill. Paths are relative to the skill folder.
 
 | Location | Current | Source | Reference | Evidence | Proposed fix |
 | --- | --- | --- | --- | --- | --- |
-| Export, Before snapshots | Literal `padding-inline: 12px` | `examples/react-toolbar.mts:157` | Compact size through `--button-compact-inset`, `examples/react-toolbar.mts:105` and `:131` | Shared code, computed styles | Use `size: "compact"` and remove `screen-export` |
-| Export, Before snapshots | Primary treatment | `examples/react-toolbar.mts:56` | Toolbar convention in step 1 above; `secondary` variant at `examples/react-toolbar.mts:132` | Documented guidance | Use `intent: "secondary"` |
-| Export comparison, dark loading at 640–699 px in a container up to 320 px | `24px` inline inset and `rgb(33, 71, 132)` fill | `examples/react-toolbar.mts:160-165` | Shared reference in the same condition, `12px` and `rgb(44, 69, 104)`, `examples/react-toolbar.mts:131-140` | Shared code, matching DOM attributes, computed styles | Remove the screen rule so the shared variant applies |
+| Export, Before snapshots | Literal `padding-inline: 12px` | `examples/react-toolbar.mts:173` | Compact size through `--button-compact-inset`, `examples/react-toolbar.mts:118` and `:144` | Shared code, computed styles | Use `size: "compact"` and remove `screen-export` |
+| Export, Before snapshots | Primary treatment | `examples/react-toolbar.mts:69` | Toolbar convention in step 1 above and `secondary` variant at `examples/react-toolbar.mts:145` | Documented guidance | Use `intent: "secondary"` |
+| Export comparison, dark loading at 640–699 px in a container up to 320 px | `24px` inline inset and `rgb(33, 71, 132)` fill | `examples/react-toolbar.mts:176-181` | Independent reference in the same condition, `12px` and `rgb(44, 69, 104)`, `examples/react-toolbar.mts:144-153` | Shared code, matching DOM attributes, computed styles | Remove the screen rule so the shared variant applies |
 
 If an application has only comparable examples, label the convention as inferred and cite those examples. If the source leaves the intended role uncertain, record the observation and the open question.

@@ -1,4 +1,5 @@
 import type { FlexLine, MeasuredItem } from "./geometry.mts";
+import { styleHints } from "./lengths.mts";
 import type { Measurement } from "./measurement.mts";
 
 type FlexCentres = { x: number; y: number; key: string }[];
@@ -17,7 +18,7 @@ export type AlignmentLines = {
 
 type Outlier = { y: number; edge: string; px: number; line: number; item: string };
 type NumericEdge = "left" | "label" | "right" | "iconCentre" | "trailCentre";
-type Guide = { value: number; keys: string[] };
+type Guide = { value: number; keys: string[]; total: number };
 type Guides = Record<keyof AlignmentLines, Guide | undefined>;
 
 type AlignmentRow = {
@@ -147,7 +148,7 @@ export function createAlignment(tolerance: number) {
       index = next;
     }
     if (!best || best.end - best.start < minimum) return;
-    return { value: best.value, keys: samples.slice(best.start, best.end).map(({ key }) => key).sort() };
+    return { value: best.value, total: samples.length, keys: samples.slice(best.start, best.end).map(({ key }) => key).sort() };
   }
 
   function checkRow(
@@ -169,6 +170,8 @@ export function createAlignment(tolerance: number) {
       const direction = side === "left" ? 1 : -1;
       const y = centreY(item.bounds);
       const at = (offset: number) => ({ x: flip(origin + direction * offset), y });
+      const miss = !matchesAnotherGuide && !near(px, line);
+      const majority = guide.keys.length > guide.total / 2;
       checks.push({
         outlier: { y: row.y, edge, px, line, item: item.label },
         measurement: {
@@ -176,8 +179,14 @@ export function createAlignment(tolerance: number) {
           location: `${container.name} / ${item.label} / ${edge}`,
           measuredPx: px,
           expectedPx: line,
+          physicalAxis: "x",
           referenceKeys: guide.keys.filter((key) => key !== item.key),
-          miss: !matchesAnotherGuide && !near(px, line),
+          miss,
+          category: item.optical ? "optical" : "alignment",
+          basis: item.optical ? "ink" : "peers",
+          support: { matching: guide.keys.length, total: guide.total },
+          confidence: !majority || item.optical ? "low" : guide.keys.length >= 3 ? "high" : "medium",
+          ...(miss && { hints: styleHints(item.element) }),
           point: at(px),
           referencePoint: at(line),
           ...((ambiguous.has(item.key) || guide.keys.some((key) => ambiguous.has(key))) && { ambiguous: true }),
@@ -212,6 +221,8 @@ export function createAlignment(tolerance: number) {
           location: `${container.name} / ${item} / vertical-centre`,
           measuredPx: row.centreSpread,
           expectedPx: 0,
+          category: "alignment", basis: "geometry", confidence: source.flexCentres ? "medium" : "low",
+          physicalAxis: "y",
           miss: row.centreSpread > tolerance,
           point: { x: flip(bottom.x), y: bottom.y },
           referencePoint: { x: flip(top.x), y: top.y },

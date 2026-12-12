@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { contrast, dominant, hex, isLargeText, measure, over, requiredRatio, round } from "./color.mts";
 import type { Bin, Rgb, Rgba } from "./color.mts";
 import type { Box, BoundaryItem, Chrome, IconItem, Item, SampleRequest, TextItem } from "./probe.mts";
@@ -30,8 +31,8 @@ export type Draft = Omit<Check, "index" | "theme" | "context">;
  * Paints a border, ring, or outline over the color that surrounds the element most, so the edge of a
  * neighboring element inside the sampled strip does not count as the adjacent color.
  */
-function adjacent(color: Rgba, surrounding: Rgb) {
-  const painted = over(color, surrounding);
+function adjacent(color: Rgba, surrounding: Rgb, opacity: number) {
+  const painted = over(color, surrounding, opacity);
   return { ratio: contrast(painted, surrounding), color: painted };
 }
 
@@ -86,12 +87,13 @@ function boundaryCheck(item: BoundaryItem, bins: Record<string, Bin[]>): Draft {
   const candidates: { name: string; ratio: number; color: Rgb }[] = [];
   for (const { side, width, style, color } of item.borders) {
     if (width < 0.5 || ["none", "hidden"].includes(style) || color[3] < 0.01) continue;
-    const result = adjacent(color, outerColor);
-    candidates.push({ name: `${side} border`, ...result });
+    const sampled = dominant(bins[`${item.key}:${side}`]);
+    const painted = sampled ?? over(color, outerColor, item.opacity);
+    candidates.push({ name: `${side} border`, color: painted, ratio: contrast(painted, outerColor) });
   }
   for (const { color, spread, inset } of item.shadows) {
     if (inset || spread < 0.5 || color[3] < 0.01) continue;
-    const result = adjacent(color, outerColor);
+    const result = adjacent(color, outerColor, item.opacity);
     candidates.push({ name: "box-shadow ring", ...result });
   }
   const fill = dominant(bins[`${item.key}:fill`]);
@@ -146,32 +148,30 @@ export function insideOutline(chrome: Chrome): SampleRequest | null {
   return { key: "focus:outline", boxes: [chrome.box], ring: offset - 2 };
 }
 
-function sameIndicator(before: Chrome, after: Chrome) {
-  return JSON.stringify([before.outline, before.shadows]) === JSON.stringify([after.outline, after.shadows]);
-}
-
 export function focusCheck(target: Pick<Draft, "selector" | "label">, before: Chrome, after: Chrome, bins: Record<string, Bin[]>): Draft {
   const base = { kind: "focus-indicator" as const, selector: target.selector, label: target.label, required: 3 };
   const outer = bins["focus:ring"];
   const outerColor = dominant(outer);
   if (!outerColor) return { ...base, status: "unmeasured", ratio: null, detail: "No adjacent pixels were sampled." };
 
-  if (!sameIndicator(before, after)) {
-    const { outline } = after;
-    if (outline.style === "auto" && outline.width > 0) {
+  // A new layer can shift the indices of existing shadows without changing those rings.
+  const outline = isDeepStrictEqual(before.outline, after.outline) ? null : after.outline;
+  const rings = after.shadows.filter((ring) => !before.shadows.some((old) => isDeepStrictEqual(old, ring)));
+  if (outline || rings.length) {
+    if (outline?.style === "auto" && outline.width > 0) {
       return { ...base, status: "passed", ratio: null, detail: "The browser's default focus ring is shown." };
     }
     const candidates: { name: string; ratio: number; color: Rgb; against: Rgb; where: string }[] = [];
-    if (outline.style !== "none" && outline.width > 0 && outline.color[3] > 0.01) {
+    if (outline && outline.style !== "none" && outline.width > 0 && outline.color[3] > 0.01) {
       // An outline drawn inside the element sits on the element's own fill, not on the pixels around it.
       const inner = insideOutline(after) ? dominant(bins["focus:outline"]) : null;
       const against = inner ?? outerColor;
-      candidates.push({ name: `${outline.width}px outline`, ...adjacent(outline.color, against), against,
+      candidates.push({ name: `${outline.width}px outline`, ...adjacent(outline.color, against, after.opacity), against,
         where: inner ? "the element's fill inside it" : "the surrounding pixels" });
     }
-    for (const { color, spread, inset } of after.shadows) {
+    for (const { color, spread, inset } of rings) {
       if (inset || spread < 0.5 || color[3] < 0.01) continue;
-      candidates.push({ name: `${spread}px box-shadow ring`, ...adjacent(color, outerColor), against: outerColor,
+      candidates.push({ name: `${spread}px box-shadow ring`, ...adjacent(color, outerColor, after.opacity), against: outerColor,
         where: "the surrounding pixels" });
     }
     const best = candidates.reduce<(typeof candidates)[number] | null>(
@@ -195,8 +195,8 @@ export function focusCheck(target: Pick<Draft, "selector" | "label">, before: Ch
   after.borders.forEach((side, index) => {
     const previous = before.borders[index];
     if (!previous || side.width < 0.5 || ["none", "hidden"].includes(side.style)) return;
-    const from = over(previous.color, outerColor);
-    const to = over(side.color, outerColor);
+    const from = over(previous.color, outerColor, before.opacity);
+    const to = over(side.color, outerColor, after.opacity);
     changes.push({ name: `${side.side} border`, ratio: contrast(from, to), from, to });
   });
   const best = changes.reduce<(typeof changes)[number] | null>(
@@ -211,12 +211,32 @@ export function focusCheck(target: Pick<Draft, "selector" | "label">, before: Ch
   };
 }
 
+// Sample the middle of each faded solid edge, away from rounded corners. This captures
+// the actual background under a translucent border and Chromium's group compositing.
+function fadedBorders(item: BoundaryItem): SampleRequest[] {
+  const { x, y, width, height } = item.box;
+  const requests: SampleRequest[] = [];
+  for (const { side, width: thickness, style, color } of item.borders) {
+    if (style !== "solid" || thickness < 1 || color[3] < 0.01 || color[3] * item.opacity >= 1) continue;
+    const horizontal = side === "top" || side === "bottom";
+    const edge = horizontal ? y : x;
+    const end = side === "right" || side === "bottom";
+    const center = end ? edge + (horizontal ? height : width) - thickness / 2 : edge + thickness / 2;
+    const strip = horizontal
+      ? { x: x + width / 4, y: Math.floor(center), width: width / 2, height: 1 }
+      : { x: Math.floor(center), y: y + height / 4, width: 1, height: height / 2 };
+    requests.push({ key: `${item.key}:${side}`, boxes: [strip] });
+  }
+  return requests;
+}
+
 export function requestsFor(item: Item): SampleRequest[] {
   if (item.kind === "boundary") {
     const ring = Math.ceil(Math.max(0, ...item.shadows.filter(({ inset }) => !inset).map(({ spread }) => spread))) + 1;
     return [
       { key: `${item.key}:fill`, boxes: [inset(item.box, borderWidth(item.borders) + 1)] },
       { key: `${item.key}:outer`, boxes: [item.box], ring },
+      ...fadedBorders(item),
     ];
   }
   if (item.kind === "icon") return [{ key: item.key, boxes: [item.box] }];

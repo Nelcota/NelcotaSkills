@@ -1,3 +1,6 @@
+import { createLengths, styleHints } from "./lengths.mts";
+import { gapMeasurement, majority, measureLayout } from "./layout.mts";
+import { liveGridlines } from "./live.mts";
 import { createAlignment } from "./alignment.mts";
 import type { Alignment } from "./alignment.mts";
 import { createGeometry } from "./geometry.mts";
@@ -12,6 +15,10 @@ import type { SpacingReport } from "./spacing.mts";
 
 export interface GridlinesOptions {
   draw?: boolean;
+  auto?: boolean | string | undefined;
+  optical?: boolean | undefined;
+  padding?: unknown;
+  repeat?: unknown;
   containers?: string | undefined;
   spacing?: unknown;
   alignment?: unknown;
@@ -26,7 +33,7 @@ export type GridlinesReport = Alignment & {
 };
 
 export type GridlinesDiagnostic = {
-  source: "CONTAINERS" | "SPACING" | "ALIGNMENT";
+  source: "CONTAINERS" | "SPACING" | "ALIGNMENT" | "PADDING" | "REPEAT" | "AUTO";
   selector: string;
   reason?: string;
 };
@@ -44,6 +51,7 @@ export type GridlinesCoverage = {
   edge?: string;
   axis?: "row" | "column";
   expectedPx?: number;
+  token?: string;
   discovery?: "automatic";
   matched: number;
   measured: number;
@@ -53,6 +61,8 @@ export type GridlinesCoverage = {
 declare global {
   interface Window {
     __gridlines: typeof gridlines;
+    __gridlinesLive: typeof liveGridlines;
+    __gridlinesStop?: () => void;
     __gridlinesAudit: typeof inspectGridlines;
   }
 }
@@ -86,7 +96,10 @@ function validateOptions(options: GridlinesOptions): void {
     throw new TypeError("Gridlines options must be an object.");
   }
 
-  rejectUnknownKeys(options, ["draw", "containers", "spacing", "alignment"], "Gridlines options");
+  rejectUnknownKeys(options, ["draw", "containers", "spacing", "alignment", "auto", "optical", "padding", "repeat"], "Gridlines options");
+  if (options.auto !== undefined && typeof options.auto !== "boolean" &&
+      (typeof options.auto !== "string" || !options.auto.trim())) throw new TypeError("auto needs a boolean or selector");
+  if (options.optical !== undefined && typeof options.optical !== "boolean") throw new TypeError("optical must be a boolean");
   if (options.draw !== undefined && typeof options.draw !== "boolean") {
     throw new TypeError("Gridlines draw option must be a boolean.");
   }
@@ -101,13 +114,17 @@ function measureGridlines(options: GridlinesOptions, geometry: Geometry) {
   const spacing = createSpacing(geometry, tolerance);
   const measureAlignment = createAlignment(tolerance);
 
-  const { targets: spacingTargets, plan: spacingPlan, conflicts, diagnostics: spacingDiagnostics } =
+  const { targets: spacingTargets, plan: spacingPlan, conflicts, tokens, unresolved, requested, diagnostics: spacingDiagnostics } =
     spacing.readTargets(options.spacing);
   const { targets: referenceTargets, diagnostics: referenceDiagnostics, coverage } =
     measureReferences(options.alignment, geometry, tolerance);
-  const explicitOnly = !options.containers && Array.isArray(options.alignment) && options.alignment.length > 0;
+  const layout = measureLayout(options, geometry, spacing, requested, tolerance);
+  coverage.push(...layout.coverage);
+  const explicitOnly = !options.containers && !options.auto && (spacingPlan.length > 0 ||
+    layout.coverage.length > 0 ||
+    (Array.isArray(options.alignment) && options.alignment.length > 0));
   const containerSelector = options.containers || defaultContainers();
-  const candidates = explicitOnly ? [] : geometry.query(containerSelector);
+  const candidates = explicitOnly ? [] : geometry.query(containerSelector).filter(layout.inScope);
   const belowDiscoverySize = new Set<Element>();
   const containers = candidates.filter((container) => {
     if (options.containers || container.matches("dialog[open]")) return true;
@@ -117,12 +134,14 @@ function measureGridlines(options: GridlinesOptions, geometry: Geometry) {
     belowDiscoverySize.add(container);
     return false;
   });
-  const inferredContainers = new Set([...containers, ...spacingTargets.keys()]);
+  const inferredContainers = new Set(containers);
+  const layoutContainers = new Set([...containers, ...spacingTargets.keys()]);
   const identity = (element: Element) => geometry.elementKey(element, geometry.elementName(element));
-  const ambiguousContainers = geometry.ambiguousKeys([...inferredContainers].map(identity));
+  const matchedContainers = new Set([...candidates, ...spacingPlan.flatMap(({ matches }) => matches)]);
+  const ambiguousContainers = geometry.ambiguousKeys([...matchedContainers].map(identity));
   const diagnostics: GridlinesDiagnostic[] = [
     ...spacingDiagnostics.map(({ selector, reason }) => ({ source: "SPACING" as const, selector, reason })),
-    ...referenceDiagnostics,
+    ...referenceDiagnostics, ...layout.diagnostics,
   ];
 
   const reports: GridlinesReport[] = [];
@@ -131,14 +150,14 @@ function measureGridlines(options: GridlinesOptions, geometry: Geometry) {
   const spacingMeasured = new Map<Element, Set<"row" | "column">>();
   const name = (element: Element) => element.id ? "#" + element.id : geometry.elementName(element);
 
-  for (const container of new Set([...inferredContainers, ...referenceTargets.keys()])) {
+  for (const container of new Set([...layoutContainers, ...referenceTargets.keys(), ...layout.targets.keys()])) {
     const bounds = geometry.visibleBounds(container);
     if (!bounds) continue;
 
     const containerName = geometry.elementName(container);
     const containerKey = identity(container);
     const context = { key: containerKey, name: container.id ? "#" + container.id : containerName };
-    const items = inferredContainers.has(container) ? geometry.readItems(container, bounds) : [];
+    const items = inferredContainers.has(container) ? geometry.readItems(container, bounds, options.optical ?? !!options.auto) : [];
     const flexLines = inferredContainers.has(container) ? geometry.flexRows(container, items) : [];
     const { direction, writingMode } = getComputedStyle(container);
     const horizontal = writingMode === "horizontal-tb";
@@ -165,20 +184,12 @@ function measureGridlines(options: GridlinesOptions, geometry: Geometry) {
       }
     }
     const explicit = referenceTargets.get(container) ?? [];
-    for (const { gap, keys, ambiguous, edge, nextStart, overlap } of gaps ?? []) {
-      const cross = (overlap[0] + overlap[1]) / 2;
-      const horizontal = gap.physicalAxis === "x";
-      measurements.push({
-        key: JSON.stringify([containerKey, "spacing", gap.axis, keys]),
-        location: [context.name, gap.from + " to " + gap.to, gap.axis + " gap"].join(" / "),
-        measuredPx: gap.px,
-        expectedPx: gap.expected,
-        physicalAxis: gap.physicalAxis,
-        miss: gap.miss,
-        point: horizontal ? { x: nextStart, y: cross } : { x: cross, y: nextStart },
-        referencePoint: horizontal ? { x: edge + gap.expected, y: cross } : { x: cross, y: edge + gap.expected },
-        ...(ambiguous && { ambiguous: true }),
-      });
+    const extra = layout.targets.get(container) ?? [];
+    for (const entry of gaps ?? []) {
+      const check = gapMeasurement(container, containerKey, entry);
+      const token = tokens.get(container)?.[entry.gap.axis];
+      if (token) check.token = token;
+      measurements.push(check);
     }
 
     reports.push({
@@ -189,14 +200,14 @@ function measureGridlines(options: GridlinesOptions, geometry: Geometry) {
       measurements: [
         ...measurements.map<Measurement>((check) =>
           ambiguousContainers.has(containerKey) ? { ...check, ambiguous: true } : check),
-        ...explicit,
+        ...explicit, ...extra,
       ],
       ...(expected && gaps && { spacing: { expected, gaps: gaps.map(({ gap }) => gap) } }),
     });
 
     if (options.draw !== false) {
       guideTargets.push({ container, bounds, direction: alignment.direction, lines: alignment.lines, gaps,
-        references: explicit });
+        references: explicit, deviations: [...measurements, ...explicit, ...extra].filter((check) => check.miss) });
     }
   }
 
@@ -235,10 +246,12 @@ function measureGridlines(options: GridlinesOptions, geometry: Geometry) {
       if (expected[axis] === undefined) continue;
       const skipped = matches.flatMap((element) => spacingMeasured.get(element)?.has(axis) ? [] : [{
         target: name(element),
-        reason: conflicts.get(element)?.has(axis) ? "conflicting-expectations" :
+        reason: unresolved.get(element)?.has(axis) ? "unresolved-token" :
+          conflicts.get(element)?.has(axis) ? "conflicting-expectations" :
           geometry.visibleBounds(element) ? "no-measurable-pairs" : geometry.skipReason(element),
       }]);
-      coverage.push({ source: "SPACING", selector, axis, expectedPx: expected[axis], matched: matches.length,
+      const input = expected[axis];
+      coverage.push({ source: "SPACING", selector, axis, ...(typeof input === "string" ? { token: input } : { expectedPx: input }), matched: matches.length,
         measured: matches.length - skipped.length, skipped });
     }
   }
@@ -270,7 +283,7 @@ export function probeSource(entry: "console" | "audit" = "console"): string {
   // Emit the complete browser scope for both console pasting and Playwright injection.
   const functions = [
     rejectUnknownKeys,
-    createGeometry,
+    createGeometry, createLengths, styleHints, majority, measureLayout, gapMeasurement,
     createAlignment,
     createSpacing,
     createGuideRenderer,
@@ -279,12 +292,12 @@ export function probeSource(entry: "console" | "audit" = "console"): string {
     validateOptions,
     measureGridlines,
     inspectGridlines,
-    ...(entry === "console" ? [formatDiagnostic, gridlines] : []),
+    ...(entry === "console" ? [formatDiagnostic, gridlines, liveGridlines] : []),
   ];
 
   const declarations = functions.map((fn) => fn.toString()).join("\n\n");
   if (entry === "audit") return `window.__gridlinesAudit = (() => {\n${declarations}\nreturn inspectGridlines;\n})();`;
-  return `(() => {\n${declarations}\nwindow.__gridlines = gridlines;\nwindow.__gridlinesAudit = inspectGridlines;\n})();`;
+  return `(() => {\n${declarations}\nwindow.__gridlinesStop?.();\nwindow.__gridlinesLive = liveGridlines;\nwindow.__gridlines = gridlines;\nwindow.__gridlinesAudit = inspectGridlines;\n})();`;
 }
 
 if (import.meta.main) process.stdout.write(probeSource());

@@ -105,8 +105,9 @@ export async function auditColors(
       const probe = await createColorProbe(page);
       await probe.evaluate((probe) => probe.freezeTransitions());
       const hasScope = await probe.evaluate((probe, scope) => probe.hasScope(scope), plan.scope);
-      const initialCount = checks.length;
-      const add: RecordCheck = (draft, context) => {
+      let hasScopedCheck = false;
+      const add: RecordCheck = (draft, context, inScope = true) => {
+        if (inScope && draft.status !== "unmeasured") hasScopedCheck = true;
         const check = { index: checks.length + 1, theme: theme.name, context, ...draft };
         checks.push(check);
         return check;
@@ -119,7 +120,7 @@ export async function auditColors(
       const targets = await discoverTargets(page, probe, plan, add);
       for (const { id: _id, ...target } of targets) stateTargets.push({ theme: theme.name, ...target });
       await auditStates({ page, probe, plan, theme, outDir, add }, targets);
-      if (!hasScope || checks.length === initialCount) {
+      if (!hasScope || !hasScopedCheck) {
         scopeGaps.push({ theme: theme.name, scope: plan.scope, reason: hasScope ? "no-checks" : "scope-not-found" });
       }
     } finally {

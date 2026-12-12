@@ -604,3 +604,100 @@ test("keeps currentColor icons painted under text", (t) => {
   assert.equal(caption?.background, "#000000");
   assert.equal(result.checks.find(({ kind }) => kind === "icon")?.status, "passed");
 });
+
+test("preserves currentColor backgrounds when hiding text on the page and on hover", (t) => {
+  const result = run(t, page('<button id="panel"><span>Caption</span></button>',
+    "#panel { background: currentColor; color: black } #panel:hover { color: white } #panel span { color: #111 }"),
+  { autoStates: false, states: [{ selector: "#panel", states: ["hover"] }] }, ["--strict"]);
+
+  assert.equal(result.status, 1);
+  const caption = find(result.checks, { context: "page", kind: "text" })[0];
+  assert.equal(caption?.background, "#000000");
+  assert.equal(caption?.ratio, 1.11);
+  assert.equal(caption?.status, "failed");
+  assert.equal(find(result.checks, { context: "hover", kind: "text" })[0]?.status, "passed");
+});
+
+test("only new or changed outlines and shadow layers can indicate focus", (t) => {
+  const selectors = ["#shadow", "#outline", "#shift", "#good"];
+  const result = run(t, page(selectors.map(id => `<button id="${id.slice(1)}">Save</button>`).join(" "), `
+    button { background: white; color: black; margin: 16px; outline: none; box-shadow: 0 0 0 2px black }
+    #shadow:focus-visible { outline: 2px solid white; outline-offset: 4px }
+    #outline { outline: 2px solid black; outline-offset: 4px; box-shadow: none }
+    #outline:focus-visible { box-shadow: 0 0 0 2px #eee }
+    #shift:focus-visible { box-shadow: 0 0 0 1px #eee, 0 0 0 2px black }
+    #good:focus-visible { outline: 2px solid navy; outline-offset: 4px }
+  `), { autoStates: false, states: selectors.map(selector => ({ selector, states: ["focus-visible"] })) }, ["--strict"]);
+
+  assert.equal(result.status, 1);
+  const indicators = find(result.checks, { kind: "focus-indicator" });
+  assert.deepEqual(indicators.map(check => check.status), ["failed", "failed", "failed", "passed"]);
+  assert.equal(indicators[0]?.ratio, 1);
+  assert.match(indicators[3]?.detail ?? "", /outline/);
+});
+
+test("outside and ignored focus checks cannot cover an empty scope, but in-scope focus can", (t) => {
+  const result = run(t, page(`
+    <main><button id="ignored">Skip</button><input id="inside" type="checkbox"></main>
+    <button id="outside">Outside</button>`, `
+    #inside { display: none } .populated #inside { display: inline-block }
+    :focus-visible { outline: 3px solid black }
+  `), {
+    scope: "main", ignore: ["#ignored"], autoStates: true,
+    states: ["#outside", "#ignored"].map(selector => ({ selector, states: ["focus-visible"] })),
+    themes: [{ name: "empty" }, { name: "populated", htmlClass: "populated" }],
+  }, ["--strict"]);
+
+  assert.equal(result.status, 1);
+  assert.deepEqual(result.coverage.scopeGaps, [{ theme: "empty", scope: "main", reason: "no-checks" }]);
+  assert.equal(result.summary.passed, 5);
+  assert.ok(result.checks.every(check => check.kind === "focus-indicator" && check.status === "passed"));
+});
+
+test("an SVG line is measured by its stroke even with an implicit black fill", (t) => {
+  const result = run(t, page(`
+    <button aria-label="Remove" style="background: white">
+      <svg width="32" height="32"><line x1="4" y1="16" x2="28" y2="16" stroke="#eee" stroke-width="4"/></svg>
+    </button>`), { autoStates: false }, ["--strict"]);
+
+  assert.equal(result.status, 1);
+  const icon = find(result.checks, { kind: "icon" })[0];
+  assert.equal(icon?.foreground, "#eeeeee");
+  assert.equal(icon?.ratio, 1.16);
+  assert.equal(icon?.status, "failed");
+});
+
+test("field borders, rings and focus indicators reflect nested opacity", (t) => {
+  const result = run(t, page(`
+    <div style="opacity: .5"><input id="edge"><input id="ring"></div>
+    <div style="opacity: .5; background: black"><input id="reverse"></div>`, `
+    input { background: white; margin: 16px; opacity: .4; border: 3px solid black }
+    #reverse { opacity: 1; background: black; border-color: white }
+    #ring { border: none; box-shadow: 0 0 0 3px black }
+    #edge:focus-visible { outline: 2px solid black; outline-offset: 2px }
+  `), { autoStates: false, states: [{ selector: "#edge", states: ["focus-visible"] }] }, ["--strict"]);
+
+  assert.equal(result.status, 1);
+  const reverse = find(result.checks, { selector: "#reverse", kind: "boundary" })[0];
+  assert.equal(reverse?.foreground, "#ffffff");
+  assert.equal(reverse?.status, "passed");
+  assert.equal(result.checks.length, 5);
+  for (const check of result.checks.filter(check => check !== reverse)) {
+    assert.equal(check.status, "failed");
+    assert.ok(check.ratio && check.ratio > 1.5 && check.ratio < 1.7, JSON.stringify(check));
+  }
+});
+
+test("placeholder size and weight set its threshold independently of the field", (t) => {
+  const result = run(t, page('<input id="small" placeholder="Search"><input id="large" placeholder="Search">', `
+    input { background: white; border: 2px solid black; font: 24px sans-serif }
+    input::placeholder { font: 12px sans-serif; opacity: 1; color: #888 }
+    #large { font-size: 12px }
+    #large::placeholder { font: bold 19px sans-serif }
+  `), { autoStates: false }, ["--strict"]);
+
+  assert.equal(result.status, 1);
+  const placeholders = find(result.checks, { kind: "placeholder" });
+  assert.deepEqual(placeholders.map(({ fontSize, fontWeight, required, status }) =>
+    [fontSize, fontWeight, required, status]), [[12, 400, 4.5, "failed"], [19, 700, 3, "passed"]]);
+});

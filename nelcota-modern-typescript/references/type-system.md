@@ -1,171 +1,87 @@
-# Modern Type System
+# Type modeling and inference
 
-## Contents
-1. `satisfies` and literal inference
-2. `as const` and unions
-3. Discriminated unions and exhaustiveness
-4. `const` type parameters
-5. `NoInfer`
-6. Inferred type predicates and `asserts`
-7. Branded types
-8. Template literal types
-9. Derive types from their source
-10. `unknown`, narrowing, and `Error.isError`
-11. Useful utility types
-12. Patterns to avoid
+## Check a value or expose a contract
 
----
-
-## 1. `satisfies`
-
-Checks that a value conforms to a type while preserving its inferred literal type. The [checked route registry](../examples/routes.mts) keeps `RouteName` as `"home" | "admin"` and the admin path as `"/admin"`. A direct annotation with `Record<string, Route>` widens the registry's keys to `string`.
-
-Reserve `as` for cases that cannot be expressed through the type system, and explain why. A double assertion such as `as unknown as X` signals a possible modeling problem.
-
-## 2. Named values without enums
-
-`enum` emits runtime code and is incompatible with type stripping and `erasableSyntaxOnly`. Numeric enums also have different semantics from literal unions.
+Use an annotation to publish a deliberately stable surface. Use [`satisfies`](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-9.html#the-satisfies-operator) (TS 4.9+) to check compatibility while retaining the expression's inferred shape. Contextual typing still matters. A mutable string property can widen to `string`. The [route registry](../examples/routes.mts) uses `as const` to retain exact values and `keyof typeof routes` to derive the keys.
 
 ```ts
-// Use the object as the source of truth.
-export const OrderStatus = {
-  Pending: "pending",
-  Paid: "paid",
-  Shipped: "shipped",
-} as const;
-export type OrderStatus = (typeof OrderStatus)[keyof typeof OrderStatus];
-// "pending" | "paid" | "shipped"
+const mutable = { mode: "fast" } satisfies { mode: string };
+mutable.mode = "slow";
 
-// Use just the union when you need neither iteration nor named members.
-type Theme = "light" | "dark" | "system";
-
-// Derive an iterable list.
-const ALL_STATUSES = Object.values(OrderStatus);
+type Role = "reader" | "editor";
+const permissions = {
+  reader: ["read"],
+  editor: ["read", "write"],
+} as const satisfies Record<Role, readonly string[]>;
+type Action = (typeof permissions)[Role][number];
 ```
 
-## 3. Discriminated unions and exhaustiveness
+Use `Record<Role, …>` for a required finite set. `Record<string, …>` allows arbitrary names and does not enforce a list of required keys. Extra properties can pass through variables even when a fresh literal would fail. `as const` and `Readonly<T>` do not freeze objects at runtime.
 
-Make impossible states unrepresentable. In the [checked state renderer](../examples/remote-data.mts), `data` exists in the success branch and `error` exists in the error branch. Adding a new status makes the call to `assertNever` fail type-checking until the renderer handles it.
+## Model alternatives and narrow safely
 
-Also enable the typescript-eslint `switch-exhaustiveness-check` rule.
+The [state renderer](../examples/remote-data.mts) checks the residual type with `never`. Adding a variant should break the switch until handled. The `error?: never` on success also rejects an existing variable carrying an error. With `exactOptionalPropertyTypes` on, it rules out explicit `error: undefined` too. If refreshing with stale data is legitimate, model it as a distinct case.
 
-## 4. `const` type parameters
+A discriminated union checks known shapes at compile time. Parse untrusted states first. Avoid serializing the entire value in an exhaustiveness failure, since it could include sensitive fields or circular references.
 
-Infers literals without requiring `as const` at the call site.
+- With `strictNullChecks`, narrow missing values before use. Check `value == null` for both nullish cases when the project permits loose equality. Truthiness also excludes `0`, `false` and `""`.
+- `noUncheckedIndexedAccess` exposes possible misses for open dictionaries and array indices. Handle the miss, iterate over elements or express a nonempty collection as a tuple when guaranteed.
+- `in` checks inherited properties too. For an own-key contract, check ownership and validate the value. Avoid a non-null assertion or double cast as a substitute for evidence.
+
+## Inference at call sites
+
+A `const` type parameter (TS 5.0+) preserves inline literals with a compatible readonly constraint. It cannot recover precision already lost in a variable. `NoInfer` (TS 5.4+) lets one argument supply the candidates and another consume them.
 
 ```ts
-function defineRoles<const T extends readonly string[]>(roles: T): T {
-  return roles;
+function initialState<const S extends readonly string[]>(
+  states: S, initial: NoInfer<S[number]>,
+): S[number] {
+  if (!states.includes(initial)) throw new RangeError("Unknown state");
+  return initial;
 }
-const roles = defineRoles(["admin", "editor"]); // readonly ["admin", "editor"]
+
+const state = initialState(["idle", "running"], "idle");
+// state has type "idle" | "running"
 ```
 
-## 5. `NoInfer`
+In a type test, pass `"stopped"` and check for a diagnostic on that argument. An already widened `string[]` still needs the runtime check. Use a generic when it preserves a relationship between inputs and outputs. Prefer a simple union for alternatives sharing the same return type. Keep overloads when callers depend on correlated signatures.
 
-Prevents the parameter from contributing to generic type inference.
+## Predicates and assertions
 
-```ts
-function createMachine<S extends string>(states: S[], initial: NoInfer<S>) {}
-
-createMachine(["idle", "running"], "idle");    // ✅
-createMachine(["idle", "running"], "stopped"); // Expected type error.
-```
-
-## 6. Inferred type predicates and `asserts`
-
-TS 5.5 and later infer predicates from functions such as `x => x !== undefined`. Use the inferred predicate where it expresses the intended narrowing.
+TS 5.5+ can infer a type predicate from a single explicit refinement. A predicate promises both outcomes. For example, a guard claiming `x is number` based on a positive-number check incorrectly excludes negative numbers from the false branch. Split the type check from the business condition.
 
 ```ts
-const ids = [1, undefined, 3].filter((x) => x !== undefined); // number[]
-```
+const ids = [0, undefined, 3].filter(x => x !== undefined);
 
-Validate and narrow in one step.
-
-```ts
-function assertDefined<T>(v: T, msg = "Missing value"): asserts v is NonNullable<T> {
-  if (v == null) throw new Error(msg);
+function assertDefined<T>(value: T): asserts value is NonNullable<T> {
+  if (value === undefined || value === null) throw new Error("Missing value");
 }
 ```
 
-## 7. Branded types
+Test both branches of handwritten guards. The compiler trusts an explicit predicate and an assertion signature. Capture a narrowed property in a local before a callback if mutation could invalidate the refinement.
 
-Prevent accidental interchange of IDs or units with the same primitive type.
+## Derive domain types
 
-```ts
-declare const brand: unique symbol;
-type Brand<T, B extends string> = T & { readonly [brand]: B };
+Use `typeof`, `keyof`, indexed access and `Awaited<ReturnType<typeof fn>>` for contracts owned by a value. A patch such as `Partial<Pick<User, "name" | "email">>` describes allowed updates statically. Validate actual update keys at the boundary. Template literal types such as `` `${"order" | "user"}:${"created" | "deleted"}` `` produce all combinations. Use a union of specific strings if only some pairs are valid.
 
-type UserId = Brand<string, "UserId">;
-type OrderId = Brand<string, "OrderId">;
-type Cents = Brand<number, "Cents">;
-
-// Apply the brand at the boundary, after validation.
-const UserId = (raw: string): UserId => {
-  if (!/^usr_[a-z0-9]{12}$/.test(raw)) throw new Error("Invalid UserId");
-  return raw as UserId; // Assert the brand after validating it.
-};
-
-function getOrder(id: OrderId) {}
-getOrder(UserId("usr_abc123def456")); // Expected type error.
-```
-
-Schema libraries can create brands directly through `z.string().brand<"UserId">()` or Valibot's `v.brand()`.
-
-## 8. Template literal types
+A brand can prevent mixing IDs with the same representation. Validate before applying it and keep the assertion inside the constructor.
 
 ```ts
-type EventName = `${"user" | "order"}:${"created" | "deleted"}`;
-type CssVar = `--${string}`;
-type Getter<K extends string> = `get${Capitalize<K>}`;
-```
+declare const userId: unique symbol;
+type UserId = string & { readonly [userId]: true };
 
-Useful for event names, i18n keys, and typed routes.
-
-## 9. Derive types from their source
-
-Keep one source of truth and derive the dependent types.
-
-```ts
-const schema = z.object({ id: z.uuid(), email: z.email(), role: z.enum(["admin", "user"]) });
-type User = z.infer<typeof schema>;
-
-type UserPatch = Partial<Omit<User, "id">>;
-type Role = User["role"];
-
-const handlers = { create, update, remove } as const;
-type Action = keyof typeof handlers;
-type Result<A extends Action> = Awaited<ReturnType<(typeof handlers)[A]>>;
-```
-
-## 10. `unknown`, narrowing, and errors
-
-```ts
-try {
-  await save();
-} catch (e) {                 // e: unknown with useUnknownInCatchVariables in strict mode
-  if (Error.isError(e)) {     // ES2026: recognizes errors across realms.
-    logger.error(e.message, { cause: e.cause });
+function parseUserId(value: unknown): UserId {
+  if (typeof value !== "string" || !/^usr_[a-z0-9]{12}$/.test(value)) {
+    throw new Error("Invalid user ID");
   }
-  throw new Error("Failed to save the order", { cause: e });
+  return value as UserId;
 }
 ```
 
-`Error.isError` needs `lib: esnext` on TS 7.0 or `es2026` on TS 7.1+. With `lib: es2025`, as in the profiles for TS 7.0, use `e instanceof Error`.
+A schema brand needs the same format check. A plain branded string schema accepts any string. Revalidate after deserialization.
 
-Narrow with `in`, `typeof`, `instanceof`, discriminants, `Array.isArray`, or predicates. TS 5.4 and later preserve narrowing in closures after the last assignment. TS 5.5 and later narrow `obj[key]` when `key` is constant.
+## Errors and public APIs
 
-## 11. Useful utility types
+Catch as `unknown`. Narrow with `instanceof Error` for same-realm errors. For cross-realm errors, use `Error.isError` only where the [compiler declarations and runtime](compatibility.md) support it. Preserve the original failure with `cause` when adding context. A rejected promise can carry any value.
 
-- Built in: `Partial`, `Required`, `Readonly`, `Pick`, `Omit`, `Record`, `Exclude`, `Extract`, `NonNullable`, `ReturnType`, `Parameters`, `Awaited`, and `NoInfer`.
-- For complex types, consider `type-fest` for `DeepPartial`, `Simplify`, `SetRequired`, and `Tagged`.
-- `Simplify<T>` (`{ [K in keyof T]: T[K] } & {}`) makes intersections easier to read in editor hover text.
-
-## 12. Patterns to avoid
-
-- Treat implicit `any` from `JSON.parse` and `res.json()` as `unknown` and validate it.
-- Use concrete signatures, `object`, `Record<string, unknown>`, or `unknown` for cases where `Function`, `Object`, or `{}` would be too broad.
-- Handle null and undefined explicitly before using the value.
-- Use a union or generic when it can express the same API as overloads.
-- Simplify complex conditional types if they make the public type hard to read.
-- Organize types in modules.
-- Keep `declare global` declarations in a central `env.d.ts` or `global.d.ts`.
+Review the emitted declaration of a public API. Check that consumers can name its types without internal paths or private dependencies. Replace broad `Function` with a concrete call signature. `object` excludes primitives, `{}` accepts any non-nullish value under strict null checking, and `Record<string, unknown>` describes string indexing. Choose the constraint the implementation actually uses.

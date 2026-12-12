@@ -2,6 +2,19 @@ import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 
+function parseArgs(args: string[]) {
+  const referenceOnly = args[0] === "--reference";
+  if (referenceOnly) args.shift();
+  const [output] = args;
+  if (args.length !== 1 || !output || output.startsWith("--")) {
+    console.error("usage: node react-toolbar.mts [--reference] <output.html>");
+    process.exit(2);
+  }
+  return { output, referenceOnly };
+}
+
+const cli = import.meta.main ? parseArgs(process.argv.slice(2)) : undefined;
+
 function reactRequire() {
   const directory = process.env.REACT_DIR;
   if (directory) return createRequire(join(resolve(directory), "package.json"));
@@ -83,7 +96,7 @@ function VariantComparison({ theme, width, state }: {
     h("h3", { id }, `${theme} · ${width} · ${state}`),
     h("div", { className: "comparison-actions" },
       h("div", { className: "comparison-reference" },
-        h("p", null, "Shared reference"),
+        h("p", null, "Shared Button"),
         h(Button, { label: "Export", intent: "secondary", size: "compact", state }),
       ),
       h("div", { className: "comparison-subject" },
@@ -94,7 +107,7 @@ function VariantComparison({ theme, width, state }: {
   );
 }
 
-const styles = `
+const sharedStyles = `
 @layer theme, components, screen;
 @layer theme {
   :root {
@@ -153,6 +166,9 @@ const styles = `
   .comparison-actions p { margin-block: 0 var(--space-2); }
   @media (max-width: 640px) { .examples { grid-template-columns: minmax(0, 1fr); } }
 }
+`;
+
+const screenStyles = `
 @layer screen {
   .screen-export { padding-inline: 12px; }
 
@@ -168,7 +184,8 @@ const styles = `
 }
 `;
 
-export function renderToolbarAudit(): string {
+export function renderToolbarAudit({ referenceOnly = false } = {}): string {
+  const title = referenceOnly ? "Export action · shared styles only" : "Export action audit";
   const states: ActionState[] = ["ready", "disabled", "loading"];
   const examples = states.flatMap((state) => [
     h(Example, { key: `before-${state}`, state, fixed: false }),
@@ -180,12 +197,13 @@ export function renderToolbarAudit(): string {
       h("head", null,
         h("meta", { charSet: "utf-8" }),
         h("meta", { name: "viewport", content: "width=device-width, initial-scale=1" }),
-        h("title", null, "Export action audit"),
-        h("style", null, styles),
+        h("title", null, title),
+        h("style", null, sharedStyles),
+        referenceOnly ? null : h("style", null, screenStyles),
       ),
       h("body", null, h("main", null,
-        h("h1", null, "Export action audit"),
-        h("div", { className: "examples" }, examples),
+        h("h1", null, title),
+        referenceOnly ? null : h("div", { className: "examples" }, examples),
         h("div", { className: "variant-comparisons", role: "region", "aria-labelledby": "rendered-variants" },
           h("h2", { id: "rendered-variants" }, "Rendered variant comparison"),
           h(VariantComparison, { theme: "dark", width: "narrow", state: "loading" }),
@@ -198,13 +216,6 @@ export function renderToolbarAudit(): string {
   );
 }
 
-if (import.meta.main) {
-  const output = process.argv[2];
-
-  if (!output) {
-    console.error("usage: node react-toolbar.mts <output.html>");
-    process.exit(2);
-  }
-
-  writeFileSync(output, renderToolbarAudit());
+if (cli) {
+  writeFileSync(cli.output, renderToolbarAudit({ referenceOnly: cli.referenceOnly }));
 }
