@@ -13,9 +13,7 @@ description: Guide TypeScript implementation, review, and modernization, includi
 
 ## Checked examples
 
-The repository's `npm run check` type-checks and tests the [order request handler](examples/order-request.mts), [route registry](examples/routes.mts), and [discriminated state renderer](examples/remote-data.mts). The order handler uses Zod 4. The other examples use TypeScript and Node.js alone.
-
-The order handler exports a function and has no entry point of its own. For a global installation, run its test from the source checkout with the locked dependencies. See [how to run the examples](references/compatibility.md#run-the-examples).
+Use these type-checked examples as models: the [order request handler](examples/order-request.mts) validates a request body with Zod 4 and injects its storage, the [route registry](examples/routes.mts) checks a map with `satisfies` while keeping literal keys, and the [discriminated state renderer](examples/remote-data.mts) ends its `switch` with an exhaustive `never` check. The order handler exports a function and has no entry point of its own. See [how to run the examples](references/compatibility.md#run-the-examples).
 
 ## Principles
 

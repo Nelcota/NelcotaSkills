@@ -2,7 +2,7 @@
 
 The runner uses Node.js 26 and the project's Playwright Chromium. If Playwright is installed in another directory, set `PW_DIR` to the directory that contains `node_modules/playwright`. Use `CHROMIUM_PATH` to point to an existing Chromium executable.
 
-From the NelcotaSkills root, run `npm ci` and `npx playwright install chromium` to prepare the checked example. In PowerShell, run both variants with the same plan.
+From the NelcotaSkills root, run `npm ci` and `npx playwright install chromium` to prepare the checked example. In PowerShell, run both variants with the same plan. For an installed skill, run the commands from the directory that contains `SKILL.md`, drop the `./nelcota-keyboard-audit/` prefix, and set `PW_DIR` to a Playwright installation.
 
 ```powershell
 $fixture = (Resolve-Path './nelcota-keyboard-audit/examples/modal.html').Path
