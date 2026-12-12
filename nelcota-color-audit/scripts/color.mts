@@ -38,7 +38,12 @@ export type Group = { opacity: number; background: Rgba };
  * already in it. The color is painted over the group's own background first, and the group's opacity
  * applies only to what that changes, so the captured background is not faded twice.
  */
-export function overGroup(color: Rgba, captured: Rgb, opacity: number, { opacity: faded, background }: Group): Rgb {
+export function overGroup(
+  color: Rgba,
+  captured: Rgb,
+  opacity: number,
+  { opacity: faded, background }: Group,
+): Rgb {
   const inside = over(color, [background[0], background[1], background[2]], opacity);
   const channel = (index: 0 | 1 | 2) =>
     Math.min(255, Math.max(0, captured[index] + faded * (inside[index] - background[index])));
@@ -62,7 +67,7 @@ export function requiredRatio(kind: "text" | "non-text", large: boolean, level: 
 
 export function dominant(bins: Bin[] | undefined): Rgb | null {
   if (!bins?.length) return null;
-  return bins.reduce((best, bin) => bin.count > best.count ? bin : best).color;
+  return bins.reduce((best, bin) => (bin.count > best.count ? bin : best)).color;
 }
 
 export type Measurement = {
@@ -77,15 +82,22 @@ export type Measurement = {
 };
 
 export function measure(
-  foreground: Rgba, bins: Bin[] | undefined, opacity = 1, group: Group | null = null,
+  foreground: Rgba,
+  bins: Bin[] | undefined,
+  opacity = 1,
+  group: Group | null = null,
 ): Measurement | null {
   const total = bins?.reduce((sum, { count }) => sum + count, 0) ?? 0;
   if (!bins || !total) return null;
 
-  const rows = bins.map(({ color, count }) => {
-    const painted = group ? overGroup(foreground, color, opacity, group) : over(foreground, color, opacity);
-    return { ratio: contrast(painted, color), count, color, painted };
-  }).sort((a, b) => a.ratio - b.ratio);
+  const rows = bins
+    .map(({ color, count }) => {
+      const painted = group
+        ? overGroup(foreground, color, opacity, group)
+        : over(foreground, color, opacity);
+      return { ratio: contrast(painted, color), count, color, painted };
+    })
+    .sort((a, b) => a.ratio - b.ratio);
 
   function percentile(share: number) {
     let seen = 0;

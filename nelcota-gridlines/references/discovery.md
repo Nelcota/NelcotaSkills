@@ -60,10 +60,11 @@ Paste the output of `node ./scripts/probe.mts` into the page console. Use the sa
 
 ```js
 const stop = window.__gridlinesLive({ auto: ".checkout" }, ({ reports }) => {
-  console.table(reports.flatMap(r => r.measurements.filter(m => m.miss)))
-})
+  console.table(reports.flatMap((r) => r.measurements.filter((m) => m.miss)));
+});
+
 // Stop listeners and remove the overlay when done.
-stop()
+stop();
 ```
 
 The probe batches DOM mutations, scrolling, window resize and font loading into animation frames. Starting another session replaces the previous one. Call `window.__gridlinesStop?.()` to stop from another console command. For a single measurement without guides use `window.__gridlinesAudit({ auto: true, draw: false })`. Recheck a CSS-only animation once it settles.

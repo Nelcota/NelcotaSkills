@@ -1,6 +1,9 @@
 import type { GridlinesAudit, GridlinesOptions } from "./probe.mts";
 
-export function liveGridlines(options: GridlinesOptions = {}, onUpdate?: (audit: GridlinesAudit) => void) {
+export function liveGridlines(
+  options: GridlinesOptions = {},
+  onUpdate?: (audit: GridlinesAudit) => void,
+) {
   window.__gridlinesStop?.();
   let frame = 0;
   let stopped = false;
@@ -20,7 +23,9 @@ export function liveGridlines(options: GridlinesOptions = {}, onUpdate?: (audit:
     cancelAnimationFrame(frame);
     window.removeEventListener("resize", schedule);
     document.fonts?.removeEventListener("loadingdone", schedule);
-    document.querySelectorAll(":root > [data-nelcota-gridlines][data-gridline-layer]").forEach((layer) => layer.remove());
+    document
+      .querySelectorAll(":root > [data-nelcota-gridlines][data-gridline-layer]")
+      .forEach((layer) => layer.remove());
     delete window.__gridlinesStop;
   }
   function update() {
@@ -33,7 +38,12 @@ export function liveGridlines(options: GridlinesOptions = {}, onUpdate?: (audit:
       for (const root of roots) {
         for (const el of root.querySelectorAll("*")) if (el.shadowRoot) roots.push(el.shadowRoot);
         root.addEventListener("scroll", schedule, true);
-        observer.observe(root, { attributes: true, childList: true, subtree: true, characterData: true });
+        observer.observe(root, {
+          attributes: true,
+          childList: true,
+          subtree: true,
+          characterData: true,
+        });
       }
       onUpdate?.(audit);
     } catch (error) {

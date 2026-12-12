@@ -28,9 +28,15 @@ export type MatchCounts = { selector: number; ready?: number };
 // Playwright serializes this function and runs it in the browser, so it must not close over module values.
 function sample(options: SampleOptions & { countOnly: true; menu: MenuScope }): MatchCounts;
 function sample(options: SampleOptions & { countOnly?: false }): BrowserDiscovery | null;
-function sample(
-  { maxControls, ready, expect, menu, menuSelectors, countOnly, waitId }: SampleOptions,
-): BrowserDiscovery | MatchCounts | null {
+function sample({
+  maxControls,
+  ready,
+  expect,
+  menu,
+  menuSelectors,
+  countOnly,
+  waitId,
+}: SampleOptions): BrowserDiscovery | MatchCounts | null {
   // Each selector is matched inside one document or open shadow root at a time.
   function* query(root: Document | ShadowRoot | Element, selector: string): Generator<Element> {
     const matches = new Set<Element>();
@@ -58,12 +64,18 @@ function sample(
   if (countOnly) {
     if (!menu) return { selector: 0 };
     const selector = [...query(document, menu.selector)].length;
-    return menu.ready === undefined ? { selector } : { selector, ready: [...query(document, menu.ready)].length };
+    return menu.ready === undefined
+      ? { selector }
+      : { selector, ready: [...query(document, menu.ready)].length };
   }
 
   function composedParent(element: Element): Element | null {
     const root = element.getRootNode();
-    return element.assignedSlot ?? element.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+    return (
+      element.assignedSlot ??
+      element.parentElement ??
+      (root instanceof ShadowRoot ? root.host : null)
+    );
   }
 
   function contains(root: Element, item: Element): boolean {
@@ -85,7 +97,11 @@ function sample(
 
   function isVisible(element: Element): boolean {
     const { width, height } = element.getBoundingClientRect();
-    return Boolean(width && height && element.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+    return Boolean(
+      width &&
+      height &&
+      element.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+    );
   }
 
   function oneVisible(selector: string): Element | undefined {
@@ -102,15 +118,36 @@ function sample(
   if (readySelector !== undefined && !oneVisible(readySelector)) return null;
   const editable = "[contenteditable]:not([contenteditable=false])";
   const interactive = [
-    "a[href]", "button", "summary", "input:not([type=hidden])", "textarea", "select",
-    editable, "[draggable=true]", '[role="button"]', '[role="link"]',
-    '[role="slider"]', '[role="switch"]', '[role="checkbox"]', '[role="radio"]', '[role="tab"]',
-    '[role="textbox"]', '[role="searchbox"]', '[role="spinbutton"]', '[role="treeitem"]', '[role="gridcell"]',
-    '[role="menuitem"]', '[role="menuitemcheckbox"]', '[role="menuitemradio"]',
-    '[role="combobox"]', '[role="option"]', '[aria-haspopup]:not([aria-haspopup="false"])',
+    "a[href]",
+    "button",
+    "summary",
+    "input:not([type=hidden])",
+    "textarea",
+    "select",
+    editable,
+    "[draggable=true]",
+    '[role="button"]',
+    '[role="link"]',
+    '[role="slider"]',
+    '[role="switch"]',
+    '[role="checkbox"]',
+    '[role="radio"]',
+    '[role="tab"]',
+    '[role="textbox"]',
+    '[role="searchbox"]',
+    '[role="spinbutton"]',
+    '[role="treeitem"]',
+    '[role="gridcell"]',
+    '[role="menuitem"]',
+    '[role="menuitemcheckbox"]',
+    '[role="menuitemradio"]',
+    '[role="combobox"]',
+    '[role="option"]',
+    '[aria-haspopup]:not([aria-haspopup="false"])',
   ].join(", ");
   const itemContainer = '[role="menu"], [role="listbox"]';
-  const declared = (element: Element) => menuSelectors.some((selector) => element.matches(selector));
+  const declared = (element: Element) =>
+    menuSelectors.some((selector) => element.matches(selector));
   const checks: Check[] = [];
   const targets: { element: Element; identity: string }[] = [];
   const issues: string[] = [];
@@ -130,21 +167,31 @@ function sample(
       // measuring only the wrapper's own controls.
       if (waitId !== undefined) {
         const key = Symbol.for("nelcota-cursor-audit.hidden-inner");
-        const store = globalThis as typeof globalThis & { [key: symbol]: { id: string; since: number } | undefined };
+        const store = globalThis as typeof globalThis & {
+          [key: symbol]: { id: string; since: number } | undefined;
+        };
         let hidden = store[key];
         if (hidden?.id !== waitId) hidden = store[key] = { id: waitId, since: performance.now() };
         if (performance.now() - hidden.since < 500) return null;
       }
-      issues.push(`${inner.length} menu or listbox containers inside ${menu.selector} were not visible`);
+      issues.push(
+        `${inner.length} menu or listbox containers inside ${menu.selector} were not visible`,
+      );
     }
     return visible;
   }
 
   function fingerprint(element: Element): string {
     return JSON.stringify([
-      element.localName, element.id, element.getAttribute("role"), element.getAttribute("aria-label"),
-      element.getAttribute("aria-labelledby"), element.getAttribute("href"), element.getAttribute("value"),
-      element.getAttribute("aria-posinset"), element.getAttribute("data-key"),
+      element.localName,
+      element.id,
+      element.getAttribute("role"),
+      element.getAttribute("aria-label"),
+      element.getAttribute("aria-labelledby"),
+      element.getAttribute("href"),
+      element.getAttribute("value"),
+      element.getAttribute("aria-posinset"),
+      element.getAttribute("data-key"),
       element.textContent?.trim().replace(/\s+/g, " "),
     ]);
   }
@@ -155,7 +202,8 @@ function sample(
     const root = element.getRootNode();
     const parent = element.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
     if (!parent) return ":root";
-    const siblings = element.parentElement?.children ?? (root instanceof ShadowRoot ? root.children : []);
+    const siblings =
+      element.parentElement?.children ?? (root instanceof ShadowRoot ? root.children : []);
     const position = [...siblings].indexOf(element) + 1;
     const segment = `${CSS.escape(element.localName)}:nth-child(${position})`;
     return `${selectorFor(parent)} > ${segment}`;
@@ -177,7 +225,10 @@ function sample(
     const selector = selectorFor(element);
     // A DOM path depends on the current structure, so the saved plan marks it for replacement.
     checks.push({
-      selector, label, at, ...(expected && { expect: expected }),
+      selector,
+      label,
+      at,
+      ...(expected && { expect: expected }),
       ...(selector.includes(" > ") && { unstableSelector: true }),
     });
     targets.push({ element, identity: fingerprint(element) });
@@ -193,10 +244,18 @@ function sample(
     }
     if (control.matches("[draggable=true]")) return "drag";
     if (control.matches('a[href], [role="link"]')) return "link";
-    if (control.matches('button, [role="button"], input:is([type=button], [type=submit], [type=reset])')) {
+    if (
+      control.matches(
+        'button, [role="button"], input:is([type=button], [type=submit], [type=reset])',
+      )
+    ) {
       return "button";
     }
-    if (control.matches(`textarea, ${editable}, [role="textbox"], [role="searchbox"], input:is(:not([type]), [type=text], [type=search], [type=email], [type=number], [type=tel], [type=url], [type=password])`)) {
+    if (
+      control.matches(
+        `textarea, ${editable}, [role="textbox"], [role="searchbox"], input:is(:not([type]), [type=text], [type=search], [type=email], [type=number], [type=tel], [type=url], [type=password])`,
+      )
+    ) {
       return "text";
     }
     return "other";
@@ -206,7 +265,8 @@ function sample(
   function composedText(node: Node): string {
     if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
     if (!(node instanceof Element)) return "";
-    if (node.localName === "template" || node.localName === "style" || node.localName === "script") return "";
+    if (node.localName === "template" || node.localName === "style" || node.localName === "script")
+      return "";
     let children: Node[] = [...(node.shadowRoot ?? node).childNodes];
     if (node instanceof HTMLSlotElement) {
       const assigned = node.assignedNodes({ flatten: true });
@@ -227,11 +287,17 @@ function sample(
 
   function sampleCard(control: Element, name: string) {
     let card: Element | null = composedParent(control);
-    while (card && !card.matches('article, li, [role=listitem], [data-slot=card]')) card = composedParent(card);
+    while (card && !card.matches("article, li, [role=listitem], [data-slot=card]"))
+      card = composedParent(card);
     if (!card || card.matches(interactive) || sampledCards.has(card)) return;
 
     const box = card.getBoundingClientRect();
-    for (const [dx, dy] of [[0.5, 0.5], [0.15, 0.5], [0.85, 0.5], [0.5, 0.85]] as const) {
+    for (const [dx, dy] of [
+      [0.5, 0.5],
+      [0.15, 0.5],
+      [0.85, 0.5],
+      [0.5, 0.85],
+    ] as const) {
       const x = box.left + box.width * dx;
       const y = box.top + box.height * dy;
       const hit = hitAt(x, y);
@@ -254,7 +320,9 @@ function sample(
 
   function visibleBox(control: Element) {
     const box = control.getBoundingClientRect();
-    return box.width && box.height && getComputedStyle(control).visibility === "visible" ? box : null;
+    return box.width && box.height && getComputedStyle(control).visibility === "visible"
+      ? box
+      : null;
   }
 
   function samplePositions(control: Element, box: DOMRect) {
@@ -271,12 +339,17 @@ function sample(
   }
 
   function sampleControl(
-    control: Element, box: DOMRect, positions: ReturnType<typeof samplePositions>, kind: ReturnType<typeof kindFor>,
+    control: Element,
+    box: DOMRect,
+    positions: ReturnType<typeof samplePositions>,
+    kind: ReturnType<typeof kindFor>,
   ) {
     controls++;
-    const name = control.getAttribute("aria-label")?.trim() ||
+    const name =
+      control.getAttribute("aria-label")?.trim() ||
       composedText(control).trim().replace(/\s+/g, " ").slice(0, 60) ||
-      control.getAttribute("name") || `${kind} ${controls}`;
+      control.getAttribute("name") ||
+      `${kind} ${controls}`;
 
     for (const [position, x, y] of positions) {
       checkAt(control, box, x, y, `${name} · ${position}`, expect[kind]);
@@ -291,11 +364,15 @@ function sample(
       const positions = samplePositions(control, box);
       const kind = kindFor(control);
       // A disabled control without pointer events shows the cursor of the element behind it.
-      const passesThrough = kind === "disabled" && getComputedStyle(control).pointerEvents === "none";
-      if (!positions.some(([, x, y]) => {
-        const hit = hitAt(x, y);
-        return hit && (contains(control, hit) || (passesThrough && contains(hit, control)));
-      })) continue;
+      const passesThrough =
+        kind === "disabled" && getComputedStyle(control).pointerEvents === "none";
+      if (
+        !positions.some(([, x, y]) => {
+          const hit = hitAt(x, y);
+          return hit && (contains(control, hit) || (passesThrough && contains(hit, control)));
+        })
+      )
+        continue;
       if (controls >= maxControls) {
         truncated = true;
         break;
@@ -306,24 +383,34 @@ function sample(
   }
 
   function menuCoverage(container: Element, ownControls: Element[]) {
-    const options = ownControls.map((element) => ({ element, size: Number(element.getAttribute("aria-setsize")) }));
+    const options = ownControls.map((element) => ({
+      element,
+      size: Number(element.getAttribute("aria-setsize")),
+    }));
     // aria-setsize and aria-posinset describe the set in one container, such as a listbox or a group.
     // Each container's largest declared set is counted separately and the totals are added up.
     // Some sectioned lists, such as virtualized sections, put a list-wide size on the options of every group.
     // Groups in one menu or listbox that declare the same size therefore count as one set.
     const setContainer = (item: Element) => {
       let element = composedParent(item);
-      while (element && element !== container && !element.matches('[role="menu"], [role="listbox"], [role="group"]')) {
+      while (
+        element &&
+        element !== container &&
+        !element.matches('[role="menu"], [role="listbox"], [role="group"]')
+      ) {
         element = composedParent(element);
       }
       return element ?? container;
     };
     const sets = new Map<Element, Map<number, Element[]>>();
     for (const [owner, group] of Map.groupBy(options, ({ element }) => setContainer(element))) {
-      const positives = group.map(({ size }) => size).filter((size) => Number.isSafeInteger(size) && size > 0);
+      const positives = group
+        .map(({ size }) => size)
+        .filter((size) => Number.isSafeInteger(size) && size > 0);
       if (!positives.length) continue;
       const declaredSize = Math.max(...positives);
-      const list = owner !== container && owner.matches('[role="group"]') ? setContainer(owner) : owner;
+      const list =
+        owner !== container && owner.matches('[role="group"]') ? setContainer(owner) : owner;
       const bySize = sets.get(list) ?? new Map<number, Element[]>();
       sets.set(list, bySize);
       const elements = bySize.get(declaredSize) ?? [];
@@ -334,13 +421,24 @@ function sample(
     }
     let declaredItems: number | undefined;
     let renderedSetItems = 0;
-    for (const [declaredSize, declaredElements] of [...sets.values()].flatMap((bySize) => [...bySize])) {
-      const positionAttributes = declaredElements.map((element) => element.getAttribute("aria-posinset"));
-      const positions = new Set(positionAttributes.map(Number)
-        .filter((position) => Number.isSafeInteger(position) && position > 0 && position <= declaredSize));
+    for (const [declaredSize, declaredElements] of [...sets.values()].flatMap((bySize) => [
+      ...bySize,
+    ])) {
+      const positionAttributes = declaredElements.map((element) =>
+        element.getAttribute("aria-posinset"),
+      );
+      const positions = new Set(
+        positionAttributes
+          .map(Number)
+          .filter(
+            (position) =>
+              Number.isSafeInteger(position) && position > 0 && position <= declaredSize,
+          ),
+      );
       declaredItems = (declaredItems ?? 0) + declaredSize;
       renderedSetItems += positionAttributes.some((position) => position !== null)
-        ? positions.size : Math.min(declaredElements.length, declaredSize);
+        ? positions.size
+        : Math.min(declaredElements.length, declaredSize);
     }
     return {
       ...(declaredItems !== undefined && { declaredItems, renderedSetItems }),
@@ -368,10 +466,15 @@ function sample(
     return menuCoverage(container, ownControls);
   }
 
-  const coverage = menu && container instanceof Element ? sampleMenu(container, menu) : sampleViewport();
+  const coverage =
+    menu && container instanceof Element ? sampleMenu(container, menu) : sampleViewport();
   if (!coverage) return null;
   return {
-    checks, controls, truncated, issues, ...coverage,
+    checks,
+    controls,
+    truncated,
+    issues,
+    ...coverage,
     matches(index, element) {
       const target = targets[index];
       return target?.element === element && target.identity === fingerprint(element);
@@ -394,21 +497,41 @@ export async function discoverChecks(
   menu?: MenuScope,
   menuSelectors: string[] = [],
 ) {
-  const collect: (options: SampleOptions & { countOnly?: false }) => BrowserDiscovery | null = sample;
+  const collect: (options: SampleOptions & { countOnly?: false }) => BrowserDiscovery | null =
+    sample;
   const sampleOptions = { ...options, menu, menuSelectors, waitId: crypto.randomUUID() };
   // Wait for readiness and collect the candidates in the same browser evaluation.
-  const snapshot = menu || options.ready !== undefined
-    ? await page.waitForFunction(collect, sampleOptions).catch((error: unknown) => {
-      if (menu) throw error;
-      const message = error instanceof Error ? error.message : String(error);
-      throw new Error(`discovery.ready ${options.ready} did not match exactly one visible element: ${message}`);
-    })
-    : await page.evaluateHandle(collect, sampleOptions);
+  const snapshot =
+    menu || options.ready !== undefined
+      ? await page.waitForFunction(collect, sampleOptions).catch((error: unknown) => {
+          if (menu) throw error;
+          const message = error instanceof Error ? error.message : String(error);
+          throw new Error(
+            `discovery.ready ${options.ready} did not match exactly one visible element: ${message}`,
+          );
+        })
+      : await page.evaluateHandle(collect, sampleOptions);
   try {
     const data = await snapshot.evaluate((sampled) => {
       if (!sampled) return null;
-      const { checks, controls, truncated, declaredItems, renderedSetItems, unknownItemCount, issues } = sampled;
-      return { checks, controls, truncated, declaredItems, renderedSetItems, unknownItemCount, issues };
+      const {
+        checks,
+        controls,
+        truncated,
+        declaredItems,
+        renderedSetItems,
+        unknownItemCount,
+        issues,
+      } = sampled;
+      return {
+        checks,
+        controls,
+        truncated,
+        declaredItems,
+        renderedSetItems,
+        unknownItemCount,
+        issues,
+      };
     });
     if (!data) throw new Error("The page was unavailable during discovery");
     return { ...data, checks: await uniqueSelectors(page, snapshot, data.checks), snapshot };
@@ -420,8 +543,15 @@ export async function discoverChecks(
 
 // Counts menu and readiness matches with the same query that discovery uses.
 export async function countMenuMatches(page: Page, menu: MenuScope): Promise<MatchCounts> {
-  const count: (options: SampleOptions & { countOnly: true; menu: MenuScope }) => MatchCounts = sample;
-  return page.evaluate(count, { maxControls: 1, expect: {}, menu, menuSelectors: [], countOnly: true as const });
+  const count: (options: SampleOptions & { countOnly: true; menu: MenuScope }) => MatchCounts =
+    sample;
+  return page.evaluate(count, {
+    maxControls: 1,
+    expect: {},
+    menu,
+    menuSelectors: [],
+    countOnly: true as const,
+  });
 }
 
 // A DOM path can also match an element on the other side of a shadow boundary.
@@ -433,14 +563,20 @@ async function uniqueSelectors(
 ): Promise<Check[]> {
   const unique: Check[] = [];
   for (const [index, check] of checks.entries()) {
-    const position = await page.locator(check.selector).evaluateAll(
-      (elements, target) => elements.length > 1
-        ? elements.findIndex((element) => target.snapshot?.matches(target.index, element)) : -1,
-      { snapshot, index },
+    const position = await page
+      .locator(check.selector)
+      .evaluateAll(
+        (elements, target) =>
+          elements.length > 1
+            ? elements.findIndex((element) => target.snapshot?.matches(target.index, element))
+            : -1,
+        { snapshot, index },
+      );
+    unique.push(
+      position < 0
+        ? check
+        : { ...check, selector: `${check.selector} >> nth=${position}`, unstableSelector: true },
     );
-    unique.push(position < 0
-      ? check
-      : { ...check, selector: `${check.selector} >> nth=${position}`, unstableSelector: true });
   }
   return unique;
 }

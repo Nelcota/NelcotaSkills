@@ -26,7 +26,10 @@ import * as z from "zod";
 
 const Env = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  PORT: z.string().trim().regex(/^[0-9]+$/)
+  PORT: z
+    .string()
+    .trim()
+    .regex(/^[0-9]+$/)
     .transform(Number)
     .pipe(z.int().min(1).max(65535))
     .prefault("3000"),
@@ -53,9 +56,13 @@ export async function place(
   deps: { now: () => Date; save: (order: Placed) => Promise<void> },
 ): Promise<Result<Placed, "empty_order">> {
   if (order.items.length === 0) return { ok: false, error: "empty_order" };
+
   const placed: Placed = {
-    ...order, status: "placed", placedAt: deps.now().toISOString(),
+    ...order,
+    status: "placed",
+    placedAt: deps.now().toISOString(),
   };
+
   await deps.save(placed);
   return { ok: true, value: placed };
 }
@@ -73,10 +80,12 @@ export async function fetchJson(url: URL, signal?: AbortSignal): Promise<unknown
   const response = await fetch(url, {
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
+
   if (!response.ok) {
     await response.body?.cancel().catch(() => undefined);
     throw new Error(`HTTP ${response.status}`);
   }
+
   const body: unknown = await response.json();
   return body;
 }
@@ -91,10 +100,9 @@ Check the protocol's end marker explicitly. This generator treats only `undefine
 ```ts
 type Page<T> = { items: readonly T[]; next?: string };
 
-export async function* paginate<T>(
-  fetchPage: (cursor: string | undefined) => Promise<Page<T>>,
-) {
+export async function* paginate<T>(fetchPage: (cursor: string | undefined) => Promise<Page<T>>) {
   let cursor: string | undefined;
+
   do {
     const page = await fetchPage(cursor);
     yield* page.items;
@@ -118,6 +126,7 @@ export async function withJobDir<T>(run: (path: string) => Promise<T>): Promise<
   await using stack = new AsyncDisposableStack();
   const path = await mkdtemp(join(tmpdir(), "job-"));
   stack.defer(() => rm(path, { recursive: true, force: true }));
+
   return await run(path);
 }
 ```

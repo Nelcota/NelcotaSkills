@@ -21,8 +21,14 @@ export type Inspection = Partial<PointerHit> & {
   expected: string | null;
   status: "unmeasured" | "observed" | "match" | "mismatch";
   reasonCode?:
-    | "no-hit" | "covered" | "iframe-content" | "target-changed" | "invisible-target"
-    | "selector-count" | "target-missing" | "native-drag";
+    | "no-hit"
+    | "covered"
+    | "iframe-content"
+    | "target-changed"
+    | "invisible-target"
+    | "selector-count"
+    | "target-missing"
+    | "native-drag";
   reason?: string;
 };
 

@@ -28,7 +28,11 @@ export function createGeometry() {
 
   function composedParent(element: Element): Element | null {
     const root = element.getRootNode();
-    return element.assignedSlot ?? element.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+    return (
+      element.assignedSlot ??
+      element.parentElement ??
+      (root instanceof ShadowRoot ? root.host : null)
+    );
   }
 
   function composedChildren(element: Element): Node[] {
@@ -42,7 +46,8 @@ export function createGeometry() {
   function* renderedNodes(container: Element): Generator<Node> {
     if (getComputedStyle(container).contentVisibility === "hidden") return;
     for (const node of composedChildren(container)) {
-      if (node instanceof Element && (isIgnored(node) || getComputedStyle(node).display === "none")) continue;
+      if (node instanceof Element && (isIgnored(node) || getComputedStyle(node).display === "none"))
+        continue;
       yield node;
       if (node instanceof Element) yield* renderedNodes(node);
     }
@@ -60,8 +65,12 @@ export function createGeometry() {
   // rgba(255, 255, 255, 0), oklch(0.9 0.1 200 / 0) or color(srgb 1 1 1 / 0).
   function isTransparent(color: string): boolean {
     const value = color.trim();
-    return !value || value === "transparent" ||
-      /^rgba\([^)]*,\s*0(?:\.0*)?\)$/.test(value) || /\/\s*0(?:\.0*)?%?\s*\)$/.test(value);
+    return (
+      !value ||
+      value === "transparent" ||
+      /^rgba\([^)]*,\s*0(?:\.0*)?\)$/.test(value) ||
+      /\/\s*0(?:\.0*)?%?\s*\)$/.test(value)
+    );
   }
 
   // A shadow layer paints only with a visible color and a non-zero offset, blur or spread.
@@ -70,7 +79,10 @@ export function createGeometry() {
     return shadow.split(/,(?![^(]*\))/).some((layer) => {
       const color = /^\s*([a-z-]+\([^)]*\)|[a-z]+)/i.exec(layer)?.[1];
       const lengths = layer.match(/-?[\d.]+px/g) ?? [];
-      return (color === undefined || !isTransparent(color)) && lengths.some((length) => parseFloat(length) !== 0);
+      return (
+        (color === undefined || !isTransparent(color)) &&
+        lengths.some((length) => parseFloat(length) !== 0)
+      );
     });
   }
 
@@ -79,7 +91,11 @@ export function createGeometry() {
     for (let ancestor: Element | null = element; ancestor; ancestor = composedParent(ancestor)) {
       const style = getComputedStyle(ancestor);
       // content-visibility hides descendants while the element's own box still paints.
-      if (Number(style.opacity) === 0 || (ancestor !== element && style.contentVisibility === "hidden")) return false;
+      if (
+        Number(style.opacity) === 0 ||
+        (ancestor !== element && style.contentVisibility === "hidden")
+      )
+        return false;
     }
     return true;
   }
@@ -96,9 +112,14 @@ export function createGeometry() {
   // `clip: rect(top, right, bottom, left)` applies to absolute and fixed boxes, from their border box.
   function clipRect(style: CSSStyleDeclaration, box: DOMRect): Clip | undefined {
     if (style.position !== "absolute" && style.position !== "fixed") return;
-    const sides = /^rect\((.*)\)$/.exec(style.clip.trim())?.[1]?.trim().split(/\s*,\s*|\s+/);
+    const sides = /^rect\((.*)\)$/
+      .exec(style.clip.trim())?.[1]
+      ?.trim()
+      .split(/\s*,\s*|\s+/);
     if (sides?.length !== 4) return;
-    const [top, right, bottom, left] = sides.map((side) => side === "auto" ? undefined : parseFloat(side));
+    const [top, right, bottom, left] = sides.map((side) =>
+      side === "auto" ? undefined : parseFloat(side),
+    );
     return {
       left: box.left + (left ?? 0),
       top: box.top + (top ?? 0),
@@ -149,12 +170,23 @@ export function createGeometry() {
   function insetRect(style: CSSStyleDeclaration, box: DOMRect): Clip | undefined {
     const inset = /^inset\((.*)\)$/.exec(style.clipPath.trim())?.[1];
     if (!inset) return;
-    const [top = "0", right = top, bottom = top, left = right] = splitValues(inset.split(/\s+round\s+/)[0]!);
-    const sides = [resolveLength(top, box.height), resolveLength(right, box.width),
-      resolveLength(bottom, box.height), resolveLength(left, box.width)];
+    const [top = "0", right = top, bottom = top, left = right] = splitValues(
+      inset.split(/\s+round\s+/)[0]!,
+    );
+    const sides = [
+      resolveLength(top, box.height),
+      resolveLength(right, box.width),
+      resolveLength(bottom, box.height),
+      resolveLength(left, box.width),
+    ];
     if (sides.some((side) => side === undefined)) return;
     const [topPx = 0, rightPx = 0, bottomPx = 0, leftPx = 0] = sides;
-    return { left: box.left + leftPx, top: box.top + topPx, right: box.right - rightPx, bottom: box.bottom - bottomPx };
+    return {
+      left: box.left + leftPx,
+      top: box.top + topPx,
+      right: box.right - rightPx,
+      bottom: box.bottom - bottomPx,
+    };
   }
 
   // The root's overflow, and the body's when the root's is visible, goes to the viewport and clips nothing here.
@@ -172,9 +204,14 @@ export function createGeometry() {
     const clips = style.overflowX === "clip" || style.overflowY === "clip";
     const px = (value: string) => parseFloat(value) || 0;
     const distance = clips ? px(/-?[\d.]+px/.exec(margin)?.[0] ?? "0") : 0;
-    const reference = clips ? /content-box|padding-box|border-box/.exec(margin)?.[0] ?? "padding-box" : "padding-box";
-    const inset = (side: "Left" | "Right" | "Top" | "Bottom") => reference === "border-box" ? 0 :
-      px(style[`border${side}Width`]) + (reference === "content-box" ? px(style[`padding${side}`]) : 0);
+    const reference = clips
+      ? (/content-box|padding-box|border-box/.exec(margin)?.[0] ?? "padding-box")
+      : "padding-box";
+    const inset = (side: "Left" | "Right" | "Top" | "Bottom") =>
+      reference === "border-box"
+        ? 0
+        : px(style[`border${side}Width`]) +
+          (reference === "content-box" ? px(style[`padding${side}`]) : 0);
     return {
       left: box.left + inset("Left") - distance,
       top: box.top + inset("Top") - distance,
@@ -195,45 +232,84 @@ export function createGeometry() {
   }
 
   function containsFixed(style: CSSStyleDeclaration): boolean {
-    return style.transform !== "none" || style.translate !== "none" || style.rotate !== "none" ||
-      style.scale !== "none" || style.perspective !== "none" || style.filter !== "none" ||
+    return (
+      style.transform !== "none" ||
+      style.translate !== "none" ||
+      style.rotate !== "none" ||
+      style.scale !== "none" ||
+      style.perspective !== "none" ||
+      style.filter !== "none" ||
       (style.backdropFilter ?? "none") !== "none" ||
       /transform|perspective|filter|translate|rotate|scale/.test(style.willChange) ||
-      /paint|layout|strict|content/.test(style.contain) || (style.containerType || "normal") !== "normal";
+      /paint|layout|strict|content/.test(style.contain) ||
+      (style.containerType || "normal") !== "normal"
+    );
   }
 
   // Whether `rect` survives the overflow, `clip` and `clip-path: inset()` of `element` and its ancestors:
   // "clipped" when an ancestor's overflow that itself renders cuts it away, as in a scroller, and "hidden"
   // otherwise. `contents` applies the element's own overflow, as for its text. An absolute or fixed box
   // escapes the overflow of ancestors outside its containing block, and a top-layer box escapes them all.
-  function renderedArea(element: Element, rect: DOMRect, contents: boolean): "rendered" | "clipped" | "hidden" {
+  function renderedArea(
+    element: Element,
+    rect: DOMRect,
+    contents: boolean,
+  ): "rendered" | "clipped" | "hidden" {
     const area: Clip = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
     const intersect = (clip: Clip | undefined, x = true, y = true) => {
       if (!clip) return;
-      if (x) [area.left, area.right] = [Math.max(area.left, clip.left), Math.min(area.right, clip.right)];
-      if (y) [area.top, area.bottom] = [Math.max(area.top, clip.top), Math.min(area.bottom, clip.bottom)];
+      if (x)
+        [area.left, area.right] = [
+          Math.max(area.left, clip.left),
+          Math.min(area.right, clip.right),
+        ];
+      if (y)
+        [area.top, area.bottom] = [
+          Math.max(area.top, clip.top),
+          Math.min(area.bottom, clip.bottom),
+        ];
     };
     // A hairline that is 1 px wide on its own, such as a divider, still renders.
     const removed = () => {
       const width = area.right - area.left;
       const height = area.bottom - area.top;
-      return width <= 0 || height <= 0 || (width <= 1 && width < rect.width) || (height <= 1 && height < rect.height);
+      return (
+        width <= 0 ||
+        height <= 0 ||
+        (width <= 1 && width < rect.width) ||
+        (height <= 1 && height < rect.height)
+      );
     };
     let escaping: "none" | "absolute" | "fixed" = "none";
 
     for (let ancestor: Element | null = element; ancestor; ancestor = composedParent(ancestor)) {
       const style = getComputedStyle(ancestor);
       const box = ancestor.getBoundingClientRect();
-      if (ancestor !== element && (containsFixed(style) || (escaping === "absolute" && style.position !== "static"))) {
+      if (
+        ancestor !== element &&
+        (containsFixed(style) || (escaping === "absolute" && style.position !== "static"))
+      ) {
         escaping = "none";
       }
 
-      if ((ancestor !== element || contents) && escaping === "none" && clipsOverflow(ancestor) &&
-          style.display !== "inline" && style.display !== "contents") {
-        intersect(overflowClip(style, box), style.overflowX !== "visible", style.overflowY !== "visible");
+      if (
+        (ancestor !== element || contents) &&
+        escaping === "none" &&
+        clipsOverflow(ancestor) &&
+        style.display !== "inline" &&
+        style.display !== "contents"
+      ) {
+        intersect(
+          overflowClip(style, box),
+          style.overflowX !== "visible",
+          style.overflowY !== "visible",
+        );
         if (removed()) {
-          return box.width > 1 && box.height > 1 && renderedArea(ancestor, box, false) === "rendered"
-            ? "clipped" : "hidden";
+          return box.width > 1 &&
+            box.height > 1 &&
+            renderedArea(ancestor, box, false) === "rendered"
+            ? "clipped"
+            : "hidden";
         }
       }
       intersect(clipRect(style, box));
@@ -269,7 +345,11 @@ export function createGeometry() {
   function elementKey(element: Element, content = element.textContent?.trim()): string {
     const key = localKey(element, content);
     const hosts: string[] = [];
-    for (let root = element.getRootNode(); root instanceof ShadowRoot; root = root.host.getRootNode()) {
+    for (
+      let root = element.getRootNode();
+      root instanceof ShadowRoot;
+      root = root.host.getRootNode()
+    ) {
       hosts.unshift(localKey(root.host, elementName(root.host)));
     }
     return hosts.length ? JSON.stringify(["shadow", hosts, key]) : key;
@@ -277,15 +357,25 @@ export function createGeometry() {
 
   function visibleBounds(element: Element): DOMRect | undefined {
     const bounds = element.getBoundingClientRect();
-    return bounds.width > 0 && bounds.height > 0 && isVisible(element) && !isIgnored(element) &&
-      rendersArea(element, bounds, false) ? bounds : undefined;
+    return bounds.width > 0 &&
+      bounds.height > 0 &&
+      isVisible(element) &&
+      !isIgnored(element) &&
+      rendersArea(element, bounds, false)
+      ? bounds
+      : undefined;
   }
 
   // Why `visibleBounds` found no bounds: "clipped" when an ancestor that renders, such as a scroller, cuts it away.
   function skipReason(element: Element): "clipped" | "hidden-or-boxless" {
     const bounds = element.getBoundingClientRect();
-    return bounds.width > 0 && bounds.height > 0 && isVisible(element) && !isIgnored(element) &&
-      renderedArea(element, bounds, false) === "clipped" ? "clipped" : "hidden-or-boxless";
+    return bounds.width > 0 &&
+      bounds.height > 0 &&
+      isVisible(element) &&
+      !isIgnored(element) &&
+      renderedArea(element, bounds, false) === "clipped"
+      ? "clipped"
+      : "hidden-or-boxless";
   }
 
   function ambiguousKeys(keys: Iterable<string>): Set<string> {
@@ -351,8 +441,13 @@ export function createGeometry() {
     ) {
       const bounds = ancestor.getBoundingClientRect();
 
-      if (bounds.width > 0 && bounds.width < containerBounds.width - 4 &&
-          bounds.height > 0 && bounds.height <= 64 && isBox(ancestor)) {
+      if (
+        bounds.width > 0 &&
+        bounds.width < containerBounds.width - 4 &&
+        bounds.height > 0 &&
+        bounds.height <= 64 &&
+        isBox(ancestor)
+      ) {
         box = ancestor;
       }
     }
@@ -364,13 +459,20 @@ export function createGeometry() {
     if (seen.has(box)) return;
 
     seen.add(box);
-    items.push({ element: box, bounds: box.getBoundingClientRect(), kind: "box", label, key: elementKey(box) });
+    items.push({
+      element: box,
+      bounds: box.getBoundingClientRect(),
+      kind: "box",
+      label,
+      key: elementKey(box),
+    });
   }
 
   let pen: CanvasRenderingContext2D | null | undefined;
   function textInk(element: Element, text: string, bounds: DOMRect): DOMRect | undefined {
     const style = getComputedStyle(element);
-    if (style.writingMode !== "horizontal-tb" || style.textTransform !== "none" || !style.font) return;
+    if (style.writingMode !== "horizontal-tb" || style.textTransform !== "none" || !style.font)
+      return;
     pen ??= document.createElement("canvas").getContext("2d");
     if (!pen) return;
     pen.font = style.font;
@@ -380,7 +482,12 @@ export function createGeometry() {
     const width = metrics.actualBoundingBoxLeft + metrics.actualBoundingBoxRight;
     // Canvas cannot reliably reproduce wrapping, scaling or custom letter spacing.
     if (!(width > 0) || Math.abs(metrics.width - bounds.width) > 1) return;
-    return new DOMRect(bounds.left - metrics.actualBoundingBoxLeft, bounds.top, width, bounds.height);
+    return new DOMRect(
+      bounds.left - metrics.actualBoundingBoxLeft,
+      bounds.top,
+      width,
+      bounds.height,
+    );
   }
 
   function readText(
@@ -394,13 +501,17 @@ export function createGeometry() {
     for (const node of nodes) {
       if (!(node instanceof Text)) continue;
       const text = node.textContent?.trim();
-      const element = node.assignedSlot ?? node.parentElement ??
+      const element =
+        node.assignedSlot ??
+        node.parentElement ??
         (node.parentNode instanceof ShadowRoot ? node.parentNode.host : null);
       if (!text || !element || isIgnored(element) || !isVisible(element)) continue;
 
       const range = document.createRange();
       range.selectNodeContents(node);
-      const rendered = [...range.getClientRects()].filter((textBounds) => rendersArea(element, textBounds, true));
+      const rendered = [...range.getClientRects()].filter((textBounds) =>
+        rendersArea(element, textBounds, true),
+      );
       if (!rendered.length) continue;
 
       const box = outerBox(element, container, bounds);
@@ -413,9 +524,16 @@ export function createGeometry() {
 
       for (const textBounds of rendered) {
         if (textBounds.width > 1) {
-          const ink = optical && rendered.length === 1 ? textInk(element, text, textBounds) : undefined;
-          items.push({ element, bounds: ink ?? textBounds, kind: "text", label, key: elementKey(element, text),
-            ...(ink && { optical: true }) });
+          const ink =
+            optical && rendered.length === 1 ? textInk(element, text, textBounds) : undefined;
+          items.push({
+            element,
+            bounds: ink ?? textBounds,
+            kind: "text",
+            label,
+            key: elementKey(element, text),
+            ...(ink && { optical: true }),
+          });
         }
       }
     }
@@ -429,7 +547,11 @@ export function createGeometry() {
     seen: Set<Element>,
   ) {
     for (const icon of nodes) {
-      if (!(icon instanceof Element) || !icon.matches("svg, img, input, [role='checkbox'], [role='switch']")) continue;
+      if (
+        !(icon instanceof Element) ||
+        !icon.matches("svg, img, input, [role='checkbox'], [role='switch']")
+      )
+        continue;
       if (isIgnored(icon) || !isVisible(icon) || icon.parentElement?.closest("svg")) continue;
 
       const iconBounds = icon.getBoundingClientRect();
@@ -478,19 +600,30 @@ export function createGeometry() {
   }
 
   function flexRows(container: Element, items: MeasuredItem[]): FlexLine[] {
-    const { display, flexDirection, flexWrap, writingMode, direction } = getComputedStyle(container);
-    if ((display !== "flex" && display !== "inline-flex") || !flexDirection.startsWith("row") ||
-        writingMode !== "horizontal-tb") return [];
+    const { display, flexDirection, flexWrap, writingMode, direction } =
+      getComputedStyle(container);
+    if (
+      (display !== "flex" && display !== "inline-flex") ||
+      !flexDirection.startsWith("row") ||
+      writingMode !== "horizontal-tb"
+    )
+      return [];
 
-    const children = [...flowChildren(container)].flatMap((child) => {
-      const bounds = inFlowBounds(child);
-      if (!bounds) return [];
-      const style = getComputedStyle(child);
-      return [{ child, bounds, style, order: Number(style.order) }];
-    }).toSorted((a, b) => a.order - b.order);
-    const offsetParent = children[0]?.child instanceof HTMLElement ? children[0].child.offsetParent : undefined;
-    const sharedLayoutOrigin = offsetParent !== undefined &&
-      children.every(({ child }) => child instanceof HTMLElement && child.offsetParent === offsetParent);
+    const children = [...flowChildren(container)]
+      .flatMap((child) => {
+        const bounds = inFlowBounds(child);
+        if (!bounds) return [];
+        const style = getComputedStyle(child);
+        return [{ child, bounds, style, order: Number(style.order) }];
+      })
+      .toSorted((a, b) => a.order - b.order);
+    const offsetParent =
+      children[0]?.child instanceof HTMLElement ? children[0].child.offsetParent : undefined;
+    const sharedLayoutOrigin =
+      offsetParent !== undefined &&
+      children.every(
+        ({ child }) => child instanceof HTMLElement && child.offsetParent === offsetParent,
+      );
     const rtl = (direction === "rtl") !== (flexDirection === "row-reverse");
     const lines: FlexLine[] = [];
     const lineByChild = new Map<Element, FlexLine>();
@@ -499,29 +632,43 @@ export function createGeometry() {
 
     for (const { child, bounds, style } of children) {
       // Flex wrapping uses the outer main size. Measure deviation on the rendered border boxes.
-      const layout = sharedLayoutOrigin && child instanceof HTMLElement
-        ? new DOMRect(child.offsetLeft, child.offsetTop, child.offsetWidth, child.offsetHeight) : bounds;
+      const layout =
+        sharedLayoutOrigin && child instanceof HTMLElement
+          ? new DOMRect(child.offsetLeft, child.offsetTop, child.offsetWidth, child.offsetHeight)
+          : bounds;
       const margin = (value: string) => parseFloat(value) || 0;
       const left = layout.left - margin(style.marginLeft);
       const right = layout.right + margin(style.marginRight);
       const edges = {
-        start: rtl ? -right : left, end: rtl ? -left : right,
-        low: layout.top - margin(style.marginTop), high: layout.bottom + margin(style.marginBottom),
+        start: rtl ? -right : left,
+        end: rtl ? -left : right,
+        low: layout.top - margin(style.marginTop),
+        high: layout.bottom + margin(style.marginBottom),
       };
-      const wraps = flexWrap !== "nowrap" && last && (edges.start <= last.start ||
-        (edges.start < last.end && (edges.low >= last.high || edges.high <= last.low)));
+      const wraps =
+        flexWrap !== "nowrap" &&
+        last &&
+        (edges.start <= last.start ||
+          (edges.start < last.end && (edges.low >= last.high || edges.high <= last.low)));
       if (!current || wraps) {
         current = { items: [], centres: [] };
         lines.push(current);
       }
       lineByChild.set(child, current);
-      current.centres.push({ x: (bounds.left + bounds.right) / 2, y: (bounds.top + bounds.bottom) / 2,
-        key: elementKey(child) });
+      current.centres.push({
+        x: (bounds.left + bounds.right) / 2,
+        y: (bounds.top + bounds.bottom) / 2,
+        key: elementKey(child),
+      });
       last = edges;
     }
 
     for (const item of items) {
-      for (let element: Element | null = item.element; element && element !== container; element = composedParent(element)) {
+      for (
+        let element: Element | null = item.element;
+        element && element !== container;
+        element = composedParent(element)
+      ) {
         const line = lineByChild.get(element);
         if (!line) continue;
         line.items.push(item);
@@ -532,12 +679,31 @@ export function createGeometry() {
     for (const { child, bounds } of children) {
       const line = lineByChild.get(child);
       if (line && withoutItems.has(line)) {
-        line.items.push({ element: child, bounds, kind: "box", label: elementName(child), key: elementKey(child) });
+        line.items.push({
+          element: child,
+          bounds,
+          kind: "box",
+          label: elementName(child),
+          key: elementKey(child),
+        });
       }
     }
     return lines;
   }
 
-  return { query, composedParent, flowChildren, elementName, elementKey, ambiguousKeys, visibleBounds,
-    skipReason, readItems, inFlowBounds, flexRows, inkBounds, roots };
+  return {
+    query,
+    composedParent,
+    flowChildren,
+    elementName,
+    elementKey,
+    ambiguousKeys,
+    visibleBounds,
+    skipReason,
+    readItems,
+    inFlowBounds,
+    flexRows,
+    inkBounds,
+    roots,
+  };
 }

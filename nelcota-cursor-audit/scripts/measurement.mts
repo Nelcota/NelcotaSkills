@@ -55,7 +55,13 @@ export async function measureChecks(
 
   for (const [index, check] of plan.checks.entries()) {
     try {
-      const result = await measurePoint(page, check, plan.viewport, allowDrag, snapshot && { snapshot, index });
+      const result = await measurePoint(
+        page,
+        check,
+        plan.viewport,
+        allowDrag,
+        snapshot && { snapshot, index },
+      );
       results.push({ ...result, source });
     } catch (error) {
       results.push({
@@ -82,7 +88,8 @@ export function hasFailed(result: PointResult): boolean {
   if (drag?.status !== "measured") return false;
 
   // Native drag feedback cannot be read. It only fails the run when the plan expects a cursor during the drag.
-  const nativeObservation = drag.during.reasonCode === "native-drag" && drag.during.expected === null;
+  const nativeObservation =
+    drag.during.reasonCode === "native-drag" && drag.during.expected === null;
   return (!nativeObservation && inspectionFailed(drag.during)) || inspectionFailed(drag.after);
 }
 
@@ -91,8 +98,11 @@ function inspectionFailed(inspection: Inspection): boolean {
 }
 
 function matchesDiscoveredTarget(locator: Locator, identity: LiveTarget): Promise<boolean> {
-  return locator.evaluateAll((elements, { snapshot, index }) =>
-    elements.length === 1 && Boolean(elements[0] && snapshot?.matches(index, elements[0])), identity);
+  return locator.evaluateAll(
+    (elements, { snapshot, index }) =>
+      elements.length === 1 && Boolean(elements[0] && snapshot?.matches(index, elements[0])),
+    identity,
+  );
 }
 
 async function measurePoint(
@@ -105,8 +115,14 @@ async function measurePoint(
   const { selector, label = selector, expect, drag } = check;
   const locator = page.locator(selector);
 
-  if (identity && !await matchesDiscoveredTarget(locator, identity)) {
-    return { label, selector, status: "unmeasured", reasonCode: "target-changed", reason: targetChanged };
+  if (identity && !(await matchesDiscoveredTarget(locator, identity))) {
+    return {
+      label,
+      selector,
+      status: "unmeasured",
+      reasonCode: "target-changed",
+      reason: targetChanged,
+    };
   }
 
   await locator.scrollIntoViewIfNeeded();
@@ -114,8 +130,14 @@ async function measurePoint(
   const box = await locator.boundingBox();
 
   // Scrolling can recycle a row before the pointer moves.
-  if (identity && !await matchesDiscoveredTarget(locator, identity)) {
-    return { label, selector, status: "unmeasured", reasonCode: "target-changed", reason: targetChanged };
+  if (identity && !(await matchesDiscoveredTarget(locator, identity))) {
+    return {
+      label,
+      selector,
+      status: "unmeasured",
+      reasonCode: "target-changed",
+      reason: targetChanged,
+    };
   }
 
   if (!box || !box.width || !box.height) {
@@ -170,7 +192,9 @@ async function measureDrag(
 ): Promise<DragFailure | DragMeasurement> {
   if (hover.status === "unmeasured" || hover.disabled) {
     return {
-      status: "unmeasured", reasonCode: "drag-start-unavailable", reason: "Drag start is covered or disabled",
+      status: "unmeasured",
+      reasonCode: "drag-start-unavailable",
+      reason: "Drag start is covered or disabled",
     };
   }
 
@@ -179,7 +203,9 @@ async function measureDrag(
 
   if (!isInViewport(end, viewport)) {
     return {
-      status: "unmeasured", reasonCode: "drag-end-outside-viewport", reason: "Drag end is outside the viewport",
+      status: "unmeasured",
+      reasonCode: "drag-end-outside-viewport",
+      reason: "Drag end is outside the viewport",
     };
   }
 
@@ -191,11 +217,14 @@ async function measureDrag(
 
   try {
     await page.mouse.move(end.x, end.y, { steps: 8 });
-    during = await page.evaluate(startedNativeDrag, dragMarker)
+    during = (await page.evaluate(startedNativeDrag, dragMarker))
       ? {
-        point: end, expected: drag.expectDuring ?? null, status: "unmeasured", reasonCode: "native-drag",
-        reason: "Native drag and drop shows browser or OS feedback; verify the cursor visually",
-      }
+          point: end,
+          expected: drag.expectDuring ?? null,
+          status: "unmeasured",
+          reasonCode: "native-drag",
+          reason: "Native drag and drop shows browser or OS feedback; verify the cursor visually",
+        }
       : await inspectPoint(locator, end, drag.expectDuring, false);
   } finally {
     await page.mouse.up();
@@ -214,14 +243,21 @@ type DragWatch = { event: DragEvent | null; listener: (event: DragEvent) => void
 function watchNativeDrag(marker: string): void {
   const store = globalThis as unknown as Record<symbol, DragWatch | undefined>;
   const key = Symbol.for(marker);
-  const watch: DragWatch = { event: null, listener: (event) => { watch.event ??= event; } };
+  const watch: DragWatch = {
+    event: null,
+    listener: (event) => {
+      watch.event ??= event;
+    },
+  };
   if (store[key]) removeEventListener("dragstart", store[key].listener, true);
   store[key] = watch;
   addEventListener("dragstart", watch.listener, true);
 }
 
 function startedNativeDrag(marker: string): boolean {
-  const watch = (globalThis as unknown as Record<symbol, DragWatch | undefined>)[Symbol.for(marker)];
+  const watch = (globalThis as unknown as Record<symbol, DragWatch | undefined>)[
+    Symbol.for(marker)
+  ];
   // The capture listener runs first, so defaultPrevented is read after every page handler has run.
   return Boolean(watch?.event && !watch.event.defaultPrevented);
 }
@@ -252,30 +288,49 @@ async function inspectPoint(
   if (hit && "missingTarget" in hit) {
     const { selectorMatches } = hit;
     return selectorMatches
-      ? { ...unmeasured, selectorMatches, reasonCode: "selector-count",
-        reason: `The selector matched ${selectorMatches} elements instead of one` }
-      : { ...unmeasured, selectorMatches, reasonCode: "target-missing",
-        reason: "The selected control left the document before the cursor was read" };
+      ? {
+          ...unmeasured,
+          selectorMatches,
+          reasonCode: "selector-count",
+          reason: `The selector matched ${selectorMatches} elements instead of one`,
+        }
+      : {
+          ...unmeasured,
+          selectorMatches,
+          reasonCode: "target-missing",
+          reason: "The selected control left the document before the cursor was read",
+        };
   }
   return classifyInspection(hit, point, expected, requireTarget);
 }
 
 async function readPointerTarget(
   elements: Element[],
-  { point: { x, y }, identity, requireTarget }:
-    { point: Point; identity: TargetIdentity | undefined; requireTarget: boolean },
-): Promise<PointerHit | "target-changed" | { missingTarget: true; selectorMatches: number } | null> {
+  {
+    point: { x, y },
+    identity,
+    requireTarget,
+  }: { point: Point; identity: TargetIdentity | undefined; requireTarget: boolean },
+): Promise<
+  PointerHit | "target-changed" | { missingTarget: true; selectorMatches: number } | null
+> {
   const control = elements.length === 1 ? elements[0] : undefined;
   // The content was verified before the pointer moved. The hover itself may change labels or add tooltips.
-  if (identity && (!control || !identity.snapshot?.confirm(identity.index, control))) return "target-changed";
+  if (identity && (!control || !identity.snapshot?.confirm(identity.index, control)))
+    return "target-changed";
   if (!control && requireTarget) return { missingTarget: true, selectorMatches: elements.length };
 
   function composedParent(element: Element): Element | null {
     const root: Node = element.getRootNode();
-    return element.assignedSlot ?? element.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+    return (
+      element.assignedSlot ??
+      element.parentElement ??
+      (root instanceof ShadowRoot ? root.host : null)
+    );
   }
 
-  const isVisible = (element: Element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  const isVisible = (element: Element) =>
+    element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
 
   // The hover can start fading in a control, such as a row action, that starts at zero opacity.
   // Let finite opacity or visibility transitions and animations on the control and its ancestors finish before
@@ -286,17 +341,28 @@ async function readPointerTarget(
     const affectsVisibility = (animation: Animation) => {
       if (animation instanceof CSSTransition) return fades.has(animation.transitionProperty);
       const effect = animation.effect;
-      return effect instanceof KeyframeEffect &&
-        effect.getKeyframes().some((keyframe) => Object.keys(keyframe).some((property) => fades.has(property)));
+      return (
+        effect instanceof KeyframeEffect &&
+        effect
+          .getKeyframes()
+          .some((keyframe) => Object.keys(keyframe).some((property) => fades.has(property)))
+      );
     };
     const running: Animation[] = [];
     for (let element: Element | null = control; element; element = composedParent(element)) {
-      running.push(...element.getAnimations().filter((animation) =>
-        animation.playState === "running" && Number.isFinite(animation.effect?.getComputedTiming().endTime) &&
-        affectsVisibility(animation)));
+      running.push(
+        ...element
+          .getAnimations()
+          .filter(
+            (animation) =>
+              animation.playState === "running" &&
+              Number.isFinite(animation.effect?.getComputedTiming().endTime) &&
+              affectsVisibility(animation),
+          ),
+      );
     }
     const store = globalThis as unknown as Record<symbol, WeakMap<Element, number> | undefined>;
-    const budgets = store[Symbol.for("nelcota-cursor-audit:fade-in-budget")] ??= new WeakMap();
+    const budgets = (store[Symbol.for("nelcota-cursor-audit:fade-in-budget")] ??= new WeakMap());
     const budget = budgets.get(control) ?? 2_000;
     if (running.length && budget > 0) {
       const started = performance.now();
@@ -340,11 +406,18 @@ async function readPointerTarget(
   let disabledControl: Element | null = null;
   let hitContainsControl = false;
   for (let element: Element | null = control ?? null; element; element = composedParent(element)) {
-    disabledControl ??= element.matches(`${nativeDisabled}, [aria-disabled="true"]`) ? element : null;
+    disabledControl ??= element.matches(`${nativeDisabled}, [aria-disabled="true"]`)
+      ? element
+      : null;
     if (element === hit) hitContainsControl = true;
   }
-  const disabledPointerPassThrough = Boolean(control && disabledControl && !withinSelector &&
-    hitContainsControl && getComputedStyle(control).pointerEvents === "none");
+  const disabledPointerPassThrough = Boolean(
+    control &&
+    disabledControl &&
+    !withinSelector &&
+    hitContainsControl &&
+    getComputedStyle(control).pointerEvents === "none",
+  );
 
   if (disabledPointerPassThrough && disabledControl) {
     disabled = disabledControl.matches(nativeDisabled) ? "native" : "aria";

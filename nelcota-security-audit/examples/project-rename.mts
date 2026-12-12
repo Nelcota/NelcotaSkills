@@ -16,7 +16,10 @@ function readTitle(body: unknown) {
   if (title.length > 0 && title.length <= 100) return title;
 }
 
-export function createProjectStore(seed: Project[], record: (event: AuditEvent) => void | Promise<void>) {
+export function createProjectStore(
+  seed: Project[],
+  record: (event: AuditEvent) => void | Promise<void>,
+) {
   const projects = structuredClone(seed);
   let failures = 0;
 
@@ -27,7 +30,9 @@ export function createProjectStore(seed: Project[], record: (event: AuditEvent) 
     if (title === undefined) return { status: "invalid" };
 
     // A database implementation should scope the update by both identifiers in the same statement.
-    const project = projects.find((item) => item.workspaceId === member.workspaceId && item.id === id);
+    const project = projects.find(
+      (item) => item.workspaceId === member.workspaceId && item.id === id,
+    );
     if (!project) return { status: "denied" };
 
     project.title = title;
@@ -50,23 +55,36 @@ export function createProjectStore(seed: Project[], record: (event: AuditEvent) 
 }
 
 if (import.meta.main) {
-  const seed = [{ id: "p1", workspaceId: "blue", title: "Draft", internalNote: "synthetic marker" }];
+  const seed = [
+    { id: "p1", workspaceId: "blue", title: "Draft", internalNote: "synthetic marker" },
+  ];
   const events: AuditEvent[] = [];
-  const store = createProjectStore(seed, (event) => { events.push(event); });
+  const store = createProjectStore(seed, (event) => {
+    events.push(event);
+  });
   const editor = { role: "editor", workspaceId: "blue" } as const;
 
-  assert.deepEqual(await store.rename({ ...editor, workspaceId: "green" }, "p1", { title: "Other" }),
-    { status: "denied" });
+  assert.deepEqual(
+    await store.rename({ ...editor, workspaceId: "green" }, "p1", { title: "Other" }),
+    { status: "denied" },
+  );
   assert.deepEqual(store.snapshot(), seed);
-  assert.deepEqual(await store.rename(editor, "p1", { title: " Published ", workspaceId: "green" }),
-    { status: "updated", project: { id: "p1", title: "Published" } });
-  assert.deepEqual(store.snapshot(), seed.map((item) => ({ ...item, title: "Published" })));
+  assert.deepEqual(
+    await store.rename(editor, "p1", { title: " Published ", workspaceId: "green" }),
+    { status: "updated", project: { id: "p1", title: "Published" } },
+  );
+  assert.deepEqual(
+    store.snapshot(),
+    seed.map((item) => ({ ...item, title: "Published" })),
+  );
   assert.deepEqual(events, [
     { operation: "project.rename", outcome: "denied" },
     { operation: "project.rename", outcome: "updated" },
   ]);
   assert.equal(store.telemetryFailures(), 0);
-  const offline = createProjectStore(seed, async () => { throw new Error("Synthetic telemetry outage"); });
+  const offline = createProjectStore(seed, async () => {
+    throw new Error("Synthetic telemetry outage");
+  });
   const result = await offline.rename(editor, "p1", { title: "Saved" });
   assert.equal(result.status, "updated");
   assert.equal(offline.snapshot()[0]?.title, "Saved");

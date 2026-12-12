@@ -25,7 +25,8 @@ function reactRequire() {
     local.resolve("react-dom/server");
     return local;
   } catch (error) {
-    if (!(error instanceof Error) || !("code" in error) || error.code !== "MODULE_NOT_FOUND") throw error;
+    if (!(error instanceof Error) || !("code" in error) || error.code !== "MODULE_NOT_FOUND")
+      throw error;
     return createRequire(join(process.cwd(), "package.json"));
   }
 }
@@ -52,14 +53,18 @@ function Button({
 }: ButtonProps) {
   const busy = state === "loading";
 
-  return h("button", {
-    type: "button",
-    className: `button ${className}`.trim(),
-    "data-intent": intent,
-    "data-size": size,
-    "aria-busy": busy || undefined,
-    disabled: state !== "ready",
-  }, busy ? "Exporting…" : label);
+  return h(
+    "button",
+    {
+      type: "button",
+      className: `button ${className}`.trim(),
+      "data-intent": intent,
+      "data-size": size,
+      "aria-busy": busy || undefined,
+      disabled: state !== "ready",
+    },
+    busy ? "Exporting…" : label,
+  );
 }
 
 function ExportAction({ state, fixed }: { state: ActionState; fixed: boolean }) {
@@ -76,30 +81,54 @@ function Example({ state, fixed }: { state: ActionState; fixed: boolean }) {
   const phase = fixed ? "after" : "before";
   const label = `${phase}-${state}`;
 
-  return h("section", { "aria-labelledby": label },
+  return h(
+    "section",
+    { "aria-labelledby": label },
     h("h2", { id: label }, `${fixed ? "After" : "Before"} · ${state}`),
-    h("div", { className: "toolbar", "data-example": label },
+    h(
+      "div",
+      { className: "toolbar", "data-example": label },
       h(Button, { label: "Apply filters" }),
       h(ExportAction, { state, fixed }),
     ),
   );
 }
 
-function VariantComparison({ theme, width, state }: {
-  theme: "light" | "dark"; width: "narrow" | "wide"; state: "ready" | "loading";
+function VariantComparison({
+  theme,
+  width,
+  state,
+}: {
+  theme: "light" | "dark";
+  width: "narrow" | "wide";
+  state: "ready" | "loading";
 }) {
   const id = `compare-${theme}-${width}-${state}`;
-  return h("section", {
-    className: "variant-comparison", "aria-labelledby": id,
-    "data-audit-theme": theme, "data-audit-width": width, "data-audit-case": id,
-  },
+
+  return h(
+    "section",
+    {
+      className: "variant-comparison",
+      "aria-labelledby": id,
+
+      "data-audit-theme": theme,
+      "data-audit-width": width,
+      "data-audit-case": id,
+    },
     h("h3", { id }, `${theme} · ${width} · ${state}`),
-    h("div", { className: "comparison-actions" },
-      h("div", { className: "comparison-reference" },
+    h(
+      "div",
+      { className: "comparison-actions" },
+      h(
+        "div",
+        { className: "comparison-reference" },
         h("p", null, "Shared Button"),
         h(Button, { label: "Export", intent: "secondary", size: "compact", state }),
       ),
-      h("div", { className: "comparison-subject" },
+
+      h(
+        "div",
+        { className: "comparison-subject" },
         h("p", null, "Screen wrapper"),
         h(ExportAction, { state, fixed: true }),
       ),
@@ -192,27 +221,48 @@ export function renderToolbarAudit({ referenceOnly = false } = {}): string {
     h(Example, { key: `after-${state}`, state, fixed: true }),
   ]);
 
-  return "<!doctype html>" + renderToStaticMarkup(
-    h("html", { lang: "en" },
-      h("head", null,
-        h("meta", { charSet: "utf-8" }),
-        h("meta", { name: "viewport", content: "width=device-width, initial-scale=1" }),
-        h("title", null, title),
-        h("style", null, sharedStyles),
-        referenceOnly ? null : h("style", null, screenStyles),
-      ),
-      h("body", null, h("main", null,
-        h("h1", null, title),
-        referenceOnly ? null : h("div", { className: "examples" }, examples),
-        h("div", { className: "variant-comparisons", role: "region", "aria-labelledby": "rendered-variants" },
-          h("h2", { id: "rendered-variants" }, "Rendered variant comparison"),
-          h(VariantComparison, { theme: "dark", width: "narrow", state: "loading" }),
-          h(VariantComparison, { theme: "light", width: "narrow", state: "loading" }),
-          h(VariantComparison, { theme: "dark", width: "wide", state: "loading" }),
-          h(VariantComparison, { theme: "dark", width: "narrow", state: "ready" }),
+  return (
+    "<!doctype html>" +
+    renderToStaticMarkup(
+      h(
+        "html",
+        { lang: "en" },
+        h(
+          "head",
+          null,
+          h("meta", { charSet: "utf-8" }),
+          h("meta", { name: "viewport", content: "width=device-width, initial-scale=1" }),
+          h("title", null, title),
+          h("style", null, sharedStyles),
+          referenceOnly ? null : h("style", null, screenStyles),
         ),
-      )),
-    ),
+
+        h(
+          "body",
+          null,
+          h(
+            "main",
+            null,
+            h("h1", null, title),
+            referenceOnly ? null : h("div", { className: "examples" }, examples),
+
+            h(
+              "div",
+              {
+                className: "variant-comparisons",
+                role: "region",
+                "aria-labelledby": "rendered-variants",
+              },
+              h("h2", { id: "rendered-variants" }, "Rendered variant comparison"),
+              h(VariantComparison, { theme: "dark", width: "narrow", state: "loading" }),
+              h(VariantComparison, { theme: "light", width: "narrow", state: "loading" }),
+              h(VariantComparison, { theme: "dark", width: "wide", state: "loading" }),
+              h(VariantComparison, { theme: "dark", width: "narrow", state: "ready" }),
+            ),
+          ),
+        ),
+      ),
+    )
   );
 }
 

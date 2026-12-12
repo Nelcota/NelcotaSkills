@@ -38,10 +38,15 @@ export function createGuideRenderer(geometry: Pick<Geometry, "query" | "composed
   function hideBackdrops(): void {
     const marker = layerSelector + "::backdrop";
     const sheets = document.adoptedStyleSheets;
-    if (sheets.some((sheet) => [...sheet.cssRules].some(({ cssText }) => cssText.startsWith(marker)))) return;
+    if (
+      sheets.some((sheet) => [...sheet.cssRules].some(({ cssText }) => cssText.startsWith(marker)))
+    )
+      return;
 
     const sheet = new CSSStyleSheet();
-    sheet.replaceSync(`${marker} { display: none !important; background: none !important; backdrop-filter: none !important; }`);
+    sheet.replaceSync(
+      `${marker} { display: none !important; background: none !important; backdrop-filter: none !important; }`,
+    );
     document.adoptedStyleSheets = [...sheets, sheet];
   }
 
@@ -88,7 +93,8 @@ export function createGuideRenderer(geometry: Pick<Geometry, "query" | "composed
 
     const element = document.createElement("div");
     // Page guides stay below content already in the top layer. Overlay guides go above their overlay.
-    const promote = typeof element.showPopover === "function" && (host !== null || !topLayer.length);
+    const promote =
+      typeof element.showPopover === "function" && (host !== null || !topLayer.length);
     element.dataset.gridlineLayer = host ? "overlay" : "page";
     element.dataset.nelcotaGridlines = "";
     element.setAttribute("aria-hidden", "true");
@@ -102,17 +108,21 @@ export function createGuideRenderer(geometry: Pick<Geometry, "query" | "composed
       inset: "0",
       width: "auto",
       height: "auto",
+
       margin: "0",
       padding: "0",
       border: "0",
       background: "transparent",
       overflow: "visible",
+
       "pointer-events": "none",
       "z-index": "2147483647",
+
       transform: "none",
       translate: "none",
       scale: "none",
       rotate: "none",
+
       opacity: "1",
       filter: "none",
       transition: "none",
@@ -152,7 +162,11 @@ export function createGuideRenderer(geometry: Pick<Geometry, "query" | "composed
 
   type Box = { x: number; y: number; width: number; height: number };
 
-  function drawGuide(container: Element, { x, y, width, height }: Box, border: Record<string, string>): void {
+  function drawGuide(
+    container: Element,
+    { x, y, width, height }: Box,
+    border: Record<string, string>,
+  ): void {
     const layer = layerFor(container);
 
     if (!layer) return;
@@ -166,6 +180,7 @@ export function createGuideRenderer(geometry: Pick<Geometry, "query" | "composed
       position: "absolute",
       "box-sizing": "content-box",
       "pointer-events": "none",
+
       left: `${(x - layer.left) / layer.scaleX}px`,
       top: `${(y - layer.top) / layer.scaleY}px`,
       width: `${width / layer.scaleX}px`,
@@ -186,24 +201,38 @@ export function createGuideRenderer(geometry: Pick<Geometry, "query" | "composed
       const length = Math.max(2, Math.abs(px));
 
       if (physicalAxis === "y") {
-        drawGuide(container, { x: crossPosition, y: start, width: 0, height: length },
-          { "border-left": "2px dashed #d946ef" });
+        drawGuide(
+          container,
+          { x: crossPosition, y: start, width: 0, height: length },
+          { "border-left": "2px dashed #d946ef" },
+        );
         continue;
       }
 
-      drawGuide(container, { x: start, y: crossPosition, width: length, height: 0 },
-        { "border-top": "2px dashed #d946ef" });
+      drawGuide(
+        container,
+        { x: start, y: crossPosition, width: length, height: 0 },
+        { "border-top": "2px dashed #d946ef" },
+      );
     }
   }
 
-  function drawAlignment(container: Element, bounds: DOMRect, direction: Direction, lines: AlignmentLines): void {
+  function drawAlignment(
+    container: Element,
+    bounds: DOMRect,
+    direction: Direction,
+    lines: AlignmentLines,
+  ): void {
     const rtl = direction === "rtl";
-    const fromStart = (offset: number) => rtl ? bounds.right - offset : bounds.left + offset;
-    const fromEnd = (offset: number) => rtl ? bounds.left + offset : bounds.right - offset;
+    const fromStart = (offset: number) => (rtl ? bounds.right - offset : bounds.left + offset);
+    const fromEnd = (offset: number) => (rtl ? bounds.left + offset : bounds.right - offset);
 
     function verticalGuide(x: number, color: string): void {
-      drawGuide(container, { x, y: bounds.top, width: 0, height: bounds.height },
-        { "border-left": `1px dashed ${color}` });
+      drawGuide(
+        container,
+        { x, y: bounds.top, width: 0, height: bounds.height },
+        { "border-left": `1px dashed ${color}` },
+      );
     }
 
     if (lines.lead !== undefined) verticalGuide(fromStart(lines.lead), "rgba(255,90,90,0.95)");
@@ -222,26 +251,42 @@ export function createGuideRenderer(geometry: Pick<Geometry, "query" | "composed
     }
   }
 
-  function drawReference(container: Element, bounds: DOMRect, { axis, referencePoint }: ReferenceMeasurement): void {
+  function drawReference(
+    container: Element,
+    bounds: DOMRect,
+    { axis, referencePoint }: ReferenceMeasurement,
+  ): void {
     if (!referencePoint) return;
     const color = "#2dd4bf";
     if (axis === "x") {
-      drawGuide(container, { x: referencePoint.x, y: bounds.top, width: 0, height: bounds.height },
-        { "border-left": `2px dashed ${color}` });
+      drawGuide(
+        container,
+        { x: referencePoint.x, y: bounds.top, width: 0, height: bounds.height },
+        { "border-left": `2px dashed ${color}` },
+      );
       return;
     }
-    drawGuide(container, { x: bounds.left, y: referencePoint.y, width: bounds.width, height: 0 },
-      { "border-top": `2px dashed ${color}` });
+    drawGuide(
+      container,
+      { x: bounds.left, y: referencePoint.y, width: bounds.width, height: 0 },
+      { "border-top": `2px dashed ${color}` },
+    );
   }
 
-  function drawDeviation(container: Element, { physicalAxis, point, referencePoint }: Measurement): void {
+  function drawDeviation(
+    container: Element,
+    { physicalAxis, point, referencePoint }: Measurement,
+  ): void {
     // Opposing ticks keep both positions visible even when the miss is just over 1 px.
     if (!referencePoint) return;
     const horizontal = physicalAxis === "x";
     const tick = ({ x, y }: Measurement["point"], offset: number, color: string) => {
-      const box = horizontal ? { x, y: y + offset, width: 0, height: 8 }
+      const box = horizontal
+        ? { x, y: y + offset, width: 0, height: 8 }
         : { x: x + offset, y, width: 8, height: 0 };
-      drawGuide(container, box, { [horizontal ? "border-left" : "border-top"]: `2px solid ${color}` });
+      drawGuide(container, box, {
+        [horizontal ? "border-left" : "border-top"]: `2px solid ${color}`,
+      });
     };
     tick(referencePoint, -8, "#2dd4bf");
     tick(point, 0, "#e879f9");

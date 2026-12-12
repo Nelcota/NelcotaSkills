@@ -23,16 +23,19 @@ export function createExampleServer() {
       const search = (url.searchParams.get("q") ?? "").trim().toLowerCase();
       const status = url.searchParams.get("status") ?? "all";
       const pickupOnly = url.searchParams.get("pickup") === "yes";
-      const matches = orders.filter((order) =>
-        `#${order.id} ${order.customer}`.toLowerCase().includes(search) &&
-        (status === "all" || order.status.toLowerCase() === status) &&
-        (!pickupOnly || order.fulfillment === "Pickup"),
+      const matches = orders.filter(
+        (order) =>
+          `#${order.id} ${order.customer}`.toLowerCase().includes(search) &&
+          (status === "all" || order.status.toLowerCase() === status) &&
+          (!pickupOnly || order.fulfillment === "Pickup"),
       );
 
-      response.writeHead(200, {
-        "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "no-store",
-      }).end(JSON.stringify(matches));
+      response
+        .writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+        })
+        .end(JSON.stringify(matches));
       return;
     }
 
@@ -50,9 +53,11 @@ if (import.meta.main) {
 
   const server = createExampleServer();
   server.on("error", (error: NodeJS.ErrnoException) => {
-    console.error(error.code === "EADDRINUSE"
-      ? `Port ${port} is in use. Pass another port, or 0 for a free one.`
-      : `Could not start the example server: ${error.message}`);
+    console.error(
+      error.code === "EADDRINUSE"
+        ? `Port ${port} is in use. Pass another port, or 0 for a free one.`
+        : `Could not start the example server: ${error.message}`,
+    );
     process.exitCode = 1;
   });
   server.listen(port, "127.0.0.1", () => {

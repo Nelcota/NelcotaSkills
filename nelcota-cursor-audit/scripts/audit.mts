@@ -16,15 +16,27 @@ function readArguments(args: string[]) {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
-    options: { "allow-drag": { type: "boolean" }, discover: { type: "boolean" }, strict: { type: "boolean" } },
+    options: {
+      "allow-drag": { type: "boolean" },
+      discover: { type: "boolean" },
+      strict: { type: "boolean" },
+    },
   });
   const [url, planPath] = positionals;
 
   if (!url || !planPath || positionals.length !== 2 || (planPath === "-" && !values.discover)) {
-    throw new Error("usage: node audit.mts <url> <plan.json or -> [--discover] [--allow-drag] [--strict]");
+    throw new Error(
+      "usage: node audit.mts <url> <plan.json or -> [--discover] [--allow-drag] [--strict]",
+    );
   }
 
-  return { url, planPath, allowDrag: values["allow-drag"] ?? false, discover: values.discover, strict: values.strict };
+  return {
+    url,
+    planPath,
+    allowDrag: values["allow-drag"] ?? false,
+    discover: values.discover,
+    strict: values.strict,
+  };
 }
 
 async function openMenu(page: Page, { open }: MenuPlan): Promise<void> {
@@ -53,20 +65,40 @@ function sampleCoverage(items: PointResult[], discovery?: Discovery) {
   const measuredSamples = matchedSamples + mismatchedSamples + observedSamples;
   const unmeasuredSamples = itemSamples - measuredSamples;
   const { declaredItems, renderedSetItems, unknownItemCount, truncated, issues } = discovery ?? {};
-  const incompleteSet = unknownItemCount ||
-    (declaredItems !== undefined && (renderedSetItems ?? 0) < declaredItems);
-  const status = measuredSamples === 0 ? "unmeasured" :
-    truncated || incompleteSet || issues?.length || unmeasuredSamples > 0 ? "partial" : "sampled";
+  const incompleteSet =
+    unknownItemCount || (declaredItems !== undefined && (renderedSetItems ?? 0) < declaredItems);
+  const status =
+    measuredSamples === 0
+      ? "unmeasured"
+      : truncated || incompleteSet || issues?.length || unmeasuredSamples > 0
+        ? "partial"
+        : "sampled";
   return {
-    status, itemSamples, measuredSamples, matchedSamples, mismatchedSamples, observedSamples, unmeasuredSamples,
+    status,
+    itemSamples,
+    measuredSamples,
+    matchedSamples,
+    mismatchedSamples,
+    observedSamples,
+    unmeasuredSamples,
     ...(declaredItems !== undefined && { declaredItems, renderedSetItems }),
     ...(unknownItemCount && { unknownItemCount }),
   };
 }
 
-async function measureDiscovered(page: Page, discovery: Discovery, viewport: CursorPlan["viewport"], allowDrag: boolean) {
+async function measureDiscovered(
+  page: Page,
+  discovery: Discovery,
+  viewport: CursorPlan["viewport"],
+  allowDrag: boolean,
+) {
   try {
-    return await measureChecks(page, { viewport, checks: discovery.checks }, allowDrag, discovery.snapshot);
+    return await measureChecks(
+      page,
+      { viewport, checks: discovery.checks },
+      allowDrag,
+      discovery.snapshot,
+    );
   } finally {
     await discovery.snapshot.dispose();
   }
@@ -90,13 +122,22 @@ async function measureMenu(
     const planned = await measureChecks(page, { viewport, checks: menu.checks }, allowDrag);
     const coverage = sampleCoverage(items, discovery);
     return {
-      selector, controls, truncated, coverage, checks: [...planned, ...items],
+      selector,
+      controls,
+      truncated,
+      coverage,
+      checks: [...planned, ...items],
       ...(issues.length && { error: issues.join("; ") }),
     };
   } catch (error) {
     const coverage = sampleCoverage([]);
     const message = error instanceof Error ? error.message : String(error);
-    return { selector, coverage, checks: [], error: `${message}${await describeMatches(page, menu)}` };
+    return {
+      selector,
+      coverage,
+      checks: [],
+      error: `${message}${await describeMatches(page, menu)}`,
+    };
   }
 }
 
@@ -116,7 +157,8 @@ async function describeMatches(page: Page, menu: MenuPlan): Promise<string> {
 async function main() {
   const { url, planPath, allowDrag, discover, strict } = readArguments(process.argv.slice(2));
   // Windows PowerShell 5.1 saves UTF-8 files with a byte order mark, which JSON.parse rejects.
-  const input: unknown = planPath === "-" ? {} : JSON.parse(readFileSync(planPath, "utf8").replace(/^\uFEFF/, ""));
+  const input: unknown =
+    planPath === "-" ? {} : JSON.parse(readFileSync(planPath, "utf8").replace(/^\uFEFF/, ""));
   const plan = parsePlan(input, discover);
   const discoveryOptions = parseDiscovery(input);
 
@@ -151,7 +193,9 @@ async function main() {
         // A URL that differs from the current one only by its fragment would not load a new document.
         await page.goto("about:blank");
         await page.goto(url, { waitUntil: "load" });
-        menus.push(await measureMenu(page, menu, plan.viewport, discoveryOptions, allowDrag, menuSelectors));
+        menus.push(
+          await measureMenu(page, menu, plan.viewport, discoveryOptions, allowDrag, menuSelectors),
+        );
       }
     }
   } finally {
@@ -160,25 +204,39 @@ async function main() {
 
   const discoveryCoverage = discovery && sampleCoverage(discoveredChecks, discovery);
   const allViewportChecks = [...checks, ...discoveredChecks];
-  console.log(JSON.stringify({
-    url, viewport: plan.viewport, checks: allViewportChecks,
-    ...(menus.length && { menus }),
-    ...(discovery && {
-      discovery: {
-        controls: discovery.controls,
-        truncated: discovery.truncated,
-        coverage: discoveryCoverage,
-        plan: { viewport: plan.viewport, checks: discovery.checks },
+  console.log(
+    JSON.stringify(
+      {
+        url,
+        viewport: plan.viewport,
+        checks: allViewportChecks,
+        ...(menus.length && { menus }),
+        ...(discovery && {
+          discovery: {
+            controls: discovery.controls,
+            truncated: discovery.truncated,
+            coverage: discoveryCoverage,
+            plan: { viewport: plan.viewport, checks: discovery.checks },
+          },
+        }),
       },
-    }),
-  }, null, 2));
+      null,
+      2,
+    ),
+  );
 
   const allChecks = [...allViewportChecks, ...menus.flatMap((menu) => menu.checks)];
   const skippedDrag = strict && allChecks.some(({ drag }) => drag?.status === "skipped");
   const incompleteMenu = menus.some((menu) => menu.coverage.status !== "sampled");
   const incompleteDiscovery = strict && discoveryCoverage && discoveryCoverage.status !== "sampled";
-  if (!allChecks.length || discovery?.truncated || incompleteDiscovery || incompleteMenu ||
-      allChecks.some(hasFailed) || skippedDrag) {
+  if (
+    !allChecks.length ||
+    discovery?.truncated ||
+    incompleteDiscovery ||
+    incompleteMenu ||
+    allChecks.some(hasFailed) ||
+    skippedDrag
+  ) {
     process.exitCode = 1;
   }
 }

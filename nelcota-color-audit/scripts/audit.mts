@@ -21,7 +21,8 @@ async function main() {
     throw new Error("Use an HTTP, HTTPS, or file URL");
   }
 
-  const input: unknown = planPath === "-" ? {} : JSON.parse(readFileSync(planPath, "utf8").replace(/^\uFEFF/, ""));
+  const input: unknown =
+    planPath === "-" ? {} : JSON.parse(readFileSync(planPath, "utf8").replace(/^\uFEFF/, ""));
   const plan = parseColorPlan(input);
   const strict = values.strict ?? false;
   const outDir = resolve(output);
@@ -34,18 +35,44 @@ async function main() {
   try {
     const audit = await auditColors(browser, target.href, plan, { outDir });
     const { summary } = audit;
-    const passed = audit.error === null && summary.failed === 0 &&
-      (!strict || (summary.review === 0 && summary.unmeasured === 0 &&
-        audit.coverage.notReachedCount === 0 && audit.coverage.scopeGaps.length === 0));
+    const passed =
+      audit.error === null &&
+      summary.failed === 0 &&
+      (!strict ||
+        (summary.review === 0 &&
+          summary.unmeasured === 0 &&
+          audit.coverage.notReachedCount === 0 &&
+          audit.coverage.scopeGaps.length === 0));
     const reportPath = join(outDir, "color-audit.json");
-    const report = { url: target.href, level: plan.level, viewport: plan.viewport, strict, passed, ...audit };
+    const report = {
+      url: target.href,
+      level: plan.level,
+      viewport: plan.viewport,
+      strict,
+      passed,
+      ...audit,
+    };
 
     writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
-    console.log(JSON.stringify({
-      url: report.url, level: report.level, strict, passed, error: audit.error, summary, report: reportPath,
-      coverage: { ...audit.coverage, notReached: audit.coverage.notReached.slice(0, 10) },
-      problems: audit.checks.filter(({ status }) => status === "failed" || status === "review" || status === "unmeasured"),
-    }, null, 2));
+    console.log(
+      JSON.stringify(
+        {
+          url: report.url,
+          level: report.level,
+          strict,
+          passed,
+          error: audit.error,
+          summary,
+          report: reportPath,
+          coverage: { ...audit.coverage, notReached: audit.coverage.notReached.slice(0, 10) },
+          problems: audit.checks.filter(
+            ({ status }) => status === "failed" || status === "review" || status === "unmeasured",
+          ),
+        },
+        null,
+        2,
+      ),
+    );
 
     if (audit.error !== null) throw new Error(audit.error);
     if (!passed) process.exitCode = 1;

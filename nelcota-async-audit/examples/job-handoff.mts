@@ -14,7 +14,10 @@ function accept(orders: Store, orderId: string, totalCents: number) {
   return orderId;
 }
 
-async function processPending(orders: Store, issueReceipt: (id: string, cents: number) => Promise<void>) {
+async function processPending(
+  orders: Store,
+  issueReceipt: (id: string, cents: number) => Promise<void>,
+) {
   // One pass over independent jobs. Surface failures without blocking later orders.
   const failures: Error[] = [];
   for (const [id, order] of orders) {
@@ -64,15 +67,23 @@ await assert.rejects(processPending(recovered, issueReceipt), (error) => {
 assert.equal(recovered.get("1025")?.receiptPending, true);
 assert.equal(recovered.get("1026")?.receiptPending, false);
 assert.deepEqual(attempts, ["1025", "1026"]);
-const expected = [{ id: "1025", cents: 700 }, { id: "1026", cents: 900 }];
+const expected = [
+  { id: "1025", cents: 700 },
+  { id: "1026", cents: 900 },
+];
 assert.deepEqual(receipts, expected);
 
 // Two workers pick up the same pending order before either records completion.
 const restarted = structuredClone(recovered);
-await Promise.all([processPending(restarted, issueReceipt), processPending(restarted, issueReceipt)]);
+await Promise.all([
+  processPending(restarted, issueReceipt),
+  processPending(restarted, issueReceipt),
+]);
 assert.equal(restarted.get("1025")?.receiptPending, false);
 accept(restarted, "1025", 700);
 await processPending(restarted, issueReceipt);
 assert.deepEqual(attempts, ["1025", "1026", "1025", "1025"]);
 assert.deepEqual(receipts, expected);
-console.log("Verified recovery, independent orders and overlapping retries with one receipt per order.");
+console.log(
+  "Verified recovery, independent orders and overlapping retries with one receipt per order.",
+);

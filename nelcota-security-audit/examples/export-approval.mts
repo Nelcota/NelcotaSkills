@@ -18,11 +18,15 @@ export function createExportQueue(
 ) {
   const grants = new Map(approvals.map((approval) => [approval.id, { ...approval }]));
   if (grants.size !== approvals.length) throw new Error("Duplicate approval ID.");
-  const pending = new Map<string, { request: Readonly<Request>; expiresAtMs: number; queuedAtMs: number }>();
+  const pending = new Map<
+    string,
+    { request: Readonly<Request>; expiresAtMs: number; queuedAtMs: number }
+  >();
 
   function authorizeAtCommit(request: Readonly<Request>, expiresAtMs: number, queuedAtMs?: number) {
     const start = nowMs();
-    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(expiresAtMs) || start >= expiresAtMs) return null;
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(expiresAtMs) || start >= expiresAtMs)
+      return null;
     if (queuedAtMs !== undefined && start < queuedAtMs) return null;
     if (authorize(request) !== "allow") return null;
     // The lookup can cross the deadline. A backward clock makes this decision uncertain.
@@ -32,8 +36,14 @@ export function createExportQueue(
 
   function enqueue(id: string, request: Request) {
     const approval = grants.get(id);
-    if (!approval || approval.actorId !== request.actorId || approval.workspaceId !== request.workspaceId ||
-        approval.reportId !== request.reportId || approval.destinationId !== request.destinationId) return false;
+    if (
+      !approval ||
+      approval.actorId !== request.actorId ||
+      approval.workspaceId !== request.workspaceId ||
+      approval.reportId !== request.reportId ||
+      approval.destinationId !== request.destinationId
+    )
+      return false;
     const { actorId, workspaceId, reportId, destinationId } = approval;
     const job = Object.freeze({ actorId, workspaceId, reportId, destinationId });
     const queuedAtMs = authorizeAtCommit(job, approval.expiresAtMs);
@@ -58,10 +68,19 @@ export function createExportQueue(
 }
 
 if (import.meta.main) {
-  const request = { actorId: "member", workspaceId: "blue", reportId: "summary", destinationId: "team" };
+  const request = {
+    actorId: "member",
+    workspaceId: "blue",
+    reportId: "summary",
+    destinationId: "team",
+  };
   const approval = { ...request, id: "one", expiresAtMs: 100 };
   let allowed = true;
-  const queue = createExportQueue([approval], () => allowed ? "allow" : "deny", () => 50);
+  const queue = createExportQueue(
+    [approval],
+    () => (allowed ? "allow" : "deny"),
+    () => 50,
+  );
 
   assert.equal(queue.enqueue("one", { ...request, destinationId: "other" }), false);
   assert.equal(queue.enqueue("one", request), true);
@@ -72,16 +91,24 @@ if (import.meta.main) {
   allowed = true;
   assert.equal(queue.takeForDispatch("one"), null);
   assert.equal(queue.enqueue("one", request), false);
-  const fresh = createExportQueue([{ ...approval, id: "two" }], () => "allow", () => 60);
+  const fresh = createExportQueue(
+    [{ ...approval, id: "two" }],
+    () => "allow",
+    () => 60,
+  );
   assert.equal(fresh.enqueue("two", request), true);
   assert.deepEqual(fresh.takeForDispatch("two"), request);
   assert.equal(fresh.takeForDispatch("two"), null);
   let clock = approval.expiresAtMs - 1;
   let dispatching = false;
-  const delayed = createExportQueue([approval], () => {
-    if (dispatching) clock = approval.expiresAtMs;
-    return "allow";
-  }, () => clock);
+  const delayed = createExportQueue(
+    [approval],
+    () => {
+      if (dispatching) clock = approval.expiresAtMs;
+      return "allow";
+    },
+    () => clock,
+  );
   assert.equal(delayed.enqueue("one", request), true);
   dispatching = true;
   assert.equal(delayed.takeForDispatch("one"), null);

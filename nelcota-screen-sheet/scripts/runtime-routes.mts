@@ -55,7 +55,11 @@ export function runtimeRoutes(
           !withinSize(Number(headers["content-length"]))
         )
           return;
-        pending.set(request, { response, endpoint, isCollection: inference.isCollection(endpoint) });
+        pending.set(request, {
+          response,
+          endpoint,
+          isCollection: inference.isCollection(endpoint),
+        });
       };
       const onFinished = (request: Request) => {
         const candidate = pending.get(request);
@@ -93,7 +97,11 @@ export function runtimeRoutes(
         }
       };
     },
-    async index(browser: Browser, options: BrowserContextOptions, timeout: number): Promise<string | undefined> {
+    async index(
+      browser: Browser,
+      options: BrowserContextOptions,
+      timeout: number,
+    ): Promise<string | undefined> {
       const context = await browser.newContext(options);
       try {
         const response = await context.request.get(

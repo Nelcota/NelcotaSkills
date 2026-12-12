@@ -28,14 +28,16 @@ export function localDay(date: string, zone: string): AccessWindow {
   const day = Temporal.PlainDate.from(date);
   // Resolve each day's first valid instant, even when the clock skips midnight.
   const start = day.toZonedDateTime(zone);
-  if (!start.toPlainDate().equals(day)) throw new RangeError("This date was skipped in the policy zone.");
+  if (!start.toPlainDate().equals(day))
+    throw new RangeError("This date was skipped in the policy zone.");
   const end = day.add({ days: 1 }).toZonedDateTime(zone);
   return { start: start.toInstant(), end: end.toInstant() };
 }
 
 export function scheduledStart(local: string, zone: string) {
   requireNamedZone(zone);
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) throw new RangeError("Expected a local date and minute.");
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local))
+    throw new RangeError("Expected a local date and minute.");
   const time = Temporal.PlainDateTime.from(local);
   return time.toZonedDateTime(zone, { disambiguation: "reject" }).toInstant();
 }

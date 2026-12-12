@@ -31,11 +31,23 @@ if (import.meta.main) {
   const first = Promise.withResolvers<string>();
   const second = Promise.withResolvers<string>();
   const starts: number[] = [];
-  const batch = readBatch([
-    () => { starts.push(1); return first.promise; },
-    () => { starts.push(2); return second.promise; },
-    async () => { starts.push(3); return "third"; },
-  ], 2);
+  const batch = readBatch(
+    [
+      () => {
+        starts.push(1);
+        return first.promise;
+      },
+      () => {
+        starts.push(2);
+        return second.promise;
+      },
+      async () => {
+        starts.push(3);
+        return "third";
+      },
+    ],
+    2,
+  );
   assert.deepEqual(starts, [1, 2]);
   second.resolve("second");
   await setImmediate();
@@ -47,11 +59,19 @@ if (import.meta.main) {
   const failing = Promise.withResolvers<string>();
   let queuedStarted = false;
   let settled = false;
-  const failedBatch = readBatch([
-    () => active.promise,
-    () => failing.promise,
-    async () => { queuedStarted = true; return "unexpected"; },
-  ], 2).finally(() => { settled = true; });
+  const failedBatch = readBatch(
+    [
+      () => active.promise,
+      () => failing.promise,
+      async () => {
+        queuedStarted = true;
+        return "unexpected";
+      },
+    ],
+    2,
+  ).finally(() => {
+    settled = true;
+  });
   const rejected = assert.rejects(failedBatch, /Read failed/);
   failing.reject(new Error("Read failed"));
   await setImmediate();

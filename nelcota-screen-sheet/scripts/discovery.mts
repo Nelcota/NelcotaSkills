@@ -93,21 +93,31 @@ export function screenTarget(
     !inApplication(parsed.pathname, basePath)
   )
     return;
-  if (parsed.protocol === "file:" && !parsed.pathname.startsWith(new URL(".", base).pathname)) return;
+  if (parsed.protocol === "file:" && !parsed.pathname.startsWith(new URL(".", base).pathname))
+    return;
   const url = fileDirectoryIndex(parsed);
   if (!url || ignoredFile.test(url.pathname)) return;
 
   // Keep hash-router URLs and discard ordinary in-page anchors.
   if (!/^#!?\//.test(url.hash)) url.hash = "";
   for (const name of new Set(url.searchParams.keys())) {
-    if (ignoreQueryParams.some((rule) => rule.endsWith("*") ? name.startsWith(rule.slice(0, -1)) : name === rule)) {
+    if (
+      ignoreQueryParams.some((rule) =>
+        rule.endsWith("*") ? name.startsWith(rule.slice(0, -1)) : name === rule,
+      )
+    ) {
       url.searchParams.delete(name);
     }
   }
   return { url, skipped: isSessionAction(url) };
 }
 
-export function screenUrl(value: string, base: URL, basePath = "", ignoreQueryParams: string[] = []): URL | undefined {
+export function screenUrl(
+  value: string,
+  base: URL,
+  basePath = "",
+  ignoreQueryParams: string[] = [],
+): URL | undefined {
   const target = screenTarget(value, base, basePath, ignoreQueryParams);
   return target && !target.skipped ? target.url : undefined;
 }
@@ -162,8 +172,14 @@ export async function sitemapScreens(
             const target = URL.parse(response.headers().location ?? "", href);
             if (target && isSessionAction(target)) {
               // Requesting it with the plan's session could sign out or change data.
-              warnings.push(`Sitemap redirected to a sign-out or destructive URL and was skipped: ${href}`);
-            } else if (target && target.origin === base.origin && inApplication(target.pathname, basePath)) {
+              warnings.push(
+                `Sitemap redirected to a sign-out or destructive URL and was skipped: ${href}`,
+              );
+            } else if (
+              target &&
+              target.origin === base.origin &&
+              inApplication(target.pathname, basePath)
+            ) {
               if (isOptional) optional.add(target.href);
               queue.add(target.href);
             } else if (!isOptional) {
@@ -189,12 +205,20 @@ export async function sitemapScreens(
 
           for (const location of sitemap.locations) {
             const url = URL.parse(location, href);
-            if (!url || url.origin !== base.origin || url.username || url.password ||
-                !inApplication(url.pathname, basePath)) continue;
+            if (
+              !url ||
+              url.origin !== base.origin ||
+              url.username ||
+              url.password ||
+              !inApplication(url.pathname, basePath)
+            )
+              continue;
 
             if (sitemap.index) {
               if (isSessionAction(url)) {
-                warnings.push(`Sitemap index lists a sign-out or destructive URL, which was skipped: ${url.href}`);
+                warnings.push(
+                  `Sitemap index lists a sign-out or destructive URL, which was skipped: ${url.href}`,
+                );
                 continue;
               }
               queue.add(url.href);

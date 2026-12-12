@@ -55,13 +55,15 @@ export function createExampleServer() {
 
     if (task && request.method === "PATCH") {
       const body = await readJson(request);
-      const done = typeof body === "object" && body !== null && "done" in body ? body.done : undefined;
+      const done =
+        typeof body === "object" && body !== null && "done" in body ? body.done : undefined;
       if (typeof done !== "boolean") {
         response.writeHead(400).end();
         return;
       }
 
-      const [, page, sequence] = /^(\S+) (\d+)$/.exec(String(request.headers["write-order"] ?? "")) ?? [];
+      const [, page, sequence] =
+        /^(\S+) (\d+)$/.exec(String(request.headers["write-order"] ?? "")) ?? [];
       if (page !== undefined && sequence !== undefined) {
         const last = lastSaves.get(task.id);
         // A save that arrives after a newer one from the same page must not undo it.
@@ -97,9 +99,11 @@ if (import.meta.main) {
 
   const server = createExampleServer();
   server.on("error", (error: NodeJS.ErrnoException) => {
-    console.error(error.code === "EADDRINUSE"
-      ? `Port ${port} is in use. Pass another port, or 0 for a free one.`
-      : `Could not start the example server: ${error.message}`);
+    console.error(
+      error.code === "EADDRINUSE"
+        ? `Port ${port} is in use. Pass another port, or 0 for a free one.`
+        : `Could not start the example server: ${error.message}`,
+    );
     process.exitCode = 1;
   });
   server.listen(port, "127.0.0.1", () => {

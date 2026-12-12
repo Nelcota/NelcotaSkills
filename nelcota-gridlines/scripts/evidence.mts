@@ -48,7 +48,12 @@ function planFindings(findings: Measurement[], viewport: Viewport, slug: string)
 }
 
 // Playwright runs this function inside Chromium.
-async function renderCrops({ imageUrl, entries, viewport, font }: {
+async function renderCrops({
+  imageUrl,
+  entries,
+  viewport,
+  font,
+}: {
   imageUrl: string;
   entries: CropFinding[];
   viewport: Viewport;
@@ -108,15 +113,29 @@ async function renderCrops({ imageUrl, entries, viewport, font }: {
       pen.fillText(`${sign}${Number(value.toFixed(2))} px`, x, header - 35, column - 4);
     };
     metric(0, inside(point) ? "Measured" : "Measured (outside)", measuredPx, measuredColor);
-    metric(1, referencePoint && !inside(referencePoint) ? "Expected (outside)" : "Expected", expectedPx, expectedColor);
+    metric(
+      1,
+      referencePoint && !inside(referencePoint) ? "Expected (outside)" : "Expected",
+      expectedPx,
+      expectedColor,
+    );
     metric(2, "Difference", measuredPx - expectedPx, "#ff9c77");
     pen.font = "300 12px Geist Mono";
     pen.fillStyle = "#c0bcb5";
     pen.fillText(`Viewport ${viewport.width} × ${viewport.height} CSS px`, 14, header - 12);
 
     const inset = (width - clip.width) / 2;
-    pen.drawImage(source, clip.x * scale, clip.y * scale, clip.width * scale, clip.height * scale,
-      inset, header, clip.width, clip.height);
+    pen.drawImage(
+      source,
+      clip.x * scale,
+      clip.y * scale,
+      clip.width * scale,
+      clip.height * scale,
+      inset,
+      header,
+      clip.width,
+      clip.height,
+    );
     pen.save();
     pen.beginPath();
     pen.rect(inset, header, clip.width, clip.height);
@@ -151,7 +170,12 @@ async function renderCrops({ imageUrl, entries, viewport, font }: {
   });
 }
 
-async function captureCrops(browser: Browser, image: Buffer, viewport: Viewport, entries: CropFinding[]) {
+async function captureCrops(
+  browser: Browser,
+  image: Buffer,
+  viewport: Viewport,
+  entries: CropFinding[],
+) {
   if (entries.length === 0) return [];
 
   const page = await browser.newPage({ viewport });
@@ -182,6 +206,9 @@ export async function writeFindings(
     writeFileSync(join(outDir, file), Buffer.from(png, "base64"));
   }
 
-  writeFileSync(join(outDir, `${slug}-findings.json`), JSON.stringify({ viewport, findings: entries }, null, 2));
+  writeFileSync(
+    join(outDir, `${slug}-findings.json`),
+    JSON.stringify({ viewport, findings: entries }, null, 2),
+  );
   return new Map(plannedCrops.map(({ measurement, file }) => [measurement, file]));
 }

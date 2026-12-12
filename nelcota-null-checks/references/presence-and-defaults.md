@@ -38,10 +38,12 @@ Import `compareBehavior` and `display` from [behavior-matrix.mts](../examples/be
 ```ts
 import { compareBehavior, display, fallbackSamples } from "./examples/behavior-matrix.mts";
 
-const rows = compareBehavior(fallbackSamples,
-  value => value === null || value === undefined ? 10 : value,
-  value => value ?? 10,
+const rows = compareBehavior(
+  fallbackSamples,
+  (value) => (value === null || value === undefined ? 10 : value),
+  (value) => value ?? 10,
 );
+
 display(rows);
 ```
 

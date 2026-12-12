@@ -59,7 +59,9 @@ export function createRouteMatcher(
     const resolved = new Set<string>();
     const ambiguous: { path: string; patterns: string[] }[] = [];
     for (const path of paths) {
-      const candidates = patterns.filter(({ matcher }) => matcher.test(path)).map(({ pattern }) => pattern);
+      const candidates = patterns
+        .filter(({ matcher }) => matcher.test(path))
+        .map(({ pattern }) => pattern);
       const [single] = candidates;
       if (candidates.length < 2) {
         if (single) resolved.add(single);
@@ -73,7 +75,10 @@ export function createRouteMatcher(
       }
       ambiguous.push({ path, patterns: candidates });
     }
-    return { unresolved: parameterizedPaths.filter((pattern) => !resolved.has(pattern)), ambiguous };
+    return {
+      unresolved: parameterizedPaths.filter((pattern) => !resolved.has(pattern)),
+      ambiguous,
+    };
   }
 
   return {

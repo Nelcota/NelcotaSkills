@@ -64,13 +64,18 @@ ${body}
 // and one whose error state only appears after a click.
 export function renderSite(): Record<string, string> {
   return {
-    "index.html": page("Home", `    <main>
+    "index.html": page(
+      "Home",
+      `    <main>
       <h1>Welcome back</h1>
 
       <p>Sign in to see your sales.</p>
-    </main>`),
+    </main>`,
+    ),
 
-    "plans.html": page("Plans", `    <main>
+    "plans.html": page(
+      "Plans",
+      `    <main>
       <h1>Plans</h1>
 
       <div class="plans" id="plans">
@@ -78,9 +83,12 @@ export function renderSite(): Record<string, string> {
         <div></div>
         <div></div>
       </div>
-    </main>`),
+    </main>`,
+    ),
 
-    "form.html": page("Form", `    <main>
+    "form.html": page(
+      "Form",
+      `    <main>
       <h1>Sign in</h1>
 
       <p class="error" id="error"></p>
@@ -94,7 +102,8 @@ export function renderSite(): Record<string, string> {
       submit.addEventListener("click", () => {
         error.textContent = "Enter your email";
       });
-    </script>`),
+    </script>`,
+    ),
   };
 }
 

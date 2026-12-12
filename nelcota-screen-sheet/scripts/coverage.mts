@@ -1,6 +1,14 @@
 import type { Shot } from "./capture.mts";
 
-export type ScreenOrigin = "plan" | "entry" | "link" | "sitemap" | "source" | "build" | "runtime" | "index";
+export type ScreenOrigin =
+  | "plan"
+  | "entry"
+  | "link"
+  | "sitemap"
+  | "source"
+  | "build"
+  | "runtime"
+  | "index";
 
 type RouteCoverage = {
   unresolved: string[];
@@ -54,13 +62,18 @@ export function buildDiscoveryReport(
     parameterized: [...progress.source.parameterized],
     unresolved: [...(routes?.unresolved ?? [])],
     ...(routes?.ambiguous.length && {
-      ambiguous: routes.ambiguous.map(({ path, patterns }) => ({ path: basePath + path, patterns: [...patterns] })),
+      ambiguous: routes.ambiguous.map(({ path, patterns }) => ({
+        path: basePath + path,
+        patterns: [...patterns],
+      })),
     }),
   };
   return {
     ...queue,
     warnings,
-    ...(skipped.length > 0 && { skipped: skipped.map(({ url, origins }) => ({ url, origins: [...origins] })) }),
+    ...(skipped.length > 0 && {
+      skipped: skipped.map(({ url, origins }) => ({ url, origins: [...origins] })),
+    }),
     ...(source && { source }),
   };
 }
@@ -96,10 +109,16 @@ export function buildCoverage(
   const skipped = discovery?.skipped ?? [];
   // A project route skipped as a session or destructive action was never captured.
   const skippedRoutes = skipped.filter(({ origins }) =>
-    origins.some((origin) => origin === "source" || origin === "build")).length;
+    origins.some((origin) => origin === "source" || origin === "build"),
+  ).length;
 
   return {
-    complete: missing === 0 && unresolved.length === 0 && !ambiguous.length && !limitReached && !warnings.length &&
+    complete:
+      missing === 0 &&
+      unresolved.length === 0 &&
+      !ambiguous.length &&
+      !limitReached &&
+      !warnings.length &&
       skippedRoutes === 0,
     requested: screens.length,
     captured: screens.length - missing,

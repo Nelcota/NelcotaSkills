@@ -32,8 +32,15 @@ export type SpacingReport = { expected: SpacingTargets; gaps: Gap[] };
 type SpacingItem = { element: Element; bounds: DOMRect; name: string; key: string };
 type Range = [start: number, end: number];
 
-type SpacingGeometry = Pick<Geometry,
-  "query" | "visibleBounds" | "elementName" | "flowChildren" | "inFlowBounds" | "elementKey" | "ambiguousKeys"
+type SpacingGeometry = Pick<
+  Geometry,
+  | "query"
+  | "visibleBounds"
+  | "elementName"
+  | "flowChildren"
+  | "inFlowBounds"
+  | "elementKey"
+  | "ambiguousKeys"
 >;
 
 export function createSpacing(geometry: SpacingGeometry, tolerance: number) {
@@ -59,7 +66,10 @@ export function createSpacing(geometry: SpacingGeometry, tolerance: number) {
       throw new TypeError(message);
     }
 
-    if ((row !== undefined && !lengths.valid(row)) || (column !== undefined && !lengths.valid(column))) {
+    if (
+      (row !== undefined && !lengths.valid(row)) ||
+      (column !== undefined && !lengths.valid(column))
+    ) {
       throw new TypeError(message);
     }
 
@@ -105,7 +115,8 @@ export function createSpacing(geometry: SpacingGeometry, tolerance: number) {
             unresolved.set(container, failed);
             continue;
           }
-          if (typeof input === "string") tokens.set(container, { ...tokens.get(container), [axis]: input });
+          if (typeof input === "string")
+            tokens.set(container, { ...tokens.get(container), [axis]: input });
           entries.push({ axis, selector, value });
         }
         expectations.set(container, entries);
@@ -122,8 +133,7 @@ export function createSpacing(geometry: SpacingGeometry, tolerance: number) {
         const values = new Set(rules.map(({ value }) => value));
         if (values.size === 1) {
           for (const value of values) expected[axis] = value;
-        }
-        else {
+        } else {
           conflicting.add(axis);
           const selector = container.id ? "#" + container.id : geometry.elementName(container);
           const details = rules.map(({ selector, value }) => `${selector} (${value}px)`).join(", ");
@@ -187,9 +197,11 @@ export function createSpacing(geometry: SpacingGeometry, tolerance: number) {
       if (!overlap) continue;
 
       // A shorter neighbour blocks a later item in its own band, but leaves other columns open.
-      const behind = neighbours.some((box) =>
-        to[edges.start] >= box[edges.end] - tolerance &&
-        Math.min(box[edges.crossEnd], end) - Math.max(box[edges.crossStart], start) > tolerance);
+      const behind = neighbours.some(
+        (box) =>
+          to[edges.start] >= box[edges.end] - tolerance &&
+          Math.min(box[edges.crossEnd], end) - Math.max(box[edges.crossStart], start) > tolerance,
+      );
       open = remainingRanges(open, [start, end]);
       if (behind) {
         if (!open.length) break;
@@ -202,14 +214,22 @@ export function createSpacing(geometry: SpacingGeometry, tolerance: number) {
       const px = nextStart - edge;
       const miss = Math.abs(px - expected) > tolerance;
 
-      const sides = physicalAxis === "x" ? ["margin-right", "margin-left"] : ["margin-bottom", "margin-top"];
-      const distributed = [item, neighbour].some(({ element }, i) =>
-        String(element.computedStyleMap?.().get(sides[i]!)) === "auto");
+      const sides =
+        physicalAxis === "x" ? ["margin-right", "margin-left"] : ["margin-bottom", "margin-top"];
+      const distributed = [item, neighbour].some(
+        ({ element }, i) => String(element.computedStyleMap?.().get(sides[i]!)) === "auto",
+      );
       const hints = [item, neighbour].flatMap(({ element, name }, i) =>
-        styleHints(element).filter((hint) => hint.startsWith(sides[i]! + ":") || /^(transform|translate|top|left):/.test(hint))
-          .map((hint) => name + " " + hint));
+        styleHints(element)
+          .filter(
+            (hint) =>
+              hint.startsWith(sides[i]! + ":") || /^(transform|translate|top|left):/.test(hint),
+          )
+          .map((hint) => name + " " + hint),
+      );
       measurements.push({
-        hints, distributed,
+        hints,
+        distributed,
         gap: { axis, physicalAxis, px, expected, from: item.name, to: neighbour.name, miss },
         keys: [item.key, neighbour.key],
         ambiguous: ambiguous.has(item.key) || ambiguous.has(neighbour.key),
@@ -232,7 +252,8 @@ export function createSpacing(geometry: SpacingGeometry, tolerance: number) {
       if (!bounds) continue;
 
       items.push({
-        element: child, bounds,
+        element: child,
+        bounds,
         name: `${child.id ? `#${child.id}` : geometry.elementName(child)} [${index + 1}]`,
         key: keys[index]!,
       });

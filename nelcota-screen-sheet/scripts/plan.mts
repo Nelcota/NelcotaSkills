@@ -7,14 +7,21 @@ export type Viewport = [name: string, size: Size];
 
 export type CaptureCondition =
   | { selector: string; state: "hidden" }
-  | { selector: string; state?: "visible"; text?: string; attribute?: { name: string; value: string } };
+  | {
+      selector: string;
+      state?: "visible";
+      text?: string;
+      attribute?: { name: string; value: string };
+    };
 
 export type Screen = {
   label: string;
   path: string;
+
   click?: string | undefined;
   waitFor?: string | CaptureCondition | undefined;
   fullPage?: boolean | undefined;
+
   expectStatus?: number | undefined;
   expectPath?: string | undefined;
 };
@@ -22,10 +29,12 @@ export type Screen = {
 export type SheetPlan = {
   viewports?: Record<string, Size>;
   screens?: Screen[];
+
   discover?: boolean;
   maxDiscoveredScreens?: number;
   basePath?: string;
   ignoreQueryParams?: string[];
+
   storageState?: string;
   locale?: string;
   colorScheme?: "light" | "dark";
@@ -38,6 +47,7 @@ export type Plan = {
   screens: Screen[];
   context: BrowserContextOptions;
   rowsPerSheet: number;
+
   discover: boolean;
   maxDiscoveredScreens: number;
   basePath?: string;
@@ -57,17 +67,22 @@ const maxSlugLength = 80;
 // Labels without any, such as emoji, use their code points. Long slugs end in a hash of the label.
 export function screenSlug(text: string): string {
   // Lowercase after NFKD, which can turn a letter such as ℌ into an uppercase H.
-  const characters = [...text
-    .normalize("NFKD")
-    .toLowerCase()
-    .replace(/(\p{Script=Latin})\p{M}+/gu, "$1")
-    .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
-    .replace(/^-|-$/g, "")
-    .normalize("NFC")];
-  const slug = characters.length || !text.trim()
-    ? characters
-    : [...[...text.trim()].map((character) => character.codePointAt(0)?.toString(16)).join("-")];
+  const characters = [
+    ...text
+      .normalize("NFKD")
+      .toLowerCase()
+      .replace(/(\p{Script=Latin})\p{M}+/gu, "$1")
+      .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
+      .replace(/^-|-$/g, "")
+      .normalize("NFC"),
+  ];
+
+  const slug =
+    characters.length || !text.trim()
+      ? characters
+      : [...[...text.trim()].map((character) => character.codePointAt(0)?.toString(16)).join("-")];
   if (slug.length <= maxSlugLength) return slug.join("");
+
   const hash = createHash("sha256").update(text).digest("hex").slice(0, 8);
   return `${slug.slice(0, maxSlugLength).join("").replace(/-$/, "")}-${hash}`;
 }
@@ -77,7 +92,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 // A misspelled key, such as "expectstatus", would otherwise drop the setting without a warning.
-function rejectUnknownKeys(value: Record<string, unknown>, known: readonly string[], where: string) {
+function rejectUnknownKeys(
+  value: Record<string, unknown>,
+  known: readonly string[],
+  where: string,
+) {
   const unknown = Object.keys(value).find((key) => !known.includes(key));
   if (unknown !== undefined) throw new Error(`Unknown key "${unknown}" in ${where}`);
 }
@@ -119,27 +138,53 @@ function parseViewports(value: unknown): Viewport[] {
 
 function parseCondition(value: unknown, index: number): Screen["waitFor"] {
   if (value === undefined || isText(value)) return value;
+
   const error = new Error(`Invalid waitFor condition in screen ${index + 1}`);
   if (!isRecord(value)) throw error;
   rejectUnknownKeys(value, ["selector", "state", "text", "attribute"], `screens[${index}].waitFor`);
   if (!isText(value.selector)) throw error;
+
   const { selector, state = "visible", text, attribute } = value;
-  if (state === "hidden" && text === undefined && attribute === undefined) return { selector, state };
+  if (state === "hidden" && text === undefined && attribute === undefined)
+    return { selector, state };
   if (state !== "visible" || !isOptionalText(text)) throw error;
+
   const condition = { selector, state, ...(text !== undefined && { text }) } as const;
   if (attribute === undefined) return condition;
+
   if (!isRecord(attribute)) throw error;
   rejectUnknownKeys(attribute, ["name", "value"], `screens[${index}].waitFor.attribute`);
   if (!isText(attribute.name) || typeof attribute.value !== "string") throw error;
+
   return { ...condition, attribute: { name: attribute.name, value: attribute.value } };
 }
 
 const screenKeys = [
-  "label", "path", "click", "waitFor", "fullPage", "expectStatus", "expectPath",
+  "label",
+  "path",
+
+  "click",
+  "waitFor",
+  "fullPage",
+
+  "expectStatus",
+  "expectPath",
 ] as const satisfies readonly (keyof Screen)[];
+
 const planKeys = [
-  "viewports", "screens", "discover", "maxDiscoveredScreens", "basePath", "ignoreQueryParams",
-  "storageState", "locale", "colorScheme", "rowsPerSheet", "navigationTimeout",
+  "viewports",
+  "screens",
+
+  "discover",
+  "maxDiscoveredScreens",
+  "basePath",
+  "ignoreQueryParams",
+
+  "storageState",
+  "locale",
+  "colorScheme",
+  "rowsPerSheet",
+  "navigationTimeout",
 ] as const satisfies readonly (keyof SheetPlan)[];
 
 function parseScreen(screen: unknown, index: number): Screen {
@@ -168,7 +213,17 @@ function parseScreen(screen: unknown, index: number): Screen {
     throw new Error(message);
   }
 
-  return { label, path, click, waitFor: parseCondition(waitFor, index), fullPage, expectStatus, expectPath };
+  return {
+    label,
+    path,
+
+    click,
+    waitFor: parseCondition(waitFor, index),
+    fullPage,
+
+    expectStatus,
+    expectPath,
+  };
 }
 
 // Labels name rows exactly. Labels that share a slug get numbered screenshot files.
@@ -197,10 +252,12 @@ export function parsePlan(value: unknown): Plan {
   const {
     screens = [],
     viewports = DEFAULT_VIEWPORTS,
+
     storageState,
     locale,
     colorScheme,
     rowsPerSheet = 5,
+
     discover,
     maxDiscoveredScreens = 100,
     basePath,
@@ -221,14 +278,23 @@ export function parsePlan(value: unknown): Plan {
   if (!isIntegerIn(maxDiscoveredScreens, 1, 1_000)) {
     throw new Error("maxDiscoveredScreens must be from 1 to 1000");
   }
-  if (basePath !== undefined && (!isText(basePath) ||
+
+  if (
+    basePath !== undefined &&
+    (!isText(basePath) ||
       !/^\/(?!\/)[^?#\\\s]*$/.test(basePath) ||
-      /(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i.test(basePath))) {
+      /(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i.test(basePath))
+  ) {
     throw new Error("basePath must be an absolute URL path such as /app");
   }
-  if (!Array.isArray(ignoreQueryParams) || !ignoreQueryParams.every((name): name is string =>
-    isText(name) && /^[^*\s]+\*?$/.test(name))) {
-    throw new Error("ignoreQueryParams must be an array of parameter names or prefixes ending in *");
+
+  if (
+    !Array.isArray(ignoreQueryParams) ||
+    !ignoreQueryParams.every((name): name is string => isText(name) && /^[^*\s]+\*?$/.test(name))
+  ) {
+    throw new Error(
+      "ignoreQueryParams must be an array of parameter names or prefixes ending in *",
+    );
   }
 
   const discoveryEnabled = discover ?? screens.length === 0;
@@ -257,11 +323,15 @@ export function parsePlan(value: unknown): Plan {
     viewports: sizes,
     screens: parseScreens(screens),
     rowsPerSheet,
+
     discover: discoveryEnabled,
     maxDiscoveredScreens,
-    ...(basePath !== undefined && { basePath: new URL(basePath, "https://screen-sheet.invalid").pathname.replace(/\/+$/, "") }),
+    ...(basePath !== undefined && {
+      basePath: new URL(basePath, "https://screen-sheet.invalid").pathname.replace(/\/+$/, ""),
+    }),
     ignoreQueryParams,
     navigationTimeout,
+
     context: {
       reducedMotion: "reduce",
       ...(storageState === undefined ? {} : { storageState: resolve(storageState) }),

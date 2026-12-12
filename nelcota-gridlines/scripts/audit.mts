@@ -36,7 +36,8 @@ import type { ViewportPlan } from "./plan.mts";
 import { formatDiagnostic, probeSource } from "./probe.mts";
 import type { GridlinesAudit } from "./probe.mts";
 
-const usage = "usage: node audit.mts <url> <outDir> [width] [prep.mts] [--plan plan.json] [--prep prep.mts] [--strict] [--evidence] [--auto] [--html] [--sweep 390,768,1440] [--refine]";
+const usage =
+  "usage: node audit.mts <url> <outDir> [width] [prep.mts] [--plan plan.json] [--prep prep.mts] [--strict] [--evidence] [--auto] [--html] [--sweep 390,768,1440] [--refine]";
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -52,10 +53,14 @@ function readArgs() {
     return parseArgs({
       allowPositionals: true,
       options: {
-        strict: { type: "boolean" }, evidence: { type: "boolean" },
-        auto: { type: "boolean" }, html: { type: "boolean" },
-        sweep: { type: "string" }, refine: { type: "boolean" },
-        plan: { type: "string" }, prep: { type: "string" },
+        strict: { type: "boolean" },
+        evidence: { type: "boolean" },
+        auto: { type: "boolean" },
+        html: { type: "boolean" },
+        sweep: { type: "string" },
+        refine: { type: "boolean" },
+        plan: { type: "string" },
+        prep: { type: "string" },
       },
     });
   } catch (error) {
@@ -84,9 +89,18 @@ const { values, positionals } = readArgs();
 const [url = "", outDir = "", width = "1440", prepPath] = positionals;
 
 const sweeping = values.sweep !== undefined;
-if ((values.refine && !sweeping) || (sweeping && (values.plan !== undefined || positionals.length > 2))) fail(usage);
-if (!url || !outDir || positionals.length > 4 ||
-  (values.plan && positionals.length > 2) || (values.prep && prepPath)) {
+if (
+  (values.refine && !sweeping) ||
+  (sweeping && (values.plan !== undefined || positionals.length > 2))
+)
+  fail(usage);
+if (
+  !url ||
+  !outDir ||
+  positionals.length > 4 ||
+  (values.plan && positionals.length > 2) ||
+  (values.prep && prepPath)
+) {
   fail(usage);
 }
 
@@ -96,23 +110,33 @@ if (!values.plan && !(/^[1-9]\d*$/.test(width) && dimension(Number(width)))) {
   fail(`Width must be an integer from 200 to 4000 CSS px, got: ${width}`);
 }
 
-const ignored = ["CONTAINERS", "SPACING", "ALIGNMENT", "PADDING", "REPEAT"].filter((name) => process.env[name]);
+const ignored = ["CONTAINERS", "SPACING", "ALIGNMENT", "PADDING", "REPEAT"].filter(
+  (name) => process.env[name],
+);
 if (values.plan && ignored.length) {
   console.warn(`[gridlines] --plan ignores ${ignored.join(", ")}. Put these settings in the plan.`);
 }
 
 function singleViewport(width: number): ViewportPlan {
-  return { name: sweeping ? "w" + width : "default", width, height: 900, auto: values.auto,
+  return {
+    name: sweeping ? "w" + width : "default",
+    width,
+    height: 900,
+    auto: values.auto,
     containers: process.env.CONTAINERS || undefined,
     alignment: readJson("ALIGNMENT", process.env.ALIGNMENT),
     spacing: readJson("SPACING", process.env.SPACING),
     padding: readJson("PADDING", process.env.PADDING),
-    repeat: readJson("REPEAT", process.env.REPEAT) };
+    repeat: readJson("REPEAT", process.env.REPEAT),
+  };
 }
 function readViewports(): ViewportPlan[] {
-  if (values.plan) return readPlan(values.plan).map((plan) => ({ ...plan, auto: plan.auto ?? values.auto }));
+  if (values.plan)
+    return readPlan(values.plan).map((plan) => ({ ...plan, auto: plan.auto ?? values.auto }));
   try {
-    return values.sweep === undefined ? [singleViewport(Number(width))] : sweepWidths(values.sweep).map(singleViewport);
+    return values.sweep === undefined
+      ? [singleViewport(Number(width))]
+      : sweepWidths(values.sweep).map(singleViewport);
   } catch (error) {
     return fail(errorMessage(error));
   }
@@ -122,8 +146,10 @@ const html = values.html || sweeping || viewports.some(({ auto }) => !!auto);
 const multi = !!values.plan || sweeping;
 const crops = values.evidence || values.html;
 const scheme = process.env.SCHEME || "no-preference";
-const colorScheme = scheme === "light" || scheme === "dark" || scheme === "no-preference"
-  ? scheme : fail(`SCHEME must be light, dark or no-preference, got: ${scheme}`);
+const colorScheme =
+  scheme === "light" || scheme === "dark" || scheme === "no-preference"
+    ? scheme
+    : fail(`SCHEME must be light, dark or no-preference, got: ${scheme}`);
 const settleMs = Number(process.env.SETTLE_MS || 3000);
 if (!Number.isFinite(settleMs) || settleMs < 0) {
   fail(`SETTLE_MS must be a non-negative number of milliseconds, got: ${process.env.SETTLE_MS}`);
@@ -141,9 +167,18 @@ if (/^[a-z]:[\\/]/i.test(url)) {
 }
 const parsedUrl = URL.parse(url) ?? fail(`Invalid URL: ${url}`);
 const { protocol, pathname } = parsedUrl;
-const target = protocol === "data:" ? "inline" : protocol === "file:" ? (pathname.split("/").pop() ?? "") : pathname;
-const targetSlug = outputPart(target, parsedUrl.href, 40,
-  protocol !== "file:" || Boolean(parsedUrl.search || parsedUrl.hash));
+const target =
+  protocol === "data:"
+    ? "inline"
+    : protocol === "file:"
+      ? (pathname.split("/").pop() ?? "")
+      : pathname;
+const targetSlug = outputPart(
+  target,
+  parsedUrl.href,
+  40,
+  protocol !== "file:" || Boolean(parsedUrl.search || parsedUrl.hash),
+);
 const rawTag = process.env.TAG;
 const tag = rawTag ? `-${outputPart(rawTag, rawTag, 24, !/^[a-z0-9_-]+$/i.test(rawTag))}` : "";
 
@@ -173,8 +208,10 @@ let chromium: typeof import("playwright").chromium;
 try {
   ({ chromium } = createRequire(join(playwrightDir, "package.json"))("playwright"));
 } catch (error) {
-  fail(`Could not load Playwright from ${playwrightDir}. Set PW_DIR to a directory with node_modules/playwright. ` +
-    firstLine(error));
+  fail(
+    `Could not load Playwright from ${playwrightDir}. Set PW_DIR to a directory with node_modules/playwright. ` +
+      firstLine(error),
+  );
 }
 
 function firstLine(error: unknown): string {
@@ -193,15 +230,21 @@ function writeOutput(file: string, data: string | Buffer): void {
 }
 
 // Runs every option set on a blank page so malformed rules and selectors fail before any capture.
-async function invalidOptions(browser: Browser, plans: ViewportPlan[]): Promise<string | undefined> {
+async function invalidOptions(
+  browser: Browser,
+  plans: ViewportPlan[],
+): Promise<string | undefined> {
   const page = await browser.newPage();
   try {
     await page.evaluate(probeSource("audit"));
     for (const { name, width: _width, height: _height, ...settings } of plans) {
       try {
-        await page.evaluate((options) => {
-          window.__gridlinesAudit(options);
-        }, { ...settings, draw: false });
+        await page.evaluate(
+          (options) => {
+            window.__gridlinesAudit(options);
+          },
+          { ...settings, draw: false },
+        );
       } catch (error) {
         const [line = ""] = errorMessage(error).split("\n");
         const scope = values.plan ? ` for viewport "${name}"` : "";
@@ -236,12 +279,18 @@ async function captureViewport(
 ) {
   const { url, slug, colorScheme } = settings;
   const { width, height, name: _name, ...options } = viewport;
-  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme });
+  const page = await browser.newPage({
+    viewport: { width, height },
+    deviceScaleFactor: 2,
+    colorScheme,
+  });
   const report = `${slug}.json`;
   const screenshot = `${slug}.png`;
 
   try {
-    await step(`Could not load ${url}`, () => page.goto(url, { waitUntil: "domcontentloaded", timeout: 240_000 }));
+    await step(`Could not load ${url}`, () =>
+      page.goto(url, { waitUntil: "domcontentloaded", timeout: 240_000 }),
+    );
     await page.waitForTimeout(settleMs);
     await step("The prep module failed", () => prep?.(page));
 
@@ -250,8 +299,12 @@ async function captureViewport(
       await page.evaluate(probeSource("audit"));
       return page.evaluate(async (options) => {
         if (document.fonts?.status === "loading") {
-          await Promise.race([document.fonts.ready, new Promise((_, reject) =>
-            setTimeout(() => reject(new Error("Fonts did not settle within 10 seconds")), 10000))]);
+          await Promise.race([
+            document.fonts.ready,
+            new Promise((_, reject) =>
+              setTimeout(() => reject(new Error("Fonts did not settle within 10 seconds")), 10000),
+            ),
+          ]);
         }
         return window.__gridlinesAudit(options);
       }, options);
@@ -267,13 +320,17 @@ async function captureViewport(
   }
 }
 function printSummary(audit: GridlinesAudit, screenshot: string) {
-  const formatPixels = (value: number | undefined) => (value === undefined ? "-" : `${Number(value.toFixed(2))}px`);
+  const formatPixels = (value: number | undefined) =>
+    value === undefined ? "-" : `${Number(value.toFixed(2))}px`;
 
   for (const report of audit.reports) {
-    if (!report.rows.length && !report.spacing && !report.measurements.some((m) => m.miss)) continue;
+    if (!report.rows.length && !report.spacing && !report.measurements.some((m) => m.miss))
+      continue;
     const { lead, box, iconCentre, label, trailing, trailCentre } = report.lines;
 
-    console.log(`\n## ${report.container}${report.direction === "rtl" ? " (rtl)" : ""}  x${report.x} w${report.w}`);
+    console.log(
+      `\n## ${report.container}${report.direction === "rtl" ? " (rtl)" : ""}  x${report.x} w${report.w}`,
+    );
     if (report.rows.length) {
       console.log(
         `   lead ${formatPixels(lead)}  box ${formatPixels(box)}  icon centre ${formatPixels(iconCentre)}  label ${formatPixels(label)}  trailing ${formatPixels(trailing)}  trailing centre ${formatPixels(trailCentre)}`,
@@ -282,8 +339,12 @@ function printSummary(audit: GridlinesAudit, screenshot: string) {
 
     for (const check of report.measurements) {
       if (!check.miss) continue;
-      console.log(`   MISS ${check.location}: ${formatPixels(check.measuredPx)} vs ${formatPixels(check.expectedPx)}`);
-      console.log(`   ${check.confidence} confidence · ${check.basis}${check.token ? " · " + check.token : ""}`);
+      console.log(
+        `   MISS ${check.location}: ${formatPixels(check.measuredPx)} vs ${formatPixels(check.expectedPx)}`,
+      );
+      console.log(
+        `   ${check.confidence} confidence · ${check.basis}${check.token ? " · " + check.token : ""}`,
+      );
       if (check.cause) console.log("   " + check.cause);
       if (check.hints?.length) console.log("   Inspect " + check.hints.join(", "));
     }
@@ -307,9 +368,20 @@ function printSummary(audit: GridlinesAudit, screenshot: string) {
     }),
     { rows: 0, gaps: 0, references: 0, deviations: 0, checks: 0 },
   );
-  const references = totals.references ? ", and " + totals.references + " explicit reference checks" : "";
-  console.log("Measured " + totals.rows + " alignment rows and " + totals.gaps + " gaps" +
-    references + ". Deviations: " + totals.deviations + ".");
+  const references = totals.references
+    ? ", and " + totals.references + " explicit reference checks"
+    : "";
+  console.log(
+    "Measured " +
+      totals.rows +
+      " alignment rows and " +
+      totals.gaps +
+      " gaps" +
+      references +
+      ". Deviations: " +
+      totals.deviations +
+      ".",
+  );
 
   return { measured: totals.checks, deviations: totals.deviations };
 }
@@ -326,7 +398,11 @@ async function auditViewports(browser: Browser) {
 
     try {
       outputs.push(await auditViewport(browser, viewport, slug));
-      if (values.refine && outputs.length === viewports.length && outputs.length - initialCount < 32) {
+      if (
+        values.refine &&
+        outputs.length === viewports.length &&
+        outputs.length - initialCount < 32
+      ) {
         const midpoint = nextWidth(outputs);
         if (midpoint) viewports.push(singleViewport(midpoint));
       }
@@ -344,15 +420,35 @@ async function auditViewports(browser: Browser) {
   if (sweeping) outputs.sort((a, b) => a.width - b.width);
   const ranges = sweeping ? transitions(outputs) : [];
   if (multi || (html && outputs.length)) {
-    writeOutput("gridlines.json", JSON.stringify({ version: 2, viewports: outputs, ...(error && { error }),
-      ...(sweeping && { transitions: ranges }) }, null, 2));
+    writeOutput(
+      "gridlines.json",
+      JSON.stringify(
+        {
+          version: 2,
+          viewports: outputs,
+          ...(error && { error }),
+          ...(sweeping && { transitions: ranges }),
+        },
+        null,
+        2,
+      ),
+    );
     console.log(`manifest: ${join(outDir, "gridlines.json")}`);
     if (sweeping) {
-      const plan = Object.fromEntries(viewports.toSorted((a, b) => a.width - b.width)
-        .map(({ name, ...settings }) => [name, settings]));
+      const plan = Object.fromEntries(
+        viewports
+          .toSorted((a, b) => a.width - b.width)
+          .map(({ name, ...settings }) => [name, settings]),
+      );
       writeOutput("sweep-plan.json", JSON.stringify({ viewports: plan }, null, 2));
-      for (const range of ranges) console.log(`Widths ${range.from}–${range.to}px · ${range.incomplete ? "incomplete" :
-        "+" + range.appeared.length + " / −" + range.disappeared.length}`);
+      for (const range of ranges)
+        console.log(
+          `Widths ${range.from}–${range.to}px · ${
+            range.incomplete
+              ? "incomplete"
+              : "+" + range.appeared.length + " / −" + range.disappeared.length
+          }`,
+        );
     }
     if (html) {
       writeOutput("gridlines.html", renderReport(outputs, ranges, error));
@@ -362,9 +458,17 @@ async function auditViewports(browser: Browser) {
 }
 
 // Captures one viewport and writes its coverage and findings. Any failed step throws an AuditFailure.
-async function auditViewport(browser: Browser, viewport: ViewportPlan, slug: string): Promise<ViewportReport> {
+async function auditViewport(
+  browser: Browser,
+  viewport: ViewportPlan,
+  slug: string,
+): Promise<ViewportReport> {
   const { name, height } = viewport;
-  const { audit, report, screenshot, image } = await captureViewport(browser, viewport, { url, slug, colorScheme });
+  const { audit, report, screenshot, image } = await captureViewport(browser, viewport, {
+    url,
+    slug,
+    colorScheme,
+  });
   const diagnostics = audit.diagnostics.map(formatDiagnostic);
 
   for (const diagnostic of diagnostics) {
@@ -373,14 +477,26 @@ async function auditViewport(browser: Browser, viewport: ViewportPlan, slug: str
 
   const totals = printSummary(audit, join(outDir, screenshot));
   const coverageReport = `${slug}-coverage.json`;
-  writeOutput(coverageReport, JSON.stringify({
-    name, width: viewport.width, height,
-    status: !totals.measured ? "unmeasured" : diagnostics.length ? "partial" : "measured",
-    coverage: audit.coverage, diagnostics,
-  }, null, 2));
+  writeOutput(
+    coverageReport,
+    JSON.stringify(
+      {
+        name,
+        width: viewport.width,
+        height,
+        status: !totals.measured ? "unmeasured" : diagnostics.length ? "partial" : "measured",
+        coverage: audit.coverage,
+        diagnostics,
+      },
+      null,
+      2,
+    ),
+  );
 
   if (!totals.measured) {
-    console.warn("No measurements. Check the selectors and make sure the target content is visible.");
+    console.warn(
+      "No measurements. Check the selectors and make sure the target content is visible.",
+    );
   }
 
   if (!totals.measured || (values.strict && (totals.deviations || diagnostics.length))) {
@@ -389,8 +505,16 @@ async function auditViewport(browser: Browser, viewport: ViewportPlan, slug: str
 
   const measurements = audit.reports.flatMap((report) => report.measurements);
   const evidence = crops
-    ? await step("Could not write the findings", () => writeFindings(browser, image,
-      { width: viewport.width, height }, outDir, slug, measurements.filter(({ miss }) => miss)))
+    ? await step("Could not write the findings", () =>
+        writeFindings(
+          browser,
+          image,
+          { width: viewport.width, height },
+          outDir,
+          slug,
+          measurements.filter(({ miss }) => miss),
+        ),
+      )
     : new Map();
   if (crops) console.log("findings: " + join(outDir, slug + "-findings.json"));
 
@@ -406,7 +530,9 @@ async function auditViewport(browser: Browser, viewport: ViewportPlan, slug: str
     coverageReport,
     ...(crops && { findingsReport: slug + "-findings.json" }),
     deviations: gridlineDeviations(measurements, evidence),
-    measurements: measurements.map(({ point: _point, referencePoint: _referencePoint, ...measurement }) => measurement),
+    measurements: measurements.map(
+      ({ point: _point, referencePoint: _referencePoint, ...measurement }) => measurement,
+    ),
   };
 }
 
@@ -415,8 +541,10 @@ let browser: Browser;
 try {
   browser = await chromium.launch(executablePath ? { executablePath } : {});
 } catch (error) {
-  fail(`Could not launch Chromium${executablePath ? ` from CHROMIUM_PATH ${executablePath}` : ""}. ` +
-    `Install it with Playwright or set CHROMIUM_PATH. ${firstLine(error)}`);
+  fail(
+    `Could not launch Chromium${executablePath ? ` from CHROMIUM_PATH ${executablePath}` : ""}. ` +
+      `Install it with Playwright or set CHROMIUM_PATH. ${firstLine(error)}`,
+  );
 }
 
 try {
@@ -429,7 +557,9 @@ try {
   }
 } catch (error) {
   // Any other failure after launch, such as an unwritable output folder, also exits with 3 and no stack trace.
-  console.error(error instanceof AuditFailure ? error.message : `The audit failed: ${firstLine(error)}`);
+  console.error(
+    error instanceof AuditFailure ? error.message : `The audit failed: ${firstLine(error)}`,
+  );
   process.exitCode = 3;
 } finally {
   await browser.close();

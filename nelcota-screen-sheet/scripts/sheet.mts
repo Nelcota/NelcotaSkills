@@ -60,7 +60,8 @@ function hasIssues({ discovery, shots }: SheetReport): boolean {
 
 async function main() {
   const { baseUrl, planFile, outDir, allowActions, projectRoot, requireCoverage } = readArguments();
-  const input: unknown = planFile === "-" ? {} : JSON.parse(readFileSync(planFile, "utf8").replace(/^\uFEFF/, ""));
+  const input: unknown =
+    planFile === "-" ? {} : JSON.parse(readFileSync(planFile, "utf8").replace(/^\uFEFF/, ""));
   const plan = parsePlan(input);
   const base = new URL(baseUrl);
 
@@ -103,7 +104,12 @@ async function main() {
     writeFileSync(manifestPath, JSON.stringify(coverage, null, 2));
 
     const report: SheetReport = {
-      baseUrl, outDir, sheets, shots, coverage: manifestPath, ...(discovery && { discovery }),
+      baseUrl,
+      outDir,
+      sheets,
+      shots,
+      coverage: manifestPath,
+      ...(discovery && { discovery }),
     };
 
     console.log(JSON.stringify(report, null, 2));

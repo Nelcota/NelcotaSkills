@@ -4,7 +4,14 @@ import type { Browser, Page } from "playwright";
 import type { CaptureHooks, Shot } from "./capture.mts";
 import type { DiscoveryProgress, DiscoveryReport, ScreenOrigin } from "./coverage.mts";
 import { buildDiscoveryReport, meetsCaptureExpectation } from "./coverage.mts";
-import { discoveryBasePath, inApplication, screenKey, screenTarget, screenUrl, sitemapScreens } from "./discovery.mts";
+import {
+  discoveryBasePath,
+  inApplication,
+  screenKey,
+  screenTarget,
+  screenUrl,
+  sitemapScreens,
+} from "./discovery.mts";
 import { generatedRoutes } from "./generated-routes.mts";
 import type { Plan, Screen } from "./plan.mts";
 import { createRouteMatcher } from "./route-patterns.mts";
@@ -49,7 +56,8 @@ export function readDiscoverySources(
 
 function capturedPaths(shots: Shot[], base: URL, basePath: string): string[] {
   return shots.flatMap((shot) => {
-    if (!meetsCaptureExpectation(shot) || shot.httpStatus == null || shot.httpStatus >= 400) return [];
+    if (!meetsCaptureExpectation(shot) || shot.httpStatus == null || shot.httpStatus >= 400)
+      return [];
     const destination = new URL(shot.finalUrl ?? shot.url);
     return destination.origin === base.origin && inApplication(destination.pathname, basePath)
       ? [destination.pathname.slice(basePath.length) || "/"]
@@ -92,7 +100,7 @@ function createScreenQueue(
 
     const url = discoverUrl(shot.url);
     const found = url && discoveredOrigins.get(screenKey(url));
-    return [...new Set<ScreenOrigin>([...(planned ? ["plan"] as const : []), ...(found ?? [])])];
+    return [...new Set<ScreenOrigin>([...(planned ? (["plan"] as const) : []), ...(found ?? [])])];
   }
 
   const usedLabels = new Set(screens.map(({ label }) => label));
@@ -117,7 +125,10 @@ function createScreenQueue(
     }
 
     if (target.skipped) {
-      const skipped = skippedOrigins.get(key) ?? { url: url.href, origins: new Set<ScreenOrigin>() };
+      const skipped = skippedOrigins.get(key) ?? {
+        url: url.href,
+        origins: new Set<ScreenOrigin>(),
+      };
       skipped.origins.add(origin);
       skippedOrigins.set(key, skipped);
       return false;
@@ -146,21 +157,25 @@ function createScreenQueue(
 
   const pending = {
     hasPending: () => next < screens.length,
-    take: () => next < screens.length ? screens[next++] : undefined,
+    take: () => (next < screens.length ? screens[next++] : undefined),
     origins,
   };
-  const skipped = () => [...skippedOrigins.values()].map(({ url, origins }) => ({ url, origins: [...origins] }));
+  const skipped = () =>
+    [...skippedOrigins.values()].map(({ url, origins }) => ({ url, origins: [...origins] }));
   return { pending, add, counts: () => ({ added, limitReached }), skipped };
 }
 
 // Chromium renders a file: directory as a listing, so discovery starts at its index.html.
 function discoveryEntry(base: URL, basePath: string): string {
-  if (base.protocol !== "file:") return inApplication(base.pathname, basePath) ? base.href : `${basePath}/`;
+  if (base.protocol !== "file:")
+    return inApplication(base.pathname, basePath) ? base.href : `${basePath}/`;
   if (!base.pathname.endsWith("/")) return base.href;
 
   const index = new URL("index.html", base);
   if (!existsSync(fileURLToPath(index))) {
-    throw new Error(`Point the file URL at an HTML file or a directory with index.html: ${base.href}`);
+    throw new Error(
+      `Point the file URL at an HTML file or a directory with index.html: ${base.href}`,
+    );
   }
   return index.href;
 }
@@ -172,7 +187,8 @@ export async function prepareScreens(
   sources: DiscoverySources | undefined,
 ): Promise<ScreenQueue> {
   const basePath = discoveryBasePath(base, plan.basePath);
-  const discoverTarget = (value: string) => screenTarget(value, base, basePath, plan.ignoreQueryParams);
+  const discoverTarget = (value: string) =>
+    screenTarget(value, base, basePath, plan.ignoreQueryParams);
   const discoverUrl = (value: string) => screenUrl(value, base, basePath, plan.ignoreQueryParams);
   const { pending, add, counts, skipped } = createScreenQueue(plan, base, discoverTarget);
   if (!plan.discover) return pending;
@@ -205,7 +221,15 @@ export async function prepareScreens(
     if (screen.click) add(screen.path, "plan");
   }
 
-  await sitemapScreens(browser, plan.context, base, basePath, (url) => add(url, "sitemap"), discovery.warnings, plan.navigationTimeout);
+  await sitemapScreens(
+    browser,
+    plan.context,
+    base,
+    basePath,
+    (url) => add(url, "sitemap"),
+    discovery.warnings,
+    plan.navigationTimeout,
+  );
 
   if (sources?.reportSource) {
     const { source, generated } = sources;
@@ -235,9 +259,16 @@ export async function prepareScreens(
   const patterns = sources?.source.parameterized ?? [];
   const runtime =
     sources && patterns.length
-      ? runtimeRoutes(base, patterns, sources.matcher.matches, (url, origin) => {
-          if (add(url, origin) && discovery.source) discovery.source.runtime++;
-        }, basePath, sources.matcher.restMayBeEmpty)
+      ? runtimeRoutes(
+          base,
+          patterns,
+          sources.matcher.matches,
+          (url, origin) => {
+            if (add(url, origin) && discovery.source) discovery.source.runtime++;
+          },
+          basePath,
+          sources.matcher.restMayBeEmpty,
+        )
       : undefined;
 
   const indexWarning = await runtime?.index(browser, plan.context, plan.navigationTimeout);
@@ -245,8 +276,16 @@ export async function prepareScreens(
   if (indexWarning) discovery.warnings.push(indexWarning);
 
   function report(shots: Shot[]): DiscoveryReport {
-    const routes = discovery.source && sources?.matcher.coverage(capturedPaths(shots, base, basePath));
-    return buildDiscoveryReport(discovery, counts(), runtime?.limited ?? false, basePath, routes, skipped());
+    const routes =
+      discovery.source && sources?.matcher.coverage(capturedPaths(shots, base, basePath));
+    return buildDiscoveryReport(
+      discovery,
+      counts(),
+      runtime?.limited ?? false,
+      basePath,
+      routes,
+      skipped(),
+    );
   }
 
   return { ...pending, hooks: { onLinks, observeRuntime: runtime?.observe }, report };
