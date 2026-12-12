@@ -151,10 +151,13 @@ function installColorProbe() {
       return { text: `#${CSS.escape(element.id)}`, stop: true };
     }
     const tag = element.localName;
-    const container = element.parentElement;
-    if (!container || tag === "body" || tag === "html") return { text: tag, stop: true };
+    if (tag === "body" || tag === "html") return { text: tag, stop: true };
+    // At the top of a shadow root the root itself holds the siblings, and the selector stops there.
+    const container = element.parentElement ?? (element.parentNode instanceof ShadowRoot ? element.parentNode : null);
+    if (!container) return { text: tag, stop: true };
     const siblings = [...container.children].filter((child) => child.localName === tag);
-    return { text: siblings.length > 1 ? `${tag}:nth-of-type(${siblings.indexOf(element) + 1})` : tag, stop: false };
+    const text = siblings.length > 1 ? `${tag}:nth-of-type(${siblings.indexOf(element) + 1})` : tag;
+    return { text, stop: container instanceof ShadowRoot };
   }
 
   /** A readable selector. Shadow boundaries use Playwright's `>>` chaining. */
@@ -621,7 +624,9 @@ function installColorProbe() {
       adopt(freeze, true);
     },
     setHidden(on: boolean, iconIds: number[]) {
-      for (const element of document.querySelectorAll(`[${hideAttribute}]`)) element.removeAttribute(hideAttribute);
+      for (const root of roots()) {
+        for (const element of root.querySelectorAll(`[${hideAttribute}]`)) element.removeAttribute(hideAttribute);
+      }
       if (on) for (const id of iconIds) icons.get(id)?.setAttribute(hideAttribute, "");
       adopt(hide, on);
     },
@@ -679,6 +684,9 @@ function installColorProbe() {
         borders: sides(style),
         background: rgba(style.backgroundColor),
       };
+    },
+    scoped(id: number, scope: string, ignore: string[]) {
+      return inScope(target(id), scope, ignore);
     },
     reveal(id: number) {
       const element = target(id);

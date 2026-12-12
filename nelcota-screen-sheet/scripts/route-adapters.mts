@@ -14,6 +14,7 @@ type RouteAdapter = {
   conventions: readonly Convention[];
   readBuildPaths: (root: string, patterns: readonly string[]) => Iterable<string>;
   normalizeSegment?: (segment: string) => string;
+  restMayBeEmpty?: boolean;
   resolveAmbiguity?: (candidates: readonly string[]) => string | undefined;
 };
 
@@ -108,10 +109,12 @@ export const routeAdapters: ReadonlyMap<string, RouteAdapter> = new Map<string, 
   }],
   ["@sveltejs/kit", {
     conventions: [{ roots: ["src/routes"], page: /^\+page(?:@[^.]*)?\.svelte$/, directoryPage: true, groups: true }],
+    restMayBeEmpty: true,
     readBuildPaths: readHtmlBuild(".svelte-kit/output/prerendered/pages"),
   }],
   ["nuxt", {
     conventions: [{ roots: ["app/pages", "pages"], page: /\.(?:vue|jsx?|mjs|tsx?)$/, groups: true }],
+    restMayBeEmpty: true,
     readBuildPaths: readHtmlBuild(".output/public"),
   }],
   ["astro", {
@@ -121,6 +124,7 @@ export const routeAdapters: ReadonlyMap<string, RouteAdapter> = new Map<string, 
       skipDirectory: /^_/,
       skipPage: /^(?:_|.*\/_|(?:404|500)$)/,
     }],
+    restMayBeEmpty: true,
     readBuildPaths: readHtmlBuild("dist"),
   }],
 ]);

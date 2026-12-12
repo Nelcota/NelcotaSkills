@@ -4,7 +4,7 @@ import type { Browser, BrowserContextOptions } from "playwright";
 
 const ignoredFile =
   /\.(?:avif|css|csv|gif|ico|jpeg|jpg|js|json|mjs|mp[34]|pdf|png|svg|txt|webm|webp|woff2?|xml|zip)$/i;
-// A sign-out word anywhere in a segment, as in logout.php, sign_out or logoutAll.
+// A sign-out word anywhere in a segment, as in logout.php, sign_out, log%20out or logoutAll.
 const sessionWord = /^(?:log(?:out|off)|sign(?:out|off))$/;
 // A destructive verb that starts a short segment, as in delete, delete-account or deleteAccount.
 const destructiveVerb = /^(?:delete|destroy|deactivate|unsubscribe)$/;
@@ -21,7 +21,7 @@ function words(segment: string): string[] {
   return text
     .replace(/([a-z\d])([A-Z])/g, "$1-$2")
     .toLowerCase()
-    .replace(/(?<![a-z])(log|sign)[-_](out|off)(?![a-z])/g, "$1$2")
+    .replace(/(?<![a-z])(log|sign)[-_\s](out|off)(?![a-z])/g, "$1$2")
     .split(/[^a-z\d]+/)
     .filter(Boolean);
 }

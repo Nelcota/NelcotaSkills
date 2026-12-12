@@ -461,3 +461,61 @@ test("exempts the focus indicator of a disabled planned target", (t) => {
   assert.equal(result.status, 0, JSON.stringify(result.checks));
   assert.equal(find(result.checks, { selector: "#off", kind: "focus-indicator" })[0]?.status, "exempt");
 });
+
+test("measures text over an icon in a shadow root against the icon, on the page and in a later state", (t) => {
+  // The white caption sits on the black shape of an icon-only button inside a shadow root.
+  const result = run(t, page(`
+    <div style="position: relative; width: 200px">
+      <x-art><template shadowrootmode="open">
+        <button aria-label="Play" style="display: block; background: none; border: 0; padding: 0">
+          <svg width="200" height="60" viewBox="0 0 200 60" style="display: block"><rect width="200" height="60" fill="#000"/></svg>
+        </button></template></x-art>
+      <a id="caption" href="#" style="position: absolute; left: 20px; top: 16px; color: #fff; text-decoration: none">Watch</a>
+    </div>`), { states: [{ selector: "#caption", states: ["hover"] }], autoStates: false });
+
+  assert.equal(result.checks.find(({ kind }) => kind === "icon")?.status, "passed");
+  for (const context of ["page", "hover"] as const) {
+    const caption = find(result.checks, { selector: "#caption", context, kind: "text" })[0];
+    assert.equal(caption?.status, "passed", `${context}: ${JSON.stringify(caption)}`);
+    assert.equal(caption?.background, "#000000");
+  }
+});
+
+test("measures a focus outline drawn inside the element against the element's own fill", (t) => {
+  const result = run(t, page(`
+    <button id="light-ring" class="inner">White ring</button>
+    <button id="dark-ring" class="inner">Dark ring</button>`,
+  ".inner { background: #111; color: #fff; border: 0; padding: 12px 20px; } " +
+  ".inner:focus-visible { outline: 2px solid #fff; outline-offset: -4px; } " +
+  "#dark-ring:focus-visible { outline-color: #333; }"),
+  { states: ["#light-ring", "#dark-ring"].map((selector) => ({ selector, states: ["focus-visible"] })), autoStates: false });
+
+  const light = find(result.checks, { selector: "#light-ring", kind: "focus-indicator" })[0];
+  assert.equal(light?.status, "passed", JSON.stringify(light));
+  assert.equal(light?.background, "#111111");
+  const dark = find(result.checks, { selector: "#dark-ring", kind: "focus-indicator" })[0];
+  assert.equal(dark?.status, "failed", JSON.stringify(dark));
+  assert.equal(dark?.background, "#111111");
+});
+
+test("reports hover and active on a planned target outside the scope as unmeasured", (t) => {
+  const result = run(t, page('<main><p>Inside the scope</p></main><button id="out">Outside</button>'),
+    { scope: "main", states: [{ selector: "#out", states: ["hover", "active"] }], autoStates: false });
+
+  const out = find(result.checks, { selector: "#out", status: "unmeasured" });
+  assert.deepEqual(out.map(({ context }) => context).sort(), ["active", "hover"]);
+  assert.ok(out.every(({ detail }) => /outside the scope/.test(detail ?? "")), JSON.stringify(out));
+});
+
+test("numbers same-tag elements at the top of a shadow root", (t) => {
+  const result = run(t, page(`<x-card id="card"><template shadowrootmode="open">
+    <p style="color: #111">First paragraph</p><p style="color: #aaa">Second paragraph</p></template></x-card>`),
+  { states: [{ selector: "#card >> p:nth-of-type(2)", states: ["hover"] }], autoStates: false });
+
+  const selectors = result.checks.filter(({ context }) => context === "page").map(({ selector }) => selector);
+  assert.deepEqual(selectors, ["#card >> p:nth-of-type(1)", "#card >> p:nth-of-type(2)"]);
+  // Playwright resolves the reported selector to the one paragraph it names.
+  for (const context of ["page", "hover"] as const) {
+    assert.equal(find(result.checks, { selector: "#card >> p:nth-of-type(2)", context })[0]?.status, "failed", context);
+  }
+});

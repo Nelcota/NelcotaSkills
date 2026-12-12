@@ -412,6 +412,20 @@ test("form audit regressions in Chromium", async (t) => {
     // A display: contents wrapper generates no box, so its overflow clips nothing.
     "contents-wrapper": html.replace(transparentEmail,
       `<div style="display: contents; overflow: hidden">${transparentEmail}</div>`),
+    // The author writes the message in normal case and the style displays it in capitals.
+    "uppercase-errors": html.replace("</style>", ".field-error, [role=alert] { text-transform: uppercase; }</style>"),
+    // The response messages sit below the fold, after a tall block following the submit button.
+    "below-fold": html.replace('<p id="server-error"', '<div style="height: 300vh"></div>$&'),
+    // An app shell: the page cannot scroll and the main panel is the scroll container.
+    "app-shell": html
+      .replace("</style>", `html, body { height: 100%; overflow: hidden; }
+        main { height: calc(100% - 6rem); overflow: auto; }</style>`)
+      .replace('<p id="server-error"', '<div style="height: 300vh"></div>$&'),
+    // The off-screen pattern inside the app shell's scroll container.
+    "app-shell-offscreen-error": html
+      .replace("</style>", `html, body { height: 100%; overflow: hidden; }
+        main { position: relative; height: calc(100% - 6rem); overflow: auto; }
+        #name-error { position: absolute; left: -10000px; }</style>`),
   };
   const fixtures = new Map(Object.entries(variants));
   const server = createServer((request, response) => {
@@ -809,5 +823,33 @@ test("form audit regressions in Chromium", async (t) => {
       const report = await runExample(t, `${origin}/${variant}`, 0, robust);
       assert.equal(report.coverage.status, "measured", variant);
     }
+  });
+
+  await t.test("records the retry when its success redirects the page", bounded, async (t) => {
+    const report = await runExample(t, `${origin}/redirect-success`, 1, robust);
+    const recovery = report.checks.find(({ check }) => check === "preserve-on-error");
+    assert.equal(recovery?.status, "unmeasured");
+    assert.equal(recovery.evidence.reason, "page-navigated");
+    assert.partialDeepStrictEqual(recovery.evidence.retry, {
+      status: "unmeasured", evidence: { reason: "page-navigated", previousPosts: 1 },
+    });
+    assert.equal(report.coverage.retryAfterError, "unmeasured");
+  });
+
+  await t.test("matches plan text against the source text of a transformed message", bounded, async (t) => {
+    const report = await runExample(t, `${origin}/uppercase-errors`, 0, robust);
+    const fields = report.checks.filter(({ check }) => check === "field-message");
+    assert.ok(fields.every(({ evidence }) => (evidence.feedback as { textMatches: boolean }).textMatches));
+  });
+
+  await t.test("counts a message reachable inside a scroll container as visible", bounded, async (t) => {
+    for (const variant of ["below-fold", "app-shell"]) {
+      const report = await runExample(t, `${origin}/${variant}`, 0, robust);
+      assert.equal(report.coverage.status, "measured", variant);
+    }
+    const { checks } = await runExample(t, `${origin}/app-shell-offscreen-error`, 1, robust);
+    const name = checks.find(({ check, field, invalidCase }) => check === "field-message" && field === "#name" &&
+      invalidCase === undefined);
+    assert.partialDeepStrictEqual(name?.evidence.feedback, { visible: false, associated: true, passed: false });
   });
 });

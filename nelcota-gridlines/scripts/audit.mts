@@ -84,7 +84,9 @@ if (!url || !outDir || positionals.length > 4 ||
   fail(usage);
 }
 
-if (!values.plan && !dimension(Number(width))) {
+if (values.plan === "") fail(`--plan needs a plan file\n${usage}`);
+
+if (!values.plan && !(/^[1-9]\d*$/.test(width) && dimension(Number(width)))) {
   fail(`Width must be an integer from 200 to 4000 CSS px, got: ${width}`);
 }
 

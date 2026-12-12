@@ -115,7 +115,9 @@ export function createScenarioRunner(browser: Browser, url: URL, plan: FormPlan,
           evidence: { reason: native ? "native-submission-unsupported" : "page-navigated",
             ...(native ? { navigations: interception.navigations() }
               : { pageNavigations: interception.pageNavigations() }),
-            observedStatus: outcome.status, ...interception.counts() },
+            observedStatus: outcome.status, ...interception.counts(),
+            // The retry keeps its own outcome, so the coverage reports that it ran.
+            ...(outcome.evidence.retry !== undefined && { retry: outcome.evidence.retry }) },
         };
       }
       const result = { ...definition, ...outcome, passed: outcome.status === "passed" };

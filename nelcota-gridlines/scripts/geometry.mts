@@ -82,9 +82,80 @@ export function createGeometry() {
 
   function isIgnored(element: Element): boolean {
     for (let ancestor: Element | null = element; ancestor; ancestor = composedParent(ancestor)) {
-      if (ancestor.matches(".sr-only, [data-gridline], [data-gridline-layer], canvas")) return true;
+      if (ancestor.matches("[data-gridline], [data-gridline-layer], canvas")) return true;
     }
     return false;
+  }
+
+  type Clip = { left: number; top: number; right: number; bottom: number };
+
+  // `clip: rect(top, right, bottom, left)` applies to absolute and fixed boxes, from their border box.
+  function clipRect(style: CSSStyleDeclaration, box: DOMRect): Clip | undefined {
+    if (style.position !== "absolute" && style.position !== "fixed") return;
+    const sides = /^rect\((.*)\)$/.exec(style.clip.trim())?.[1]?.trim().split(/\s*,\s*|\s+/);
+    if (sides?.length !== 4) return;
+    const [top, right, bottom, left] = sides.map((side) => side === "auto" ? undefined : parseFloat(side));
+    return {
+      left: box.left + (left ?? 0),
+      top: box.top + (top ?? 0),
+      right: right === undefined ? box.right : box.left + right,
+      bottom: bottom === undefined ? box.bottom : box.top + bottom,
+    };
+  }
+
+  // `clip-path: inset(...)` from the border box. Other shapes are treated as unclipped.
+  function insetRect(style: CSSStyleDeclaration, box: DOMRect): Clip | undefined {
+    const inset = /^inset\(([^)]*)\)/.exec(style.clipPath.trim())?.[1];
+    if (!inset) return;
+    const [top = "0", right = top, bottom = top, left = right] = inset.split(/\s+round\s+/)[0]!.trim().split(/\s+/);
+    const length = (value: string, size: number) =>
+      value.endsWith("%") ? (parseFloat(value) / 100) * size : parseFloat(value) || 0;
+    return {
+      left: box.left + length(left, box.width),
+      top: box.top + length(top, box.height),
+      right: box.right - length(right, box.width),
+      bottom: box.bottom - length(bottom, box.height),
+    };
+  }
+
+  // Whether `rect` survives the overflow, `clip` and
+  // `clip-path: inset()` of `element` and its ancestors. `contents` applies the element's own overflow,
+  // as for its text. An absolute or fixed box escapes the overflow of ancestors outside its containing block.
+  function rendersArea(element: Element, rect: DOMRect, contents: boolean): boolean {
+    const area: Clip = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+    const intersect = (clip: Clip | undefined, x = true, y = true) => {
+      if (!clip) return;
+      if (x) [area.left, area.right] = [Math.max(area.left, clip.left), Math.min(area.right, clip.right)];
+      if (y) [area.top, area.bottom] = [Math.max(area.top, clip.top), Math.min(area.bottom, clip.bottom)];
+    };
+    let escaping: "none" | "absolute" | "fixed" = "none";
+
+    for (let ancestor: Element | null = element; ancestor; ancestor = composedParent(ancestor)) {
+      const style = getComputedStyle(ancestor);
+      const box = ancestor.getBoundingClientRect();
+      const containsFixed = style.transform !== "none" || style.filter !== "none" ||
+        /paint|layout|strict|content/.test(style.contain);
+      if (ancestor !== element && (containsFixed || (escaping === "absolute" && style.position !== "static"))) {
+        escaping = "none";
+      }
+
+      if ((ancestor !== element || contents) && escaping === "none" &&
+          style.display !== "inline" && style.display !== "contents") {
+        intersect(box, style.overflowX !== "visible", style.overflowY !== "visible");
+      }
+      intersect(clipRect(style, box));
+      intersect(insetRect(style, box));
+      // A hairline that is 1 px wide on its own, such as a divider, still renders.
+      const width = area.right - area.left;
+      const height = area.bottom - area.top;
+      if (width <= 0 || height <= 0 || (width <= 1 && width < rect.width) || (height <= 1 && height < rect.height)) {
+        return false;
+      }
+
+      if (style.position === "fixed") escaping = "fixed";
+      else if (style.position === "absolute" && escaping === "none") escaping = "absolute";
+    }
+    return true;
   }
 
   function elementName(element: Element): string {
@@ -113,8 +184,8 @@ export function createGeometry() {
 
   function visibleBounds(element: Element): DOMRect | undefined {
     const bounds = element.getBoundingClientRect();
-    return bounds.width > 0 && bounds.height > 0 && isVisible(element) && !isIgnored(element)
-      ? bounds : undefined;
+    return bounds.width > 0 && bounds.height > 0 && isVisible(element) && !isIgnored(element) &&
+      rendersArea(element, bounds, false) ? bounds : undefined;
   }
 
   function ambiguousKeys(keys: Iterable<string>): Set<string> {
@@ -210,6 +281,11 @@ export function createGeometry() {
         (node.parentNode instanceof ShadowRoot ? node.parentNode.host : null);
       if (!text || !element || isIgnored(element) || !isVisible(element)) continue;
 
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const rendered = [...range.getClientRects()].filter((textBounds) => rendersArea(element, textBounds, true));
+      if (!rendered.length) continue;
+
       const box = outerBox(element, container, bounds);
       const label = text.slice(0, 18);
 
@@ -218,10 +294,7 @@ export function createGeometry() {
         continue;
       }
 
-      const range = document.createRange();
-      range.selectNodeContents(node);
-
-      for (const textBounds of range.getClientRects()) {
+      for (const textBounds of rendered) {
         if (textBounds.width > 1) {
           items.push({ element, bounds: textBounds, kind: "text", label, key: elementKey(element, text) });
         }
@@ -242,6 +315,7 @@ export function createGeometry() {
 
       const iconBounds = icon.getBoundingClientRect();
       if (iconBounds.width < 6 || iconBounds.width > 64 || iconBounds.height > 64) continue;
+      if (!rendersArea(icon, iconBounds, false)) continue;
 
       const box = outerBox(composedParent(icon), container, bounds);
 

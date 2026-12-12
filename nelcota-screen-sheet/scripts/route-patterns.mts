@@ -11,12 +11,13 @@ function concretePath(path: string) {
   }
 }
 
-export function routePattern(path: string) {
+// Next.js requires a segment for [...rest]. SvelteKit, Astro and Nuxt let it match none.
+export function routePattern(path: string, restMayBeEmpty = false) {
   const segments = path.slice(1).split("/");
   const expression = segments.map((segment) => {
     if (/^\[\[\.\.\..+\]\]$/.test(segment)) return "(?:/.+)?";
     if (/^\[\[.+\]\]$/.test(segment)) return "(?:/[^/]+)?";
-    if (/^\[\.\.\..+\]$/.test(segment)) return "/.+";
+    if (/^\[\.\.\..+\]$/.test(segment)) return restMayBeEmpty ? "(?:/.+)?" : "/.+";
 
     const tokens = segment.split(/(\[\[[^\]]+\]\]|\[[^\]]+\])/);
     return (
@@ -37,10 +38,11 @@ export function createRouteMatcher(
   parameterizedPaths: readonly string[],
   framework?: string,
 ) {
-  const resolveAmbiguity = framework === undefined ? undefined : routeAdapters.get(framework)?.resolveAmbiguity;
+  const adapter = framework === undefined ? undefined : routeAdapters.get(framework);
+  const resolveAmbiguity = adapter?.resolveAmbiguity;
   const patterns = parameterizedPaths.map((pattern) => ({
     pattern,
-    matcher: routePattern(pattern),
+    matcher: routePattern(pattern, adapter?.restMayBeEmpty),
   }));
   const staticPaths = new Set(staticRoutes.map(concretePath));
   const dynamicPath = (path: string) => {

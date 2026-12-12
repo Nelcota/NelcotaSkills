@@ -1069,3 +1069,68 @@ test("measures a row action that the hover fades in instead of reporting it invi
   assert.ok(checks.every(({ hover }) => hover?.status === "match"));
   assert.equal(code, 0);
 });
+
+test("treats controls in a disabled fieldset's first legend and non-form controls inside it as enabled", (t) => {
+  const { checks } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [],
+    discovery: { expect: { button: "pointer", link: "pointer", disabled: "not-allowed" } },
+  }, { discover: true, html: `<!doctype html>
+    <fieldset disabled>
+      <legend><button id="toggle" style="cursor:pointer">Toggle</button></legend>
+      <button id="save" style="cursor:not-allowed">Save</button>
+      <a id="help" href="#help" style="cursor:pointer">Help</a>
+    </fieldset>
+    <div aria-disabled="true"><button id="aria" style="cursor:not-allowed">Aria</button></div>` });
+
+  const samples = (selector: string) => checks.filter((check) => check.selector === selector);
+  for (const selector of ["#toggle", "#help"]) {
+    assert.ok(samples(selector).length);
+    assert.ok(samples(selector).every(({ hover }) =>
+      hover?.expected === "pointer" && hover.status === "match" && hover.disabled === null), selector);
+  }
+  assert.ok(samples("#save").every(({ hover }) => hover?.expected === "not-allowed" && hover.disabled === "native"));
+  assert.ok(samples("#aria").every(({ hover }) => hover?.expected === "not-allowed" && hover.disabled === "aria"));
+});
+
+test("samples the card around a control rendered inside an open shadow root", (t) => {
+  const { checks } = runAudit(t, "-", { discover: true, html: `<!doctype html>
+    <article style="width:360px;height:120px;cursor:default">
+      <x-actions><template shadowrootmode="open"><button style="cursor:pointer">Save</button></template></x-actions>
+    </article>` });
+
+  assert.ok(checks.some(({ label, hover }) =>
+    label.endsWith("· surrounding card") && hover?.status === "observed" && hover.cursor === "default"));
+});
+
+test("counts rendered set positions per listbox when several declare the same size", (t) => {
+  const { menus } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [],
+    menus: [{ selector: "#portal", open: [{ selector: "#open", action: "click" }], checks: [] }],
+  }, { html: `<!doctype html>
+    <button id="open" onclick="portal.hidden = false">Open</button>
+    <div id="portal" hidden>
+      <div role="listbox">
+        <div role="option" aria-setsize="2" aria-posinset="1">A one</div>
+        <div role="option" aria-setsize="2" aria-posinset="2">A two</div>
+      </div>
+      <div role="listbox"><div role="option" aria-setsize="2" aria-posinset="2">B two</div></div>
+    </div>` });
+
+  const coverage = menus?.[0]?.coverage;
+  assert.equal(coverage?.status, "partial");
+  assert.equal(coverage.declaredItems, 4);
+  assert.equal(coverage.renderedSetItems, 3);
+});
+
+test("names a discovered control by the text in its open shadow root", (t) => {
+  const { checks } = runAudit(t, "-", { discover: true, html: `<!doctype html>
+    <x-button role="button" style="display:inline-block;cursor:pointer">
+      <template shadowrootmode="open"><span>Shadow</span> <slot></slot></template>
+      <b>save</b>
+    </x-button>` });
+
+  assert.ok(checks.length);
+  assert.ok(checks.every(({ label }) => label.startsWith("Shadow save · ")), checks[0]?.label);
+});

@@ -154,6 +154,38 @@ test("alignment in Chromium", async (t) => {
     }
   });
 
+  await t.test("skips text that is rendered hidden, whatever its class name", async () => {
+    const box = "position: absolute; width: 1px; height: 1px; overflow: hidden; white-space: nowrap";
+    const hidden = [
+      `<style>.visually-hidden { ${box}; padding: 0; margin: -1px; clip: rect(0, 0, 0, 0); border: 0 }</style>
+        <span class="visually-hidden">Bootstrap hidden</span>`,
+      `<span style="${box}; margin-left: 30px; clip: rect(0 0 0 0)">Clip rect</span>`,
+      `<span style="${box}; margin-left: 30px; clip-path: inset(50%)">Clip path</span>`,
+      `<span style="position: absolute; margin-left: 30px; clip: rect(0 0 0 0)">Clip without overflow</span>`,
+      `<div style="height: 0; overflow: hidden"><span style="padding-left: 30px">Collapsed</span></div>`,
+      `<div style="height: 0; overflow: hidden"><svg style="margin-left: 30px" width="20" height="20"><rect width="20" height="20"/></svg></div>`,
+    ];
+    for (const markup of hidden) {
+      await load(page, `<style>nav { width: 300px } a { display: block; width: 200px; padding: 8px 12px }</style>
+        <nav><a>Home</a><a>Projects</a>${markup}<a>Settings</a><a>Profile</a></nav>`);
+      const [report] = await measure(page, { containers: "nav", draw: false });
+      assert.deepEqual(report?.rows.map(({ leftKind, left }) => [leftKind, left]),
+        [["text", 12], ["text", 12], ["text", 12], ["text", 12]], markup);
+      assert.deepEqual(report?.outliers, [], markup);
+    }
+  });
+
+  await t.test("measures against a 1 px divider that no clip reduces", async () => {
+    await load(page, `<div id="divider" style="position: absolute; left: 40px; top: 10px; width: 1px; height: 80px;
+      background: #000"></div><p id="label" style="position: absolute; left: 40px; top: 20px; margin: 0">Label</p>`);
+    const result = await page.evaluate(() => window.__gridlinesAudit({
+      draw: false, alignment: [{ selector: "#label", reference: "#divider", edge: "left" }],
+    }));
+    assert.ok(result.reports.some(({ measurements }) =>
+      measurements.some(({ location, miss }) => location.includes("#label / left against #divider") && !miss)),
+      JSON.stringify(result.diagnostics ?? result));
+  });
+
   await t.test("reports an 8 px vertical deviation within a single flex line", async () => {
     const icon = '<svg width="20" height="20"><rect width="20" height="20"/></svg>';
     await load(
@@ -966,6 +998,11 @@ test("the headless audit rejects invalid input with exit code 2 before capturing
   const cases: [string[], Record<string, string>, RegExp][] = [
     [[page, output, "abc"], {}, /Width must be an integer from 200 to 4000 CSS px, got: abc/],
     [[page, output, "390px"], {}, /Width must be an integer/],
+    [[page, output, "1e3"], {}, /Width must be an integer from 200 to 4000 CSS px, got: 1e3/],
+    [[page, output, "0390"], {}, /Width must be an integer from 200 to 4000 CSS px, got: 0390/],
+    [[page, output, " 800"], {}, /Width must be an integer/],
+    [[page, output, "800.0"], {}, /Width must be an integer/],
+    [[page, output, "--plan="], {}, /--plan needs a plan file[\s\S]*usage:/],
     [[page, output, "800", "--nope"], {}, /Unknown option '--nope'[\s\S]*usage:/],
     [[page, output, "800"], { SCHEME: "blue" }, /SCHEME must be light, dark or no-preference, got: blue/],
     [[page, output, "800"], { SETTLE_MS: "soon" }, /SETTLE_MS must be a non-negative number/],

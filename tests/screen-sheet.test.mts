@@ -1039,6 +1039,35 @@ test("credits a capture to its most specific Next route and reports unknown prec
   });
 });
 
+test("lets SvelteKit, Astro and Nuxt rest parameters match no segments, unlike Next.js", () => {
+  for (const framework of ["@sveltejs/kit", "astro", "nuxt"]) {
+    const middle = createRouteMatcher([], ["/a/[...rest]/b"], framework);
+    assert.deepEqual(middle.coverage(["/a/b"]).unresolved, [], framework);
+    assert.ok(middle.matches("/a/b"), framework);
+    const root = createRouteMatcher([], ["/[...path]"], framework);
+    assert.deepEqual(root.coverage(["/"]).unresolved, [], framework);
+  }
+
+  const next = createRouteMatcher([], ["/docs/[...slug]", "/shop/[[...slug]]"], "next");
+  assert.deepEqual(next.coverage(["/docs", "/shop"]).unresolved, ["/docs/[...slug]"]);
+  assert.equal(next.matches("/docs"), false);
+});
+
+test("uses the parameter name before a SvelteKit matcher", (t) => {
+  const project = writeProject(t, "@sveltejs/kit", [
+    "src/routes/products/[id=integer]/+page.svelte", "src/routes/[[lang=locale]]/about/+page.svelte",
+  ]);
+  const source = sourceRoutes(project);
+  assert.deepEqual(source.parameterized, ["/[[lang=locale]]/about", "/products/[id=integer]"]);
+
+  const base = new URL("https://app.example");
+  const matcher = createRouteMatcher(source.paths, source.parameterized, "@sveltejs/kit");
+  assert.deepEqual(matcher.coverage(["/about", "/products/7"]).unresolved, []);
+  const inference = createRuntimeRouteInference(base, source.parameterized, matcher.matches);
+  assert.deepEqual(inference.inferRoutes(new URL("/api/products", base), [{ id: 7 }]),
+    [new URL("/products/7", base).href]);
+});
+
 test("infers runtime collection routes in the application prefix", () => {
   const base = new URL("https://app.example/app/");
   const patterns = ["/products/[slug]"];
@@ -1221,6 +1250,14 @@ test("skips session and destructive links in paths, hash routes and action param
     "/search?q=delete", "/docs/api-reference/when-to-destroy-a-session", "/login?next=/logout", "/sign-in",
   ];
   for (const path of kept) assert.ok(screenUrl(path, base), path);
+});
+
+test("decodes percent-encoded segments before checking for session and destructive actions", () => {
+  const base = new URL("https://app.example/");
+  for (const path of ["/log%20out", "/Sign%20Off", "/sign%2Dout", "/%64elete", "/account/%64elete%20account"]) {
+    assert.equal(screenUrl(path, base), undefined, path);
+  }
+  for (const path of ["/%E0%A4%A", "/notes/%ZZ", "/?logout", "/log%2520out"]) assert.ok(screenUrl(path, base), path);
 });
 
 test("reports skipped project routes and leaves their coverage incomplete", async (t) => {

@@ -309,11 +309,14 @@ async function readPointerTarget(
 
   let withinSelector = false;
   let disabled: PointerHit["disabled"] = null;
+  // A disabled fieldset matches :disabled, but its first legend and its non-form content stay enabled.
+  // The form controls it disables match :disabled themselves.
+  const nativeDisabled = ":disabled:not(fieldset)";
 
   for (let element: Element | null = hit; element; element = composedParent(element)) {
     if (element === control) withinSelector = true;
 
-    if (!disabled && element.matches(":disabled")) disabled = "native";
+    if (!disabled && element.matches(nativeDisabled)) disabled = "native";
     if (!disabled && element.matches('[aria-disabled="true"]')) disabled = "aria";
   }
 
@@ -322,14 +325,14 @@ async function readPointerTarget(
   let disabledControl: Element | null = null;
   let hitContainsControl = false;
   for (let element: Element | null = control ?? null; element; element = composedParent(element)) {
-    disabledControl ??= element.matches(':disabled, [aria-disabled="true"]') ? element : null;
+    disabledControl ??= element.matches(`${nativeDisabled}, [aria-disabled="true"]`) ? element : null;
     if (element === hit) hitContainsControl = true;
   }
   const disabledPointerPassThrough = Boolean(control && disabledControl && !withinSelector &&
     hitContainsControl && getComputedStyle(control).pointerEvents === "none");
 
   if (disabledPointerPassThrough && disabledControl) {
-    disabled = disabledControl.matches(":disabled") ? "native" : "aria";
+    disabled = disabledControl.matches(nativeDisabled) ? "native" : "aria";
   }
 
   return {

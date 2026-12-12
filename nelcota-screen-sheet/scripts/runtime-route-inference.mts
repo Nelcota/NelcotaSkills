@@ -73,7 +73,8 @@ export function createRuntimeRouteInference(
   basePath = "",
 ) {
   const collections = patterns.flatMap((pattern) => {
-    const parameter = /^(\/.+)\/\[([\w-]+)\]$/.exec(pattern);
+    // A SvelteKit matcher such as [id=integer] names the field before "=".
+    const parameter = /^(\/.+)\/\[([\w-]+)(?:=\w+)?\]$/.exec(pattern);
     if (!parameter?.[1] || !parameter[2]) return [];
     return [{ scope: routePattern(parameter[1]), name: parameter[2] }];
   });
