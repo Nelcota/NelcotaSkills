@@ -1,40 +1,28 @@
 ---
 name: nelcota-async-state-audit
-description: Audit a web data view in the browser, such as a list, search, filter, or dashboard, for asynchronous read states. Use for stale results, loading or refresh problems, empty and error states, retries, or responses that arrive out of order. For a code-level review of async execution, use nelcota-async-audit. For actions that change data, use nelcota-mutation-audit.
+description: Audit asynchronous reads in browser lists, searches, filters, and dashboards. Use for loading, refresh, empty results, retry, or stale UI after overlapping responses.
 ---
 
 # Nelcota Async State Audit
 
-Audit one data view through its normal controls. Track three facts for each transition: what the user entered, which criteria the app applied, and which result set the view displays. The three can differ during an edit, a refresh, or overlapping requests.
+Track the user's draft input, the criteria actually applied, and the displayed result IDs. Audit the read path through the view's normal controls. A write followed by a refresh has two outcomes to verify separately.
 
-## Choose the probe
+## Establish the baseline
 
-1. Reproduce the reported symptom with the app's normal timing and cache behavior. Record the trigger, applied criteria, previous data, and visible feedback. Identify the relevant request by its inputs and occurrence. If the view filters locally or renders from cache, observe that path before adding a network mock.
-2. Establish the expected behavior from the product requirement or UI contract. Where the product leaves a choice open, check whether the results remain usable and the UI accurately identifies their state. For example, retained rows during refresh can be correct, and an indicator can be intentionally delayed or omitted for a background refresh. State any assumption that affects the verdict.
-3. Isolate the first transition that differs from expectations. Start with the scenario that explains the symptom. Run a comparison with one changed condition, such as a cold start versus a warm refresh, or the same response delivered in a different order. Use the [diagnosis guide](references/diagnosis.md) when more than one mechanism can explain the observation.
+Reproduce the symptom with normal timing and cache behavior. Determine when the app commits edits and whether results come from a request, local filtering, or cache. Establish the intended behavior before judging retained rows, delayed loading indicators, or automatic retries. State any assumption that changes the verdict.
 
-## Probes by scenario
+## Isolate the first incorrect transition
 
-1. **Initial load and refresh.** Hold a cold read and check the intended loading feedback. Release it and verify the rows. Warm the same query, then refresh it with a distinguishable response. Inspect what remains accessible while pending, then verify rows, count, and pending state after it settles. If old rows belong to different criteria, check whether the view tells the user which results they are seeing.
-2. **Empty results, failure, and retry.** Compare a completed empty result with a terminal failure for the same applied criteria. Check when automatic retries are exhausted and whether an error appears at the right time. Verify the empty message and that search or filters remain usable. If failure leaves rows visible, check how the view identifies them. Trigger the UI's retry and inspect the actual criteria, including when new edits still await Apply. Verify recovery, accessible feedback, and focus. Use the product's retry semantics when retry deliberately applies different criteria.
-3. **Overlapping requests.** Start and hold A, then start B. Deliver B first and verify its results. Let A succeed late and check that B's data and status persist. In a separate run, deliver A's failure while B is still pending and check for an obsolete error or premature loading cleanup. If the client cancels A by design, observe its cancellation and check the resulting UI. For same-query races, distinguish calls by generation or occurrence and use different payloads for each one.
+| Symptom | Controlled comparison |
+| --- | --- |
+| Loading or stale rows | Hold a cold read, inspect feedback, then release it. Refresh the warm query with distinct data. Check usability and labeling during the wait, then rows, count, and pending status after completion. Compare a change of criteria if old rows remain. |
+| Empty results or errors | Compare an empty success with terminal failure after automatic retries. Inspect messages, retained rows, accessible feedback, focus, and filter controls. Retry with unapplied edits and verify which criteria were sent and which results recovered. |
+| Out-of-order responses | Hold A, start B, deliver B, then release A. Verify B's rows and status after A is processed. Separately fail A while B is pending and check for obsolete errors or early loading cleanup. For A → B → A, distinguish occurrences with different result IDs. |
 
-## Control request order
-
-Use controlled fixtures or Playwright interception when timing or payload needs to be repeatable. Observe the matching request before changing its timing or result. Preserve the behaviors under test, including cache and cancellation. If interception changes the relevant behavior, use a controllable server or the app's test hooks for that scenario.
+Observe requests before changing timing. Match the operation, inputs, and occurrence. Use a controlled server if interception changes caching or cancellation. Confirm when the app has processed a response before claiming that it had no effect. If the app cancels or reuses a read, verify that path. See the [diagnosis guide](references/diagnosis.md) for ambiguous results.
 
 ## Report evidence
 
-For each finding, give the trigger and applied criteria, the request or cache path, the order of meaningful events, and the expected and actual UI. Include the result IDs or status text that demonstrate the impact. Name the cause when the trace or source establishes it. If a state was unreachable or completion was unobserved, report it as unverified with the reason. Replay the same steps after a requested fix.
+Give the trigger, applied criteria, cache or request sequence, expected and actual UI, and decisive IDs or messages. Separate confirmed causes from hypotheses. Mark unreachable states or unobserved completions as unverified. After a requested fix, repeat the comparison.
 
-## Run the orders example
-
-The [orders page](examples/orders.html) uses a [local server with sample data](examples/site.mts). Search by order number or customer, filter by status or local pickup, and use **Refresh results** to reload the applied query. Start it from this skill's folder. It needs only Node.js 26.
-
-```sh
-node examples/site.mts
-```
-
-The server listens on port 4173. Pass another port as the first argument, or `0` for a free one. Open the address printed by the server.
-
-The page shows the expected behavior for the probes above. A failed refresh keeps the previous rows and says so. A superseded success or failure leaves the latest rows, status, search text, filters, and applied-filter indicator intact, including when the user returns to a filter whose first read is still pending. The [worked comparison](references/diagnosis.md#worked-comparison) walks through these races on the same page.
+To practice, run `node examples/site.mts 0` here with Node 26 and open the printed URL. The [orders view](examples/orders.html) and [local server](examples/site.mts) support the [worked comparison](references/diagnosis.md#worked-comparison).

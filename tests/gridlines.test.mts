@@ -54,12 +54,15 @@ test("alignment in Chromium", async (t) => {
     assert.ok(await page.locator("html > [data-gridline-layer] > [data-gridline]").count());
   });
 
-  await t.test("rejects null options at the browser boundary", async () => {
+  await t.test("rejects null and misspelled options at the browser boundary", async () => {
     await load(page, "<nav><p>First row</p><p>Second row</p></nav>");
     const cases = [
       [null, /Gridlines options must be an object/],
       [{ draw: null }, /Gridlines draw option must be a boolean/],
       [{ containers: null }, /Gridlines containers option must be a selector string/],
+      [{ spcing: [] }, /Unknown key "spcing" in Gridlines options/],
+      [{ spacing: [{ selector: "nav", row: 10, colum: 12 }] }, /Unknown key "colum" in spacing rule/],
+      [{ alignment: [{ selector: "p", reference: "nav", edge: "left", offset: 5 }] }, /Unknown key "offset" in alignment rule/],
     ] as const;
 
     for (const [options, message] of cases) {
@@ -1098,7 +1101,10 @@ test("the headless audit rejects invalid input with exit code 2 before capturing
   const audit = fileURLToPath(new URL("../nelcota-gridlines/scripts/audit.mts", import.meta.url));
   const page = "data:text/html," + encodeURIComponent("<main><p>One</p><p>Two</p></main>");
   const output = join(folder, "out");
+  const plan = join(folder, "plan.json");
+  writeFileSync(plan, JSON.stringify({ viewports: { phone: { width: 390, aligment: [] } } }));
   const cases: [string[], Record<string, string>, RegExp][] = [
+    [[page, output, "--plan", plan], {}, /Unknown key "aligment" in viewports\.phone/],
     [[page, output, "abc"], {}, /Width must be an integer from 200 to 4000 CSS px, got: abc/],
     [[page, output, "390px"], {}, /Width must be an integer/],
     [[page, output, "1e3"], {}, /Width must be an integer from 200 to 4000 CSS px, got: 1e3/],
@@ -1232,10 +1238,10 @@ test("the documented gallery plan compares both viewports without diagnostics", 
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   const guide = readFileSync(new URL("../nelcota-gridlines/references/execution.md", import.meta.url), "utf8");
   const section = guide.slice(guide.indexOf("## Responsive plans and comparison"));
-  const [, documentedPlan] = /```json\n([\s\S]*?)```/.exec(section) ?? [];
+  const [, documentedPlan] = /```json\r?\n([\s\S]*?)```/.exec(section) ?? [];
   assert.ok(documentedPlan, "execution.md should contain the responsive plan");
   const plan = join(folder, "plan.json");
-  writeFileSync(plan, documentedPlan);
+  writeFileSync(plan, "\uFEFF" + documentedPlan);
 
   const audit = fileURLToPath(new URL("../nelcota-gridlines/scripts/audit.mts", import.meta.url));
   const compare = fileURLToPath(new URL("../nelcota-gridlines/scripts/compare.mts", import.meta.url));
@@ -1262,17 +1268,10 @@ test("the documented gallery plan compares both viewports without diagnostics", 
 
 test("documented commands point at existing scripts for their working directory", () => {
   const skill = fileURLToPath(new URL("../nelcota-gridlines/", import.meta.url));
-  const root = fileURLToPath(new URL("../", import.meta.url));
-  const sources = [
-    ["SKILL.md", skill],
-    ["references/execution.md", root],
-    ["examples/sidebar.html", root],
-  ] as const;
-
-  for (const [file, cwd] of sources) {
+  for (const file of ["SKILL.md", "references/execution.md", "examples/sidebar.html"]) {
     const text = readFileSync(join(skill, file), "utf8");
     const scripts = [...text.matchAll(/node\s+([\w./-]*scripts\/\w+\.mts)/g)].flatMap(([, path]) => path ? [path] : []);
     assert.ok(scripts.length, `${file} should document a script command`);
-    for (const script of scripts) assert.ok(existsSync(join(cwd, script)), `${file}: ${script} from ${cwd}`);
+    for (const script of scripts) assert.ok(existsSync(join(skill, script)), `${file}: ${script} from ${skill}`);
   }
 });

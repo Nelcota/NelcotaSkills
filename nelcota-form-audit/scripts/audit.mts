@@ -14,7 +14,7 @@ async function main() {
   const target = new URL(url);
   if (!["http:", "https:"].includes(target.protocol)) throw new Error("Use an HTTP or HTTPS URL");
 
-  const plan = parseFormPlan(JSON.parse(readFileSync(planPath, "utf8")));
+  const plan = parseFormPlan(JSON.parse(readFileSync(planPath, "utf8").replace(/^\uFEFF/, "")));
   resolveIgnoreWrites(plan, target);
   const outDir = resolve(output);
   const require = createRequire(join(resolve(process.env.PW_DIR || process.cwd()), "package.json"));

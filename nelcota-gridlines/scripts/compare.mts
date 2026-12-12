@@ -41,7 +41,7 @@ function isRunError(value: unknown): value is RunError {
 
 // A failed audit writes its manifest with an error and the viewports measured before the failure.
 function readManifest(path: string): { viewports: ViewportReport[]; error?: RunError } {
-  const value: unknown = JSON.parse(readFileSync(path, "utf8"));
+  const value: unknown = JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, ""));
 
   if (!record(value) || (value.version !== 1 && value.version !== 2)) {
     throw new Error(`Invalid Gridlines manifest: ${path}`);

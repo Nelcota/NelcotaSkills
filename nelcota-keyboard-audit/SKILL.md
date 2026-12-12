@@ -1,16 +1,28 @@
 ---
 name: nelcota-keyboard-audit
-description: Audit keyboard navigation and focus in a web modal or dialog. Use to verify the Tab sequence, initial and visible focus, focus containment, Escape dismissal, and where focus returns after the modal closes.
+description: Audit keyboard navigation in a web modal or dialog. Use for initial focus, Tab and Shift+Tab cycles, focus leaks, Escape dismissal, focus return, and visible focus indicators.
 ---
 
 # Nelcota Keyboard Audit
 
-Audit one modal in its real page context. Identify its opener, expected initial focus, intended Tab order, and return target. Use the [WAI modal dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) and the product's workflow to choose expectations.
+Define the expected opener, initial focus, cyclic order, and return target using the product workflow and [modal dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/). Use a test page where activating the opener with Enter stays in the same document.
 
-1. Write the plan JSON with the fields described in [the Chromium runner reference](references/playwright.md#plan). Run [`scripts/audit.mts`](scripts/audit.mts) from the audited project's root by its absolute path, with the app's URL, such as a local development server, the plan, and an output folder. The runner reaches the opener by Tab and activates it with Enter. Use a test page where opening the modal is safe and does not navigate to another document.
-2. Check initial focus and follow Tab and Shift+Tab through the modal. When the initial focus is a heading or another element outside the Tab sequence, each direction must start from a fresh opening. The runner reopens the page and the modal for the reverse direction itself. Use the candidate inventory to investigate additional controls and frame boundaries. Verify keyboard order with the recorded key presses.
-3. Close with Escape and check that focus settles on the original opener or the alternate target specified by the workflow. Inspect other dismissal paths separately when they are in scope.
+## Exercise the keyboard path
 
-Exit code `0` means the planned sequence passed, `1` means a step failed or was unmeasured, and `2` means an invalid plan or an execution error. Steps with status `observed` are informational. That includes a `browserBoundary` visit to the browser UI at the edge of a native modal dialog or of a modal that makes the rest of the page inert, which is not a focus leak when the next key re-enters at the expected stop, and a `focusGuard` step for an empty focus trap guard that returns focus to the expected stop within the same key press.
+Adapt the [example plan](examples/modal.json) using [the runner options](references/playwright.md#plan). Use unique CSS selectors. Run [audit.mts](scripts/audit.mts) by absolute path from the app's Playwright project with Node 26 and Chromium.
 
-Report the screen, modal, key sequence, expected and observed targets, and the first failing step with its screenshot. Include phases that were unmeasured or skipped after a failure. Run with `--capture-focus` to save screenshots for passing steps too, then review them to confirm that the focus indicator is visible and unobscured. The runner records `:focus-visible` and computed styles as supporting evidence. When fixing a defect, repeat the same plan to confirm the focus path.
+```sh
+node "/path/to/nelcota-keyboard-audit/scripts/audit.mts" http://localhost:3000/settings plan.json out --capture-focus
+```
+
+1. Verify that Tab reaches the opener and Enter opens the modal. Check that focus settles on the intended element through any opening animation.
+2. Follow recorded Tab and Shift+Tab transitions. The candidate inventory helps locate missed controls. Actual key presses establish order. If initial focus sits outside the cycle, the runner opens the modal afresh for the reverse direction.
+3. Press Escape and verify stable focus on the original opener or the planned alternative. Test other dismissal paths separately when requested.
+
+## Interpret the evidence
+
+Read `keyboard-audit.json`. A `browserBoundary` or `focusGuard` observation can be expected when the runner confirms re-entry at the intended stop. Investigate unexpected outside focus, including transient leaks. Check uninspected frame interiors and closed shadow roots separately.
+
+Exit 0 confirms the planned sequence only. Exit 1 indicates a failed or incomplete sequence. Exit 2 indicates invalid input or execution error. Review the captured PNGs for a visible, unobscured indicator even on passing steps. Computed styles and `:focus-visible` alone cannot establish visibility.
+
+Report the modal, keys, expected and observed targets, first failure and screenshot, skipped phases, and visual verdict. Repeat the same plan after a requested fix.

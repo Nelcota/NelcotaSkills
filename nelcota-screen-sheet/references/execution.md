@@ -2,16 +2,16 @@
 
 The script runs directly on Node.js 26 and was verified with Playwright 1.65.2. Use the project's Playwright installation. If Playwright is installed elsewhere, set `PW_DIR` to the directory containing `node_modules/playwright`. Set `CHROMIUM_PATH` to use an existing Chromium executable.
 
-Run this PowerShell example from the NelcotaSkills root.
+Run the fixture commands from the installed skill folder. Skip the Playwright installation steps when the browser and package are already available.
 
 ```powershell
 $env:PW_DIR = Join-Path ([IO.Path]::GetTempPath()) 'nelcota-sheet-pw'
 npm.cmd install --prefix $env:PW_DIR playwright@1.65.2
 node (Join-Path $env:PW_DIR 'node_modules/playwright/cli.js') install chromium
 $site = Join-Path ([IO.Path]::GetTempPath()) ('nelcota-sheet-' + [Guid]::NewGuid().ToString('N'))
-node ./nelcota-screen-sheet/examples/site.mts $site
+node ./examples/site.mts $site
 $base = [Uri]::new($site + '/').AbsoluteUri
-node ./nelcota-screen-sheet/scripts/sheet.mts $base ./nelcota-screen-sheet/examples/site.json (Join-Path $site 'out') --allow-actions
+node ./scripts/sheet.mts $base ./examples/site.json (Join-Path $site 'out') --allow-actions
 ```
 
 The same steps in Bash:
@@ -21,12 +21,12 @@ export PW_DIR="${TMPDIR:-/tmp}/nelcota-sheet-pw"
 npm install --prefix "$PW_DIR" playwright@1.65.2
 node "$PW_DIR/node_modules/playwright/cli.js" install chromium
 site="$(mktemp -d)"
-node ./nelcota-screen-sheet/examples/site.mts "$site"
+node ./examples/site.mts "$site"
 base="$(node -p 'require("node:url").pathToFileURL(process.argv[1]).href + "/"' "$site")"
-node ./nelcota-screen-sheet/scripts/sheet.mts "$base" ./nelcota-screen-sheet/examples/site.json "$site/out" --allow-actions
+node ./scripts/sheet.mts "$base" ./examples/site.json "$site/out" --allow-actions
 ```
 
-The example reports overflow on the Plans screen at phone width, on purpose, so the command exits with code `1`. The command takes a base URL (HTTP, HTTPS or `file:`), a JSON plan path or `-` for automatic discovery, and an output folder. Automatic discovery from a `file:` directory starts at its `index.html` and fails when the directory has none. A discovered link to a `file:` directory opens its `index.html` and is dropped when the directory has none. For a personal installation, find the script and examples in the directory containing `SKILL.md`.
+The example reports overflow on the Plans screen at phone width, on purpose, so the command exits with code `1`. The command takes a base URL (HTTP, HTTPS or `file:`), a JSON plan path or `-` for automatic discovery, and an output folder. Automatic discovery from a `file:` directory starts at its `index.html` and fails when the directory has none. A discovered link to a `file:` directory opens its `index.html` and is dropped when the directory has none.
 
 ## Routes from project files
 

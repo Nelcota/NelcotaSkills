@@ -10,10 +10,10 @@ npm.cmd install --prefix $env:PW_DIR playwright@1.65.2
 node (Join-Path $env:PW_DIR 'node_modules/playwright/cli.js') install chromium
 ```
 
-This PowerShell example audits the local fixture. Set `$skill` to the directory containing `SKILL.md`; from the NelcotaSkills root, `Resolve-Path ./nelcota-cursor-audit` gives it. The first audit samples hover points and reports the planned drag as skipped. The second runs the drag and requires it to be measured.
+From the installed skill folder, run this PowerShell example. The first audit samples hover points and reports the planned drag as skipped. The second runs the drag and requires it to be measured.
 
 ```powershell
-$skill = (Resolve-Path ./nelcota-cursor-audit).Path
+$skill = (Get-Location).Path
 $audit = Join-Path $skill 'scripts/audit.mts'
 $plan = Join-Path $skill 'examples/controls.json'
 $demo = Join-Path ([IO.Path]::GetTempPath()) ('nelcota-cursor-' + [Guid]::NewGuid().ToString('N') + '.html')
@@ -30,7 +30,7 @@ In any shell, the command accepts an HTTP, HTTPS, or `file:` URL and the path to
 Run this from the project root, replacing the path with the script's absolute path:
 
 ```bash
-node /path/to/nelcota-cursor-audit/scripts/audit.mts http://localhost:3000 - --discover
+node "/path/to/nelcota-cursor-audit/scripts/audit.mts" http://localhost:3000 - --discover
 ```
 
 Discovery samples controls that can receive the pointer in the initial viewport, including controls in open shadow roots. It covers centers, horizontal edges, icons where present, and visible static points on surrounding cards or list items, also when the card is outside the control's shadow root. Sample labels use the control's `aria-label` or its visible text, including text in its open shadow root. It uses native controls, editable regions, common ARIA roles, and explicitly draggable elements as candidates. The roles include buttons, links, checkboxes, radios, switches, sliders, spin buttons, text boxes, search boxes, tabs, tree items, grid cells, menu items, options, and combo boxes. A disabled control with `pointer-events: none` is also sampled when the pointer reaches the element behind it. Its sample records the cursor of that element and sets `disabledPointerPassThrough`. When a DOM path also matches an element across a shadow boundary, the generated selector ends with `>> nth=` to select the discovered element. Inspect offscreen controls, closed shadow roots, frame documents, and app-specific controls separately. Use `menus` for dropdowns that must be opened.

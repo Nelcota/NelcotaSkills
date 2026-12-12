@@ -1415,7 +1415,8 @@ test("starts file discovery at a directory's index.html", (t) => {
 });
 
 test("gives labels in any script their own slug", () => {
-  assert.equal(screenSlug("Página inicial"), "pagina-inicial");
+  assert.equal(screenSlug("Home page"), "home-page");
+  assert.equal(screenSlug("Résumé builder"), "resume-builder");
   assert.equal(screenSlug("設定"), "設定");
   // Compatibility letters fold to the same lowercase slug as their plain spelling.
   assert.equal(screenSlug("ℌome"), "home");

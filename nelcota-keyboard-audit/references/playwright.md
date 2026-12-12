@@ -2,15 +2,15 @@
 
 The runner uses Node.js 26 and the project's Playwright Chromium. If Playwright is installed in another directory, set `PW_DIR` to the directory that contains `node_modules/playwright`. Use `CHROMIUM_PATH` to point to an existing Chromium executable.
 
-From the NelcotaSkills root, run `npm ci` and `npx playwright install chromium` to prepare the checked example. In PowerShell, run both variants with the same plan. For an installed skill, run the commands from the directory that contains `SKILL.md`, drop the `./nelcota-keyboard-audit/` prefix, and set `PW_DIR` to a Playwright installation.
+Run both variants from the installed skill folder in PowerShell. Set `PW_DIR` if Playwright is installed elsewhere.
 
 ```powershell
-$fixture = (Resolve-Path './nelcota-keyboard-audit/examples/modal.html').Path
+$fixture = (Resolve-Path './examples/modal.html').Path
 $url = [Uri]::new($fixture).AbsoluteUri
-$plan = './nelcota-keyboard-audit/examples/modal.json'
+$plan = './examples/modal.json'
 $output = Join-Path ([IO.Path]::GetTempPath()) ('nelcota-keyboard-' + [Guid]::NewGuid())
-node ./nelcota-keyboard-audit/scripts/audit.mts $url $plan (Join-Path $output 'correct') --capture-focus
-node ./nelcota-keyboard-audit/scripts/audit.mts "${url}?variant=broken" $plan (Join-Path $output 'broken')
+node ./scripts/audit.mts $url $plan (Join-Path $output 'correct') --capture-focus
+node ./scripts/audit.mts "${url}?variant=broken" $plan (Join-Path $output 'broken')
 ```
 
 The [correct example](../examples/modal.html) uses the browser's native modal behavior. The broken variant deliberately sends focus to **View activity** after Escape. Both use the [same plan](../examples/modal.json).

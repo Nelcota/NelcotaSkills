@@ -62,7 +62,7 @@ function readArgs() {
 function readJson(name: string, text: string | undefined): unknown {
   if (!text) return undefined;
   try {
-    return JSON.parse(text);
+    return JSON.parse(text.replace(/^\uFEFF/, ""));
   } catch (error) {
     return fail(`${name} must be valid JSON: ${errorMessage(error)}`);
   }
@@ -70,7 +70,7 @@ function readJson(name: string, text: string | undefined): unknown {
 
 function readPlan(path: string): ViewportPlan[] {
   try {
-    return parsePlan(JSON.parse(readFileSync(path, "utf8")));
+    return parsePlan(JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, "")));
   } catch (error) {
     return fail(`Invalid Gridlines plan ${path}: ${errorMessage(error)}`);
   }

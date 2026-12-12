@@ -1,4 +1,5 @@
 import type { Geometry } from "./geometry.mts";
+import { rejectUnknownKeys } from "./plan.mts";
 
 type Axis = "row" | "column";
 type SpacingTargets = Partial<Record<Axis, number>>;
@@ -39,6 +40,7 @@ export function createSpacing(geometry: Geometry, tolerance: number) {
       throw new TypeError(message);
     }
 
+    rejectUnknownKeys(rule, ["selector", "row", "column"], "spacing rule");
     const { selector } = rule;
     const row = "row" in rule ? rule.row : undefined;
     const column = "column" in rule ? rule.column : undefined;

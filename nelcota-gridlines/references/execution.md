@@ -2,7 +2,7 @@
 
 `scripts/audit.mts` runs directly on Node.js 26. It opens a URL in Chromium through Playwright and saves a 2× PNG and a JSON report. Use the project's Playwright installation or install it in a temporary directory.
 
-Run the commands below from the NelcotaSkills root. For a personal installation, run them from the skill directory that contains `SKILL.md` and drop the `./nelcota-gridlines/` prefix from every path. For example, `./nelcota-gridlines/scripts/audit.mts` becomes `./scripts/audit.mts`.
+Run these examples from the installed skill folder. Skip the installation steps if Playwright and Chromium are already available. In Bash, set `pw_dir` to the directory containing `node_modules/playwright` when reusing an installation.
 
 ## PowerShell
 
@@ -11,9 +11,9 @@ $env:PW_DIR = Join-Path ([IO.Path]::GetTempPath()) 'nelcota-gridlines-pw'
 npm.cmd install --prefix $env:PW_DIR playwright@1.65.2
 node (Join-Path $env:PW_DIR 'node_modules/playwright/cli.js') install chromium
 
-$gallery = [Uri]::new((Resolve-Path './nelcota-gridlines/examples/card-gallery.html').Path).AbsoluteUri
+$gallery = [Uri]::new((Resolve-Path './examples/card-gallery.html').Path).AbsoluteUri
 $env:SPACING = '[{"selector":".gallery","row":20},{"selector":".cards","column":20}]'
-node ./nelcota-gridlines/scripts/audit.mts $gallery .gridlines 1440
+node ./scripts/audit.mts $gallery .gridlines 1440
 Remove-Item Env:SPACING
 ```
 
@@ -24,9 +24,9 @@ pw_dir="$(mktemp -d)"
 npm install --prefix "$pw_dir" playwright@1.65.2
 node "$pw_dir/node_modules/playwright/cli.js" install chromium
 
-gallery="$(node --input-type=module -e 'import { pathToFileURL } from "node:url"; console.log(pathToFileURL(process.argv[1]).href)' ./nelcota-gridlines/examples/card-gallery.html)"
+gallery="$(node --input-type=module -e 'import { pathToFileURL } from "node:url"; console.log(pathToFileURL(process.argv[1]).href)' ./examples/card-gallery.html)"
 PW_DIR="$pw_dir" SPACING='[{"selector":".gallery","row":20},{"selector":".cards","column":20}]' \
-  node ./nelcota-gridlines/scripts/audit.mts "$gallery" .gridlines 1440
+  node ./scripts/audit.mts "$gallery" .gridlines 1440
 ```
 
 At desktop width, the sample gallery has a 32 px gap between groups with an expected value of 20 px. The second group has a single row there, so the `.cards` rule checks only columns. At 390 px the cards stack, so use `row: 10` for both selectors and omit `column`. Deviations appear in magenta in the screenshot and in `spacing.gaps` in the JSON. To check alignment alone, open [`examples/sidebar.html`](../examples/sidebar.html) and run without `SPACING`.
@@ -81,7 +81,7 @@ The crops use the captured viewport. Findings outside it appear in the index wit
 
 ## Responsive plans and comparison
 
-Save a plan with named viewports. Names use lowercase letters, digits, `-`, and `_`. Each viewport needs an integer width from 200 to 4000, can set an integer height in the same range instead of the default 900, and can supply its own `containers`, `spacing`, and `alignment`. Top-level `containers`, `spacing`, and `alignment` apply when a viewport omits them. Plan mode ignores the `CONTAINERS`, `SPACING`, and `ALIGNMENT` environment variables and warns when they are set.
+Save a plan with named viewports. Unknown keys in the plan, viewport settings, or measurement rules cause an input error. Names use lowercase letters, digits, `-`, and `_`. Each viewport needs an integer width from 200 to 4000, can set an integer height in the same range instead of the default 900, and can supply its own `containers`, `spacing`, and `alignment`. Top-level `containers`, `spacing`, and `alignment` apply when a viewport omits them. Plan mode ignores the `CONTAINERS`, `SPACING`, and `ALIGNMENT` environment variables and warns when they are set.
 
 ```json
 {
@@ -101,9 +101,9 @@ Save a plan with named viewports. Names use lowercase letters, digits, `-`, and 
 ```
 
 ```bash
-node ./nelcota-gridlines/scripts/audit.mts http://localhost:3000 before --plan plan.json
-node ./nelcota-gridlines/scripts/audit.mts http://localhost:3000 after --plan plan.json
-node ./nelcota-gridlines/scripts/compare.mts before/gridlines.json after/gridlines.json
+node ./scripts/audit.mts http://localhost:3000 before --plan plan.json
+node ./scripts/audit.mts http://localhost:3000 after --plan plan.json
+node ./scripts/compare.mts before/gridlines.json after/gridlines.json
 ```
 
 `--plan` needs a file path. An empty value exits with code `2`. Use separate output folders for each run. Plan mode writes `gridlines.json` plus a screenshot, detailed report, and coverage per viewport. Add `--prep <module>` to prepare the same state in each viewport. Compare equivalent plans and content at matching viewport names and dimensions. Stable IDs help the comparison recognize repeated elements. Without IDs it uses element types and available labels or text, so identical items can be ambiguous.
@@ -141,4 +141,4 @@ A viewport is compared only when it appears in both manifests, both runs measure
 
 The width defaults to 1440 and must be a plain decimal integer from 200 to 4000, such as `390`. Values like `1e3`, `0390`, or `390px` exit with code `2`. Pass an optional `prep.mts` file after the width to open a specific state before measuring. It default-exports an `async (page) => { … }` function that waits for the desired state. Keep local audit screenshots and reports out of version control.
 
-For browser console use, run `node ./nelcota-gridlines/scripts/probe.mts` and paste the emitted JavaScript into the page. Call `window.__gridlines()` for guides and measurement rows or `window.__gridlinesAudit({ draw: false })` for rows, coverage, and diagnostics. The guides keep the viewport positions from the call, so call the function again after scrolling or resizing.
+For browser console use, run `node ./scripts/probe.mts` and paste the emitted JavaScript into the page. Call `window.__gridlines()` for guides and measurement rows or `window.__gridlinesAudit({ draw: false })` for rows, coverage, and diagnostics. The guides keep the viewport positions from the call, so call the function again after scrolling or resizing.

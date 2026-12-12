@@ -4,6 +4,7 @@ import { createGeometry } from "./geometry.mts";
 import type { Geometry } from "./geometry.mts";
 import { createGuideRenderer } from "./guides.mts";
 import type { GuideTarget } from "./guides.mts";
+import { rejectUnknownKeys } from "./plan.mts";
 import { measureReferences } from "./references.mts";
 import type { Measurement } from "./measurement.mts";
 import { createSpacing } from "./spacing.mts";
@@ -85,6 +86,7 @@ function validateOptions(options: GridlinesOptions): void {
     throw new TypeError("Gridlines options must be an object.");
   }
 
+  rejectUnknownKeys(options, ["draw", "containers", "spacing", "alignment"], "Gridlines options");
   if (options.draw !== undefined && typeof options.draw !== "boolean") {
     throw new TypeError("Gridlines draw option must be a boolean.");
   }
@@ -267,6 +269,7 @@ export function gridlines(options?: GridlinesOptions): GridlinesReport[] {
 export function probeSource(entry: "console" | "audit" = "console"): string {
   // Emit the complete browser scope for both console pasting and Playwright injection.
   const functions = [
+    rejectUnknownKeys,
     createGeometry,
     createAlignment,
     createSpacing,

@@ -1,5 +1,6 @@
 import type { Geometry } from "./geometry.mts";
 import type { Measurement } from "./measurement.mts";
+import { rejectUnknownKeys } from "./plan.mts";
 import type { GridlinesCoverage, GridlinesDiagnostic } from "./probe.mts";
 
 export type ReferenceMeasurement = Measurement & { axis: "x" | "y" };
@@ -17,6 +18,7 @@ export function measureReferences(input: unknown, geometry: Geometry, tolerance:
         !("selector" in rule) || !("reference" in rule) || !("edge" in rule)) {
       throw new TypeError("Each alignment rule needs selector, reference and edge");
     }
+    rejectUnknownKeys(rule, ["selector", "reference", "edge"], "alignment rule");
     const { selector, reference, edge } = rule;
     if (typeof selector !== "string" || !selector.trim() ||
         typeof reference !== "string" || !reference.trim() ||

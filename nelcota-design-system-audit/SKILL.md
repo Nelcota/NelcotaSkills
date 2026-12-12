@@ -1,17 +1,15 @@
 ---
 name: nelcota-design-system-audit
-description: Audit design system adoption on one web screen. Use to trace padding, margin, and gap to project tokens and check shared component variants, sizes, and defaults when you encounter duplicate styles, one-off values, or local overrides.
+description: Audit a web screen against its design system. Trace spacing tokens, component variants, defaults, and local overrides to the declarations that actually render.
 ---
 
 # Nelcota Design System Audit
 
-Audit one screen at a time. Use the requested route or screen and the states and viewport sizes where the components change. For an audit, deliver findings and proposed fixes. Apply changes when the request includes fixes.
-
 ## Establish the reference
 
-1. Find the screen's entry point and follow the components and styles it uses. Locate the spacing scale and shared component variants in the project documentation, theme, aliases, variant definitions, and defaults.
-2. Choose the reference based on the element's purpose. Use the documented rule for that context or the API of a shared component that serves the same purpose. When comparable usages are the only evidence, cite them and identify the convention as inferred. Mark findings as inconclusive when the evidence is insufficient.
-3. Plan coverage from the conditions in the source. List the components, properties or variant dimensions, and relevant combinations of state, theme or density, viewport, container, and mount. Include the boundaries and interactions that could change the winning rule.
+Audit one screen at a time. Trace the requested screen to its components, theme, spacing scale, aliases, variants, and defaults. Compare elements with the same purpose. Prefer documented guidance and the shared component contract. When only comparable usages exist, cite them as an inferred convention. Leave unsupported conclusions open.
+
+Plan checks where the winning rule can change. Include relevant state, density, theme, viewport or container boundaries, and mount location. For a code-only audit, identify which conclusions still depend on rendering.
 
 ## Audit the screen
 
@@ -22,17 +20,12 @@ Audit one screen at a time. Use the requested route or screen and the states and
 - **Verification.** If the cascade, breakpoint, or state could change the finding, inspect the applied rule and computed value in the browser. Near a layout change, measure between rendered edges along the axis where the items are adjacent. Record the actual distance and the computed gap when they differ. Treat documented exceptions as project decisions.
 - **State transitions.** When the request includes behavior, trigger the action in the real flow and check the relevant sequence, such as ready, pending, and success or failure. Verify that the shared variant and required feedback are applied at each step. Report which states were inspected as snapshots and which transitions were exercised. For code-only audits, record which conditions still need browser verification.
 
-Use `nelcota-gridlines` if available to measure a visual difference. Trace the rule back to its source to identify the token or variant responsible.
-
-Use the [filter-panel audit](references/worked-example.md) for cascade, token resolution, and live overlay mounts. Use the [React composition audit](references/react-composition.md) for rendered variants, wrapped spacing, and the coverage matrix.
+For cascade and live overlay mounts, see the [filter-panel audit](references/worked-example.md). For wrappers and state coverage, see the [React composition audit](references/react-composition.md). Rendered distance alone cannot establish which token was used.
 
 ## Report findings
 
-Report a coverage row for each planned combination. Mark it browser verified, code only, blocked, unverified, or not applicable with a reason. Keep coverage separate from the finding so a verified deviation still counts as verified. Report browser-verified rows against applicable planned rows and disclose any gaps.
+Separate coverage from conformance. For each planned combination record browser verified, code only, blocked, unverified, or not applicable, with reasons for gaps. Give the browser-verified count over applicable checks. A confirmed deviation is still a verified check.
 
-For each deviation, show where it appears, the current value or variant, the expected reference, and the proposed fix. Cite the file and line of the rule or prop that produces the current value in **Source**, and of the expected token, variant, or guidance in **Reference**. Set **Evidence** to shared code, documented guidance, or inferred convention, and add computed styles when the browser confirmed the finding. Group occurrences caused by the same rule and retain the affected conditions in **Location**.
+Group findings by the responsible rule. Include the affected conditions, current and expected values, file and line for each, evidence type, computed styles when available, and proposed correction. For example, a literal inset matching today's token value may diverge under a density change. Verify by changing the token in an isolated example and observing which elements follow.
 
-| Location | Current | Source | Reference | Evidence | Proposed fix |
-|---|---|---|---|---|---|
-| Before filter panel, 640 px and wider | `padding-inline: 14px` | `examples/filter-panel.html:106` | `.panel` uses `--panel-inset`, `examples/filter-panel.html:41` | Shared code, computed styles | Remove the override so the panel uses its own inset |
-| Export action in the Before toolbar | Primary fill from the default variant | `examples/filter-panel.html:128` | `secondary` for auxiliary actions, `references/worked-example.md:3`; variant at `examples/filter-panel.html:58` | Documented guidance | Use the shared button's `secondary` variant |
+Apply fixes only when requested. Remeasure the affected conditions and a neighboring variant to check for unintended changes to shared styles.

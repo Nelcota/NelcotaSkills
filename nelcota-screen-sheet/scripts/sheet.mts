@@ -60,7 +60,7 @@ function hasIssues({ discovery, shots }: SheetReport): boolean {
 
 async function main() {
   const { baseUrl, planFile, outDir, allowActions, projectRoot, requireCoverage } = readArguments();
-  const input: unknown = planFile === "-" ? {} : JSON.parse(readFileSync(planFile, "utf8"));
+  const input: unknown = planFile === "-" ? {} : JSON.parse(readFileSync(planFile, "utf8").replace(/^\uFEFF/, ""));
   const plan = parsePlan(input);
   const base = new URL(baseUrl);
 

@@ -21,7 +21,8 @@ async function main() {
     throw new Error("Use an HTTP, HTTPS, or file URL");
   }
 
-  const plan = parseColorPlan(planPath === "-" ? {} : JSON.parse(readFileSync(planPath, "utf8")));
+  const input: unknown = planPath === "-" ? {} : JSON.parse(readFileSync(planPath, "utf8").replace(/^\uFEFF/, ""));
+  const plan = parseColorPlan(input);
   const strict = values.strict ?? false;
   const outDir = resolve(output);
   const require = createRequire(join(resolve(process.env.PW_DIR || process.cwd()), "package.json"));

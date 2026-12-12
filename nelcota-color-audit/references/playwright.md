@@ -2,10 +2,10 @@
 
 The runner uses Node.js 26 and Playwright Chromium. Run it from the root of the audited project and pass the script's absolute path, which is in the `scripts` directory next to `SKILL.md`. It loads Playwright from the current directory. If Playwright is installed elsewhere, set `PW_DIR` to the directory that contains `node_modules/playwright`. Set `CHROMIUM_PATH` to use an existing Chromium executable.
 
-From the NelcotaSkills root, run `npm ci` and `npx playwright install chromium` to prepare the checked example. For an installed skill, set `$skill` to the directory that contains `SKILL.md` and `PW_DIR` to a Playwright installation. In PowerShell, run both variants with the same plan:
+Run these PowerShell commands from the installed skill folder with Playwright available through `PW_DIR` or a parent directory.
 
 ```powershell
-$skill = (Resolve-Path ./nelcota-color-audit).Path
+$skill = (Get-Location).Path
 $audit = Join-Path $skill 'scripts/audit.mts'
 $page = [Uri]::new((Join-Path $skill 'examples/settings.html')).AbsoluteUri
 $plan = Join-Path $skill 'examples/settings.json'
@@ -19,7 +19,7 @@ The [example](../examples/settings.html) passes in its light and dark themes. Th
 In any shell, the command takes an HTTP, HTTPS, or `file:` URL, a plan path or `-`, and an output folder:
 
 ```bash
-node /path/to/nelcota-color-audit/scripts/audit.mts http://localhost:3000/settings - ./color-audit
+node "/path/to/nelcota-color-audit/scripts/audit.mts" http://localhost:3000/settings - ./color-audit
 ```
 
 ## Plan

@@ -1,8 +1,6 @@
 # Audit an action composed in React
 
-From the repository root, run `npm ci` and `node nelcota-design-system-audit/examples/react-toolbar.mts <output.html>`. Open the generated HTML in Chromium. The [React fixture](../examples/react-toolbar.mts) pre-renders ready, disabled, and loading states so each can be inspected without setup or network requests.
-
-For a global skill installation, run the bundled example by absolute path from a project with `react` and `react-dom` installed. To use dependencies from another directory, set `REACT_DIR` to that directory. The generated HTML can be opened on its own.
+Run `node examples/react-toolbar.mts <output.html>` from the installed skill folder with Node 26. Set `REACT_DIR` to a directory containing `node_modules/react` and `node_modules/react-dom` if they are installed elsewhere. Open the output in Chromium. The [React fixture](../examples/react-toolbar.mts) pre-renders ready, disabled, and loading states. These snapshots show styling only. Exercise transitions in the actual app.
 
 ## Trace the contract
 

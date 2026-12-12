@@ -2,18 +2,18 @@
 
 The runner uses Node.js 26 and Playwright Chromium. Use the project's Playwright installation or set `PW_DIR` to the directory containing `node_modules/playwright`. Set `CHROMIUM_PATH` to use an existing Chromium executable.
 
-From the repository root, run `npm ci` and `npx playwright install chromium`. For an installed skill, run the commands below from the directory that contains `SKILL.md`, drop the `nelcota-form-audit/` prefix, and set `PW_DIR` to a Playwright installation. Start the local registration example in one terminal.
+Run the example from the installed skill folder in both terminals. Set `PW_DIR` in the second terminal if Playwright is installed elsewhere. Start the registration server in the first terminal.
 
 ```bash
-node nelcota-form-audit/examples/site.mts
+node examples/site.mts
 ```
 
-If port 4173 is in use, run `node nelcota-form-audit/examples/site.mts 0` and use the printed URL. In another terminal, audit both variants with the [same JSON plan](../examples/registration.json). The commands write the reports and screenshots to a temporary directory outside the checkout.
+If port 4173 is in use, run `node examples/site.mts 0` and use the printed URL. In another terminal, audit both variants with the [same JSON plan](../examples/registration.json). The commands write the reports and screenshots to a temporary directory outside the skill folder.
 
 ```bash
 out="$(mktemp -d)"
-node nelcota-form-audit/scripts/audit.mts "http://127.0.0.1:4173/" nelcota-form-audit/examples/registration.json "$out/form-correct"
-node nelcota-form-audit/scripts/audit.mts "http://127.0.0.1:4173/?variant=broken" nelcota-form-audit/examples/registration.json "$out/form-broken"
+node scripts/audit.mts "http://127.0.0.1:4173/" examples/registration.json "$out/form-correct"
+node scripts/audit.mts "http://127.0.0.1:4173/?variant=broken" examples/registration.json "$out/form-broken"
 ```
 
 The [registration fixture](../examples/registration.html) supports both variants. The broken variant clears its fields after a mocked HTTP 503 and accepts two submits while the first request is pending.
