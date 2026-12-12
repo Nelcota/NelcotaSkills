@@ -260,11 +260,11 @@ async function inspectPoint(
   return classifyInspection(hit, point, expected, requireTarget);
 }
 
-function readPointerTarget(
+async function readPointerTarget(
   elements: Element[],
   { point: { x, y }, identity, requireTarget }:
     { point: Point; identity: TargetIdentity | undefined; requireTarget: boolean },
-): PointerHit | "target-changed" | { missingTarget: true; selectorMatches: number } | null {
+): Promise<PointerHit | "target-changed" | { missingTarget: true; selectorMatches: number } | null> {
   const control = elements.length === 1 ? elements[0] : undefined;
   // The content was verified before the pointer moved. The hover itself may change labels or add tooltips.
   if (identity && (!control || !identity.snapshot?.confirm(identity.index, control))) return "target-changed";
@@ -273,6 +273,39 @@ function readPointerTarget(
   function composedParent(element: Element): Element | null {
     const root: Node = element.getRootNode();
     return element.assignedSlot ?? element.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+  }
+
+  const isVisible = (element: Element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+
+  // The hover can start fading in a control, such as a row action, that starts at zero opacity.
+  // Let finite opacity or visibility transitions and animations on the control and its ancestors finish before
+  // judging it. Animations of other properties cannot make it visible. The wait is capped at two seconds per
+  // control across all of its samples.
+  if (control && !isVisible(control)) {
+    const fades = new Set(["opacity", "visibility", "all"]);
+    const affectsVisibility = (animation: Animation) => {
+      if (animation instanceof CSSTransition) return fades.has(animation.transitionProperty);
+      const effect = animation.effect;
+      return effect instanceof KeyframeEffect &&
+        effect.getKeyframes().some((keyframe) => Object.keys(keyframe).some((property) => fades.has(property)));
+    };
+    const running: Animation[] = [];
+    for (let element: Element | null = control; element; element = composedParent(element)) {
+      running.push(...element.getAnimations().filter((animation) =>
+        animation.playState === "running" && Number.isFinite(animation.effect?.getComputedTiming().endTime) &&
+        affectsVisibility(animation)));
+    }
+    const store = globalThis as unknown as Record<symbol, WeakMap<Element, number> | undefined>;
+    const budgets = store[Symbol.for("nelcota-cursor-audit:fade-in-budget")] ??= new WeakMap();
+    const budget = budgets.get(control) ?? 2_000;
+    if (running.length && budget > 0) {
+      const started = performance.now();
+      await Promise.race([
+        Promise.all(running.map((animation) => animation.finished.catch(() => {}))),
+        new Promise((resolve) => setTimeout(resolve, budget)),
+      ]);
+      budgets.set(control, budget - (performance.now() - started));
+    }
   }
 
   let hit = document.elementFromPoint(x, y);
@@ -291,11 +324,14 @@ function readPointerTarget(
 
   let withinSelector = false;
   let disabled: PointerHit["disabled"] = null;
+  // A disabled fieldset matches :disabled, but its first legend and its non-form content stay enabled.
+  // The form controls it disables match :disabled themselves.
+  const nativeDisabled = ":disabled:not(fieldset)";
 
   for (let element: Element | null = hit; element; element = composedParent(element)) {
     if (element === control) withinSelector = true;
 
-    if (!disabled && element.matches(":disabled")) disabled = "native";
+    if (!disabled && element.matches(nativeDisabled)) disabled = "native";
     if (!disabled && element.matches('[aria-disabled="true"]')) disabled = "aria";
   }
 
@@ -304,22 +340,21 @@ function readPointerTarget(
   let disabledControl: Element | null = null;
   let hitContainsControl = false;
   for (let element: Element | null = control ?? null; element; element = composedParent(element)) {
-    disabledControl ??= element.matches(':disabled, [aria-disabled="true"]') ? element : null;
+    disabledControl ??= element.matches(`${nativeDisabled}, [aria-disabled="true"]`) ? element : null;
     if (element === hit) hitContainsControl = true;
   }
   const disabledPointerPassThrough = Boolean(control && disabledControl && !withinSelector &&
     hitContainsControl && getComputedStyle(control).pointerEvents === "none");
 
   if (disabledPointerPassThrough && disabledControl) {
-    disabled = disabledControl.matches(":disabled") ? "native" : "aria";
+    disabled = disabledControl.matches(nativeDisabled) ? "native" : "aria";
   }
 
   return {
     cursor: getComputedStyle(hit).cursor,
     target: { tag: hit.localName, id: hit.id || null },
     withinSelector,
-    ...(withinSelector && control &&
-      !control.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && { invisibleTarget: true }),
+    ...(withinSelector && control && !isVisible(control) && { invisibleTarget: true }),
     ...(disabledPointerPassThrough && { disabledPointerPassThrough: true }),
     ...(!control && { selectorMatches: elements.length }),
     disabled,

@@ -183,8 +183,11 @@ function sample(
   }
 
   function kindFor(control: Element): keyof DiscoveryOptions["expect"] {
+    // A form control inside a disabled fieldset matches :disabled itself, unless it is in the first legend.
+    // Links and ARIA widgets there stay enabled, so only aria-disabled is inherited from ancestors.
+    if (control.matches(":disabled")) return "disabled";
     for (let element: Element | null = control; element; element = composedParent(element)) {
-      if (element.matches(':disabled, [aria-disabled="true"]')) return "disabled";
+      if (element.matches('[aria-disabled="true"]')) return "disabled";
     }
     if (control.matches("[draggable=true]")) return "drag";
     if (control.matches('a[href], [role="link"]')) return "link";
@@ -197,10 +200,32 @@ function sample(
     return "other";
   }
 
+  // The text a user sees, including text rendered in open shadow roots and the nodes assigned to their slots.
+  function composedText(node: Node): string {
+    if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
+    if (!(node instanceof Element)) return "";
+    if (node.localName === "template" || node.localName === "style" || node.localName === "script") return "";
+    let children: Node[] = [...(node.shadowRoot ?? node).childNodes];
+    if (node instanceof HTMLSlotElement) {
+      const assigned = node.assignedNodes({ flatten: true });
+      if (assigned.length) children = assigned;
+    }
+    return children.map(composedText).join("");
+  }
+
   const sampledCards = new Set<Element>();
 
+  // Unlike closest(), this also leaves an open shadow root for the control that hosts it.
+  function insideControl(hit: Element): boolean {
+    for (let element: Element | null = hit; element; element = composedParent(element)) {
+      if (element.matches(interactive)) return true;
+    }
+    return false;
+  }
+
   function sampleCard(control: Element, name: string) {
-    const card = control.parentElement?.closest('article, li, [role=listitem], [data-slot=card]');
+    let card: Element | null = composedParent(control);
+    while (card && !card.matches('article, li, [role=listitem], [data-slot=card]')) card = composedParent(card);
     if (!card || card.matches(interactive) || sampledCards.has(card)) return;
 
     const box = card.getBoundingClientRect();
@@ -208,7 +233,7 @@ function sample(
       const x = box.left + box.width * dx;
       const y = box.top + box.height * dy;
       const hit = hitAt(x, y);
-      if (!hit || !contains(card, hit) || hit.closest(interactive)) continue;
+      if (!hit || !contains(card, hit) || insideControl(hit)) continue;
 
       if (!checkAt(card, box, x, y, `${name} · surrounding card`, expect.surface)) continue;
       sampledCards.add(card);
@@ -262,7 +287,7 @@ function sample(
 
     controls++;
     const name = control.getAttribute("aria-label")?.trim() ||
-      control.textContent?.trim().replace(/\s+/g, " ").slice(0, 60) ||
+      composedText(control).trim().replace(/\s+/g, " ").slice(0, 60) ||
       control.getAttribute("name") || `${kind} ${controls}`;
 
     for (const [position, x, y] of positions) {
@@ -273,19 +298,41 @@ function sample(
   }
 
   const sizes = ownControls.map((element) => Number(element.getAttribute("aria-setsize")));
-  const positives = sizes.filter((size) => Number.isSafeInteger(size) && size > 0);
-  const declaredItems = positives.length ? Math.max(...positives) : undefined;
-  const declaredElements = ownControls.filter((_, index) => sizes[index] === declaredItems);
-  const positionAttributes = declaredElements.map((element) => element.getAttribute("aria-posinset"));
-  const positions = new Set(positionAttributes.map(Number)
-    .filter((position) => Number.isSafeInteger(position) && position > 0 && position <= (declaredItems ?? 0)));
+  // aria-setsize and aria-posinset describe the set in one container, such as a listbox or a group.
+  // Each container's largest declared set is counted separately and the totals are added up.
+  // Some sectioned lists, such as virtualized sections, put a list-wide size on the options of every group.
+  // Groups in one menu or listbox that declare the same size therefore count as one set.
+  const setContainer = (item: Element) => {
+    let element = composedParent(item);
+    while (element && element !== container && !element.matches('[role="menu"], [role="listbox"], [role="group"]')) {
+      element = composedParent(element);
+    }
+    return element ?? container;
+  };
+  const sets = new Map<Element | Document, Map<number, number[]>>();
+  for (const [owner, indexes] of Map.groupBy(ownControls.keys(), (index) => setContainer(ownControls[index]!))) {
+    const positives = indexes.map((index) => sizes[index]!).filter((size) => Number.isSafeInteger(size) && size > 0);
+    if (!positives.length) continue;
+    const declaredSize = Math.max(...positives);
+    const list = owner !== container && owner instanceof Element && owner.matches('[role="group"]') ? setContainer(owner) : owner;
+    const bySize = sets.get(list) ?? new Map<number, number[]>();
+    sets.set(list, bySize);
+    bySize.set(declaredSize, [...bySize.get(declaredSize) ?? [], ...indexes]);
+  }
+  let declaredItems: number | undefined;
+  let renderedSetItems = 0;
+  for (const [declaredSize, items] of [...sets.values()].flatMap((bySize) => [...bySize])) {
+    const declaredElements = items.filter((index) => sizes[index] === declaredSize).map((index) => ownControls[index]!);
+    const positionAttributes = declaredElements.map((element) => element.getAttribute("aria-posinset"));
+    const positions = new Set(positionAttributes.map(Number)
+      .filter((position) => Number.isSafeInteger(position) && position > 0 && position <= declaredSize));
+    declaredItems = (declaredItems ?? 0) + declaredSize;
+    renderedSetItems += positionAttributes.some((position) => position !== null)
+      ? positions.size : Math.min(declaredElements.length, declaredSize);
+  }
   return {
     checks, controls, truncated, issues,
-    ...(declaredItems !== undefined && {
-      declaredItems,
-      renderedSetItems: positionAttributes.some((position) => position !== null)
-        ? positions.size : declaredElements.length,
-    }),
+    ...(declaredItems !== undefined && { declaredItems, renderedSetItems }),
     unknownItemCount: sizes.includes(-1),
     matches(index, element) {
       const target = targets[index];
@@ -293,9 +340,11 @@ function sample(
     },
     confirm(index, element) {
       if (targets[index]?.element !== element) return false;
-      // The hover can add a tooltip or change a label. Later samples of this element start from that state.
-      const identity = fingerprint(element);
-      for (const target of targets) if (target.element === element) target.identity = identity;
+      // The hover can add a tooltip or change a label. Later samples of this element, and of a card or control
+      // around it, start from that state.
+      for (const target of targets) {
+        if (contains(target.element, element)) target.identity = fingerprint(target.element);
+      }
       return true;
     },
   };

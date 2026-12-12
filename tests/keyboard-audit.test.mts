@@ -133,8 +133,231 @@ test("fails a non-native modal whose focus reaches the browser UI", (t) => {
   const last = result.steps.at(-1);
   assert.deepEqual([last?.phase, last?.status, last?.browserBoundary, last?.expected],
     ["tab-forward", "failed", true, "#cancel-settings"]);
-  assert.match(last?.detail ?? "", /Focus left the modal/);
+  assert.equal(last?.detail, "Focus reached the browser UI from a modal whose surroundings are not inert.");
   assert.equal(result.steps.filter(({ phase, status }) => phase === "tab-forward" && status === "observed").length, 0);
+});
+
+function inertDialog(outsideInert: boolean) {
+  return `<!doctype html>
+    <main id="page"><button id="open-settings">Open</button></main>
+    <aside id="aside"><button id="outside">Outside</button></aside>
+    <div id="settings-dialog" role="dialog" aria-modal="true" hidden>
+      <button id="cancel-settings">Cancel</button>
+      <button id="done-settings">Done</button>
+    </div>
+    <script>
+      const modal = document.querySelector('#settings-dialog');
+      const opener = document.querySelector('#open-settings');
+      const isolated = [document.querySelector('#page'), ...(${outsideInert} ? [document.querySelector('#aside')] : [])];
+      opener.addEventListener('click', () => {
+        modal.hidden = false;
+        for (const element of isolated) element.inert = true;
+        document.querySelector('#cancel-settings').focus();
+      });
+      modal.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        modal.hidden = true;
+        for (const element of isolated) element.inert = false;
+        opener.focus();
+      });
+    </script>`;
+}
+
+test("accepts the browser UI visit of a custom modal that makes the rest of the page inert", (t) => {
+  const overrides = { initialFocus: "#cancel-settings", tabOrder: ["#cancel-settings", "#done-settings"] };
+  const result = runExample(t, false, false, () => inertDialog(true), overrides);
+
+  assert.equal(result.status, 0);
+  assert.equal(result.coverage.browserBoundaryObservations, 2);
+  assert.deepEqual(result.steps.filter(({ phase }) => phase === "tab-forward").map(({ status }) => status),
+    ["passed", "observed", "passed"]);
+
+  // A control left outside the inert region can receive focus after the browser UI.
+  const partial = runExample(t, false, false, () => inertDialog(false), overrides);
+  assert.equal(partial.status, 1);
+  const last = partial.steps.at(-1);
+  assert.deepEqual([last?.phase, last?.status, last?.browserBoundary], ["tab-forward", "failed", true]);
+  assert.equal(last?.detail, "Focus reached the browser UI from a modal whose surroundings are not inert.");
+});
+
+test("accepts the browser UI visit of an inert page beside a backdrop with nothing focusable", (t) => {
+  const overrides = { initialFocus: "#cancel-settings", tabOrder: ["#cancel-settings", "#done-settings"] };
+  const result = runExample(t, false, false, () => `<!doctype html>
+    <main id="page"><button id="open-settings">Open</button></main>
+    <div id="backdrop" hidden style="position: fixed; inset: 0; background: #0004"><span>Decoration</span></div>
+    <div id="settings-dialog" role="dialog" aria-modal="true" hidden style="position: relative">
+      <button id="cancel-settings">Cancel</button>
+      <button id="done-settings">Done</button>
+    </div>
+    <script>
+      const modal = document.querySelector('#settings-dialog');
+      const opener = document.querySelector('#open-settings');
+      const backdrop = document.querySelector('#backdrop');
+      const page = document.querySelector('#page');
+      opener.addEventListener('click', () => {
+        modal.hidden = backdrop.hidden = false;
+        page.inert = true;
+        document.querySelector('#cancel-settings').focus();
+      });
+      modal.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        modal.hidden = backdrop.hidden = true;
+        page.inert = false;
+        opener.focus();
+      });
+    </script>`, overrides);
+
+  assert.equal(result.status, 0);
+  assert.equal(result.coverage.browserBoundaryObservations, 2);
+
+  // Chromium makes a scroll container beside the modal keyboard-focusable.
+  const scroller = runExample(t, false, false, () => `<!doctype html>
+    <main id="page"><button id="open-settings">Open</button></main>
+    <div id="log" style="height: 40px; overflow: auto"><p style="height: 400px">Log</p></div>
+    <div id="settings-dialog" role="dialog" aria-modal="true" hidden>
+      <button id="cancel-settings">Cancel</button>
+      <button id="done-settings">Done</button>
+    </div>
+    <script>
+      document.querySelector('#open-settings').addEventListener('click', () => {
+        document.querySelector('#settings-dialog').hidden = false;
+        document.querySelector('#page').inert = true;
+        document.querySelector('#cancel-settings').focus();
+      });
+    </script>`, overrides);
+  assert.equal(scroller.status, 1);
+  const leak = scroller.steps.at(-1);
+  assert.deepEqual([leak?.phase, leak?.status, leak?.browserBoundary], ["tab-forward", "failed", true]);
+  assert.equal(leak?.detail, "Focus reached the browser UI from a modal whose surroundings are not inert.");
+});
+
+test("fails initial focus that moves away after first landing on the expected element", (t) => {
+  const result = runExample(t, false, false, (html) => html.replace("</script>", `
+    document.querySelector('#settings-dialog').addEventListener('toggle', (event) => {
+      if (event.newState === 'open') setTimeout(() => document.querySelector('#cancel-settings').focus(), 200);
+    });
+    </script>`), { initialFocusStableMs: 1000 });
+
+  assert.equal(result.status, 1);
+  const initial = result.steps.find(({ phase }) => phase === "initial-focus");
+  assert.equal(initial?.status, "failed");
+  assert.equal(initial?.focused?.id, "cancel-settings");
+  assert.match(initial?.detail ?? "", /stabilization/);
+  assert.equal(result.steps.filter(({ phase }) => phase === "tab-forward").length, 0);
+});
+
+test("reports initial focus blurred to the body during the stabilization window", (t) => {
+  const result = runExample(t, false, false, (html) => html.replace("</script>", `
+    document.querySelector('#settings-dialog').addEventListener('toggle', (event) => {
+      if (event.newState === 'open') setTimeout(() => document.activeElement.blur(), 200);
+    });
+    </script>`), { initialFocusStableMs: 1000 });
+
+  assert.equal(result.status, 1);
+  const initial = result.steps.find(({ phase }) => phase === "initial-focus");
+  assert.equal(initial?.status, "failed");
+  assert.equal(initial?.focused?.tag, "body");
+  assert.equal(initial?.detail, "Focus left the initial target during the stabilization window.");
+});
+
+function guardedDialog(mode: "sync" | "async" | "none" | "first") {
+  return `<!doctype html>
+    <button id="open-settings">Open</button>
+    <button id="outside">Outside</button>
+    <div id="trap" hidden>
+      <div id="sentinel-start" tabindex="0"></div>
+      <div id="settings-dialog" role="dialog" aria-modal="true">
+        <button id="cancel-settings">Cancel</button>
+        <button id="done-settings">Done</button>
+      </div>
+      <div id="sentinel-end" tabindex="0"></div>
+    </div>
+    <script>
+      const trap = document.querySelector('#trap');
+      const modal = document.querySelector('#settings-dialog');
+      const opener = document.querySelector('#open-settings');
+      const cancel = document.querySelector('#cancel-settings');
+      const done = document.querySelector('#done-settings');
+      let backward = false;
+      opener.addEventListener('click', () => { trap.hidden = false; cancel.focus(); });
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Tab') backward = event.shiftKey;
+        if (event.key === 'Escape' && !trap.hidden) { trap.hidden = true; opener.focus(); }
+      }, true);
+      // Like MUI FocusTrap or react-focus-lock, send focus that leaves the dialog back inside.
+      document.addEventListener('focusin', (event) => {
+        if (trap.hidden || modal.contains(event.target) || '${mode}' === 'none') return;
+        const next = '${mode}' === 'first' ? cancel : backward ? done : cancel;
+        if ('${mode}' === 'async') setTimeout(() => next.focus(), 1); else next.focus();
+      });
+    </script>`;
+}
+
+test("records a focus guard next to the dialog that returns focus to the expected stop", (t) => {
+  const overrides = { initialFocus: "#cancel-settings", tabOrder: ["#cancel-settings", "#done-settings"] };
+  for (const mode of ["sync", "async"] as const) {
+    const result = runExample(t, false, false, () => guardedDialog(mode), overrides);
+    assert.equal(result.status, 0, mode);
+    const guards = result.steps.filter(({ focusGuard }) => focusGuard);
+    assert.deepEqual(guards.map(({ phase, status, focused, insideModal }) =>
+      [phase, status, focused?.id, insideModal]), [
+      ["tab-forward", "observed", "sentinel-end", false],
+      ["tab-backward", "observed", "sentinel-start", false],
+    ], mode);
+    for (const visit of guards) {
+      const next = result.steps[result.steps.indexOf(visit) + 1];
+      assert.deepEqual([next?.status, next?.expected, next?.insideModal], ["passed", visit.expected, true]);
+    }
+    assert.equal(result.coverage.focusGuardObservations, 2);
+  }
+
+  // A focusable element outside the dialog that keeps focus is a leak.
+  const kept = runExample(t, false, false, () => guardedDialog("none"), overrides);
+  assert.equal(kept.status, 1);
+  const last = kept.steps.at(-1);
+  assert.deepEqual([last?.phase, last?.status, last?.focused?.id, last?.focusGuard],
+    ["tab-forward", "failed", "sentinel-end", undefined]);
+
+  // A guard that returns focus to a different stop is not accepted.
+  const wrong = runExample(t, false, false, () => guardedDialog("first"), overrides);
+  assert.equal(wrong.status, 1);
+  assert.deepEqual([wrong.steps.at(-1)?.phase, wrong.steps.at(-1)?.status], ["tab-backward", "failed"]);
+  assert.equal(wrong.coverage.focusGuardObservations, 1);
+});
+
+test("records a focus guard whose trap redirects before the probe sees the guard", (t) => {
+  const overrides = { initialFocus: "#cancel-settings", tabOrder: ["#cancel-settings", "#done-settings"] };
+  const result = runExample(t, false, false, () => `<!doctype html>
+    <button id="open-settings">Open</button>
+    <div id="trap" hidden>
+      <div id="sentinel-start" tabindex="0"></div>
+      <div id="settings-dialog" role="dialog" aria-modal="true">
+        <button id="cancel-settings">Cancel</button>
+        <button id="done-settings">Done</button>
+      </div>
+      <div id="sentinel-end" tabindex="0"></div>
+    </div>
+    <script>
+      const trap = document.querySelector('#trap');
+      const modal = document.querySelector('#settings-dialog');
+      const opener = document.querySelector('#open-settings');
+      const cancel = document.querySelector('#cancel-settings');
+      const done = document.querySelector('#done-settings');
+      opener.addEventListener('click', () => { trap.hidden = false; cancel.focus(); });
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !trap.hidden) { trap.hidden = true; opener.focus(); }
+      }, true);
+      // Registered before the probe, so the focus it moves is reported before the guard's own event.
+      window.addEventListener('focusin', (event) => {
+        if (trap.hidden || modal.contains(event.target)) return;
+        (event.target.id === 'sentinel-start' ? done : cancel).focus();
+      }, true);
+    </script>`, overrides);
+
+  assert.equal(result.status, 0);
+  assert.deepEqual(result.steps.filter(({ focusGuard }) => focusGuard).map(({ phase, focused }) =>
+    [phase, focused?.id]), [["tab-forward", "sentinel-end"], ["tab-backward", "sentinel-start"]]);
+  assert.equal(result.coverage.focusGuardObservations, 2);
 });
 
 test("passing focus order leaves visual focus pending when the indicator is hidden", (t) => {
@@ -314,6 +537,55 @@ test("accepts both browser UI visits of a native dialog whose initial focus is o
   const failing = leaking.steps.at(-1);
   assert.deepEqual([failing?.phase, failing?.run, failing?.status, failing?.expected],
     ["tab-backward", 2, "failed", "#cancel-settings"]);
+});
+
+test("waits for an opener that the application renders after the load event", (t) => {
+  const result = runExample(t, false, false, (html) => html.replace("</script>", `
+    const opener = document.querySelector('#open-settings');
+    const [parent, next] = [opener.parentNode, opener.nextSibling];
+    opener.remove();
+    addEventListener('load', () => setTimeout(() => parent.insertBefore(opener, next), 300));
+    </script>`));
+
+  assert.equal(result.status, 0);
+  assert.equal(result.steps.find(({ phase, status }) => phase === "reach-opener" && status === "passed")?.focused?.id,
+    "open-settings");
+});
+
+test("accepts the browser UI boundary of a native modal dialog around the audited element", (t) => {
+  const result = runExample(t, false, false, (html) => html
+    .replace('<dialog id="settings-dialog" aria-labelledby="dialog-title">',
+      '<dialog id="native"><div id="settings-dialog" role="dialog" aria-labelledby="dialog-title">')
+    .replace("</dialog>", "</div></dialog>")
+    .replace('commandfor="settings-dialog"', 'commandfor="native"'));
+
+  assert.equal(result.status, 0);
+  assert.equal(result.coverage.browserBoundaryObservations, 2);
+});
+
+test("audits a custom element host with display: contents around a native dialog", (t) => {
+  const result = runExample(t, false, false, () => `<!doctype html>
+    <button id="open-settings">Open</button>
+    <x-dialog id="settings-dialog">
+      <template shadowrootmode="open">
+        <style>:host { display: contents; }</style>
+        <dialog><slot></slot></dialog>
+      </template>
+      <input id="display-name" aria-label="Display name">
+      <button id="cancel-settings">Cancel</button>
+      <button id="done-settings">Done</button>
+    </x-dialog>
+    <script>
+      const host = document.querySelector('#settings-dialog');
+      document.querySelector('#open-settings').addEventListener('click', () => {
+        host.shadowRoot.querySelector('dialog').showModal();
+        document.querySelector('#display-name').focus();
+      });
+    </script>`);
+
+  assert.equal(result.status, 0);
+  assert.equal(result.coverage.browserBoundaryObservations, 2);
+  assert.equal(result.steps.at(-1)?.focused?.id, "open-settings");
 });
 
 test("waits for an asynchronous Tab destination inside the same modal", (t) => {
@@ -544,4 +816,16 @@ test("rejects an unknown plan key with exit code 2", (t) => {
 test("names the plan field of an invalid CSS selector before opening the page", (t) => {
   assert.equal(runInvalidPlan(t, { tabOrder: ["#display-name", "#cancel-settings", "##done"] }),
     'Invalid CSS selector in tabOrder[2]: "##done"\n');
+});
+
+test("reads a plan file that starts with a UTF-8 byte order mark", (t) => {
+  const output = mkdtempSync(join(tmpdir(), "nelcota-keyboard-test-"));
+  t.after(() => rmSync(output, { recursive: true, force: true }));
+  const plan = join(output, "plan.json");
+  writeFileSync(plan, `﻿${readFileSync(new URL("examples/modal.json", skill), "utf8")}`);
+  const result = spawnSync(process.execPath, [fileURLToPath(new URL("scripts/audit.mts", skill)),
+    new URL("examples/modal.html", skill).href, plan, join(output, "out")], { encoding: "utf8", timeout: 30_000 });
+
+  assert.equal(result.stderr, "");
+  assert.equal(result.status, 0);
 });

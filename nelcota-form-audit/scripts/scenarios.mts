@@ -148,14 +148,26 @@ function preserveOnError(plan: FormPlan, mock: SubmissionMock, subsequentMock: S
 
 async function retrySubmission(scenario: Case, plan: FormPlan, previousPosts: number): Promise<Outcome> {
   const { page, probe } = scenario;
-  const { submitAttempt, time, post } = await submitAndWait(scenario, plan.timeoutMs);
-  const response = post ? await inspectResponseFeedback(page, post, plan.success, plan.timeoutMs) : null;
-  if (response?.delivered) await delay(plan.observationMs);
-  const traffic = network(probe, time);
-  const requests = probe.counts(time ?? Infinity);
-  const status = retryStatus({ submitAttempt, time, requests, traffic, response }, previousPosts);
-  return { status, evidence: { submitAttempt, previousPosts, ...requests, response,
-    ...(time !== null && { network: traffic }) } };
+  const navigations = probe.navigations() + probe.pageNavigations();
+  // A redirect after the retry's response replaces the page that shows the success message.
+  const navigated = () => probe.navigations() + probe.pageNavigations() > navigations;
+  let outcome: Outcome;
+  try {
+    const { submitAttempt, time, post } = await submitAndWait(scenario, plan.timeoutMs);
+    const response = post ? await inspectResponseFeedback(page, post, plan.success, plan.timeoutMs) : null;
+    if (response?.delivered) await delay(plan.observationMs);
+    const traffic = network(probe, time);
+    const requests = probe.counts(time ?? Infinity);
+    const status = retryStatus({ submitAttempt, time, requests, traffic, response }, previousPosts);
+    outcome = { status, evidence: { submitAttempt, previousPosts, ...requests, response,
+      ...(time !== null && { network: traffic }) } };
+  } catch (error) {
+    if (!navigated()) throw error;
+    outcome = { status: "unmeasured", evidence: { previousPosts, ...probe.counts() } };
+  }
+  if (!navigated()) return outcome;
+  return { status: "unmeasured", evidence: { reason: "page-navigated", observedStatus: outcome.status,
+    ...outcome.evidence } };
 }
 
 function duplicateSubmit(plan: FormPlan, mock: SubmissionMock, trigger: "click" | "Enter"): Scenario {

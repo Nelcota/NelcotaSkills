@@ -66,8 +66,35 @@ function installColorProbe() {
       text-shadow: none !important;
       caret-color: transparent !important;
       text-decoration-color: transparent !important;
+      -webkit-text-stroke-color: transparent !important;
     }
-    [${hideAttribute}] { visibility: hidden !important; }`);
+    [${hideAttribute}] * { visibility: hidden !important; }`);
+
+  /** Inline `color` values replaced while text is hidden, restored afterwards. */
+  const pinned = new Map<SVGElement, { value: string; priority: string }>();
+
+  /**
+   * Keeps SVG graphics painted while text is hidden. The hide style sets `color: transparent`, which would
+   * also clear every `currentColor` fill, stroke, and stop color. Each SVG element keeps its computed color
+   * as an inline `!important` value, which wins over the hide style.
+   */
+  function pinSvgColors(on: boolean) {
+    if (!on) {
+      for (const [element, { value, priority }] of pinned) element.style.setProperty("color", value, priority);
+      pinned.clear();
+      return;
+    }
+    const colors: [SVGElement, string][] = [];
+    for (const root of roots()) {
+      for (const element of root.querySelectorAll("svg, svg *")) {
+        if (element instanceof SVGElement && !pinned.has(element)) colors.push([element, getComputedStyle(element).color]);
+      }
+    }
+    for (const [element, color] of colors) {
+      pinned.set(element, { value: element.style.getPropertyValue("color"), priority: element.style.getPropertyPriority("color") });
+      element.style.setProperty("color", color, "important");
+    }
+  }
 
   const canvas = new OffscreenCanvas(1, 1);
   const context = canvas.getContext("2d", { willReadFrequently: true })!;
@@ -150,10 +177,13 @@ function installColorProbe() {
       return { text: `#${CSS.escape(element.id)}`, stop: true };
     }
     const tag = element.localName;
-    const container = element.parentElement;
-    if (!container || tag === "body" || tag === "html") return { text: tag, stop: true };
+    if (tag === "body" || tag === "html") return { text: tag, stop: true };
+    // At the top of a shadow root the root itself holds the siblings, and the selector stops there.
+    const container = element.parentElement ?? (element.parentNode instanceof ShadowRoot ? element.parentNode : null);
+    if (!container) return { text: tag, stop: true };
     const siblings = [...container.children].filter((child) => child.localName === tag);
-    return { text: siblings.length > 1 ? `${tag}:nth-of-type(${siblings.indexOf(element) + 1})` : tag, stop: false };
+    const text = siblings.length > 1 ? `${tag}:nth-of-type(${siblings.indexOf(element) + 1})` : tag;
+    return { text, stop: container instanceof ShadowRoot };
   }
 
   /** A readable selector. Shadow boundaries use Playwright's `>>` chaining. */
@@ -196,7 +226,7 @@ function installColorProbe() {
 
   function label(element: Element, text?: string) {
     const value = text ?? (element.matches("input,textarea,select") ? fieldName(element)
-      : element.getAttribute("aria-label") ?? element.getAttribute("title") ?? element.textContent ?? "");
+      : element.getAttribute("aria-label") ?? element.getAttribute("title") ?? readable(element));
     return value.trim().replace(/\s+/g, " ").slice(0, 60);
   }
 
@@ -221,6 +251,14 @@ function installColorProbe() {
   }
 
   function visible(element: Element) {
+    // An element with display: contents, such as a slot, has no box of its own, so checkVisibility()
+    // reports it hidden. Its text is shown when it is visible and its nearest ancestor with a box is shown.
+    if (getComputedStyle(element).display === "contents") {
+      if (getComputedStyle(element).visibility !== "visible") return false;
+      let box = parent(element);
+      while (box && getComputedStyle(box).display === "contents") box = parent(box);
+      return Boolean(box?.checkVisibility({ opacityProperty: true, contentVisibilityAuto: true }));
+    }
     return element.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true });
   }
 
@@ -228,6 +266,8 @@ function installColorProbe() {
   function visuallyHidden(element: Element) {
     for (const current of chain(element).slice(0, 4)) {
       const style = getComputedStyle(current);
+      // An element with display: contents has no box, so its empty rect says nothing about what it clips.
+      if (style.display === "contents") continue;
       const rect = current.getBoundingClientRect();
       const tiny = rect.width <= 2 || rect.height <= 2;
       if (style.clip !== "auto" && ["absolute", "fixed"].includes(style.position)) return true;
@@ -379,7 +419,8 @@ function installColorProbe() {
     for (const root of roots()) {
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
-        const owner = node.parentElement;
+        // Slotted text inherits its colors from the slot in the shadow tree, not from the host.
+        const owner = node.assignedSlot ?? node.parentElement;
         if (!owner || !node.data.trim() || owner instanceof SVGElement) continue;
         if (owner.closest("script,style,noscript,template,title,textarea,select,option")) continue;
         if (!eligible(owner)) continue;
@@ -402,16 +443,19 @@ function installColorProbe() {
       const fill = rgba(style.webkitTextFillColor);
       const clippedBackground = [style.backgroundClip, style.getPropertyValue("-webkit-background-clip")]
         .some((value) => value.includes("text"));
+      const stroke = parseFloat(style.webkitTextStrokeWidth) > 0 ? rgba(style.webkitTextStrokeColor) : null;
+      // Outline text has a transparent fill and is seen by its stroke.
+      const color = fill[3] < 0.01 && stroke && stroke[3] >= 0.01 ? stroke : fill;
       // Text that nothing paints, such as a skeleton placeholder with a transparent color, cannot be seen.
-      if (fill[3] < 0.01 && !clippedBackground && !(parseFloat(style.webkitTextStrokeWidth) > 0)) continue;
+      if (color[3] < 0.01 && !clippedBackground) continue;
       const clipped = place(key, element, rects, text);
       if (!clipped) continue;
 
       items.push({
         key, id, kind: "text", selector: describe(element), label: label(element, text),
-        box: union(clipped), rects: clipped, color: fill, ...textStyle(element, style),
+        box: union(clipped), rects: clipped, color, ...textStyle(element, style),
         exempt: disabled(element),
-        unmeasured: clippedBackground && fill[3] < 0.01
+        unmeasured: clippedBackground && color[3] < 0.01
           ? "The text is painted with its background (background-clip: text)." : null,
       });
     }
@@ -608,9 +652,13 @@ function installColorProbe() {
       adopt(freeze, true);
     },
     setHidden(on: boolean, iconIds: number[]) {
-      for (const element of document.querySelectorAll(`[${hideAttribute}]`)) element.removeAttribute(hideAttribute);
+      for (const root of roots()) {
+        for (const element of root.querySelectorAll(`[${hideAttribute}]`)) element.removeAttribute(hideAttribute);
+      }
       if (on) for (const id of iconIds) icons.get(id)?.setAttribute(hideAttribute, "");
+      if (on) pinSvgColors(true);
       adopt(hide, on);
+      if (!on) pinSvgColors(false);
     },
     async loadBackground(base64: string) {
       const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
@@ -667,6 +715,9 @@ function installColorProbe() {
         background: rgba(style.backgroundColor),
       };
     },
+    scoped(id: number, scope: string, ignore: string[]) {
+      return inScope(target(id), scope, ignore);
+    },
     reveal(id: number) {
       const element = target(id);
       element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
@@ -688,6 +739,9 @@ function installColorProbe() {
         focused: Boolean(active && (active === element || containsComposed(element, active))),
         focusVisible: Boolean(active?.matches(":focus-visible")),
       };
+    },
+    inactive(id: number) {
+      return disabled(target(id));
     },
     blur() {
       const active = deepActive();

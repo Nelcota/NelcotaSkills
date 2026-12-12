@@ -390,3 +390,180 @@ test("rejects an invalid plan with exit code 2", (t) => {
   assert.equal(result.status, 2);
   assert.match(result.stderr, /scope must be/);
 });
+
+test("rejects unknown plan keys, such as a misspelled field", () => {
+  assert.throws(() => parseColorPlan({ theme: [{ name: "dark", colorScheme: "dark" }] }), /Unknown key "theme"/);
+  assert.throws(() => parseColorPlan({ themes: [{ name: "dark", colorscheme: "dark" }] }), /Unknown key "colorscheme"/);
+  assert.throws(() => parseColorPlan({ states: [{ selector: "#a", state: ["hover"] }] }), /Unknown key "state"/);
+  assert.throws(() => parseColorPlan({ viewport: { width: 400, height: 800, scale: 2 } }), /Unknown key "scale"/);
+});
+
+test("hides text strokes for the background and measures outline text by its stroke", (t) => {
+  const result = run(t, page(`
+    <p id="stroked" style="font-size: 40px; color: #111; -webkit-text-stroke: 2px #111">Stroked</p>
+    <p id="outline" style="font-size: 40px; color: transparent; -webkit-text-stroke: 2px #111">Outline</p>`),
+  { autoStates: false });
+
+  for (const selector of ["#stroked", "#outline"]) {
+    const check = find(result.checks, { selector })[0];
+    assert.equal(check?.status, "passed", JSON.stringify(check));
+    assert.equal(check?.foreground, "#111111");
+    assert.equal(check?.background, "#ffffff");
+  }
+});
+
+test("keeps the SVG's own background when it hides an icon", (t) => {
+  const result = run(t, page(`
+    <button id="chip" aria-label="Add" style="background: #fff; border: 0; padding: 4px">
+      <svg width="24" height="24" viewBox="0 0 24 24" style="display: block; background: #000">
+        <path d="M4 12h16M12 4v16" fill="none" stroke="#fff" stroke-width="3"/></svg>
+    </button>`), { autoStates: false });
+
+  const icon = find(result.checks, { kind: "icon", selector: "#chip" })[0];
+  assert.equal(icon?.status, "passed", JSON.stringify(icon));
+  assert.equal(icon?.background, "#000000");
+});
+
+test("measures text in display: contents elements and slotted text with the slot's colors", (t) => {
+  const result = run(t, page(`
+    <p><span id="contents" style="display: contents; color: #bbb">Light text in a display contents span</span></p>
+    <x-button id="save">Save changes</x-button>
+    <template id="shadow"><style>button { background: #1d4ed8; color: #fff; border: 0; padding: 8px 16px; font: inherit; }</style>
+      <button><slot></slot></button></template>
+    <script>
+      customElements.define("x-button", class extends HTMLElement {
+        constructor() {
+          super();
+          this.attachShadow({ mode: "open" }).append(document.getElementById("shadow").content.cloneNode(true));
+        }
+      });
+    </script>`), { autoStates: false });
+
+  assert.equal(find(result.checks, { selector: "#contents" })[0]?.status, "failed");
+  const slotted = result.checks.find(({ selector }) => selector.startsWith("#save"));
+  assert.equal(slotted?.status, "passed", JSON.stringify(slotted));
+  assert.equal(slotted?.foreground, "#ffffff");
+  assert.equal(slotted?.background, "#1d4ed8");
+});
+
+test("keeps the contents of text areas out of state target labels", (t) => {
+  const result = spawn(t, page(`<div id="region" tabindex="0">Notes <textarea aria-label="Notes">private notes</textarea></div>`), "-");
+
+  const json = readFileSync(join(result.output, "color-audit.json"), "utf8");
+  assert.ok(json.includes('"#region"'), "the region is a state target");
+  assert.ok(!json.includes("private notes") && !result.stdout.includes("private notes"));
+});
+
+test("exempts the focus indicator of a disabled planned target", (t) => {
+  const result = run(t, page('<button id="off" disabled style="color: #999">Disabled</button>'),
+    { states: [{ selector: "#off", states: ["focus-visible", "hover"] }], autoStates: false }, ["--strict"]);
+
+  assert.equal(result.status, 0, JSON.stringify(result.checks));
+  assert.equal(find(result.checks, { selector: "#off", kind: "focus-indicator" })[0]?.status, "exempt");
+});
+
+test("measures text over an icon in a shadow root against the icon, on the page and in a later state", (t) => {
+  // The white caption sits on the black shape of an icon-only button inside a shadow root.
+  const result = run(t, page(`
+    <div style="position: relative; width: 200px">
+      <x-art><template shadowrootmode="open">
+        <button aria-label="Play" style="display: block; background: none; border: 0; padding: 0">
+          <svg width="200" height="60" viewBox="0 0 200 60" style="display: block"><rect width="200" height="60" fill="#000"/></svg>
+        </button></template></x-art>
+      <a id="caption" href="#" style="position: absolute; left: 20px; top: 16px; color: #fff; text-decoration: none">Watch</a>
+    </div>`), { states: [{ selector: "#caption", states: ["hover"] }], autoStates: false });
+
+  assert.equal(result.checks.find(({ kind }) => kind === "icon")?.status, "passed");
+  for (const context of ["page", "hover"] as const) {
+    const caption = find(result.checks, { selector: "#caption", context, kind: "text" })[0];
+    assert.equal(caption?.status, "passed", `${context}: ${JSON.stringify(caption)}`);
+    assert.equal(caption?.background, "#000000");
+  }
+});
+
+test("measures a focus outline drawn inside the element against the element's own fill", (t) => {
+  const result = run(t, page(`
+    <button id="light-ring" class="inner">White ring</button>
+    <button id="dark-ring" class="inner">Dark ring</button>`,
+  ".inner { background: #111; color: #fff; border: 0; padding: 12px 20px; } " +
+  ".inner:focus-visible { outline: 2px solid #fff; outline-offset: -4px; } " +
+  "#dark-ring:focus-visible { outline-color: #333; }"),
+  { states: ["#light-ring", "#dark-ring"].map((selector) => ({ selector, states: ["focus-visible"] })), autoStates: false });
+
+  const light = find(result.checks, { selector: "#light-ring", kind: "focus-indicator" })[0];
+  assert.equal(light?.status, "passed", JSON.stringify(light));
+  assert.equal(light?.background, "#111111");
+  const dark = find(result.checks, { selector: "#dark-ring", kind: "focus-indicator" })[0];
+  assert.equal(dark?.status, "failed", JSON.stringify(dark));
+  assert.equal(dark?.background, "#111111");
+});
+
+test("reports hover and active on a planned target outside the scope as unmeasured", (t) => {
+  const result = run(t, page('<main><p>Inside the scope</p></main><button id="out">Outside</button>'),
+    { scope: "main", states: [{ selector: "#out", states: ["hover", "active"] }], autoStates: false });
+
+  const out = find(result.checks, { selector: "#out", status: "unmeasured" });
+  assert.deepEqual(out.map(({ context }) => context).sort(), ["active", "hover"]);
+  assert.ok(out.every(({ detail }) => /outside the scope/.test(detail ?? "")), JSON.stringify(out));
+});
+
+test("numbers same-tag elements at the top of a shadow root", (t) => {
+  const result = run(t, page(`<x-card id="card"><template shadowrootmode="open">
+    <p style="color: #111">First paragraph</p><p style="color: #aaa">Second paragraph</p></template></x-card>`),
+  { states: [{ selector: "#card >> p:nth-of-type(2)", states: ["hover"] }], autoStates: false });
+
+  const selectors = result.checks.filter(({ context }) => context === "page").map(({ selector }) => selector);
+  assert.deepEqual(selectors, ["#card >> p:nth-of-type(1)", "#card >> p:nth-of-type(2)"]);
+  // Playwright resolves the reported selector to the one paragraph it names.
+  for (const context of ["page", "hover"] as const) {
+    assert.equal(find(result.checks, { selector: "#card >> p:nth-of-type(2)", context })[0]?.status, "failed", context);
+  }
+});
+
+test("stays silent on discovered controls with nothing to measure, and reports an empty planned target", (t) => {
+  const html = page(`<label><input type="checkbox" id="remember"> Remember me</label> <input type="range" id="volume">
+    <a id="logo" href="#"><img alt="logo" width="40" height="40" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></a>`);
+
+  const discovered = run(t, html, "-", ["--strict"]);
+  assert.equal(discovered.status, 0, JSON.stringify(discovered.checks.filter(({ status }) => status !== "passed")));
+  assert.equal(find(discovered.checks, { context: "hover", status: "unmeasured" }).length, 0);
+
+  const planned = run(t, html, { states: [{ selector: "#logo", states: ["hover"] }], autoStates: false });
+  const empty = find(planned.checks, { selector: "#logo", context: "hover" })[0];
+  assert.equal(empty?.status, "unmeasured", JSON.stringify(empty));
+  assert.match(empty?.detail ?? "", /No text, field, or icon/);
+});
+
+test("exempts the focus indicator only of a disabled control that cannot take focus", (t) => {
+  const result = run(t, page(`
+    <button id="off" disabled>Disabled</button>
+    <button id="soft" aria-disabled="true" style="background: #eee; color: #555; border: 0">Save</button>`,
+  "#soft:focus-visible { outline: none; }"),
+  { states: ["#off", "#soft"].map((selector) => ({ selector, states: ["focus-visible"] })), autoStates: false });
+
+  assert.equal(find(result.checks, { selector: "#off", kind: "focus-indicator" })[0]?.status, "exempt");
+  const soft = find(result.checks, { selector: "#soft", kind: "focus-indicator" })[0];
+  assert.equal(soft?.status, "failed", JSON.stringify(soft));
+});
+
+test("measures text inside a display: contents wrapper with overflow: hidden", (t) => {
+  const result = run(t, page(`<div style="display: contents; overflow: hidden">
+    <p id="inner" style="color: #bbb">Light text in a wrapper with no box</p></div>`), { autoStates: false });
+
+  assert.equal(find(result.checks, { selector: "#inner" })[0]?.status, "failed", JSON.stringify(result));
+});
+
+test("keeps currentColor icons painted under text", (t) => {
+  const result = run(t, page(`
+    <div style="position: relative; width: 200px">
+      <button aria-label="Play" style="display: block; background: none; border: 0; padding: 0; color: #000">
+        <svg width="200" height="60" viewBox="0 0 200 60" style="display: block"><rect width="200" height="60" fill="currentColor"/></svg>
+      </button>
+      <span id="caption" style="position: absolute; left: 20px; top: 16px; color: #fff">Watch</span>
+    </div>`), { autoStates: false });
+
+  const caption = find(result.checks, { selector: "#caption", kind: "text" })[0];
+  assert.equal(caption?.status, "passed", JSON.stringify(caption));
+  assert.equal(caption?.background, "#000000");
+  assert.equal(result.checks.find(({ kind }) => kind === "icon")?.status, "passed");
+});

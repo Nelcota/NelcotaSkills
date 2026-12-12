@@ -14,6 +14,7 @@ type RouteAdapter = {
   conventions: readonly Convention[];
   readBuildPaths: (root: string, patterns: readonly string[]) => Iterable<string>;
   normalizeSegment?: (segment: string) => string;
+  restMayBeEmpty?: boolean;
   resolveAmbiguity?: (candidates: readonly string[]) => string | undefined;
 };
 
@@ -59,31 +60,51 @@ function readHtmlBuild(output: string): RouteAdapter["readBuildPaths"] {
   };
 }
 
-function nextPriority(pattern: string): number[] | undefined {
-  const ranks = pattern.slice(1).split("/").map((segment) => {
-    if (/^\[\[\.\.\..+\]\]$/.test(segment)) return 3;
-    if (/^\[\.\.\..+\]$/.test(segment)) return 2;
-    if (/^\[[^\[\]]+\]$/.test(segment)) return 1;
-    if (!/[\[\]]/.test(segment)) return 0;
-  });
-  if (ranks.every((rank) => rank !== undefined)) return ranks;
+type Precedence = {
+  // SvelteKit ranks [id=integer] above [id].
+  matchers?: boolean;
+  // SvelteKit and Nuxt accept an optional [[name]] segment.
+  optionalParameters?: boolean;
+  // Astro and Nuxt prefer the longer of two routes that tie on their shared segments,
+  // unless it is one segment longer and ends in a segment that can match nothing.
+  longerFirst?: boolean;
+};
+
+// Per segment: static, matched parameter, parameter, optional parameter, rest, optional rest.
+function segmentRank(segment: string, precedence: Precedence): number | undefined {
+  if (/^\[\[\.\.\.[^\[\]]+\]\]$/.test(segment)) return 5;
+  if (/^\[\.\.\.[^\[\]]+\]$/.test(segment)) return 4;
+  if (/^\[\[[^\[\]]+\]\]$/.test(segment)) return precedence.optionalParameters ? 3 : undefined;
+  if (precedence.matchers && /^\[[^\[\]=]+=[^\[\]=]+\]$/.test(segment)) return 1;
+  if (/^\[[^\[\]]+\]$/.test(segment)) return 2;
+  if (!/[\[\]]/.test(segment)) return 0;
 }
 
-function comparePriority(a: number[], b: number[]): number {
+function comparePriority(a: number[], b: number[], longerFirst = false): number {
   for (let index = 0; index < Math.min(a.length, b.length); index++) {
     const difference = (a[index] ?? 0) - (b[index] ?? 0);
     if (difference) return difference;
   }
-  return a.length - b.length;
+  if (!longerFirst || a.length === b.length) return a.length - b.length;
+
+  const [shorter, longer] = a.length < b.length ? [a, b] : [b, a];
+  const shorterFirst = longer.length - shorter.length === 1 && (longer.at(-1) ?? 0) >= 3;
+  return (a === shorter) === shorterFirst ? -1 : 1;
 }
 
-function resolveNextAmbiguity(candidates: readonly string[]): string | undefined {
-  const ranked = candidates.map((pattern) => ({ pattern, priority: nextPriority(pattern) }));
-  if (!ranked.every((candidate): candidate is { pattern: string; priority: number[] } =>
-    candidate.priority !== undefined)) return;
+function precedenceResolver(precedence: Precedence = {}) {
+  return (candidates: readonly string[]): string | undefined => {
+    const ranked = candidates.map((pattern) => {
+      const ranks = pattern.slice(1).split("/").map((segment) => segmentRank(segment, precedence));
+      return { pattern, priority: ranks.every((rank) => rank !== undefined) ? ranks : undefined };
+    });
+    if (!ranked.every((candidate): candidate is { pattern: string; priority: number[] } =>
+      candidate.priority !== undefined)) return;
 
-  const [first, second] = ranked.toSorted((a, b) => comparePriority(a.priority, b.priority));
-  if (first && second && comparePriority(first.priority, second.priority) < 0) return first.pattern;
+    const compare = (a: number[], b: number[]) => comparePriority(a, b, precedence.longerFirst);
+    const [first, second] = ranked.toSorted((a, b) => compare(a.priority, b.priority));
+    if (first && second && compare(first.priority, second.priority) < 0) return first.pattern;
+  };
 }
 
 export const routeAdapters: ReadonlyMap<string, RouteAdapter> = new Map<string, RouteAdapter>([
@@ -104,14 +125,18 @@ export const routeAdapters: ReadonlyMap<string, RouteAdapter> = new Map<string, 
     ],
     normalizeSegment: (segment) => segment.replace(/^%5f/i, "_"),
     readBuildPaths: nextBuildPaths,
-    resolveAmbiguity: resolveNextAmbiguity,
+    resolveAmbiguity: precedenceResolver(),
   }],
   ["@sveltejs/kit", {
     conventions: [{ roots: ["src/routes"], page: /^\+page(?:@[^.]*)?\.svelte$/, directoryPage: true, groups: true }],
+    restMayBeEmpty: true,
+    resolveAmbiguity: precedenceResolver({ matchers: true, optionalParameters: true }),
     readBuildPaths: readHtmlBuild(".svelte-kit/output/prerendered/pages"),
   }],
   ["nuxt", {
     conventions: [{ roots: ["app/pages", "pages"], page: /\.(?:vue|jsx?|mjs|tsx?)$/, groups: true }],
+    restMayBeEmpty: true,
+    resolveAmbiguity: precedenceResolver({ optionalParameters: true, longerFirst: true }),
     readBuildPaths: readHtmlBuild(".output/public"),
   }],
   ["astro", {
@@ -121,6 +146,8 @@ export const routeAdapters: ReadonlyMap<string, RouteAdapter> = new Map<string, 
       skipDirectory: /^_/,
       skipPage: /^(?:_|.*\/_|(?:404|500)$)/,
     }],
+    restMayBeEmpty: true,
+    resolveAmbiguity: precedenceResolver({ longerFirst: true }),
     readBuildPaths: readHtmlBuild("dist"),
   }],
 ]);

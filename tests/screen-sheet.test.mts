@@ -1039,6 +1039,63 @@ test("credits a capture to its most specific Next route and reports unknown prec
   });
 });
 
+test("lets SvelteKit, Astro and Nuxt rest parameters match no segments, unlike Next.js", () => {
+  for (const framework of ["@sveltejs/kit", "astro", "nuxt"]) {
+    const middle = createRouteMatcher([], ["/a/[...rest]/b"], framework);
+    assert.deepEqual(middle.coverage(["/a/b"]).unresolved, [], framework);
+    assert.ok(middle.matches("/a/b"), framework);
+    const root = createRouteMatcher([], ["/[...path]"], framework);
+    assert.deepEqual(root.coverage(["/"]).unresolved, [], framework);
+  }
+
+  const next = createRouteMatcher([], ["/docs/[...slug]", "/shop/[[...slug]]"], "next");
+  assert.deepEqual(next.coverage(["/docs", "/shop"]).unresolved, ["/docs/[...slug]"]);
+  assert.equal(next.matches("/docs"), false);
+});
+
+test("credits the non-rest route when a SvelteKit, Astro or Nuxt rest parameter matches no segments", () => {
+  for (const framework of ["@sveltejs/kit", "astro", "nuxt"]) {
+    const lang = createRouteMatcher([], ["/[lang]", "/[lang]/[...rest]"], framework);
+    assert.deepEqual(lang.coverage(["/en"]), { unresolved: ["/[lang]/[...rest]"], ambiguous: [] }, framework);
+    const blog = createRouteMatcher([], ["/blog/[slug]", "/blog/[slug]/[...rest]"], framework);
+    assert.deepEqual(blog.coverage(["/blog/a"]), { unresolved: ["/blog/[slug]/[...rest]"], ambiguous: [] }, framework);
+  }
+});
+
+test("ranks SvelteKit matchers and optional parameters by precedence", () => {
+  const patterns = ["/[[lang]]", "/[id=integer]", "/[slug]", "/[...rest]"];
+  const kit = createRouteMatcher([], patterns, "@sveltejs/kit");
+  assert.deepEqual(kit.coverage(["/7"]).unresolved, ["/[[lang]]", "/[slug]", "/[...rest]"]);
+  const optional = createRouteMatcher([], ["/[[lang]]", "/[...rest]"], "@sveltejs/kit");
+  assert.deepEqual(optional.coverage(["/en"]), { unresolved: ["/[...rest]"], ambiguous: [] });
+  const required = createRouteMatcher([], ["/[[lang]]/about", "/[lang]/about"], "@sveltejs/kit");
+  assert.deepEqual(required.coverage(["/en/about"]), { unresolved: ["/[[lang]]/about"], ambiguous: [] });
+});
+
+test("infers collection routes under a rest segment that matches no segments", () => {
+  const base = new URL("https://app.example");
+  const patterns = ["/docs/[...path]/[slug]"];
+  const matcher = createRouteMatcher([], patterns, "@sveltejs/kit");
+  const inference = createRuntimeRouteInference(base, patterns, matcher.matches, "", matcher.restMayBeEmpty);
+  assert.deepEqual(inference.inferRoutes(new URL("/api/docs", base), [{ slug: "intro" }]),
+    [new URL("/docs/intro", base).href]);
+});
+
+test("uses the parameter name before a SvelteKit matcher", (t) => {
+  const project = writeProject(t, "@sveltejs/kit", [
+    "src/routes/products/[id=integer]/+page.svelte", "src/routes/[[lang=locale]]/about/+page.svelte",
+  ]);
+  const source = sourceRoutes(project);
+  assert.deepEqual(source.parameterized, ["/[[lang=locale]]/about", "/products/[id=integer]"]);
+
+  const base = new URL("https://app.example");
+  const matcher = createRouteMatcher(source.paths, source.parameterized, "@sveltejs/kit");
+  assert.deepEqual(matcher.coverage(["/about", "/products/7"]).unresolved, []);
+  const inference = createRuntimeRouteInference(base, source.parameterized, matcher.matches);
+  assert.deepEqual(inference.inferRoutes(new URL("/api/products", base), [{ id: 7 }]),
+    [new URL("/products/7", base).href]);
+});
+
 test("infers runtime collection routes in the application prefix", () => {
   const base = new URL("https://app.example/app/");
   const patterns = ["/products/[slug]"];
@@ -1221,6 +1278,14 @@ test("skips session and destructive links in paths, hash routes and action param
     "/search?q=delete", "/docs/api-reference/when-to-destroy-a-session", "/login?next=/logout", "/sign-in",
   ];
   for (const path of kept) assert.ok(screenUrl(path, base), path);
+});
+
+test("decodes percent-encoded segments before checking for session and destructive actions", () => {
+  const base = new URL("https://app.example/");
+  for (const path of ["/log%20out", "/Sign%20Off", "/sign%2Dout", "/%64elete", "/account/%64elete%20account"]) {
+    assert.equal(screenUrl(path, base), undefined, path);
+  }
+  for (const path of ["/%E0%A4%A", "/notes/%ZZ", "/?logout", "/log%2520out"]) assert.ok(screenUrl(path, base), path);
 });
 
 test("reports skipped project routes and leaves their coverage incomplete", async (t) => {
@@ -1560,5 +1625,58 @@ test("fails a click or waitFor selector that matches more than one element", asy
   assert.deepEqual(report.shots.map(({ status }) => status), ["failed", "failed", "ok"]);
   for (const shot of report.shots.slice(0, 2)) {
     assert.match(shot.issues[0] ?? "", /strict mode violation: .* resolved to 2 elements/);
+  }
+});
+
+test("skips a destructive path that carries a session path parameter", () => {
+  const base = new URL("https://app.example/");
+  for (const path of ["/account/delete;jsessionid=ABC123", "/items/delete-item;jsessionid=ABC123"]) {
+    assert.equal(screenUrl(path, base), undefined, path);
+  }
+  assert.ok(screenUrl("/settings;jsessionid=ABC123", base));
+});
+
+test("does not request image map areas marked as downloads", async (t) => {
+  const requested: string[] = [];
+  const { code, report } = await runHttpFixture(t, (request, response) => {
+    requested.push(request.url ?? "");
+    if (request.url === "/sitemap.xml") {
+      response.writeHead(404).end();
+      return;
+    }
+    response.writeHead(200, { "Content-Type": "text/html" }).end(request.url === "/"
+      ? '<map name="m"><area href="/export" download shape="rect" coords="0,0,10,10">' +
+        '<area href="/mapped" shape="rect" coords="10,0,20,10"></map>'
+      : "<p>Page</p>");
+  }, "/", {});
+
+  assert.equal(code, 0);
+  assert.ok(!requested.includes("/export"), requested.join(", "));
+  assert.deepEqual(report.shots.map(({ url }) => new URL(url).pathname), ["/", "/mapped"]);
+});
+
+test("accepts a destination that only adds an in-page anchor", async (t) => {
+  const { code, report } = await runHttpFixture(t, (_request, response) => {
+    response.writeHead(200, { "Content-Type": "text/html" })
+      .end('<h1 id="intro">Docs</h1><script>history.replaceState(null, "", "#intro")</script>');
+  }, "/", { screens: [{ label: "Docs", path: "/docs" }] }, "--require-coverage");
+
+  assert.equal(report.shots[0]?.status, "ok", report.shots[0]?.issues.join("; "));
+  assert.equal(code, 0);
+});
+
+test("lists each discovery origin once for a screen that a planned state also starts from", (t) => {
+  const { stdout } = runSheet(t, {
+    discover: true,
+    viewports: { desktop: [800, 600] },
+    screens: [
+      { label: "Home", path: "index.html" },
+      { label: "Sign in with error", path: "form.html", click: "#submit", waitFor: "#error:not(:empty)" },
+      { label: "Form", path: "form.html" },
+    ],
+  }, "--allow-actions");
+  const coverage = JSON.parse(readFileSync(parseReport(stdout).coverage, "utf8"));
+  for (const { screen, origins } of coverage.screens) {
+    assert.equal(new Set(origins).size, origins.length, `${screen}: ${origins.join(", ")}`);
   }
 });

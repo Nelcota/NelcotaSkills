@@ -392,6 +392,52 @@ test("form audit regressions in Chromium", async (t) => {
         });
         </script>`),
     "notes-textarea": html.replace('<button type="submit"', '<textarea id="notes" name="notes"></textarea>$&'),
+    // The screen-reader-only pattern that moves text before the start of the page.
+    "offscreen-error": html.replace("</style>", "#name-error { position: absolute; left: -10000px; }</style>"),
+    // A modal dialog renders in the top layer, outside the clipping card that contains it in the DOM.
+    "dialog-in-clipped-card": html
+      .replace("<main>", '<div style="overflow: hidden; height: 0"><dialog id="modal"><main>')
+      .replace("</main>", "</main></dialog></div>")
+      .replace("<script>", '<script>document.getElementById("modal").showModal();'),
+    // A fixed box escapes the overflow clipping of a static ancestor.
+    "fixed-in-clipped-wrapper": html
+      .replace("<main>", '<div style="overflow: hidden; height: 0"><main style="position: fixed; inset: 0; overflow: auto">')
+      .replace("</main>", "</main></div>"),
+    // Clicking submit scrolls the panel and moves the response messages above its top, where scrolling reaches them.
+    "scrolled-panel": html
+      .replace("<main>", '<main style="height: 60vh; overflow: auto">')
+      .replace('<p id="server-error" role="alert"></p>\n        <p id="success" role="status"></p>', "")
+      .replace('<label for="name">', '<p id="server-error" role="alert"></p><p id="success" role="status"></p>$&')
+      .replace('<button type="submit"', '<div style="height: 300vh"></div>$&'),
+    // A display: contents wrapper generates no box, so its overflow clips nothing.
+    "contents-wrapper": html.replace(transparentEmail,
+      `<div style="display: contents; overflow: hidden">${transparentEmail}</div>`),
+    // The author writes the message in normal case and the style displays it in capitals.
+    "uppercase-errors": html.replace("</style>", ".field-error, [role=alert] { text-transform: uppercase; }</style>"),
+    // The response messages sit below the fold, after a tall block following the submit button.
+    "below-fold": html.replace('<p id="server-error"', '<div style="height: 300vh"></div>$&'),
+    // An app shell: the page cannot scroll and the main panel is the scroll container.
+    "app-shell": html
+      .replace("</style>", `html, body { height: 100%; overflow: hidden; }
+        main { height: calc(100% - 6rem); overflow: auto; }</style>`)
+      .replace('<p id="server-error"', '<div style="height: 300vh"></div>$&'),
+    // The off-screen pattern inside the app shell's scroll container.
+    "app-shell-offscreen-error": html
+      .replace("</style>", `html, body { height: 100%; overflow: hidden; }
+        main { position: relative; height: calc(100% - 6rem); overflow: auto; }
+        #name-error { position: absolute; left: -10000px; }</style>`),
+    // The planned text sits in a span the user cannot see, next to different visible text.
+    "hidden-span-error": html.replace('<p id="name-error" class="field-error" hidden>Enter your name.</p>',
+      '<p id="name-error" class="field-error" hidden><span style="display: none">Enter your name.</span>' +
+      "<span>Name is missing.</span></p>"),
+    // A chat or log panel that starts scrolled to its end, with the response messages at the top of its content.
+    "column-reverse-log": html.replace('<p id="server-error" role="alert"></p>\n        <p id="success" role="status"></p>',
+      '<div style="display: flex; flex-direction: column-reverse; height: 3rem; overflow: auto">' +
+      '<div style="flex: none; height: 300px"></div><p id="server-error" role="alert"></p><p id="success" role="status"></p></div>'),
+    // A toast fixed above the top of the viewport on a page that the submit click scrolls down.
+    "fixed-toast-above-page": html
+      .replace("</style>", "#success { position: fixed; top: -100px; left: 0; }</style>")
+      .replace('<button type="submit"', '<div style="height: 300vh"></div>$&'),
   };
   const fixtures = new Map(Object.entries(variants));
   const server = createServer((request, response) => {
@@ -773,5 +819,80 @@ test("form audit regressions in Chromium", async (t) => {
     const disabled = enter(await runExample(t, `${origin}/correct`, 0, { ...robust, enterTarget: "#register" }));
     assert.equal(disabled?.status, "passed");
     assert.partialDeepStrictEqual(disabled.evidence, { secondAttempt: "disabled", enterTarget: "#register", pendingPosts: 1 });
+  });
+
+  await t.test("treats an error moved before the start of the page as hidden", bounded, async (t) => {
+    const { checks } = await runExample(t, `${origin}/offscreen-error`, 1, robust);
+    assert.equal(checks.find(({ check }) => check === "empty-submit")?.status, "failed");
+    const name = checks.find(({ check, field, invalidCase }) => check === "field-message" && field === "#name" &&
+      invalidCase === undefined);
+    assert.partialDeepStrictEqual(name?.evidence.feedback, { visible: false, associated: true, passed: false });
+  });
+
+  await t.test("keeps a message visible when a clipping ancestor does not contain its box", bounded, async (t) => {
+    const variants = ["dialog-in-clipped-card", "fixed-in-clipped-wrapper", "contents-wrapper", "scrolled-panel"];
+    for (const variant of variants) {
+      const report = await runExample(t, `${origin}/${variant}`, 0, robust);
+      assert.equal(report.coverage.status, "measured", variant);
+    }
+  });
+
+  await t.test("records the retry when its success redirects the page", bounded, async (t) => {
+    const report = await runExample(t, `${origin}/redirect-success`, 1, robust);
+    const recovery = report.checks.find(({ check }) => check === "preserve-on-error");
+    assert.equal(recovery?.status, "unmeasured");
+    assert.equal(recovery.evidence.reason, "page-navigated");
+    assert.partialDeepStrictEqual(recovery.evidence.retry, {
+      status: "unmeasured", evidence: { reason: "page-navigated", previousPosts: 1 },
+    });
+    assert.equal(report.coverage.retryAfterError, "unmeasured");
+  });
+
+  await t.test("matches plan text against the source text of a transformed message", bounded, async (t) => {
+    const report = await runExample(t, `${origin}/uppercase-errors`, 0, robust);
+    const fields = report.checks.filter(({ check }) => check === "field-message");
+    assert.ok(fields.every(({ evidence }) => (evidence.feedback as { textMatches: boolean }).textMatches));
+  });
+
+  await t.test("counts a message reachable inside a scroll container as visible", bounded, async (t) => {
+    for (const variant of ["below-fold", "app-shell"]) {
+      const report = await runExample(t, `${origin}/${variant}`, 0, robust);
+      assert.equal(report.coverage.status, "measured", variant);
+    }
+    const { checks } = await runExample(t, `${origin}/app-shell-offscreen-error`, 1, robust);
+    const name = checks.find(({ check, field, invalidCase }) => check === "field-message" && field === "#name" &&
+      invalidCase === undefined);
+    assert.partialDeepStrictEqual(name?.evidence.feedback, { visible: false, associated: true, passed: false });
+  });
+
+  await t.test("does not match plan text that only a hidden part of the message contains", bounded, async (t) => {
+    const { checks } = await runExample(t, `${origin}/hidden-span-error`, 1, robust);
+    const name = checks.find(({ check, field, invalidCase }) => check === "field-message" && field === "#name" &&
+      invalidCase === undefined);
+    assert.partialDeepStrictEqual(name?.evidence.feedback, { visible: true, textMatches: false, passed: false });
+  });
+
+  await t.test("counts a message at the top of a column-reverse scroll container as visible", bounded, async (t) => {
+    const report = await runExample(t, `${origin}/column-reverse-log`, 0, robust);
+    assert.equal(report.coverage.status, "measured");
+  });
+
+  await t.test("treats a fixed toast above the viewport of a scrolled page as hidden", bounded, async (t) => {
+    const { checks } = await runExample(t, `${origin}/fixed-toast-above-page`, 1, robust);
+    const duplicate = checks.find(({ check }) => check === "duplicate-submit");
+    assert.equal(duplicate?.status, "failed");
+    assert.equal(duplicate.evidence.successShown, false);
+  });
+
+  await t.test("keeps the evidence measured before a redirect replaced the page", bounded, async (t) => {
+    const report = await runExample(t, `${origin}/redirect-success`, 1, robust);
+    const recovery = report.checks.find(({ check }) => check === "preserve-on-error");
+    assert.equal(recovery?.status, "unmeasured");
+    assert.partialDeepStrictEqual(recovery.evidence.beforeNavigation, {
+      errorShown: true,
+      fields: [{ field: "#name", preserved: true }, { field: "#email", preserved: true }],
+      response: { delivered: true, shown: true },
+    });
+    assert.equal("retry" in (recovery.evidence.beforeNavigation as object), false);
   });
 });

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -134,6 +135,137 @@ test("alignment in Chromium", async (t) => {
       reports.map(({ container, w }) => [container, w]),
       [["Compact", 100]],
     );
+  });
+
+  await t.test("treats fully transparent fills, borders and shadows of any color as no box", async () => {
+    const invisible = [
+      "background-color: rgba(255, 255, 255, 0)",
+      "background-color: oklch(0.9 0.1 200 / 0)",
+      "border: 1px solid hsl(0 0% 100% / 0); padding-left: 19px",
+      "box-shadow: 0 0 #0000, 0 0 0 0 #fff",
+    ];
+    for (const style of invisible) {
+      await load(page, `<style>nav { width: 300px } a { display: block; width: 200px; padding: 8px 12px }</style>
+        <nav><a>Home</a><a>Projects</a><a style="padding-left: 20px; ${style}">Settings</a><a>Profile</a></nav>`);
+      const [report] = await measure(page, { containers: "nav", draw: false });
+      assert.deepEqual(report?.rows.map(({ leftKind, left }) => [leftKind, left]),
+        [["text", 12], ["text", 12], ["text", 20], ["text", 12]], style);
+      assert.deepEqual(report?.outliers.map(({ px, line }) => [px, line]), [[20, 12]], style);
+    }
+  });
+
+  await t.test("skips text that is rendered hidden, whatever its class name", async () => {
+    const box = "position: absolute; width: 1px; height: 1px; overflow: hidden; white-space: nowrap";
+    const hidden = [
+      `<style>.visually-hidden { ${box}; padding: 0; margin: -1px; clip: rect(0, 0, 0, 0); border: 0 }</style>
+        <span class="visually-hidden">Bootstrap hidden</span>`,
+      `<span style="${box}; margin-left: 30px; clip: rect(0 0 0 0)">Clip rect</span>`,
+      `<span style="${box}; margin-left: 30px; clip-path: inset(50%)">Clip path</span>`,
+      `<span style="position: absolute; margin-left: 30px; clip: rect(0 0 0 0)">Clip without overflow</span>`,
+      `<div style="height: 0; overflow: hidden"><span style="padding-left: 30px">Collapsed</span></div>`,
+      `<div style="height: 0; overflow: hidden"><svg style="margin-left: 30px" width="20" height="20"><rect width="20" height="20"/></svg></div>`,
+    ];
+    for (const markup of hidden) {
+      await load(page, `<style>nav { width: 300px } a { display: block; width: 200px; padding: 8px 12px }</style>
+        <nav><a>Home</a><a>Projects</a>${markup}<a>Settings</a><a>Profile</a></nav>`);
+      const [report] = await measure(page, { containers: "nav", draw: false });
+      assert.deepEqual(report?.rows.map(({ leftKind, left }) => [leftKind, left]),
+        [["text", 12], ["text", 12], ["text", 12], ["text", 12]], markup);
+      assert.deepEqual(report?.outliers, [], markup);
+    }
+  });
+
+  await t.test("measures against a 1 px divider that no clip reduces", async () => {
+    await load(page, `<div id="divider" style="position: absolute; left: 40px; top: 10px; width: 1px; height: 80px;
+      background: #000"></div><p id="label" style="position: absolute; left: 40px; top: 20px; margin: 0">Label</p>`);
+    const result = await page.evaluate(() => window.__gridlinesAudit({
+      draw: false, alignment: [{ selector: "#label", reference: "#divider", edge: "left" }],
+    }));
+    assert.ok(result.reports.some(({ measurements }) =>
+      measurements.some(({ location, miss }) => location.includes("#label / left against #divider") && !miss)),
+      JSON.stringify(result.diagnostics ?? result));
+  });
+
+  await t.test("keeps content below the first viewport when the root or body overflow goes to the viewport", async () => {
+    const content = `<div style="height:1200px"></div><nav id="below" style="width:300px">
+      <a style="display:block;padding:8px 12px">Home</a><a style="display:block;padding:8px 12px">Projects</a></nav>`;
+    const cases = [
+      ["body overflow-x", "<style>html, body { height: 100%; margin: 0 } body { overflow-x: hidden }</style>"],
+      ["html overflow-x", "<style>html { height: 100%; overflow-x: hidden } body { margin: 0 }</style>"],
+    ];
+    for (const [name, style] of cases) {
+      for (const scroll of [0, 1100]) {
+        await load(page, style + content);
+        await page.evaluate((y) => window.scrollTo(0, y), scroll);
+        const result = await page.evaluate(() => window.__gridlinesAudit({ containers: "#below", draw: false }));
+        assert.deepEqual(result.diagnostics, [], `${name}, scrolled ${scroll}`);
+        assert.equal(result.reports[0]?.rows.length, 2, `${name}, scrolled ${scroll}`);
+      }
+    }
+
+    // When the root has its own overflow, the body's overflow is not propagated and clips its content.
+    await load(page, `<style>html { height: 100%; overflow: auto } body { height: 100%; margin: 0;
+      overflow: hidden }</style>${content}`);
+    const clipped = await page.evaluate(() => window.__gridlinesAudit({ containers: "#below", draw: false }));
+    assert.deepEqual(clipped.reports, []);
+  });
+
+  await t.test("extends an overflow clip by its overflow-clip-margin", async () => {
+    await load(page, `<div style="overflow:clip;overflow-clip-margin:40px;height:10px;width:400px">
+      <nav id="margin" style="padding-top:12px;width:300px"><a style="display:block;padding:8px 12px">Home</a>
+      <a style="display:block;padding:8px 12px">Projects</a></nav></div>`);
+    const result = await page.evaluate(() => window.__gridlinesAudit({ containers: "#margin", draw: false }));
+    assert.deepEqual(result.diagnostics, []);
+    assert.equal(result.reports.length, 1);
+  });
+
+  await t.test("measures a popover that escapes a transformed card with hidden overflow", async () => {
+    await load(page, `<div style="transform:translateX(0);overflow:hidden;width:50px;height:20px">
+      <div id="menu" popover style="margin:0;inset:auto;left:100px;top:100px;width:300px">
+      <nav id="inside" style="width:300px"><a style="display:block;padding:8px 12px">Home</a>
+      <a style="display:block;padding:8px 12px">Projects</a></nav></div></div>`);
+    await page.evaluate(() => document.getElementById("menu")?.showPopover());
+    const result = await page.evaluate(() => window.__gridlinesAudit({ containers: "#inside", draw: false }));
+    assert.deepEqual(result.diagnostics, []);
+    assert.equal(result.reports[0]?.rows.length, 2);
+  });
+
+  await t.test("still clips a fixed box inside an ancestor that will change its transform", async () => {
+    await load(page, `<div style="will-change:transform;overflow:hidden;width:50px;height:20px">
+      <nav id="fixed" style="position:fixed;left:100px;top:100px;width:300px">
+      <a style="display:block;padding:8px 12px">Home</a><a style="display:block;padding:8px 12px">Projects</a></nav></div>`);
+    const result = await page.evaluate(() => window.__gridlinesAudit({ containers: "#fixed", draw: false }));
+    assert.deepEqual(result.reports, []);
+  });
+
+  await t.test("reports items scrolled out of a horizontal scroller as clipped, not partial coverage", async () => {
+    const items = [1, 2, 3, 4, 5, 6].map((index) => `<div style="flex:0 0 150px"><nav id="item${index}">
+      <a style="display:block;padding:8px 12px">Home</a><a style="display:block;padding:8px 12px">Projects</a></nav></div>`);
+    await load(page, `<div style="display:flex;overflow-x:auto;width:400px;gap:10px">${items.join("")}</div>`);
+    const result = await page.evaluate(() => window.__gridlinesAudit({ containers: "nav", draw: false }));
+    assert.deepEqual(result.diagnostics, []);
+    const [coverage] = result.coverage;
+    assert.equal(coverage?.measured, 3);
+    assert.deepEqual(coverage?.skipped, ["#item4", "#item5", "#item6"].map((target) => ({ target, reason: "clipped" })));
+
+    const spacing = await page.evaluate(() => window.__gridlinesAudit({ draw: false, spacing: [{ selector: "nav", row: 0 }] }));
+    assert.deepEqual(spacing.diagnostics, []);
+    assert.deepEqual(spacing.coverage.find(({ source }) => source === "SPACING")?.skipped.map(({ reason }) => reason),
+      ["clipped", "clipped", "clipped"]);
+
+    const references = await page.evaluate(() => window.__gridlinesAudit({ draw: false,
+      alignment: [{ selector: "nav:not(#item1)", reference: "#item1", edge: "top" }] }));
+    assert.deepEqual(references.diagnostics, []);
+    assert.deepEqual(references.coverage[0]?.skipped.map(({ reason }) => reason),
+      ["clipped", "clipped", "clipped"]);
+  });
+
+  await t.test("resolves calc() in clip-path insets", async () => {
+    await load(page, `<style>nav { width: 300px } a { display: block; width: 200px; padding: 8px 12px }</style>
+      <nav><a>Home</a><a>Projects</a><span style="position:absolute;margin-left:30px;white-space:nowrap;
+      clip-path:inset(calc(50% - 0.25px))">Calc clip</span><a>Settings</a></nav>`);
+    const [report] = await measure(page, { containers: "nav", draw: false });
+    assert.deepEqual(report?.rows.map(({ left }) => left), [12, 12, 12]);
   });
 
   await t.test("reports an 8 px vertical deviation within a single flex line", async () => {
@@ -723,6 +855,27 @@ test("strict mode reports partially measured selectors across containers, refere
   ]);
 });
 
+test("strict mode accepts explicit containers scrolled out of a horizontal scroller", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "gridlines-clipped-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const html = join(folder, "carousel.html");
+  const items = [1, 2, 3, 4, 5, 6].map((index) => `<div style="flex:0 0 150px"><nav id="item${index}">
+    <a style="display:block;padding:8px 12px">Home</a><a style="display:block;padding:8px 12px">Projects</a></nav></div>`);
+  writeFileSync(html, `<div style="display:flex;overflow-x:auto;width:400px;gap:10px">${items.join("")}</div>`);
+  const audit = fileURLToPath(new URL("../nelcota-gridlines/scripts/audit.mts", import.meta.url));
+  const result = spawnSync(process.execPath, [audit, pathToFileURL(html).href, folder, "800", "--strict"], {
+    encoding: "utf8", timeout: 30_000, env: { ...process.env, SETTLE_MS: "0", TAG: "", CONTAINERS: "nav" },
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  const file = readdirSync(folder).find((name) => name.endsWith("-coverage.json"));
+  assert.ok(file);
+  const report = JSON.parse(readFileSync(join(folder, file), "utf8"));
+  assert.equal(report.status, "measured");
+  assert.deepEqual(report.coverage[0].skipped.map(({ reason }: { reason: string }) => reason),
+    ["clipped", "clipped", "clipped"]);
+});
+
 test("strict mode refuses conflicting gap expectations and still measures the independent axis", (t) => {
   const folder = mkdtempSync(join(tmpdir(), "gridlines-conflict-"));
   t.after(() => {
@@ -948,6 +1101,11 @@ test("the headless audit rejects invalid input with exit code 2 before capturing
   const cases: [string[], Record<string, string>, RegExp][] = [
     [[page, output, "abc"], {}, /Width must be an integer from 200 to 4000 CSS px, got: abc/],
     [[page, output, "390px"], {}, /Width must be an integer/],
+    [[page, output, "1e3"], {}, /Width must be an integer from 200 to 4000 CSS px, got: 1e3/],
+    [[page, output, "0390"], {}, /Width must be an integer from 200 to 4000 CSS px, got: 0390/],
+    [[page, output, " 800"], {}, /Width must be an integer/],
+    [[page, output, "800.0"], {}, /Width must be an integer/],
+    [[page, output, "--plan="], {}, /--plan needs a plan file[\s\S]*usage:/],
     [[page, output, "800", "--nope"], {}, /Unknown option '--nope'[\s\S]*usage:/],
     [[page, output, "800"], { SCHEME: "blue" }, /SCHEME must be light, dark or no-preference, got: blue/],
     [[page, output, "800"], { SETTLE_MS: "soon" }, /SETTLE_MS must be a non-negative number/],
@@ -1018,6 +1176,36 @@ test("the headless audit reports load and prep failures with exit code 3", (t) =
   assert.deepEqual(failures.map(({ run, viewport }: { run: string; viewport: string }) => [run, viewport]),
     [["before", "phone"], ["after", "phone"]]);
   assert.deepEqual(missingInAfter, []);
+});
+
+test("a plan run that cannot write a viewport's coverage or findings still writes the error manifest", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "gridlines-late-failure-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const audit = fileURLToPath(new URL("../nelcota-gridlines/scripts/audit.mts", import.meta.url));
+  const env = { ...process.env, SETTLE_MS: "0", TAG: "", CONTAINERS: "", SPACING: "", ALIGNMENT: "" };
+  const html = join(folder, "page.html");
+  const plan = join(folder, "plan.json");
+  writeFileSync(html, '<main id="main"><p>One</p><p>Two</p></main>');
+  writeFileSync(plan, JSON.stringify({ containers: "#main", spacing: [{ selector: "#main", row: 40 }],
+    viewports: { desktop: { width: 1000 }, phone: { width: 390 } } }));
+
+  for (const [blocked, extra] of [
+    ["page-html-phone-390x900-coverage.json", []],
+    ["page-html-phone-390x900-findings.json", ["--evidence"]],
+  ] as const) {
+    const output = join(folder, blocked);
+    // A directory with the file's name makes that one write fail after the capture succeeded.
+    mkdirSync(join(output, blocked), { recursive: true });
+    const result = spawnSync(process.execPath,
+      [audit, pathToFileURL(html).href, output, "--plan", plan, ...extra], { encoding: "utf8", timeout: 30_000, env });
+    assert.ifError(result.error);
+    assert.equal(result.status, 3, result.stderr);
+    assert.match(result.stderr, /\(viewport "phone"\)/);
+    assert.doesNotMatch(result.stderr, /\n\s+at /);
+    const manifest = JSON.parse(readFileSync(join(output, "gridlines.json"), "utf8"));
+    assert.equal(manifest.error.viewport, "phone");
+    assert.deepEqual(manifest.viewports.map(({ name }: ViewportReport) => name), ["desktop"]);
+  }
 });
 
 test("the headless audit reports an unwritable output folder with exit code 3", (t) => {

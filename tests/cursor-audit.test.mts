@@ -51,7 +51,7 @@ test("classifies cursor samples without Playwright", () => {
 function runAudit(
   t: TestContext,
   value: (CursorPlan & { discovery?: unknown }) | "-",
-  options: { html?: string; allowDrag?: boolean; discover?: boolean; strict?: boolean } = {},
+  options: { html?: string; allowDrag?: boolean; discover?: boolean; strict?: boolean; hash?: string } = {},
 ) {
   const folder = mkdtempSync(join(tmpdir(), "nelcota-cursor-test-"));
   const planFile = join(folder, "plan.json");
@@ -66,6 +66,7 @@ function runAudit(
     rmdirSync(folder);
   });
   const example = pathToFileURL(exampleFile);
+  example.hash = options.hash ?? "";
   const flags = [
     ...(options.allowDrag ? ["--allow-drag"] : []),
     ...(options.discover ? ["--discover"] : []),
@@ -850,6 +851,21 @@ test("keeps discovered samples when the hover adds a tooltip or changes the labe
   assert.ok(checks.every(({ hover }) => hover?.status === "observed" && hover.cursor === "pointer"));
 });
 
+test("keeps the surrounding card sample when the hover adds a tooltip inside the control", (t) => {
+  const { code, checks, discovery } = runAudit(t, "-", { discover: true, html: `<!doctype html>
+    <article style="width:360px;height:120px;cursor:default">
+      <button id="save" style="cursor:pointer;position:relative"
+        onpointerenter="if (!this.querySelector('span')) this.insertAdjacentHTML('beforeend',
+          '<span role=tooltip style=position:absolute;top:30px>Save file</span>')"
+        onpointerleave="this.querySelector('span')?.remove()">Save</button>
+    </article>` });
+
+  assert.equal(code, 0);
+  assert.equal(discovery?.coverage.status, "sampled");
+  assert.ok(checks.some(({ label, hover }) =>
+    label.endsWith("· surrounding card") && hover?.status === "observed" && hover.cursor === "default"));
+});
+
 test("counts menu and readiness selectors with the same query that waits for them", (t) => {
   const { menus } = runAudit(t, {
     viewport: { width: 800, height: 600 },
@@ -978,4 +994,212 @@ test("rejects out-of-range sample offsets, timeouts, discovery caps and categori
     /discovery category "card"/);
   assert.match(runRejected(t, { checks: [], timeout: 500, discovery: { ready: "#never" } }, ["--discover"]),
     /^discovery\.ready #never did not match exactly one visible element/);
+});
+
+test("reads a plan saved with a UTF-8 byte order mark", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "nelcota-cursor-test-"));
+  const planFile = join(folder, "plan.json");
+  const exampleFile = join(folder, "controls.html");
+  // Windows PowerShell 5.1 writes this mark with Set-Content -Encoding UTF8 and Out-File.
+  writeFileSync(planFile, `﻿${JSON.stringify(readPlan())}`);
+  writeFileSync(exampleFile, renderControls());
+  t.after(() => {
+    unlinkSync(planFile);
+    unlinkSync(exampleFile);
+    rmdirSync(folder);
+  });
+  const result = spawnSync(process.execPath, [script, pathToFileURL(exampleFile).href, planFile], {
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.stderr, "");
+  assert.equal(result.status, 0);
+});
+
+test("reloads the page for each menu when the URL has a fragment", (t) => {
+  const menu = { selector: "#menu", open: [{ selector: "#trigger", action: "click" as const }], checks: [] };
+  const { code, menus } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    timeout: 1_000,
+    checks: [],
+    menus: [menu, menu],
+  }, { hash: "#/home", html: `<!doctype html>
+    <button id="trigger" style="cursor:pointer" onclick="menu.hidden = !menu.hidden">Open</button>
+    <div id="menu" role="menu" hidden><div role="menuitem" style="cursor:pointer">Item</div></div>` });
+
+  assert.deepEqual(menus?.map(({ coverage, error }) => [coverage.status, error]), [
+    ["sampled", undefined], ["sampled", undefined],
+  ]);
+  assert.equal(code, 0);
+});
+
+test("does not sample a card surface on a control's open shadow root content", (t) => {
+  const { code, checks } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [],
+    discovery: { expect: { button: "pointer", surface: "default" } },
+  }, { discover: true, html: `<!doctype html>
+    <article style="width:400px;height:120px;cursor:default;display:flex;align-items:center;justify-content:center">
+      <x-button role="button" aria-label="Open" style="cursor:pointer;display:block">
+        <template shadowrootmode="open"><span style="display:block;width:200px;height:100px">Open</span></template>
+      </x-button>
+    </article>` });
+
+  const card = checks.find(({ label }) => label.endsWith("· surrounding card"));
+  assert.equal(card?.hover?.cursor, "default");
+  assert.equal(code, 0);
+});
+
+test("measures a row action that the hover fades in instead of reporting it invisible", (t) => {
+  const { code, checks, discovery } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [{ selector: "#row-two .action", expect: "pointer" }],
+    discovery: { expect: { button: "pointer", surface: "default" } },
+  }, { discover: true, html: `<!doctype html>
+    <style>
+      li { width: 400px; height: 40px; cursor: default }
+      li .action { opacity: 0; transition: opacity 0.3s; cursor: pointer }
+      li:hover .action { opacity: 1 }
+    </style>
+    <ul><li>Row one <button class="action">Edit</button></li>
+      <li id="row-two">Row two <button class="action">Edit</button></li></ul>` });
+
+  assert.equal(discovery?.coverage.status, "sampled");
+  assert.ok(checks.every(({ hover }) => hover?.status === "match"));
+  assert.equal(code, 0);
+});
+
+test("does not wait on unrelated animations before reporting an invisible control", (t) => {
+  const started = performance.now();
+  const { checks } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [{ selector: "#a", expect: "pointer" }, { selector: "#b", expect: "pointer" },
+      { selector: "#c", expect: "pointer" }],
+  }, { html: `<!doctype html>
+    <style>
+      @keyframes shade { from { background-color: white } to { background-color: #eee } }
+      main { animation: shade 30s 1 }
+      label { position: relative; display: inline-block; width: 120px; height: 40px; cursor: pointer }
+      label input { position: absolute; inset: 0; opacity: 0; cursor: pointer }
+    </style>
+    <main>
+      <label>Upload A<input type="file" id="a"></label>
+      <label>Upload B<input type="file" id="b"></label>
+      <label>Upload C<input type="file" id="c"></label>
+    </main>` });
+  const elapsed = performance.now() - started;
+
+  assert.equal(checks.length, 3);
+  assert.ok(checks.every(({ hover }) => hover?.reasonCode === "invisible-target"));
+  assert.ok(elapsed < 5_000, `took ${Math.round(elapsed)} ms`);
+});
+
+test("caps the fade-in wait for each control across all of its samples", (t) => {
+  const started = performance.now();
+  const { checks } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [1, 2, 3, 4, 5].map(() => ({ selector: "#hidden", expect: "pointer" })),
+  }, { html: `<!doctype html>
+    <style>
+      @keyframes stay-hidden { from { opacity: 0 } to { opacity: 0 } }
+      #hidden { width: 200px; height: 80px; cursor: pointer; opacity: 0; animation: stay-hidden 30s 1 }
+    </style>
+    <button id="hidden">Hidden</button>` });
+  const elapsed = performance.now() - started;
+
+  assert.equal(checks.length, 5);
+  assert.ok(checks.every(({ hover }) => hover?.reasonCode === "invisible-target"));
+  assert.ok(elapsed < 6_000, `took ${Math.round(elapsed)} ms`);
+});
+
+test("treats controls in a disabled fieldset's first legend and non-form controls inside it as enabled", (t) => {
+  const { checks } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [],
+    discovery: { expect: { button: "pointer", link: "pointer", disabled: "not-allowed" } },
+  }, { discover: true, html: `<!doctype html>
+    <fieldset disabled>
+      <legend><button id="toggle" style="cursor:pointer">Toggle</button></legend>
+      <button id="save" style="cursor:not-allowed">Save</button>
+      <a id="help" href="#help" style="cursor:pointer">Help</a>
+    </fieldset>
+    <div aria-disabled="true"><button id="aria" style="cursor:not-allowed">Aria</button></div>` });
+
+  const samples = (selector: string) => checks.filter((check) => check.selector === selector);
+  for (const selector of ["#toggle", "#help"]) {
+    assert.ok(samples(selector).length);
+    assert.ok(samples(selector).every(({ hover }) =>
+      hover?.expected === "pointer" && hover.status === "match" && hover.disabled === null), selector);
+  }
+  assert.ok(samples("#save").every(({ hover }) => hover?.expected === "not-allowed" && hover.disabled === "native"));
+  assert.ok(samples("#aria").every(({ hover }) => hover?.expected === "not-allowed" && hover.disabled === "aria"));
+});
+
+test("samples the card around a control rendered inside an open shadow root", (t) => {
+  const { checks } = runAudit(t, "-", { discover: true, html: `<!doctype html>
+    <article style="width:360px;height:120px;cursor:default">
+      <x-actions><template shadowrootmode="open"><button style="cursor:pointer">Save</button></template></x-actions>
+    </article>` });
+
+  assert.ok(checks.some(({ label, hover }) =>
+    label.endsWith("· surrounding card") && hover?.status === "observed" && hover.cursor === "default"));
+});
+
+test("counts rendered set positions per listbox when several declare the same size", (t) => {
+  const { menus } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [],
+    menus: [{ selector: "#portal", open: [{ selector: "#open", action: "click" }], checks: [] }],
+  }, { html: `<!doctype html>
+    <button id="open" onclick="portal.hidden = false">Open</button>
+    <div id="portal" hidden>
+      <div role="listbox">
+        <div role="option" aria-setsize="2" aria-posinset="1">A one</div>
+        <div role="option" aria-setsize="2" aria-posinset="2">A two</div>
+      </div>
+      <div role="listbox"><div role="option" aria-setsize="2" aria-posinset="2">B two</div></div>
+    </div>` });
+
+  const coverage = menus?.[0]?.coverage;
+  assert.equal(coverage?.status, "partial");
+  assert.equal(coverage.declaredItems, 4);
+  assert.equal(coverage.renderedSetItems, 3);
+});
+
+test("treats groups in one listbox that declare the same list-wide size as one set", (t) => {
+  const { menus } = runAudit(t, {
+    viewport: { width: 800, height: 600 },
+    checks: [],
+    menus: [{ selector: "#portal", open: [{ selector: "#open", action: "click" }], checks: [] }],
+  }, { html: `<!doctype html>
+    <button id="open" onclick="portal.hidden = false">Open</button>
+    <div id="portal" hidden>
+      <div role="listbox">
+        <div role="group">
+          <div role="option" aria-setsize="4" aria-posinset="1">A one</div>
+          <div role="option" aria-setsize="4" aria-posinset="2">A two</div>
+        </div>
+        <div role="group">
+          <div role="option" aria-setsize="4" aria-posinset="3">B one</div>
+          <div role="option" aria-setsize="4" aria-posinset="4">B two</div>
+        </div>
+      </div>
+    </div>` });
+
+  const coverage = menus?.[0]?.coverage;
+  assert.equal(coverage?.declaredItems, 4);
+  assert.equal(coverage.renderedSetItems, 4);
+  assert.equal(coverage.status, "sampled");
+});
+
+test("names a discovered control by the text in its open shadow root", (t) => {
+  const { checks } = runAudit(t, "-", { discover: true, html: `<!doctype html>
+    <x-button role="button" style="display:inline-block;cursor:pointer">
+      <template shadowrootmode="open"><span>Shadow</span> <slot></slot></template>
+      <b>save</b>
+    </x-button>` });
+
+  assert.ok(checks.length);
+  assert.ok(checks.every(({ label }) => label.startsWith("Shadow save · ")), checks[0]?.label);
 });

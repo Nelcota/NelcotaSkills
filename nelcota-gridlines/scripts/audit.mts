@@ -84,7 +84,9 @@ if (!url || !outDir || positionals.length > 4 ||
   fail(usage);
 }
 
-if (!values.plan && !dimension(Number(width))) {
+if (values.plan === "") fail(`--plan needs a plan file\n${usage}`);
+
+if (!values.plan && !(/^[1-9]\d*$/.test(width) && dimension(Number(width)))) {
   fail(`Width must be an integer from 200 to 4000 CSS px, got: ${width}`);
 }
 
@@ -302,9 +304,8 @@ async function auditViewports(browser: Browser) {
     const suffix = values.plan ? `${outputPart(name, name, 28)}-${viewport.width}x${height}` : width;
     const slug = `${targetSlug}-${suffix}${tag}`;
 
-    let capture: Awaited<ReturnType<typeof captureViewport>>;
     try {
-      capture = await captureViewport(browser, viewport, { url, slug, colorScheme });
+      outputs.push(await auditViewport(browser, viewport, slug));
     } catch (failure) {
       if (!(failure instanceof AuditFailure)) throw failure;
       // Keep the viewports already written. The remaining viewports would most likely fail the same way.
@@ -314,50 +315,6 @@ async function auditViewports(browser: Browser) {
       error = { viewport: name, message: failure.message };
       break;
     }
-
-    const { audit, report, screenshot, image } = capture;
-    const diagnostics = audit.diagnostics.map(formatDiagnostic);
-
-    for (const diagnostic of diagnostics) {
-      console.warn(diagnostic);
-    }
-
-    const totals = printSummary(audit, join(outDir, screenshot));
-    const coverageReport = `${slug}-coverage.json`;
-    writeOutput(coverageReport, JSON.stringify({
-      name, width: viewport.width, height,
-      status: !totals.measured ? "unmeasured" : diagnostics.length ? "partial" : "measured",
-      coverage: audit.coverage, diagnostics,
-    }, null, 2));
-
-    if (!totals.measured) {
-      console.warn("No measurements. Check the selectors and make sure the target content is visible.");
-    }
-
-    if (!totals.measured || (values.strict && (totals.deviations || diagnostics.length))) {
-      process.exitCode = 1;
-    }
-
-    const measurements = audit.reports.flatMap((report) => report.measurements);
-    const evidence = values.evidence
-      ? await step("Could not write the findings", () => writeFindings(browser, image,
-        { width: viewport.width, height }, outDir, slug, measurements.filter(({ miss }) => miss)))
-      : new Map();
-    if (values.evidence) console.log("findings: " + join(outDir, slug + "-findings.json"));
-
-    outputs.push({
-      name,
-      width: viewport.width,
-      height,
-      report,
-      screenshot,
-      measured: totals.measured,
-      diagnostics,
-      coverage: audit.coverage,
-      coverageReport,
-      deviations: gridlineDeviations(measurements, evidence),
-      measurements: measurements.map(({ point: _, referencePoint: __, ...measurement }) => measurement),
-    });
   }
 
   if (values.plan) {
@@ -365,6 +322,54 @@ async function auditViewports(browser: Browser) {
     writeOutput("gridlines.json", JSON.stringify({ version: 2, viewports: outputs, ...(error && { error }) }, null, 2));
     console.log(`manifest: ${join(outDir, "gridlines.json")}`);
   }
+}
+
+// Captures one viewport and writes its coverage and findings. Any failed step throws an AuditFailure.
+async function auditViewport(browser: Browser, viewport: ViewportPlan, slug: string): Promise<ViewportReport> {
+  const { name, height } = viewport;
+  const { audit, report, screenshot, image } = await captureViewport(browser, viewport, { url, slug, colorScheme });
+  const diagnostics = audit.diagnostics.map(formatDiagnostic);
+
+  for (const diagnostic of diagnostics) {
+    console.warn(diagnostic);
+  }
+
+  const totals = printSummary(audit, join(outDir, screenshot));
+  const coverageReport = `${slug}-coverage.json`;
+  writeOutput(coverageReport, JSON.stringify({
+    name, width: viewport.width, height,
+    status: !totals.measured ? "unmeasured" : diagnostics.length ? "partial" : "measured",
+    coverage: audit.coverage, diagnostics,
+  }, null, 2));
+
+  if (!totals.measured) {
+    console.warn("No measurements. Check the selectors and make sure the target content is visible.");
+  }
+
+  if (!totals.measured || (values.strict && (totals.deviations || diagnostics.length))) {
+    process.exitCode = 1;
+  }
+
+  const measurements = audit.reports.flatMap((report) => report.measurements);
+  const evidence = values.evidence
+    ? await step("Could not write the findings", () => writeFindings(browser, image,
+      { width: viewport.width, height }, outDir, slug, measurements.filter(({ miss }) => miss)))
+    : new Map();
+  if (values.evidence) console.log("findings: " + join(outDir, slug + "-findings.json"));
+
+  return {
+    name,
+    width: viewport.width,
+    height,
+    report,
+    screenshot,
+    measured: totals.measured,
+    diagnostics,
+    coverage: audit.coverage,
+    coverageReport,
+    deviations: gridlineDeviations(measurements, evidence),
+    measurements: measurements.map(({ point: _, referencePoint: __, ...measurement }) => measurement),
+  };
 }
 
 const executablePath = process.env.CHROMIUM_PATH;

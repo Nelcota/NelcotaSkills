@@ -143,6 +143,16 @@ function indicatorExtent(chrome: Chrome) {
   return Math.ceil(Math.max(outline, spread)) + 1;
 }
 
+/**
+ * A strip just inside an outline drawn within the element by a negative outline-offset, where it sits
+ * on the element's own fill. Null when the outline reaches outside the border edge.
+ */
+function insideOutline(chrome: Chrome): SampleRequest | null {
+  const { style, width, offset } = chrome.outline;
+  if (["none", "auto"].includes(style) || width <= 0 || offset + width > 0) return null;
+  return { key: "focus:outline", boxes: [chrome.box], ring: offset - 2 };
+}
+
 function sameIndicator(before: Chrome, after: Chrome) {
   return JSON.stringify([before.outline, before.shadows]) === JSON.stringify([after.outline, after.shadows]);
 }
@@ -158,23 +168,26 @@ function focusCheck(target: Target, before: Chrome, after: Chrome, bins: Record<
     if (outline.style === "auto" && outline.width > 0) {
       return { ...base, status: "passed", ratio: null, detail: "The browser's default focus ring is shown." };
     }
-    const candidates: { name: string; ratio: number; color: Rgb }[] = [];
+    const candidates: { name: string; ratio: number; color: Rgb; against: Rgb; where: string }[] = [];
     if (outline.style !== "none" && outline.width > 0 && outline.color[3] > 0.01) {
-      const result = adjacent(outline.color, outerColor);
-      candidates.push({ name: `${outline.width}px outline`, ...result });
+      // An outline drawn inside the element sits on the element's own fill, not on the pixels around it.
+      const inner = insideOutline(after) ? dominant(bins["focus:outline"]) : null;
+      const against = inner ?? outerColor;
+      candidates.push({ name: `${outline.width}px outline`, ...adjacent(outline.color, against), against,
+        where: inner ? "the element's fill inside it" : "the surrounding pixels" });
     }
     for (const { color, spread, inset } of after.shadows) {
       if (inset || spread < 0.5 || color[3] < 0.01) continue;
-      const result = adjacent(color, outerColor);
-      candidates.push({ name: `${spread}px box-shadow ring`, ...result });
+      candidates.push({ name: `${spread}px box-shadow ring`, ...adjacent(color, outerColor), against: outerColor,
+        where: "the surrounding pixels" });
     }
     const best = candidates.reduce<(typeof candidates)[number] | null>(
       (top, candidate) => !top || candidate.ratio > top.ratio ? candidate : top, null);
     if (best) {
       return {
         ...base, status: best.ratio >= 3 ? "passed" : "failed", ratio: round(best.ratio),
-        foreground: hex(best.color), background: hex(outerColor),
-        detail: `Measured the ${best.name} against the surrounding pixels.`,
+        foreground: hex(best.color), background: hex(best.against),
+        detail: `Measured the ${best.name} against ${best.where}.`,
       };
     }
   }
@@ -241,8 +254,7 @@ export async function auditColors(
     return check;
   }
 
-  async function capture(page: Page, probe: ColorProbe, items: Item[]) {
-    const iconIds = items.filter((item) => item.kind === "icon").map(({ id }) => id);
+  async function capture(page: Page, probe: ColorProbe, iconIds: number[]) {
     await probe.evaluate((probe, ids) => probe.setHidden(true, ids), iconIds);
     try {
       const png = await page.screenshot({ animations: "disabled", caret: "hide" });
@@ -250,6 +262,22 @@ export async function auditColors(
     } finally {
       await probe.evaluate((probe) => probe.setHidden(false, []));
     }
+  }
+
+  /**
+   * Samples the background of each item with all text hidden. Icons are hidden only in a second capture,
+   * for their own samples, so text, fields, and focus indicators over an icon are measured against it.
+   */
+  async function backgrounds(page: Page, probe: ColorProbe, items: Item[], extra: SampleRequest[] = []) {
+    const icons = items.filter((item) => item.kind === "icon");
+    await capture(page, probe, []);
+    const bins = await probe.evaluate((probe, requests) => probe.sample(requests),
+      [...items.filter((item) => item.kind !== "icon").flatMap(requestsFor), ...extra]);
+    if (icons.length) {
+      await capture(page, probe, icons.map(({ id }) => id));
+      Object.assign(bins, await probe.evaluate((probe, requests) => probe.sample(requests), icons.flatMap(requestsFor)));
+    }
+    return bins;
   }
 
   async function forcePseudo(cdp: CDPSession, probe: ColorProbe, id: number) {
@@ -298,8 +326,7 @@ export async function auditColors(
         for (const item of found.pending) pending.set(item.key, item);
         if (!found.items.length) return;
 
-        await capture(page, probe, found.items);
-        const bins = await probe.evaluate((probe, requests) => probe.sample(requests), found.items.flatMap(requestsFor));
+        const bins = await backgrounds(page, probe, found.items);
         const marks: { box: Box; label: string; right: boolean }[] = [];
         const added: Check[] = [];
         for (const item of found.items) {
@@ -399,10 +426,19 @@ export async function auditColors(
     let before: Chrome | null = null;
     const focusBins: Record<string, Bin[]> = {};
     if (state === "focus-visible") {
+      // WCAG 2.4.7 exempts no control that can take focus, inactive or not: only one that cannot is exempt.
+      const inactive = await probe.evaluate((probe, id) => probe.inactive(id), target.id);
+      if (inactive) {
+        const { focused } = await probe.evaluate((probe, id) => probe.focus(id), target.id);
+        await probe.evaluate((probe) => probe.blur());
+        if (!focused) {
+          return add({ kind: "focus-indicator", selector: target.selector, label: target.label,
+            status: "exempt", ratio: null, required: 3, detail: inactive }, theme, state);
+        }
+      }
       before = await probe.evaluate((probe, id) => probe.chrome(id), target.id);
-      await capture(page, probe, []);
-      Object.assign(focusBins, await probe.evaluate((probe, request) => probe.sample([request]),
-        { key: "focus:before", boxes: [inset(before.box, borderWidth(before.borders) + 1)] }));
+      Object.assign(focusBins, await backgrounds(page, probe, [],
+        [{ key: "focus:before", boxes: [inset(before.box, borderWidth(before.borders) + 1)] }]));
     }
 
     let forced: number | null = null;
@@ -420,16 +456,22 @@ export async function auditColors(
 
       const found = await probe.evaluate((probe, options) => probe.collect(options),
         { scope: plan.scope, ignore: plan.ignore, within: target.id, skip: [] });
-      const after = await probe.evaluate((probe, id) => probe.chrome(id), target.id);
-      const requests = found.items.flatMap(requestsFor);
-      if (before) {
-        requests.push(
-          { key: "focus:ring", boxes: [after.box], ring: indicatorExtent(after) },
-          { key: "focus:after", boxes: [inset(after.box, borderWidth(after.borders) + 1)] },
-        );
+      if (!before && !found.items.length) {
+        // A discovered control with nothing to measure, such as a checkbox or an image link, is skipped.
+        if (target.source === "auto") return;
+        const scoped = await probe.evaluate((probe, { id, scope, ignore }) => probe.scoped(id, scope, ignore),
+          { id: target.id, scope: plan.scope, ignore: plan.ignore });
+        return unmeasured(scoped ? "No text, field, or icon was found in the element."
+          : "The element is outside the scope or ignored, so its text is not measured.");
       }
-      await capture(page, probe, found.items);
-      const bins = { ...focusBins, ...await probe.evaluate((probe, requests) => probe.sample(requests), requests) };
+      const after = await probe.evaluate((probe, id) => probe.chrome(id), target.id);
+      const outlineRequest = before && insideOutline(after);
+      const requests: SampleRequest[] = before ? [
+        { key: "focus:ring", boxes: [after.box], ring: indicatorExtent(after) },
+        { key: "focus:after", boxes: [inset(after.box, borderWidth(after.borders) + 1)] },
+        ...outlineRequest ? [outlineRequest] : [],
+      ] : [];
+      const bins = { ...focusBins, ...await backgrounds(page, probe, found.items, requests) };
 
       const added = found.items.map((item) => add(draftFor(item, bins, plan), theme, state));
       if (before) added.push(add(focusCheck(target, before, after, bins), theme, state));

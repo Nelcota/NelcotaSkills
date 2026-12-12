@@ -18,6 +18,7 @@ type Step = {
   key?: string;
   detail?: string;
   browserBoundary?: true;
+  focusGuard?: true;
   screenshot?: string;
 };
 
@@ -63,7 +64,9 @@ export async function auditModal(
       probe.inspect(selector === undefined ? undefined : { selector }), selector);
 
     try {
-      let opener = await focus(plan.opener);
+      // An application can render the opener after the load event.
+      let opener = await probe.evaluate((probe, { selector, timeout }) => probe.waitForTarget(selector, timeout),
+        { selector: plan.opener, timeout: plan.timeoutMs });
       if (opener.targetMatches !== 1) {
         await record({ phase: "reach-opener", status: "failed", expected: plan.opener,
           focused: opener.actual, insideModal: opener.insideModal,
@@ -112,16 +115,19 @@ export async function auditModal(
       if (!opened) return "done";
 
       activePhase = "initial-focus";
-      const initial = await probe.evaluate((probe, { selector, timeout }) => probe.waitForInitial(selector, timeout),
-        { selector: plan.initialFocus, timeout: plan.timeoutMs });
+      const initial = await probe.evaluate((probe, { selector, timeout, stableMs }) =>
+        probe.waitForInitial(selector, timeout, stableMs),
+      { selector: plan.initialFocus, timeout: plan.timeoutMs, stableMs: plan.initialFocusStableMs });
       const inventory = await probe.evaluate((probe, selectors) => probe.scan(selectors), plan.tabOrder);
       inventories.push({ run, candidates: inventory.candidates });
-      const correctInitial = initial.matchesExpected && initial.insideModal && !initial.frameFocused;
+      const correctInitial = initial.stable;
       await record({ phase: "initial-focus", status: correctInitial ? "passed" : initial.frameFocused ? "unmeasured" : "failed",
-        expected: plan.initialFocus, focused: initial.actual, insideModal: initial.insideModal,
+        expected: plan.initialFocus, focused: initial.moved ?? initial.actual,
+        insideModal: initial.moved ? initial.movedInsideModal : initial.insideModal,
         ...(initial.frameFocused && { detail: "The initial focus is inside an uninspected frame." }),
-        ...(!correctInitial && !initial.frameFocused &&
-          { detail: "Focus did not land on the expected element inside the modal." }),
+        ...(!correctInitial && !initial.frameFocused && { detail: initial.landed ?
+          "Focus left the initial target during the stabilization window." :
+          "Focus did not land on the expected element inside the modal." }),
       });
       if (!correctInitial) return "done";
 
@@ -174,14 +180,22 @@ export async function auditModal(
           };
           let destination = await press();
 
-          if (!boundaryVisited && destination.nativeModal && destination.browserBoundary &&
-              !destination.escaped && !destination.frameFocused) {
+          if (!boundaryVisited && (destination.nativeModalEdge || destination.inertIsolated) &&
+              destination.browserBoundary && !destination.escaped && !destination.frameFocused) {
             boundaryVisited = true;
             await record({ phase, key, status: "observed", expected: target.selector, focused: destination.actual,
               insideModal: false, browserBoundary: true,
-              detail: "Focus entered browser UI at the native dialog boundary. Repeating the key checks re-entry.",
+              detail: `Focus entered browser UI at the boundary of ${destination.nativeModalEdge ? "a native modal dialog" :
+                "a modal that makes the rest of the page inert"}. Repeating the key checks re-entry.`,
             });
             destination = await press();
+          }
+
+          if (destination.focusGuard) {
+            await record({ phase, key, status: "observed", expected: target.selector, focused: destination.focusGuard,
+              insideModal: false, focusGuard: true,
+              detail: "Focus passed through an empty focus guard outside the modal, which returned it to the expected stop.",
+            });
           }
 
           const status = destination.escaped ? "failed" : destination.frameFocused ? "unmeasured" :
@@ -189,6 +203,8 @@ export async function auditModal(
           const detail = destination.escaped ? "Focus left the modal during the key transition." :
             destination.frameFocused ? "Focus entered an uninspected frame." :
             destination.targetReplaced ? "The expected tab stop was replaced during the cycle." :
+            destination.browserBoundary && !destination.nativeModalEdge && !destination.inertIsolated ?
+              "Focus reached the browser UI from a modal whose surroundings are not inert." :
             !destination.insideModal ? "Focus left the modal." :
             !destination.modalVisible ? "The modal closed during Tab navigation." :
             "Focus landed on a different element inside the modal.";
@@ -287,6 +303,7 @@ export async function auditModal(
         attemptedKeys: steps.filter(({ phase }) => phase === "close-modal").map(({ key }) => key),
       },
       browserBoundaryObservations: steps.filter(({ browserBoundary }) => browserBoundary).length,
+      focusGuardObservations: steps.filter(({ focusGuard }) => focusGuard).length,
       uninspectedFrames,
       inventories: inventories.map(({ run, candidates }) => ({
         run,

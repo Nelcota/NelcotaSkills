@@ -92,7 +92,7 @@ function createScreenQueue(
 
     const url = discoverUrl(shot.url);
     const found = url && discoveredOrigins.get(screenKey(url));
-    return [...(planned ? ["plan"] as const : []), ...(found ?? [])];
+    return [...new Set<ScreenOrigin>([...(planned ? ["plan"] as const : []), ...(found ?? [])])];
   }
 
   const usedLabels = new Set(screens.map(({ label }) => label));
@@ -183,7 +183,7 @@ export async function prepareScreens(
     if (!discoverUrl(page.url())) return;
 
     const links = await page
-      .locator("a[href]:not([download]), area[href]")
+      .locator("a[href]:not([download]), area[href]:not([download])")
       .evaluateAll((elements) =>
         elements.flatMap((element) => {
           if (element instanceof HTMLAnchorElement || element instanceof HTMLAreaElement) {
@@ -237,7 +237,7 @@ export async function prepareScreens(
     sources && patterns.length
       ? runtimeRoutes(base, patterns, sources.matcher.matches, (url, origin) => {
           if (add(url, origin) && discovery.source) discovery.source.runtime++;
-        }, basePath)
+        }, basePath, sources.matcher.restMayBeEmpty)
       : undefined;
 
   const indexWarning = await runtime?.index(browser, plan.context, plan.navigationTimeout);

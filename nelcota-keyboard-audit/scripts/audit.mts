@@ -21,7 +21,7 @@ async function main() {
     throw new Error("Use an HTTP, HTTPS, or file URL");
   }
 
-  const plan = parseModalPlan(JSON.parse(readFileSync(planPath, "utf8")));
+  const plan = parseModalPlan(JSON.parse(readFileSync(planPath, "utf8").replace(/^\uFEFF/, "")));
   const outDir = resolve(output);
   const require = createRequire(join(resolve(process.env.PW_DIR || process.cwd()), "package.json"));
   const { chromium }: typeof import("playwright") = require("playwright");

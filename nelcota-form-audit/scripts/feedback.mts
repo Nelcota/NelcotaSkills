@@ -61,7 +61,7 @@ function measureDom(page: Page, message: Message, controls: ElementHandle[]) {
       (ariaInvalid && field.ariaErrorMessageElements?.includes(element))
     ));
     const state = { associated, controlMatches: controls.length, messageMatches: elements.length };
-    const hidden = { ...state, visibility: "hidden", text: "" } as const;
+    const hidden = { ...state, visibility: "hidden", text: "", sourceText: "" } as const;
     if (elements.length !== 1 || !element) return hidden;
 
     const bounds = element.getBoundingClientRect();
@@ -73,11 +73,76 @@ function measureDom(page: Page, message: Message, controls: ElementHandle[]) {
     let { left, right, top, bottom } = bounds;
     let clippingApplied = false;
     let clippingNeedsReview = false;
+    // Overflow clips only the boxes whose containing block chain passes through the clipping box.
+    // A fixed or absolute box skips the ancestors that do not contain it.
+    let escaping: "absolute" | "fixed" | null = null;
+    // Content before the start of a scroll container, as in the off-screen pattern for screen-reader-only text,
+    // cannot be scrolled into view. Other content of a scroll container can: the measured box moves by the scroll
+    // that brings it into the container's view, so outer clipping, such as an app shell with a page that cannot
+    // scroll, sees it where the user can scroll it. The offset applies to the text boxes as well.
+    let offsetX = 0;
+    let offsetY = 0;
+    const rootOverflow = getComputedStyle(document.documentElement).overflowX;
     for (let ancestor: Element | null = element; ancestor;) {
       const styles = getComputedStyle(ancestor);
+      const containsFixed = styles.transform !== "none" || styles.perspective !== "none" || styles.filter !== "none" ||
+        styles.backdropFilter !== "none" || styles.containerType !== "normal" ||
+        /paint|layout|strict|content/.test(styles.contain) || /transform|perspective|filter/.test(styles.willChange);
+      const contains = ancestor === element || escaping === null || containsFixed ||
+        (escaping === "absolute" && styles.position !== "static");
+      // The root element, or the body when the root is not clipped, scrolls the page instead of its own box.
+      const scrollsPage = ancestor === document.documentElement ||
+        (ancestor === document.body && rootOverflow === "visible");
+      const scrollsX = ["auto", "scroll"].includes(styles.overflowX);
+      const scrollsY = ["auto", "scroll"].includes(styles.overflowY);
+      if (ancestor !== element && contains && !scrollsPage && (scrollsX || scrollsY) &&
+          !["inline", "contents"].includes(styles.display)) {
+        const box = ancestor.getBoundingClientRect();
+        const viewX = box.left + ancestor.clientLeft;
+        const viewY = box.top + ancestor.clientTop;
+        const rtl = styles.direction === "rtl";
+        // The scroll range runs from 0 to its size, or from minus its size to 0 when the scroll origin is at the end
+        // of the axis: horizontally in RTL, and in a flex container that reverses that axis, as a chat or log panel
+        // with column-reverse does. A reversed axis cannot reach content past its end instead of before its start.
+        const flex = styles.display.includes("flex");
+        const column = styles.flexDirection.startsWith("column");
+        const wrapReverse = flex && styles.flexWrap === "wrap-reverse";
+        const reverseX = rtl !== (flex && (styles.flexDirection === "row-reverse" || (column && wrapReverse)));
+        const reverseY = flex && (styles.flexDirection === "column-reverse" || (!column && wrapReverse));
+        const rangeX = ancestor.scrollWidth - ancestor.clientWidth;
+        const rangeY = ancestor.scrollHeight - ancestor.clientHeight;
+        const [minX, maxX] = reverseX ? [-rangeX, 0] : [0, rangeX];
+        const [minY, maxY] = reverseY ? [-rangeY, 0] : [0, rangeY];
+        // The start and end edges of the content that scrolling can bring into view.
+        const startX = viewX - (ancestor.scrollLeft - minX);
+        const startY = viewY - (ancestor.scrollTop - minY);
+        const endX = viewX + ancestor.clientWidth + (maxX - ancestor.scrollLeft);
+        const endY = viewY + ancestor.clientHeight + (maxY - ancestor.scrollTop);
+        if ((reverseY ? top >= endY : bottom <= startY) || (reverseX ? left >= endX : right <= startX)) return hidden;
+        // The scroll that brings the box into view, preferring its start edge, within the scroll range.
+        const reveal = (start: number, end: number, viewStart: number, viewSize: number, startsAtEnd: boolean) => {
+          const viewEnd = viewStart + viewSize;
+          if (start >= viewStart && end <= viewEnd) return 0;
+          if (end - start > viewSize) return startsAtEnd ? viewEnd - end : viewStart - start;
+          return start < viewStart ? viewStart - start : viewEnd - end;
+        };
+        const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
+        // Moving the content by d needs a scroll position of scrollLeft - d, inside the scroll range.
+        const dx = scrollsX ? clamp(reveal(left, right, viewX, ancestor.clientWidth, rtl),
+          ancestor.scrollLeft - maxX, ancestor.scrollLeft - minX) : 0;
+        const dy = scrollsY ? clamp(reveal(top, bottom, viewY, ancestor.clientHeight, false),
+          ancestor.scrollTop - maxY, ancestor.scrollTop - minY) : 0;
+        left += dx;
+        right += dx;
+        top += dy;
+        bottom += dy;
+        offsetX += dx;
+        offsetY += dy;
+      }
       const clipsX = ["hidden", "clip"].includes(styles.overflowX);
       const clipsY = ["hidden", "clip"].includes(styles.overflowY);
-      if ((clipsX || clipsY) && styles.display !== "inline") {
+      // An inline box or a display: contents box does not clip its content.
+      if ((clipsX || clipsY) && contains && !["inline", "contents"].includes(styles.display)) {
         if (styles.transform !== "none" || styles.overflowClipMargin !== "0px") {
           clippingNeedsReview = true;
         } else {
@@ -117,9 +182,18 @@ function measureDom(page: Page, message: Message, controls: ElementHandle[]) {
         }
       }
       if (right <= left || bottom <= top) return hidden;
+      if (contains) escaping = styles.position === "fixed" ? "fixed" : styles.position === "absolute" ? "absolute" : null;
+      // A modal dialog, an open popover, or a fullscreen element renders in the top layer, above its ancestors.
+      if (ancestor.matches(":modal, :popover-open, :fullscreen")) break;
       const root = ancestor.getRootNode();
       ancestor = ancestor.assignedSlot ?? ancestor.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
     }
+
+    // Page scrolling reaches content before the viewport, but not a box fixed to the viewport, which moves with it.
+    const page = document.scrollingElement ?? document.documentElement;
+    const [pageX, pageY] = escaping === "fixed" ? [0, 0] : [scrollX, scrollY];
+    if (bottom + pageY <= 0 || (getComputedStyle(page).direction === "rtl"
+      ? left + pageX >= page.clientWidth : right + pageX <= 0)) return hidden;
 
     if (clippingApplied) {
       const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
@@ -128,7 +202,8 @@ function measureDom(page: Page, message: Message, controls: ElementHandle[]) {
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         if (!node.textContent?.trim()) continue;
         range.selectNodeContents(node);
-        for (const rect of range.getClientRects()) {
+        for (const { x, y, width, height } of range.getClientRects()) {
+          const rect = { left: x + offsetX, right: x + width + offsetX, top: y + offsetY, bottom: y + height + offsetY };
           if (rect.right <= left || rect.left >= right || rect.bottom <= top || rect.top >= bottom) continue;
           exposesText = true;
           if (rect.left < left || rect.right > right || rect.top < top || rect.bottom > bottom) {
@@ -139,11 +214,22 @@ function measureDom(page: Page, message: Message, controls: ElementHandle[]) {
       if (!exposesText) return hidden;
     }
 
-    const text = element instanceof HTMLElement ? element.innerText : element.textContent;
+    // The rendered text follows text-transform. The source text keeps the case the author wrote, and takes only
+    // the text of rendered elements, so text that the user cannot see does not match.
+    const normalize = (value: string | null | undefined) => value?.replace(/\s+/g, " ").trim() ?? "";
+    const rendered = (node: Node) => node.parentElement !== null &&
+      !node.parentElement.closest("script, style, template") &&
+      node.parentElement.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    const sourceWalker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let source = "";
+    for (let node = sourceWalker.nextNode(); node; node = sourceWalker.nextNode()) {
+      if (rendered(node)) source += node.textContent;
+    }
     return {
       ...state,
       visibility: clippingNeedsReview ? "manual-review" as const : "visible" as const,
-      text: text?.trim() ?? "",
+      text: normalize(element instanceof HTMLElement ? element.innerText : element.textContent),
+      sourceText: normalize(source),
     };
   }, controls);
 }
@@ -152,8 +238,11 @@ export function readMessage(page: Page, message: Message) {
   return measureMessage(page, message);
 }
 
-export function matchesText(text: string, expected?: string): boolean {
-  return expected === undefined ? text.length > 0 : text.includes(expected);
+// The plan text matches the rendered text or the source text, with whitespace runs collapsed in both.
+export function matchesText({ text, sourceText }: { text: string; sourceText: string }, expected?: string): boolean {
+  if (expected === undefined) return text.length > 0;
+  const wanted = expected.replace(/\s+/g, " ").trim();
+  return text.includes(wanted) || sourceText.includes(wanted);
 }
 
 // Page reads have no Playwright timeout, so bound them around a held or released response.
@@ -189,7 +278,7 @@ export async function waitForFeedback<T>(
 export async function inspectFieldError(page: Page, form: Locator, field: Field) {
   const message = await measureMessage(page, field.error, form.locator(field.selector));
   const visible = message.visibility === "visible";
-  const textMatches = matchesText(message.text, field.error.text);
+  const textMatches = matchesText(message, field.error.text);
   return {
     field: field.selector,
     message: field.error.selector,

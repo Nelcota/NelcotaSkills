@@ -35,6 +35,12 @@ function isSelector(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
+/** Rejects keys the plan does not define, so a misspelled field is not silently ignored. */
+function onlyKeys(value: Record<string, unknown>, keys: string[], where: string) {
+  const unknown = Object.keys(value).find((key) => !keys.includes(key));
+  if (unknown !== undefined) throw new Error(`Unknown key "${unknown}" in ${where}`);
+}
+
 function isIntegerIn(value: unknown, min: number, max: number): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
 }
@@ -46,6 +52,7 @@ export function filePart(name: string) {
 
 function parseTheme(value: unknown): Theme {
   if (!isRecord(value)) throw new Error("Each theme must be an object");
+  onlyKeys(value, ["name", "colorScheme", "htmlClass", "htmlAttributes"], "a theme");
   const { name, colorScheme = "light", htmlClass = null, htmlAttributes = {} } = value;
   if (!isSelector(name)) throw new Error("Each theme needs a non-empty name");
   if (colorScheme !== "light" && colorScheme !== "dark") {
@@ -65,6 +72,7 @@ function parseStateTarget(value: unknown): StateTarget {
   if (!isRecord(value) || !isSelector(value.selector)) {
     throw new Error("Each states entry needs a non-empty selector");
   }
+  onlyKeys(value, ["selector", "states"], "a states entry");
   const { selector, states } = value;
   if (!Array.isArray(states) || !states.length ||
       !states.every((state) => (stateNames as readonly unknown[]).includes(state)) ||
@@ -76,6 +84,8 @@ function parseStateTarget(value: unknown): StateTarget {
 
 export function parseColorPlan(value: unknown): ColorPlan {
   if (!isRecord(value)) throw new Error("The color audit plan must be an object");
+  onlyKeys(value, ["scope", "ignore", "level", "themes", "viewport", "maxScreens", "states", "autoStates",
+    "maxAutoStates", "waitFor", "settleMs", "timeoutMs"], "the color audit plan");
 
   const {
     scope = "body", ignore = [], level = "AA", themes = [{ name: "light" }],
@@ -99,6 +109,7 @@ export function parseColorPlan(value: unknown): ColorPlan {
     if (other !== undefined) throw new Error(`Themes ${other} and ${name} map to the same file name`);
     files.set(file, name);
   }
+  if (isRecord(viewport)) onlyKeys(viewport, ["width", "height"], "viewport");
   if (!isRecord(viewport) || !isIntegerIn(viewport.width, 240, 3840) || !isIntegerIn(viewport.height, 240, 2160)) {
     throw new Error("viewport needs integer width 240-3840 and height 240-2160");
   }

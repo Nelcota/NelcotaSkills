@@ -105,7 +105,7 @@ export async function inspectResponseFeedback(
       return sample;
     }, (sample) => {
       changed ||= sample.visibility === "hidden" || (sample.visibility === "visible" && sample.text !== pending.text);
-      shown = changed && sample.visibility === "visible" && matchesText(sample.text, message.text);
+      shown = changed && sample.visibility === "visible" && matchesText(sample, message.text);
       return shown;
     }, timeout),
   ]);
