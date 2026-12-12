@@ -1027,6 +1027,24 @@ test("matches only concrete dynamic page paths in rendered HTML output", (t) => 
   assert.deepEqual(matcher.unmatched(["/news/latest", "/news/caf%C3%A9/"]), ["/help/[...topic]"]);
 });
 
+test("normalizes escaped Next path segments in static routes, patterns, builds and runtime URLs", (t) => {
+  const root = writeProject(t, "next", [
+    "app/%5fstore/page.tsx", "app/%5fstore/[id]/page.tsx", ".next/prerender-manifest.json",
+  ]);
+  const source = sourceRoutes(root);
+  assert.deepEqual(source.paths, ["/_store"]);
+  assert.deepEqual(source.parameterized, ["/_store/[id]"]);
+  const matcher = createRouteMatcher(source.paths, source.parameterized, "next");
+  assert.deepEqual(matcher.unmatched(["/_store/42"]), []);
+  writeFileSync(join(root, ".next/prerender-manifest.json"), JSON.stringify({
+    routes: { "/_store/42": { srcRoute: "/_store/[id]" } },
+  }));
+  assert.deepEqual(generatedRoutes(root, source, matcher.matches).paths, ["/_store/42"]);
+  const base = new URL("http://localhost/");
+  const inference = createRuntimeRouteInference(base, source.parameterized, matcher.matches);
+  assert.deepEqual(inference.inferRoutes(new URL("/api/_store", base), [{ id: 42 }]), ["http://localhost/_store/42"]);
+});
+
 test("credits a capture to its most specific Next route and reports unknown precedence", () => {
   const patterns = ["/docs/[...parts]", "/docs/[slug]"];
   const next = createRouteMatcher([], patterns, "next");
@@ -1118,6 +1136,10 @@ test("infers runtime URLs from JSON without a browser or build", () => {
       products: [
         { url: "/products/linked", slug: "ignored-slug" },
         { slug: "café" },
+        { slug: "invalid\u0000name" },
+        { slug: "invalid\u001fname" },
+        { slug: "nested/path" },
+        { slug: "nested\\path" },
         { path: "/products/latest", slug: "catalogued" },
         { url: "https://outside.example/products/nope", slug: ".." },
         { slug: "café" },

@@ -25,8 +25,9 @@ async function startThenAwait(reads: Reads) {
 
 async function startAfterShortAwait(reads: Reads) {
   const page = reads.page();
-  await null;
-  await null;
+  // Yield twice to let the queued page read start before submitting the count.
+  await Promise.resolve();
+  await Promise.resolve();
   const count = reads.count();
   const [orders, total] = await Promise.all([page, count]);
   return { orders, total };

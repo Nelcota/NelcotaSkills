@@ -648,6 +648,9 @@ function installColorProbe() {
 
   return {
     collect, sample,
+    hasScope(selector: string) {
+      return roots().some((root) => root.querySelector(selector) !== null);
+    },
     freezeTransitions() {
       adopt(freeze, true);
     },

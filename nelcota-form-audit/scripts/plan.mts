@@ -118,7 +118,7 @@ export function parseFormPlan(value: unknown): FormPlan {
   } = value;
 
   if (!isText(form) || !isText(submit) || !isText(endpoint) ||
-    !/^\/(?![\/\\])[^?#\\]*$/.test(endpoint)) {
+    !/^\/(?![/\\])[^?#\\]*$/.test(endpoint)) {
     throw new Error("Provide form and submit selectors and a same-origin endpoint path");
   }
 
@@ -136,7 +136,7 @@ export function parseFormPlan(value: unknown): FormPlan {
     throw new Error("enterTarget must be a non-empty selector and retryAfterError must be a boolean");
   }
   if (!Array.isArray(ignoreWrites) || !ignoreWrites.every((prefix) =>
-    isText(prefix) && (/^\/(?![\/\\])/.test(prefix) || /^https?:\/\/[^/]/i.test(prefix)))) {
+    isText(prefix) && (/^\/(?![/\\])/.test(prefix) || /^https?:\/\/[^/]/i.test(prefix)))) {
     throw new Error("ignoreWrites must list same-origin paths or absolute HTTP URLs");
   }
   // Paths resolve against the page origin. Absolute URLs are checked again once the page URL is known.

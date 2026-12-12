@@ -1,11 +1,14 @@
+import type { inspectFieldError } from "./feedback.mts";
+
 export type Status = "passed" | "failed" | "unmeasured" | "manual-review" | "not-executed";
-export type Outcome = { status: Status; evidence: Record<string, unknown> };
+type MeasuredStatus = Exclude<Status, "not-executed">;
 export type SubmitAttempt = "clicked" | "disabled" | "hidden" | "missing" | "ambiguous" | "unreachable";
 
 type RequestCounts = {
   posts: number;
   blockedWrites: number;
-  jsonChecks?: readonly { passed: boolean }[];
+  ignoredWrites?: number;
+  jsonChecks?: readonly { passed: boolean; reason?: string; missing?: string[]; mismatched?: string[] }[];
 };
 
 type Traffic = {
@@ -18,7 +21,60 @@ type ResponseFeedback = {
   delivered: boolean;
   shown: boolean;
   visibility: "hidden" | "visible" | "manual-review";
+  changed?: boolean;
   messageMatches?: number;
+};
+
+export type RetryOutcome =
+  | { status: "not-executed"; evidence: { reason: "recovery-preconditions-failed" } }
+  | { status: MeasuredStatus; evidence: RequestCounts & {
+      previousPosts: number;
+      submitAttempt?: SubmitAttempt;
+      response?: ResponseFeedback | null;
+      network?: Traffic;
+      reason?: "page-navigated";
+      observedStatus?: MeasuredStatus;
+    } };
+
+type ErrorSample = Awaited<ReturnType<typeof inspectFieldError>>;
+type ScenarioEvidence = RequestCounts & {
+  screenshotUnavailable?: boolean;
+  blockedWritesBeforeActivation?: number;
+  submitAttempt?: SubmitAttempt;
+  expectedFields?: readonly string[];
+  feedback?: ErrorSample | ErrorSample[];
+  unrelatedErrors?: string[];
+  network?: Traffic & {
+    beforeSecondAttemptPosts?: number;
+    postsSinceSecondActivation?: number | null;
+    afterResponseReleasePosts?: number;
+    observationWindowMs?: number;
+  };
+  response?: ResponseFeedback | null;
+  errorShown?: boolean;
+  fields?: { field: string; preserved: boolean | null }[];
+  preservationWindowMs?: number;
+  retry?: RetryOutcome;
+  trigger?: "click" | "Enter";
+  firstPost?: boolean;
+  secondAttempt?: SubmitAttempt | "pressed" | "not-attempted";
+  secondClick?: boolean;
+  enterTarget?: string | null;
+  pendingPosts?: number;
+  successShown?: boolean;
+};
+
+type Interruption =
+  | { reason: "form-or-field-unavailable"; unavailable: { selector: string; matches: number }[] }
+  | { reason: "unsupported-control"; unsupported: { selector: string; control: string | null }[] }
+  | { reason: "value-not-accepted"; selector: string }
+  | { reason: "scenario-interrupted" }
+  | { reason: "native-submission-unsupported" | "page-navigated"; observedStatus: MeasuredStatus;
+      navigations?: number; pageNavigations?: number; beforeNavigation: Omit<ScenarioEvidence, "retry"> };
+
+export type Outcome = {
+  status: MeasuredStatus;
+  evidence: ScenarioEvidence & ({ reason?: never } | Interruption);
 };
 
 type SubmissionObservation = {
@@ -45,7 +101,7 @@ function payloadValid({ jsonChecks }: RequestCounts) {
 
 export function validationStatus(
   items: readonly FieldFeedback[], valid: boolean, submitAttempt: SubmitAttempt, writes: boolean,
-): Status {
+): MeasuredStatus {
   if (writes) return "failed";
   if (!inspectableSubmit(submitAttempt) ||
     items.some(({ controlMatches, messageMatches, invalidStateUnavailable }) =>
@@ -56,48 +112,47 @@ export function validationStatus(
   return valid ? "passed" : "failed";
 }
 
-function initialSubmissionIssue(
+type SubmissionOptions = { previousPosts?: number; missingSecondAttempt?: boolean };
+
+function submissionIssue(
   { submitAttempt, time, requests, traffic, response }: SubmissionObservation,
-  missingSecondAttempt = false,
-): Status | undefined {
+  { previousPosts, missingSecondAttempt = false }: SubmissionOptions = {},
+): MeasuredStatus | undefined {
   // Writes blocked before the activation, such as page-load analytics, are reported without failing.
-  if (requests.posts > 1 || traffic.afterActivation.blockedWrites > 0 || traffic.beforeActivation.posts > 0) {
+  const before = traffic.beforeActivation.posts;
+  if (requests.posts > 1 || traffic.afterActivation.blockedWrites > 0 || before > (previousPosts ?? 0)) {
     return "failed";
   }
-  // A write without a browser start time cannot be placed before or after the activation.
-  if (submitAttempt !== "clicked" || time === null || traffic.unattributed.posts ||
-    traffic.unattributed.blockedWrites || missingSecondAttempt ||
+  if (previousPosts !== undefined && (submitAttempt === "hidden" || submitAttempt === "disabled")) return "failed";
+  // An unknown start time prevents us from attributing a write to an activation.
+  if (submitAttempt !== "clicked" || time === null || hasWrites(traffic.unattributed) || missingSecondAttempt ||
     response?.messageMatches || response?.delivered === false) return "unmeasured";
+  if (previousPosts !== undefined && before !== previousPosts) return "failed";
   if (response?.visibility === "manual-review") return "manual-review";
 }
 
-export function preservationStatus(observation: SubmissionObservation, fieldsPreserved: boolean): Status {
-  const issue = initialSubmissionIssue(observation);
+function submissionStatus(
+  observation: SubmissionObservation,
+  verified: boolean,
+  options?: SubmissionOptions,
+): MeasuredStatus {
+  const issue = submissionIssue(observation, options);
   if (issue) return issue;
-
   const { requests, response } = observation;
-  return requests.posts === 1 && payloadValid(requests) && response?.shown && fieldsPreserved ? "passed" : "failed";
+  return verified && requests.posts === 1 && payloadValid(requests) && response?.shown ? "passed" : "failed";
 }
 
-export function retryStatus(observation: SubmissionObservation, previousPosts: number): Status {
-  const { submitAttempt, time, requests, traffic, response } = observation;
-  if (response?.messageMatches || response?.delivered === false ||
-    (time !== null && (traffic.unattributed.posts || traffic.unattributed.blockedWrites)) ||
-    (submitAttempt === "clicked" && time === null) ||
-    ["missing", "ambiguous", "unreachable"].includes(submitAttempt)) return "unmeasured";
-  if (response?.visibility === "manual-review") return "manual-review";
+export function preservationStatus(observation: SubmissionObservation, fieldsPreserved: boolean) {
+  return submissionStatus(observation, fieldsPreserved);
+}
 
-  return traffic.beforeActivation.posts === previousPosts && requests.posts === 1 &&
-    !traffic.afterActivation.blockedWrites && payloadValid(requests) && response?.shown ? "passed" : "failed";
+export function retryStatus(observation: SubmissionObservation, previousPosts: number) {
+  return submissionStatus(observation, true, { previousPosts });
 }
 
 export function duplicateSubmissionStatus(
   observation: SubmissionObservation, firstPost: boolean, verified: boolean, pendingPosts: number,
-): Status {
-  const issue = initialSubmissionIssue(observation, firstPost && !verified);
-  if (issue) return issue;
-
-  const { requests, response } = observation;
-  return firstPost && verified && pendingPosts === 1 && requests.posts === 1 &&
-    payloadValid(requests) && response?.shown ? "passed" : "failed";
+) {
+  return submissionStatus(observation, firstPost && verified && pendingPosts === 1,
+    { missingSecondAttempt: firstPost && !verified });
 }

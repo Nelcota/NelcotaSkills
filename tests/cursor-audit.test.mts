@@ -432,6 +432,24 @@ test("attributes group items and inline submenu items to their own menu", (t) =>
   [[3, "#parent"], [3, "#nested"]]);
 });
 
+test("menu sampling limits preserve the full rendered set count", (t) => {
+  const { code, menus } = runAudit(t, {
+    viewport: { width: 800, height: 600 }, checks: [],
+    menus: [{ selector: "#list", open: [{ selector: "#open", action: "click" }], checks: [] }],
+    discovery: { maxControls: 1 },
+  }, { html: `<!doctype html>
+    <button id="open" onclick="document.querySelector('#list').hidden = false">Open</button>
+    <div id="list" role="listbox" hidden>
+      <div role="option" aria-setsize="2" aria-posinset="1">First</div>
+      <div role="option" aria-setsize="2" aria-posinset="2">Second</div>
+    </div>` });
+  assert.equal(code, 1);
+  assert.partialDeepStrictEqual(menus?.[0], {
+    controls: 1, truncated: true,
+    coverage: { status: "partial", itemSamples: 3, declaredItems: 2, renderedSetItems: 2 },
+  });
+});
+
 test("reports declared and unknown virtualized menu coverage even when each rendered point is measured", (t) => {
   const { code, menus } = runAudit(t, {
     viewport: { width: 800, height: 600 },

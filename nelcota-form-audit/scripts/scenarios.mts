@@ -7,7 +7,7 @@ import {
 import {
   duplicateSubmissionStatus, hasWrites, inspectableSubmit, preservationStatus, retryStatus, validationStatus,
 } from "./scenario-outcomes.mts";
-import type { Outcome } from "./scenario-outcomes.mts";
+import type { RetryOutcome } from "./scenario-outcomes.mts";
 import type { Case, Probe, Scenario } from "./scenario-runner.mts";
 import type { SubmissionMock } from "./submission.mts";
 
@@ -130,7 +130,7 @@ function preserveOnError(plan: FormPlan, mock: SubmissionMock, subsequentMock: S
       const initialStatus = preservationStatus(
         { submitAttempt, time, requests, traffic, response }, fields.every(({ preserved }) => preserved === true),
       );
-      let retry: Outcome | undefined;
+      let retry: RetryOutcome | undefined;
       if (plan.retryAfterError) {
         retry = initialStatus === "passed"
           ? await retrySubmission(scenario, plan, requests.posts)
@@ -146,12 +146,12 @@ function preserveOnError(plan: FormPlan, mock: SubmissionMock, subsequentMock: S
   };
 }
 
-async function retrySubmission(scenario: Case, plan: FormPlan, previousPosts: number): Promise<Outcome> {
+async function retrySubmission(scenario: Case, plan: FormPlan, previousPosts: number): Promise<RetryOutcome> {
   const { page, probe } = scenario;
   const navigations = probe.navigations() + probe.pageNavigations();
   // A redirect after the retry's response replaces the page that shows the success message.
   const navigated = () => probe.navigations() + probe.pageNavigations() > navigations;
-  let outcome: Outcome;
+  let outcome: Exclude<RetryOutcome, { status: "not-executed" }>;
   try {
     const { submitAttempt, time, post } = await submitAndWait(scenario, plan.timeoutMs);
     const response = post ? await inspectResponseFeedback(page, post, plan.success, plan.timeoutMs) : null;

@@ -29,6 +29,6 @@ Check exemptions in context. Exclude decorative text and logos with `ignore`. Ve
 
 ## Report
 
-Read `color-audit.json`. Exit 0 means no failing checks under the selected mode. Exit 1 reports failures and, with `--strict`, also `review`, `unmeasured`, or unreached text. Exit 2 indicates invalid input or execution failure. Inspect `coverage.notReachedCount` even when the list is truncated.
+Read `color-audit.json`. Exit 0 means no failing checks under the selected mode. Exit 1 reports failures and, with `--strict`, also `review`, `unmeasured`, unreached text, missing scopes, or themes with no checks. Inspect `coverage.scopeGaps` for the affected themes. Exit 2 indicates invalid input or execution failure. Inspect `coverage.notReachedCount` even when the list is truncated.
 
 Report screen, theme, state, target, colors, measured ratio, threshold, and evidence. Identify the owning token or component. Disclose gaps such as images, canvas, video, non-SVG icons, native pickers, frames, closed roots, and nested scrolling. Check color-only signals separately. Repeat the plan after a requested fix.

@@ -362,6 +362,43 @@ test("accepts a box-shadow focus ring and a shadow-only field boundary next to a
   assert.match(ring?.detail ?? "", /box-shadow ring/);
 });
 
+test("explicit active preserves automatic hover and focus without repeating states", (t) => {
+  const html = page('<button id="save">Save</button>',
+    "button { color: black; background: white } button:hover { color: #eee }");
+  const result = run(t, html, { states: [
+    { selector: "#save", states: ["active"] },
+    { selector: "button", states: ["active", "focus-visible"] },
+  ] }, ["--strict"]);
+  assert.equal(result.status, 1);
+  assert.equal(find(result.checks, { context: "hover", status: "failed" }).length, 1);
+  assert.equal(find(result.checks, { context: "active", kind: "text" }).length, 1);
+  assert.equal(find(result.checks, { kind: "focus-indicator" }).length, 1);
+  assert.deepEqual(result.coverage.stateTargets.flatMap((entry) => entry.states).sort(),
+    ["active", "focus-visible", "hover"]);
+});
+
+test("strict mode requires a matching scope and measurements in each theme", (t) => {
+  const html = page("<main>Hello</main>", ".dark main { display: none }");
+  const missing = run(t, html, { scope: "#missing" }, ["--strict"]);
+  assert.equal(missing.status, 1);
+  assert.equal(missing.passed, false);
+  assert.deepEqual(missing.coverage.scopeGaps, [{ theme: "light", scope: "#missing", reason: "scope-not-found" }]);
+  const empty = run(t, html, { themes: [{ name: "day" }, { name: "night", htmlClass: "dark" }] }, ["--strict"]);
+  assert.equal(empty.status, 1);
+  assert.equal(empty.checks.length, 1);
+  assert.deepEqual(empty.coverage.scopeGaps, [{ theme: "night", scope: "body", reason: "no-checks" }]);
+});
+
+test("reports each unresolved planned state in its own context", (t) => {
+  const result = run(t, page("<main>Hello</main>"), {
+    autoStates: false, states: [{ selector: "#missing", states: ["hover", "focus-visible", "active"] }],
+  }, ["--strict"]);
+  assert.equal(result.summary.unmeasured, 3);
+  assert.deepEqual(find(result.checks, { status: "unmeasured" }).map(({ context, kind }) => [context, kind]), [
+    ["hover", "text"], ["focus-visible", "focus-indicator"], ["active", "text"],
+  ]);
+});
+
 test("reports an ambiguous state selector as unmeasured", (t) => {
   const result = run(t, page("<button>One</button><button>Two</button>"),
     { states: [{ selector: "button", states: ["hover"] }], autoStates: false });

@@ -26,6 +26,8 @@ type SampleOptions = DiscoveryOptions & {
 export type MatchCounts = { selector: number; ready?: number };
 
 // Playwright serializes this function and runs it in the browser, so it must not close over module values.
+function sample(options: SampleOptions & { countOnly: true; menu: MenuScope }): MatchCounts;
+function sample(options: SampleOptions & { countOnly?: false }): BrowserDiscovery | null;
 function sample(
   { maxControls, ready, expect, menu, menuSelectors, countOnly, waitId }: SampleOptions,
 ): BrowserDiscovery | MatchCounts | null {
@@ -118,12 +120,11 @@ function sample(
 
   // A wrapper, such as a portal, can hold the menus and listboxes that own the items.
   // Every visible inner container that the plan does not declare separately is measured with the wrapper.
-  const scopes: Element[] = [];
-  if (menu && container instanceof Element && !container.matches(itemContainer)) {
+  function menuScopes(container: Element, menu: MenuScope) {
+    if (container.matches(itemContainer)) return [];
     const inner = [...query(container, itemContainer)].filter((element) => !declared(element));
     const visible = inner.filter(isVisible);
     if (visible.some((element) => element.getAttribute("aria-busy") === "true")) return null;
-    scopes.push(...visible);
     if (inner.length && !visible.length) {
       // An inner menu can appear a frame or an animation after its wrapper. Keep waiting briefly before
       // measuring only the wrapper's own controls.
@@ -136,6 +137,7 @@ function sample(
       }
       issues.push(`${inner.length} menu or listbox containers inside ${menu.selector} were not visible`);
     }
+    return visible;
   }
 
   function fingerprint(element: Element): string {
@@ -241,10 +243,8 @@ function sample(
     }
   }
 
-  const candidates = menu?.itemSelector ? `${interactive}, ${menu.itemSelector}` : interactive;
-
   // Items in a nested or separately declared container belong to that container.
-  function owns(scope: Element, control: Element): boolean {
+  function owns(scope: Element, control: Element, scopes: Element[]): boolean {
     for (let ancestor: Element | null = control; ancestor; ancestor = composedParent(ancestor)) {
       if (ancestor === scope || scopes.includes(ancestor)) return true;
       if (ancestor.matches(itemContainer) || declared(ancestor)) return false;
@@ -252,15 +252,12 @@ function sample(
     return false;
   }
 
-  const found = [...query(container, candidates)]
-    .filter((control) => !menu || !(container instanceof Element) || owns(container, control));
-
-  const ownControls: Element[] = [];
-  for (const control of found) {
+  function visibleBox(control: Element) {
     const box = control.getBoundingClientRect();
-    if (!box.width || !box.height || getComputedStyle(control).visibility !== "visible") continue;
-    if (menu) ownControls.push(control);
+    return box.width && box.height && getComputedStyle(control).visibility === "visible" ? box : null;
+  }
 
+  function samplePositions(control: Element, box: DOMRect) {
     const positions: [string, number, number][] = [
       ["center", box.left + box.width / 2, box.top + box.height / 2],
       ["leading edge", box.left + Math.min(3, box.width / 4), box.top + box.height / 2],
@@ -270,21 +267,12 @@ function sample(
     if (icon?.width && icon.height) {
       positions.push(["icon", icon.left + icon.width / 2, icon.top + icon.height / 2]);
     }
+    return positions;
+  }
 
-    const kind = kindFor(control);
-    // A disabled control without pointer events shows the cursor of the element behind it.
-    const passesThrough = kind === "disabled" && getComputedStyle(control).pointerEvents === "none";
-    if (!menu && !positions.some(([, x, y]) => {
-      const hit = hitAt(x, y);
-      return hit && (contains(control, hit) || (passesThrough && contains(hit, control)));
-    })) continue;
-
-    if (controls >= maxControls) {
-      truncated = true;
-      if (menu) continue;
-      break;
-    }
-
+  function sampleControl(
+    control: Element, box: DOMRect, positions: ReturnType<typeof samplePositions>, kind: ReturnType<typeof kindFor>,
+  ) {
     controls++;
     const name = control.getAttribute("aria-label")?.trim() ||
       composedText(control).trim().replace(/\s+/g, " ").slice(0, 60) ||
@@ -293,47 +281,97 @@ function sample(
     for (const [position, x, y] of positions) {
       checkAt(control, box, x, y, `${name} · ${position}`, expect[kind]);
     }
-
-    if (!menu) sampleCard(control, name);
+    return name;
   }
 
-  const sizes = ownControls.map((element) => Number(element.getAttribute("aria-setsize")));
-  // aria-setsize and aria-posinset describe the set in one container, such as a listbox or a group.
-  // Each container's largest declared set is counted separately and the totals are added up.
-  // Some sectioned lists, such as virtualized sections, put a list-wide size on the options of every group.
-  // Groups in one menu or listbox that declare the same size therefore count as one set.
-  const setContainer = (item: Element) => {
-    let element = composedParent(item);
-    while (element && element !== container && !element.matches('[role="menu"], [role="listbox"], [role="group"]')) {
-      element = composedParent(element);
+  function sampleViewport() {
+    for (const control of query(document, interactive)) {
+      const box = visibleBox(control);
+      if (!box) continue;
+      const positions = samplePositions(control, box);
+      const kind = kindFor(control);
+      // A disabled control without pointer events shows the cursor of the element behind it.
+      const passesThrough = kind === "disabled" && getComputedStyle(control).pointerEvents === "none";
+      if (!positions.some(([, x, y]) => {
+        const hit = hitAt(x, y);
+        return hit && (contains(control, hit) || (passesThrough && contains(hit, control)));
+      })) continue;
+      if (controls >= maxControls) {
+        truncated = true;
+        break;
+      }
+      sampleCard(control, sampleControl(control, box, positions, kind));
     }
-    return element ?? container;
-  };
-  const sets = new Map<Element | Document, Map<number, number[]>>();
-  for (const [owner, indexes] of Map.groupBy(ownControls.keys(), (index) => setContainer(ownControls[index]!))) {
-    const positives = indexes.map((index) => sizes[index]!).filter((size) => Number.isSafeInteger(size) && size > 0);
-    if (!positives.length) continue;
-    const declaredSize = Math.max(...positives);
-    const list = owner !== container && owner instanceof Element && owner.matches('[role="group"]') ? setContainer(owner) : owner;
-    const bySize = sets.get(list) ?? new Map<number, number[]>();
-    sets.set(list, bySize);
-    bySize.set(declaredSize, [...bySize.get(declaredSize) ?? [], ...indexes]);
+    return { unknownItemCount: false };
   }
-  let declaredItems: number | undefined;
-  let renderedSetItems = 0;
-  for (const [declaredSize, items] of [...sets.values()].flatMap((bySize) => [...bySize])) {
-    const declaredElements = items.filter((index) => sizes[index] === declaredSize).map((index) => ownControls[index]!);
-    const positionAttributes = declaredElements.map((element) => element.getAttribute("aria-posinset"));
-    const positions = new Set(positionAttributes.map(Number)
-      .filter((position) => Number.isSafeInteger(position) && position > 0 && position <= declaredSize));
-    declaredItems = (declaredItems ?? 0) + declaredSize;
-    renderedSetItems += positionAttributes.some((position) => position !== null)
-      ? positions.size : Math.min(declaredElements.length, declaredSize);
+
+  function menuCoverage(container: Element, ownControls: Element[]) {
+    const options = ownControls.map((element) => ({ element, size: Number(element.getAttribute("aria-setsize")) }));
+    // aria-setsize and aria-posinset describe the set in one container, such as a listbox or a group.
+    // Each container's largest declared set is counted separately and the totals are added up.
+    // Some sectioned lists, such as virtualized sections, put a list-wide size on the options of every group.
+    // Groups in one menu or listbox that declare the same size therefore count as one set.
+    const setContainer = (item: Element) => {
+      let element = composedParent(item);
+      while (element && element !== container && !element.matches('[role="menu"], [role="listbox"], [role="group"]')) {
+        element = composedParent(element);
+      }
+      return element ?? container;
+    };
+    const sets = new Map<Element, Map<number, Element[]>>();
+    for (const [owner, group] of Map.groupBy(options, ({ element }) => setContainer(element))) {
+      const positives = group.map(({ size }) => size).filter((size) => Number.isSafeInteger(size) && size > 0);
+      if (!positives.length) continue;
+      const declaredSize = Math.max(...positives);
+      const list = owner !== container && owner.matches('[role="group"]') ? setContainer(owner) : owner;
+      const bySize = sets.get(list) ?? new Map<number, Element[]>();
+      sets.set(list, bySize);
+      const elements = bySize.get(declaredSize) ?? [];
+      for (const { element, size } of group) {
+        if (size === declaredSize) elements.push(element);
+      }
+      bySize.set(declaredSize, elements);
+    }
+    let declaredItems: number | undefined;
+    let renderedSetItems = 0;
+    for (const [declaredSize, declaredElements] of [...sets.values()].flatMap((bySize) => [...bySize])) {
+      const positionAttributes = declaredElements.map((element) => element.getAttribute("aria-posinset"));
+      const positions = new Set(positionAttributes.map(Number)
+        .filter((position) => Number.isSafeInteger(position) && position > 0 && position <= declaredSize));
+      declaredItems = (declaredItems ?? 0) + declaredSize;
+      renderedSetItems += positionAttributes.some((position) => position !== null)
+        ? positions.size : Math.min(declaredElements.length, declaredSize);
+    }
+    return {
+      ...(declaredItems !== undefined && { declaredItems, renderedSetItems }),
+      unknownItemCount: options.some(({ size }) => size === -1),
+    };
   }
+
+  function sampleMenu(container: Element, menu: MenuScope) {
+    const scopes = menuScopes(container, menu);
+    if (!scopes) return null;
+    const candidates = menu.itemSelector ? `${interactive}, ${menu.itemSelector}` : interactive;
+    const ownControls: Element[] = [];
+    for (const control of query(container, candidates)) {
+      if (!owns(container, control, scopes)) continue;
+      const box = visibleBox(control);
+      if (!box) continue;
+      // Keep counting rendered options after the cursor sampling limit.
+      ownControls.push(control);
+      if (controls >= maxControls) {
+        truncated = true;
+        continue;
+      }
+      sampleControl(control, box, samplePositions(control, box), kindFor(control));
+    }
+    return menuCoverage(container, ownControls);
+  }
+
+  const coverage = menu && container instanceof Element ? sampleMenu(container, menu) : sampleViewport();
+  if (!coverage) return null;
   return {
-    checks, controls, truncated, issues,
-    ...(declaredItems !== undefined && { declaredItems, renderedSetItems }),
-    unknownItemCount: sizes.includes(-1),
+    checks, controls, truncated, issues, ...coverage,
     matches(index, element) {
       const target = targets[index];
       return target?.element === element && target.identity === fingerprint(element);
@@ -356,16 +394,16 @@ export async function discoverChecks(
   menu?: MenuScope,
   menuSelectors: string[] = [],
 ) {
-  const sampleOptions: SampleOptions = { ...options, menu, menuSelectors, waitId: crypto.randomUUID() };
+  const collect: (options: SampleOptions & { countOnly?: false }) => BrowserDiscovery | null = sample;
+  const sampleOptions = { ...options, menu, menuSelectors, waitId: crypto.randomUUID() };
   // Wait for readiness and collect the candidates in the same browser evaluation.
-  const handle = menu || options.ready !== undefined
-    ? await page.waitForFunction(sample, sampleOptions).catch((error: unknown) => {
+  const snapshot = menu || options.ready !== undefined
+    ? await page.waitForFunction(collect, sampleOptions).catch((error: unknown) => {
       if (menu) throw error;
       const message = error instanceof Error ? error.message : String(error);
       throw new Error(`discovery.ready ${options.ready} did not match exactly one visible element: ${message}`);
     })
-    : await page.evaluateHandle(sample, sampleOptions);
-  const snapshot = handle as unknown as JSHandle<BrowserDiscovery | null>;
+    : await page.evaluateHandle(collect, sampleOptions);
   try {
     const data = await snapshot.evaluate((sampled) => {
       if (!sampled) return null;
@@ -382,8 +420,8 @@ export async function discoverChecks(
 
 // Counts menu and readiness matches with the same query that discovery uses.
 export async function countMenuMatches(page: Page, menu: MenuScope): Promise<MatchCounts> {
-  const counts = await page.evaluate(sample, { maxControls: 1, expect: {}, menu, menuSelectors: [], countOnly: true });
-  return counts as MatchCounts;
+  const count: (options: SampleOptions & { countOnly: true; menu: MenuScope }) => MatchCounts = sample;
+  return page.evaluate(count, { maxControls: 1, expect: {}, menu, menuSelectors: [], countOnly: true as const });
 }
 
 // A DOM path can also match an element on the other side of a shadow boundary.

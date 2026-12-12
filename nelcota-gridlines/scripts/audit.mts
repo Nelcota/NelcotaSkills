@@ -368,7 +368,7 @@ async function auditViewport(browser: Browser, viewport: ViewportPlan, slug: str
     coverage: audit.coverage,
     coverageReport,
     deviations: gridlineDeviations(measurements, evidence),
-    measurements: measurements.map(({ point: _, referencePoint: __, ...measurement }) => measurement),
+    measurements: measurements.map(({ point: _point, referencePoint: _referencePoint, ...measurement }) => measurement),
   };
 }
 

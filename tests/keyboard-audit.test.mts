@@ -6,7 +6,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import type { auditModal } from "../nelcota-keyboard-audit/scripts/modal.mts";
+import { chromium } from "playwright";
+import { auditModal } from "../nelcota-keyboard-audit/scripts/modal.mts";
+import { parseModalPlan } from "../nelcota-keyboard-audit/scripts/plan.mts";
 import type { ModalPlan } from "../nelcota-keyboard-audit/scripts/plan.mts";
 
 const skill = new URL("../nelcota-keyboard-audit/", import.meta.url);
@@ -48,6 +50,26 @@ function runExample(
 
   return { status: result.status, stderr: result.stderr, ...report };
 }
+
+test("reusing a page releases the navigation observer after success and failure", async (t) => {
+  const outDir = mkdtempSync(join(tmpdir(), "nelcota-keyboard-reuse-"));
+  t.after(() => rmSync(outDir, { recursive: true, force: true }));
+  const executablePath = process.env.CHROMIUM_PATH;
+  const browser = await chromium.launch(executablePath ? { executablePath } : {});
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const plan = parseModalPlan(JSON.parse(readFileSync(new URL("examples/modal.json", skill), "utf8")));
+  const existing = () => {};
+  page.on("request", existing);
+  assert.ok("listenerCount" in page && typeof page.listenerCount === "function");
+  const listeners = page.listenerCount("request");
+  for (const broken of [false, true]) {
+    await page.goto(new URL("examples/modal.html" + (broken ? "?variant=broken" : ""), skill).href);
+    const report = await auditModal(page, plan, { outDir, captureFocus: false });
+    assert.equal(report.passed, !broken);
+    assert.equal(page.listenerCount("request"), listeners);
+  }
+});
 
 test("audits a correct native modal in Chromium using only the keyboard", (t) => {
   const result = runExample(t, false, true);

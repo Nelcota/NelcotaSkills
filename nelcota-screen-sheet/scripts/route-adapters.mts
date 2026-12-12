@@ -72,12 +72,12 @@ type Precedence = {
 
 // Per segment: static, matched parameter, parameter, optional parameter, rest, optional rest.
 function segmentRank(segment: string, precedence: Precedence): number | undefined {
-  if (/^\[\[\.\.\.[^\[\]]+\]\]$/.test(segment)) return 5;
-  if (/^\[\.\.\.[^\[\]]+\]$/.test(segment)) return 4;
-  if (/^\[\[[^\[\]]+\]\]$/.test(segment)) return precedence.optionalParameters ? 3 : undefined;
-  if (precedence.matchers && /^\[[^\[\]=]+=[^\[\]=]+\]$/.test(segment)) return 1;
-  if (/^\[[^\[\]]+\]$/.test(segment)) return 2;
-  if (!/[\[\]]/.test(segment)) return 0;
+  if (/^\[\[\.\.\.[^[\]]+\]\]$/.test(segment)) return 5;
+  if (/^\[\.\.\.[^[\]]+\]$/.test(segment)) return 4;
+  if (/^\[\[[^[\]]+\]\]$/.test(segment)) return precedence.optionalParameters ? 3 : undefined;
+  if (precedence.matchers && /^\[[^[\]=]+=[^[\]=]+\]$/.test(segment)) return 1;
+  if (/^\[[^[\]]+\]$/.test(segment)) return 2;
+  if (!/[[\]]/.test(segment)) return 0;
 }
 
 function comparePriority(a: number[], b: number[], longerFirst = false): number {

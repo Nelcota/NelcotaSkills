@@ -76,17 +76,17 @@ export function sourceRoutes(root: string) {
       if (!directory) continue;
 
       for (const segments of pageSegments(directory, convention)) {
-        const parts = convention.groups
+        const visible = convention.groups
           ? segments.filter((part) => !/^\(.+\)$/.test(part))
           : segments;
+        // Keep the same literal prefix for generated URLs, route matching and API inference.
+        const parts = visible.map((part) => adapter.normalizeSegment?.(part) ?? part);
         if (parts.some((part) => /\[.+?\]/.test(part))) {
           parameterized.add(`/${parts.join("/")}`);
           continue;
         }
 
-        const urlParts = parts.map((part) =>
-          encodeURIComponent(adapter.normalizeSegment?.(part) ?? part),
-        );
+        const urlParts = parts.map(encodeURIComponent);
         paths.add(`/${urlParts.join("/")}`);
       }
     }

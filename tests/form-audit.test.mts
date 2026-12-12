@@ -69,6 +69,24 @@ function assertValidation({ checks }: Audit) {
   ]);
 }
 
+test("confirmed duplicate and blocked writes take precedence over missing retry feedback", () => {
+  const traffic = {
+    beforeActivation: { posts: 1 }, afterActivation: { blockedWrites: 0 }, unattributed: { posts: 0, blockedWrites: 0 },
+  };
+  const retry = {
+    submitAttempt: "clicked", time: 1, requests: { posts: 2, blockedWrites: 0 }, traffic,
+    response: { delivered: false, shown: false, visibility: "hidden" },
+  } as const;
+  assert.equal(retryStatus(retry, 1), "failed");
+  const single = { ...retry, requests: { posts: 1, blockedWrites: 0 } };
+  assert.equal(retryStatus(single, 1), "unmeasured");
+  assert.equal(retryStatus({
+    ...single, requests: { posts: 1, blockedWrites: 1 },
+    traffic: { ...traffic, afterActivation: { blockedWrites: 1 } },
+    response: { delivered: true, shown: false, visibility: "manual-review" },
+  }, 1), "failed");
+});
+
 test("an observed duplicate write fails even when feedback cannot be measured", () => {
   const observation = {
     submitAttempt: "clicked",
@@ -553,6 +571,7 @@ test("form audit regressions in Chromium", async (t) => {
     assert.equal(report.coverage.retryAfterError, "not-executed");
     assert.ok(report.checks.every(({ evidence, screenshot }) => evidence.reason === "form-or-field-unavailable" &&
       screenshot && existsSync(screenshot)));
+    assert.equal(report.checks[0]?.evidence.reason, "form-or-field-unavailable");
     assert.deepEqual(report.checks[0]?.evidence.unavailable, [{ selector: "#email", matches: 2 }]);
   });
 
@@ -584,8 +603,8 @@ test("form audit regressions in Chromium", async (t) => {
     const [inset, circle] = checks.filter(({ check }) => check === "field-message");
     assert.equal(inset?.passed, false);
     assert.equal(circle?.passed, false);
-    assert.equal((inset?.evidence.feedback as { visible: boolean }).visible, false);
-    assert.equal((circle?.evidence.feedback as { visibility: string }).visibility, "manual-review");
+    assert.partialDeepStrictEqual(inset.evidence.feedback, { visible: false });
+    assert.partialDeepStrictEqual(circle.evidence.feedback, { visibility: "manual-review" });
   });
 
   await t.test("uses a real second click with aria-disabled and reports whether it sent a POST", async (t) => {
@@ -888,11 +907,12 @@ test("form audit regressions in Chromium", async (t) => {
     const report = await runExample(t, `${origin}/redirect-success`, 1, robust);
     const recovery = report.checks.find(({ check }) => check === "preserve-on-error");
     assert.equal(recovery?.status, "unmeasured");
+    assert.equal(recovery.evidence.reason, "page-navigated");
     assert.partialDeepStrictEqual(recovery.evidence.beforeNavigation, {
       errorShown: true,
       fields: [{ field: "#name", preserved: true }, { field: "#email", preserved: true }],
       response: { delivered: true, shown: true },
     });
-    assert.equal("retry" in (recovery.evidence.beforeNavigation as object), false);
+    assert.equal("retry" in recovery.evidence.beforeNavigation, false);
   });
 });

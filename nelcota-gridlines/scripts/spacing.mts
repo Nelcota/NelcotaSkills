@@ -28,7 +28,11 @@ export type SpacingReport = { expected: SpacingTargets; gaps: Gap[] };
 type SpacingItem = { bounds: DOMRect; name: string; key: string };
 type Range = [start: number, end: number];
 
-export function createSpacing(geometry: Geometry, tolerance: number) {
+type SpacingGeometry = Pick<Geometry,
+  "query" | "visibleBounds" | "elementName" | "flowChildren" | "inFlowBounds" | "elementKey" | "ambiguousKeys"
+>;
+
+export function createSpacing(geometry: SpacingGeometry, tolerance: number) {
   function validGap(value: unknown): value is number {
     return typeof value === "number" && Number.isFinite(value) && value >= 0;
   }

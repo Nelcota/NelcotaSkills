@@ -29,6 +29,34 @@ const load = async (page: Page, html: string) => {
   await page.addScriptTag({ content: probeSource() });
 };
 
+test("both Gridlines entry points measure spacing and alignment in independent documents", async (t) => {
+  const executablePath = process.env.CHROMIUM_PATH;
+  const browser = await chromium.launch(executablePath ? { executablePath } : {});
+  t.after(() => browser.close());
+  for (const entry of ["console", "audit"] as const) {
+    const page = await browser.newPage();
+    await page.setContent('<main style="display:grid;gap:12px"><p style="margin:0">A</p><p style="margin:0">B</p></main>');
+    await page.addScriptTag({ content: probeSource(entry) });
+    const measured = await page.evaluate((entry) => {
+      const options = {
+        containers: "main", spacing: [{ selector: "main", row: 12 }],
+        alignment: [{ selector: "p", reference: "main", edge: "left" }],
+      };
+      const reports = entry === "console" ? window.__gridlines(options) : window.__gridlinesAudit(options).reports;
+      return {
+        gaps: reports.flatMap((report) => report.spacing?.gaps.map((gap) => gap.px) ?? []),
+        sources: window.__gridlinesAudit(options).coverage.map(({ source }) => source),
+      };
+    }, entry);
+    assert.deepEqual(measured.gaps, [12]);
+    assert.ok(measured.sources.includes("ALIGNMENT") && measured.sources.includes("SPACING"));
+    await assert.rejects(page.evaluate(() => window.__gridlinesAudit({
+      spacing: [{ selector: "main", row: 12, colum: 10 }],
+    })), /Unknown key "colum"/);
+    await page.close();
+  }
+});
+
 test("alignment in Chromium", async (t) => {
   const executablePath = process.env.CHROMIUM_PATH;
   const browser = await chromium.launch(executablePath ? { executablePath } : {});
@@ -458,7 +486,7 @@ test("alignment in Chromium", async (t) => {
     const fixed = await capture(["a", "b"], 10);
     const replaced = await capture(["c", "d"], 10);
     const legacy = { ...baseline,
-      measurements: baseline.measurements?.map(({ referenceKeys: _, ...measurement }) => measurement) ?? [] };
+      measurements: baseline.measurements?.map(({ referenceKeys: _keys, ...measurement }) => measurement) ?? [] };
     assert.equal(compareManifests([baseline], [fixed]).comparisons[0]?.resolved.length, 1);
     assert.deepEqual(compareManifests([baseline], [replaced]).comparisons[0]?.unverified.map(({ reason }) => reason),
       ["reference-changed"]);

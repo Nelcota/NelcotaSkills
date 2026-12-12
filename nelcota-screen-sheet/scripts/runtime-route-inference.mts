@@ -61,7 +61,8 @@ function parameterSegment(value: unknown) {
     text.isWellFormed() &&
     text !== "." &&
     text !== ".." &&
-    !/[\/\\\u0000-\u001f]/.test(text)
+    !/[/\\]/.test(text) &&
+    !Array.from(text).some((character) => character.charCodeAt(0) < 32)
   )
     return encodeURIComponent(text);
 }

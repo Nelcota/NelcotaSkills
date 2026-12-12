@@ -4,7 +4,7 @@ function concretePath(path: string) {
   if (!/^\/(?!\/)/.test(path) || /[\\?#]/.test(path)) return;
   try {
     const decoded = decodeURI(path);
-    if (/[\[\]\\]/.test(decoded)) return;
+    if (/[[\]\\]/.test(decoded)) return;
     return decoded.replace(/\/$/, "") || "/";
   } catch {
     return;

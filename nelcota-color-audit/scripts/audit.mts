@@ -35,7 +35,8 @@ async function main() {
     const audit = await auditColors(browser, target.href, plan, { outDir });
     const { summary } = audit;
     const passed = audit.error === null && summary.failed === 0 &&
-      (!strict || (summary.review === 0 && summary.unmeasured === 0 && audit.coverage.notReachedCount === 0));
+      (!strict || (summary.review === 0 && summary.unmeasured === 0 &&
+        audit.coverage.notReachedCount === 0 && audit.coverage.scopeGaps.length === 0));
     const reportPath = join(outDir, "color-audit.json");
     const report = { url: target.href, level: plan.level, viewport: plan.viewport, strict, passed, ...audit };
 

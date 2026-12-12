@@ -5,7 +5,11 @@ import type { GridlinesCoverage, GridlinesDiagnostic } from "./probe.mts";
 
 export type ReferenceMeasurement = Measurement & { axis: "x" | "y" };
 
-export function measureReferences(input: unknown, geometry: Geometry, tolerance: number) {
+type ReferenceGeometry = Pick<Geometry,
+  "query" | "visibleBounds" | "elementName" | "skipReason" | "elementKey" | "ambiguousKeys"
+>;
+
+export function measureReferences(input: unknown, geometry: ReferenceGeometry, tolerance: number) {
   const diagnostics: GridlinesDiagnostic[] = [];
   const coverage: GridlinesCoverage[] = [];
   const targets = new Map<Element, ReferenceMeasurement[]>();
