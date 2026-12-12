@@ -56,7 +56,9 @@ function* htmlBuildPaths(directory: string, parent: string[] = []): Generator<st
 function readHtmlBuild(output: string): RouteAdapter["readBuildPaths"] {
   return (root) => {
     const directory = join(root, output);
-    return statSync(directory, { throwIfNoEntry: false })?.isDirectory() ? htmlBuildPaths(directory) : [];
+    return statSync(directory, { throwIfNoEntry: false })?.isDirectory()
+      ? htmlBuildPaths(directory)
+      : [];
   };
 }
 
@@ -95,11 +97,19 @@ function comparePriority(a: number[], b: number[], longerFirst = false): number 
 function precedenceResolver(precedence: Precedence = {}) {
   return (candidates: readonly string[]): string | undefined => {
     const ranked = candidates.map((pattern) => {
-      const ranks = pattern.slice(1).split("/").map((segment) => segmentRank(segment, precedence));
+      const ranks = pattern
+        .slice(1)
+        .split("/")
+        .map((segment) => segmentRank(segment, precedence));
       return { pattern, priority: ranks.every((rank) => rank !== undefined) ? ranks : undefined };
     });
-    if (!ranked.every((candidate): candidate is { pattern: string; priority: number[] } =>
-      candidate.priority !== undefined)) return;
+    if (
+      !ranked.every(
+        (candidate): candidate is { pattern: string; priority: number[] } =>
+          candidate.priority !== undefined,
+      )
+    )
+      return;
 
     const compare = (a: number[], b: number[]) => comparePriority(a, b, precedence.longerFirst);
     const [first, second] = ranked.toSorted((a, b) => compare(a.priority, b.priority));
@@ -108,46 +118,69 @@ function precedenceResolver(precedence: Precedence = {}) {
 }
 
 export const routeAdapters: ReadonlyMap<string, RouteAdapter> = new Map<string, RouteAdapter>([
-  ["next", {
-    conventions: [
-      {
-        roots: ["app", "src/app"],
-        page: /^page\.(?:[jt]sx?|mdx)$/,
-        directoryPage: true,
-        groups: true,
-        skipDirectory: /^(?:_|@|\(\.{1,3}\))/,
-      },
-      {
-        roots: ["pages", "src/pages"],
-        page: /\.(?:[jt]sx?|mdx)$/,
-        skipPage: /^(?:api\/|(?:_app|_document|_error|404|500)$)/,
-      },
-    ],
-    normalizeSegment: (segment) => segment.replace(/^%5f/i, "_"),
-    readBuildPaths: nextBuildPaths,
-    resolveAmbiguity: precedenceResolver(),
-  }],
-  ["@sveltejs/kit", {
-    conventions: [{ roots: ["src/routes"], page: /^\+page(?:@[^.]*)?\.svelte$/, directoryPage: true, groups: true }],
-    restMayBeEmpty: true,
-    resolveAmbiguity: precedenceResolver({ matchers: true, optionalParameters: true }),
-    readBuildPaths: readHtmlBuild(".svelte-kit/output/prerendered/pages"),
-  }],
-  ["nuxt", {
-    conventions: [{ roots: ["app/pages", "pages"], page: /\.(?:vue|jsx?|mjs|tsx?)$/, groups: true }],
-    restMayBeEmpty: true,
-    resolveAmbiguity: precedenceResolver({ optionalParameters: true, longerFirst: true }),
-    readBuildPaths: readHtmlBuild(".output/public"),
-  }],
-  ["astro", {
-    conventions: [{
-      roots: ["src/pages"],
-      page: /\.(?:astro|html|md|mdx)$/,
-      skipDirectory: /^_/,
-      skipPage: /^(?:_|.*\/_|(?:404|500)$)/,
-    }],
-    restMayBeEmpty: true,
-    resolveAmbiguity: precedenceResolver({ longerFirst: true }),
-    readBuildPaths: readHtmlBuild("dist"),
-  }],
+  [
+    "next",
+    {
+      conventions: [
+        {
+          roots: ["app", "src/app"],
+          page: /^page\.(?:[jt]sx?|mdx)$/,
+          directoryPage: true,
+          groups: true,
+          skipDirectory: /^(?:_|@|\(\.{1,3}\))/,
+        },
+        {
+          roots: ["pages", "src/pages"],
+          page: /\.(?:[jt]sx?|mdx)$/,
+          skipPage: /^(?:api\/|(?:_app|_document|_error|404|500)$)/,
+        },
+      ],
+      normalizeSegment: (segment) => segment.replace(/^%5f/i, "_"),
+      readBuildPaths: nextBuildPaths,
+      resolveAmbiguity: precedenceResolver(),
+    },
+  ],
+  [
+    "@sveltejs/kit",
+    {
+      conventions: [
+        {
+          roots: ["src/routes"],
+          page: /^\+page(?:@[^.]*)?\.svelte$/,
+          directoryPage: true,
+          groups: true,
+        },
+      ],
+      restMayBeEmpty: true,
+      resolveAmbiguity: precedenceResolver({ matchers: true, optionalParameters: true }),
+      readBuildPaths: readHtmlBuild(".svelte-kit/output/prerendered/pages"),
+    },
+  ],
+  [
+    "nuxt",
+    {
+      conventions: [
+        { roots: ["app/pages", "pages"], page: /\.(?:vue|jsx?|mjs|tsx?)$/, groups: true },
+      ],
+      restMayBeEmpty: true,
+      resolveAmbiguity: precedenceResolver({ optionalParameters: true, longerFirst: true }),
+      readBuildPaths: readHtmlBuild(".output/public"),
+    },
+  ],
+  [
+    "astro",
+    {
+      conventions: [
+        {
+          roots: ["src/pages"],
+          page: /\.(?:astro|html|md|mdx)$/,
+          skipDirectory: /^_/,
+          skipPage: /^(?:_|.*\/_|(?:404|500)$)/,
+        },
+      ],
+      restMayBeEmpty: true,
+      resolveAmbiguity: precedenceResolver({ longerFirst: true }),
+      readBuildPaths: readHtmlBuild("dist"),
+    },
+  ],
 ]);

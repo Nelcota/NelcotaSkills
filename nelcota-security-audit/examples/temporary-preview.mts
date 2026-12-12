@@ -8,7 +8,11 @@ type Grant = NoteKey & { userId: string; window: ReturnType<typeof localDay> };
 type Preview = NoteKey & { title: string };
 
 function matches(record: NoteKey, key: NoteKey) {
-  return record.workspaceId === key.workspaceId && record.noteId === key.noteId && record.version === key.version;
+  return (
+    record.workspaceId === key.workspaceId &&
+    record.noteId === key.noteId &&
+    record.version === key.version
+  );
 }
 
 // The service supplies a verified actor, current grant and trusted clock.
@@ -23,8 +27,14 @@ export function createTemporaryPreview(
   return async function read(userId: string, workspaceId: string, noteId: string) {
     function permittedVersion() {
       const grant = currentGrant(userId, workspaceId, noteId);
-      if (!grant || grant.userId !== userId || grant.workspaceId !== workspaceId ||
-          grant.noteId !== noteId || !allows(grant.window, now())) return null;
+      if (
+        !grant ||
+        grant.userId !== userId ||
+        grant.workspaceId !== workspaceId ||
+        grant.noteId !== noteId ||
+        !allows(grant.window, now())
+      )
+        return null;
       return grant.version;
     }
 
@@ -47,10 +57,14 @@ if (import.meta.main) {
   const grant = { ...key, userId: "sam", window };
   let instant = window.start;
   let loads = 0;
-  const read = createTemporaryPreview(() => grant, async () => {
-    loads++;
-    return { ...key, title: "<em>Draft</em>", internal: "private" };
-  }, () => instant);
+  const read = createTemporaryPreview(
+    () => grant,
+    async () => {
+      loads++;
+      return { ...key, title: "<em>Draft</em>", internal: "private" };
+    },
+    () => instant,
+  );
   const expected = { noteId: "n1", title: "<em>Draft</em>" };
   assert.deepEqual(await read("sam", "blue", "n1"), expected);
   assert.deepEqual(await read("sam", "blue", "n1"), expected);
@@ -67,10 +81,14 @@ if (import.meta.main) {
     let current: Grant | null = grant;
     let clock = window.start;
     let reads = 0;
-    const delayed = createTemporaryPreview(() => current, async () => {
-      reads++;
-      return reads === 1 ? pending.promise : { ...key, title: expected.title };
-    }, () => clock);
+    const delayed = createTemporaryPreview(
+      () => current,
+      async () => {
+        reads++;
+        return reads === 1 ? pending.promise : { ...key, title: expected.title };
+      },
+      () => clock,
+    );
     const result = delayed("sam", "blue", "n1");
     assert.equal(reads, 1);
     if (change === "revoke") current = null;

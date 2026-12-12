@@ -8,30 +8,68 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 
 function isMeasurement(value: unknown): value is ComparableMeasurement {
-  return record(value) && typeof value.key === "string" && typeof value.location === "string" &&
-    typeof value.measuredPx === "number" && Number.isFinite(value.measuredPx) &&
-    typeof value.expectedPx === "number" && Number.isFinite(value.expectedPx) &&
-    typeof value.miss === "boolean" && (value.ambiguous === undefined || value.ambiguous === true) &&
-    (value.physicalAxis === undefined || value.physicalAxis === "x" || value.physicalAxis === "y") &&
+  return (
+    record(value) &&
+    typeof value.key === "string" &&
+    typeof value.location === "string" &&
+    typeof value.measuredPx === "number" &&
+    Number.isFinite(value.measuredPx) &&
+    typeof value.expectedPx === "number" &&
+    Number.isFinite(value.expectedPx) &&
+    typeof value.miss === "boolean" &&
+    (value.ambiguous === undefined || value.ambiguous === true) &&
+    (value.physicalAxis === undefined ||
+      value.physicalAxis === "x" ||
+      value.physicalAxis === "y") &&
     (value.referenceKeys === undefined ||
-      (Array.isArray(value.referenceKeys) && value.referenceKeys.every((key) => typeof key === "string")));
+      (Array.isArray(value.referenceKeys) &&
+        value.referenceKeys.every((key) => typeof key === "string")))
+  );
 }
 
 function isViewport(value: unknown, version: number): value is ViewportReport {
   if (!record(value)) return false;
 
-  const { name, width, height, report, screenshot, measured, diagnostics, deviations, measurements } = value;
-  return typeof name === "string" &&
-    typeof width === "number" && Number.isSafeInteger(width) && width > 0 &&
-    typeof height === "number" && Number.isSafeInteger(height) && height > 0 &&
-    typeof report === "string" && typeof screenshot === "string" &&
-    typeof measured === "number" && Number.isSafeInteger(measured) && measured >= 0 &&
-    Array.isArray(diagnostics) && diagnostics.every((item) => typeof item === "string") &&
-    (version === 1 ? measurements === undefined : Array.isArray(measurements) && measurements.every(isMeasurement)) &&
-    Array.isArray(deviations) && deviations.every((item: unknown) =>
-      record(item) && typeof item.key === "string" && typeof item.location === "string" &&
-      typeof item.changePx === "number" && Number.isFinite(item.changePx) &&
-      (item.evidence === undefined || typeof item.evidence === "string"));
+  const {
+    name,
+    width,
+    height,
+    report,
+    screenshot,
+    measured,
+    diagnostics,
+    deviations,
+    measurements,
+  } = value;
+  return (
+    typeof name === "string" &&
+    typeof width === "number" &&
+    Number.isSafeInteger(width) &&
+    width > 0 &&
+    typeof height === "number" &&
+    Number.isSafeInteger(height) &&
+    height > 0 &&
+    typeof report === "string" &&
+    typeof screenshot === "string" &&
+    typeof measured === "number" &&
+    Number.isSafeInteger(measured) &&
+    measured >= 0 &&
+    Array.isArray(diagnostics) &&
+    diagnostics.every((item) => typeof item === "string") &&
+    (version === 1
+      ? measurements === undefined
+      : Array.isArray(measurements) && measurements.every(isMeasurement)) &&
+    Array.isArray(deviations) &&
+    deviations.every(
+      (item: unknown) =>
+        record(item) &&
+        typeof item.key === "string" &&
+        typeof item.location === "string" &&
+        typeof item.changePx === "number" &&
+        Number.isFinite(item.changePx) &&
+        (item.evidence === undefined || typeof item.evidence === "string"),
+    )
+  );
 }
 
 type RunError = { viewport: string; message: string };
@@ -48,9 +86,12 @@ function readManifest(path: string): { viewports: ViewportReport[]; error?: RunE
     throw new Error(`Invalid Gridlines manifest: ${path}`);
   }
   const { version, viewports, error } = value;
-  if ((error !== undefined && !isRunError(error)) || !Array.isArray(viewports) ||
-      (!viewports.length && error === undefined) ||
-      !viewports.every((viewport): viewport is ViewportReport => isViewport(viewport, version))) {
+  if (
+    (error !== undefined && !isRunError(error)) ||
+    !Array.isArray(viewports) ||
+    (!viewports.length && error === undefined) ||
+    !viewports.every((viewport): viewport is ViewportReport => isViewport(viewport, version))
+  ) {
     throw new Error(`Invalid Gridlines manifest: ${path}`);
   }
 
@@ -59,7 +100,10 @@ function readManifest(path: string): { viewports: ViewportReport[]; error?: RunE
   }
   for (const { measurements, deviations, measured, name } of viewports) {
     if (!measurements) continue;
-    const keys = measurements.filter(({ miss }) => miss).map(({ key }) => key).sort();
+    const keys = measurements
+      .filter(({ miss }) => miss)
+      .map(({ key }) => key)
+      .sort();
     const reported = deviations.map(({ key }) => key).sort();
     if (measurements.length !== measured || JSON.stringify(keys) !== JSON.stringify(reported)) {
       throw new Error(`Inconsistent Gridlines measurements for "${name}" in ${path}`);
@@ -70,11 +114,17 @@ function readManifest(path: string): { viewports: ViewportReport[]; error?: RunE
 
 if (import.meta.main) {
   try {
-    const { positionals: [before, after, ...extra], values } = parseArgs({
-      allowPositionals: true, options: { "fail-on-regression": { type: "boolean" } },
+    const {
+      positionals: [before, after, ...extra],
+      values,
+    } = parseArgs({
+      allowPositionals: true,
+      options: { "fail-on-regression": { type: "boolean" } },
     });
     if (!before || !after || extra.length) {
-      throw new Error("usage: node compare.mts <before/gridlines.json> <after/gridlines.json> [--fail-on-regression]");
+      throw new Error(
+        "usage: node compare.mts <before/gridlines.json> <after/gridlines.json> [--fail-on-regression]",
+      );
     }
 
     const baseline = readManifest(before);
@@ -84,8 +134,17 @@ if (import.meta.main) {
       ...(current.error ? [{ run: "after", ...current.error }] : []),
     ];
     const result = compareManifests(baseline.viewports, current.viewports);
-    const summary = { compared: result.comparisons.length, added: 0, resolved: 0, persistent: 0,
-      improved: 0, worsened: 0, unverified: 0, missingChecks: 0, complete: true };
+    const summary = {
+      compared: result.comparisons.length,
+      added: 0,
+      resolved: 0,
+      persistent: 0,
+      improved: 0,
+      worsened: 0,
+      unverified: 0,
+      missingChecks: 0,
+      complete: true,
+    };
     for (const viewport of result.comparisons) {
       summary.added += viewport.added.length;
       summary.resolved += viewport.resolved.length;
@@ -96,9 +155,17 @@ if (import.meta.main) {
         if (trend !== "stable") summary[trend]++;
       }
     }
-    summary.complete = !failed.length && !summary.unverified && !summary.missingChecks && !result.unmeasured.length &&
-      !result.incomplete.length && !result.missingInBefore.length && !result.missingInAfter.length &&
-      [...baseline.viewports, ...current.viewports].every(({ measurements }) => measurements !== undefined);
+    summary.complete =
+      !failed.length &&
+      !summary.unverified &&
+      !summary.missingChecks &&
+      !result.unmeasured.length &&
+      !result.incomplete.length &&
+      !result.missingInBefore.length &&
+      !result.missingInAfter.length &&
+      [...baseline.viewports, ...current.viewports].every(
+        ({ measurements }) => measurements !== undefined,
+      );
     console.log(JSON.stringify({ summary, ...result, failed }, null, 2));
     if (values["fail-on-regression"] && (!summary.complete || summary.added || summary.worsened)) {
       process.exitCode = 1;

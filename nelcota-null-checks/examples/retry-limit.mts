@@ -1,5 +1,8 @@
 // The caller has already validated the patch object. Only own fields are edits.
-export function resolveRetryLimit(current: number | null, patch: Record<string, unknown>): number | null {
+export function resolveRetryLimit(
+  current: number | null,
+  patch: Record<string, unknown>,
+): number | null {
   if (!Object.hasOwn(patch, "retries")) {
     return current;
   }

@@ -18,17 +18,28 @@ export async function captureActivations(page: Page) {
 
   return async <T,>(target: Locator, event: "click" | "keydown", action: () => Promise<T>) => {
     const token = ++next;
-    const listener = await target.evaluateHandle((element, { event, token }) => {
-      const abort = new AbortController();
-      window.addEventListener(event, (input) => {
-        if (!input.isTrusted || !input.composedPath().includes(element)) return;
-        if (input instanceof KeyboardEvent && (input.key !== "Enter" || input.isComposing)) return;
-        abort.abort();
-        // Both this timestamp and the network request start use the browser's epoch clock.
-        Reflect.get(window, "__nelcotaFormActivation")(token, performance.timeOrigin + input.timeStamp);
-      }, { capture: true, signal: abort.signal });
-      return abort;
-    }, { event, token });
+    const listener = await target.evaluateHandle(
+      (element, { event, token }) => {
+        const abort = new AbortController();
+        window.addEventListener(
+          event,
+          (input) => {
+            if (!input.isTrusted || !input.composedPath().includes(element)) return;
+            if (input instanceof KeyboardEvent && (input.key !== "Enter" || input.isComposing))
+              return;
+            abort.abort();
+            // Both this timestamp and the network request start use the browser's epoch clock.
+            Reflect.get(window, "__nelcotaFormActivation")(
+              token,
+              performance.timeOrigin + input.timeStamp,
+            );
+          },
+          { capture: true, signal: abort.signal },
+        );
+        return abort;
+      },
+      { event, token },
+    );
     try {
       const result = await action();
       const deadline = performance.now() + 100;
@@ -83,15 +94,25 @@ export async function interceptSubmissions(
   const session = await context.newCDPSession(page);
   const networkStarts = new Map<string, number[]>();
   const routed = new Map<string, number>();
-  session.on("Network.requestWillBeSent", ({ wallTime, request }: { wallTime: number; request: {
-    method: string; url: string;
-  } }) => {
-    if (readMethods.has(request.method)) return;
-    const key = `${request.method} ${request.url}`;
-    const starts = networkStarts.get(key) ?? [];
-    starts.push(wallTime * 1000);
-    networkStarts.set(key, starts);
-  });
+  session.on(
+    "Network.requestWillBeSent",
+    ({
+      wallTime,
+      request,
+    }: {
+      wallTime: number;
+      request: {
+        method: string;
+        url: string;
+      };
+    }) => {
+      if (readMethods.has(request.method)) return;
+      const key = `${request.method} ${request.url}`;
+      const starts = networkStarts.get(key) ?? [];
+      starts.push(wallTime * 1000);
+      networkStarts.set(key, starts);
+    },
+  );
   await session.send("Network.enable");
 
   function requestStart(request: Request): () => number | undefined {
@@ -138,7 +159,8 @@ export async function interceptSubmissions(
 
     const time = requestStart(request);
     const url = new URL(request.url());
-    const submission = method === "POST" && url.origin === endpoint.origin && url.pathname === endpoint.pathname;
+    const submission =
+      method === "POST" && url.origin === endpoint.origin && url.pathname === endpoint.pathname;
     // A native form submission navigates the page and cannot render a mocked JSON response.
     const navigation = request.isNavigationRequest();
     // Only the audited page counts: a widget frame that posts on its own leaves the page in place.
@@ -164,7 +186,8 @@ export async function interceptSubmissions(
     posts.push({
       time,
       release: () => gate.resolve(),
-      waitForDelivery: (timeout) => Promise.race([delivered.promise, delay(timeout, false, { ref: false })]),
+      waitForDelivery: (timeout) =>
+        Promise.race([delivered.promise, delay(timeout, false, { ref: false })]),
       ...(expectedJson && { json: checkJson(request, expectedJson) }),
     });
     // Holding a navigation would also block every page read until the release.
@@ -188,12 +211,15 @@ export async function interceptSubmissions(
       for (const post of posts) post.release();
     },
     counts(since?: number) {
-      const selected = since === undefined ? posts : posts.filter(({ time }) => (time() ?? -Infinity) >= since);
+      const selected =
+        since === undefined ? posts : posts.filter(({ time }) => (time() ?? -Infinity) >= since);
       return {
         posts: selected.length,
-        blockedWrites: since === undefined ? blockedWrites.length :
-          blockedWrites.filter((time) => (time() ?? -Infinity) >= since).length,
-        ...(expectedJson && { jsonChecks: selected.flatMap(({ json }) => json ? [json] : []) }),
+        blockedWrites:
+          since === undefined
+            ? blockedWrites.length
+            : blockedWrites.filter((time) => (time() ?? -Infinity) >= since).length,
+        ...(expectedJson && { jsonChecks: selected.flatMap(({ json }) => (json ? [json] : [])) }),
         ...(ignoreWrites.length > 0 && since === undefined && { ignoredWrites }),
       };
     },
@@ -204,8 +230,10 @@ export async function interceptSubmissions(
     navigations: () => navigations,
     pageNavigations: () => pageNavigations,
     unattributed() {
-      return { posts: posts.filter(({ time }) => time() === undefined).length,
-        blockedWrites: blockedWrites.filter((time) => time() === undefined).length };
+      return {
+        posts: posts.filter(({ time }) => time() === undefined).length,
+        blockedWrites: blockedWrites.filter((time) => time() === undefined).length,
+      };
     },
     async waitForPost(since: number | null, timeout: number) {
       if (since === null) return undefined;

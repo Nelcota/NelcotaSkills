@@ -15,7 +15,8 @@ export async function auditModal(page: Page, plan: ModalPlan, options: CaptureOp
     let activePhase: Phase = "reach-opener";
     let navigation: Phase | undefined;
     const onRequest = (request: Request) => {
-      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) navigation = activePhase;
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame())
+        navigation = activePhase;
     };
     const marker = `__nelcotaKeyboardAudit_${randomUUID()}`;
     let marked = false;
@@ -27,11 +28,16 @@ export async function auditModal(page: Page, plan: ModalPlan, options: CaptureOp
       }, marker);
       marked = true;
       probe = await createFocusProbe(page, plan.modal);
-      return await exerciseModal(page, plan, probe, run, report, (phase) => { activePhase = phase; });
+      return await exerciseModal(page, plan, probe, run, report, (phase) => {
+        activePhase = phase;
+      });
     } catch (cause) {
       // Hash updates and pushState leave the original document in place.
-      const replaced = marked && await page.evaluate((marker) => !(marker in globalThis), marker)
-        .catch(() => navigation !== undefined);
+      const replaced =
+        marked &&
+        (await page
+          .evaluate((marker) => !(marker in globalThis), marker)
+          .catch(() => navigation !== undefined));
       if (replaced) crossDocument = navigation ?? activePhase;
       throw cause;
     } finally {
@@ -41,13 +47,16 @@ export async function auditModal(page: Page, plan: ModalPlan, options: CaptureOp
         await probe.evaluate((probe) => probe.dispose()).catch(() => undefined);
         await probe.dispose().catch(() => undefined);
       }
-      if (marked) await page.evaluate((key) => Reflect.deleteProperty(globalThis, key), marker).catch(() => undefined);
+      if (marked)
+        await page
+          .evaluate((key) => Reflect.deleteProperty(globalThis, key), marker)
+          .catch(() => undefined);
     }
   }
 
   let error: string | undefined;
   try {
-    if (await runCycle(page, 1) === "reopen") {
+    if ((await runCycle(page, 1)) === "reopen") {
       const reopened = await page.context().newPage();
       try {
         await reopened.goto(url, { waitUntil: "load", timeout: 30_000 });
@@ -58,9 +67,11 @@ export async function auditModal(page: Page, plan: ModalPlan, options: CaptureOp
     }
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause);
-    error = crossDocument === undefined ? message :
-      `The page navigated to another document during the ${crossDocument} phase. ` +
-      `Cross-document navigation is unsupported. ${message}`;
+    error =
+      crossDocument === undefined
+        ? message
+        : `The page navigated to another document during the ${crossDocument} phase. ` +
+          `Cross-document navigation is unsupported. ${message}`;
   }
   return report.finish(error);
 }

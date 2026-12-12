@@ -46,7 +46,11 @@ if (import.meta.main) {
   });
   const editor = { workspaceId: "blue", role: "editor" } as const;
   const viewer = { workspaceId: "blue", role: "viewer" } as const;
-  assert.deepEqual(preview.read(editor, "p1"), { id: "p1", title: "Published", draftTitle: "Unpublished" });
+  assert.deepEqual(preview.read(editor, "p1"), {
+    id: "p1",
+    title: "Published",
+    draftTitle: "Unpublished",
+  });
   assert.deepEqual(preview.read(viewer, "p1"), { id: "p1", title: "Published" });
   assert.equal(preview.read(null, "p1"), null);
   assert.equal(loads, 1);

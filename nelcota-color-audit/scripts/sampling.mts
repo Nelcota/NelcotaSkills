@@ -16,14 +16,28 @@ async function capture(page: Page, probe: ColorProbe, iconIds: number[]) {
  * Samples the background of each item with all text hidden. Icons are hidden only in a second capture,
  * for their own samples, so text, fields, and focus indicators over an icon are measured against it.
  */
-export async function backgrounds(page: Page, probe: ColorProbe, items: Item[], extra: SampleRequest[] = []) {
+export async function backgrounds(
+  page: Page,
+  probe: ColorProbe,
+  items: Item[],
+  extra: SampleRequest[] = [],
+) {
   const icons = items.filter((item) => item.kind === "icon");
   await capture(page, probe, []);
-  const bins = await probe.evaluate((probe, requests) => probe.sample(requests),
-    [...items.filter((item) => item.kind !== "icon").flatMap(requestsFor), ...extra]);
+  const bins = await probe.evaluate(
+    (probe, requests) => probe.sample(requests),
+    [...items.filter((item) => item.kind !== "icon").flatMap(requestsFor), ...extra],
+  );
   if (icons.length) {
-    await capture(page, probe, icons.map(({ id }) => id));
-    Object.assign(bins, await probe.evaluate((probe, requests) => probe.sample(requests), icons.flatMap(requestsFor)));
+    await capture(
+      page,
+      probe,
+      icons.map(({ id }) => id),
+    );
+    Object.assign(
+      bins,
+      await probe.evaluate((probe, requests) => probe.sample(requests), icons.flatMap(requestsFor)),
+    );
   }
   return bins;
 }

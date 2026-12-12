@@ -50,7 +50,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 // A misspelled key would otherwise drop an expectation and let the check pass.
-function rejectUnknownKeys(value: Record<string, unknown>, keys: readonly string[], where: string): void {
+function rejectUnknownKeys(
+  value: Record<string, unknown>,
+  keys: readonly string[],
+  where: string,
+): void {
   for (const key of Object.keys(value)) {
     if (!keys.includes(key)) throw new Error(`Unknown key "${key}" in ${where}`);
   }
@@ -109,7 +113,11 @@ function parseCheck(value: unknown, index: number, parent = ""): Check {
     throw new Error(message);
   }
 
-  rejectUnknownKeys(value, ["selector", "label", "expect", "at", "drag", "unstableSelector"], where);
+  rejectUnknownKeys(
+    value,
+    ["selector", "label", "expect", "at", "drag", "unstableSelector"],
+    where,
+  );
 
   const { selector, label, expect, at, drag, unstableSelector } = value;
 
@@ -121,7 +129,13 @@ function parseCheck(value: unknown, index: number, parent = ""): Check {
     throw new Error(message);
   }
 
-  const check = { selector, label, expect, at, ...(unstableSelector === true && { unstableSelector: true as const }) };
+  const check = {
+    selector,
+    label,
+    expect,
+    at,
+    ...(unstableSelector === true && { unstableSelector: true as const }),
+  };
 
   if (drag === undefined) {
     return check;
@@ -136,7 +150,9 @@ function parseMenu(value: unknown, index: number): MenuPlan {
 
   const where = `menus[${index}]`;
   rejectUnknownKeys(value, ["selector", "ready", "itemSelector", "open", "checks"], where);
+
   const { selector, ready, itemSelector, open, checks = [] } = value;
+
   if (!isText(selector) || !isOptionalText(ready) || !isOptionalText(itemSelector)) {
     throw new Error(message);
   }
@@ -167,7 +183,9 @@ export function parseDiscovery(value: unknown): DiscoveryOptions {
   if (!isRecord(discovery)) throw new Error("discovery must be an object");
 
   rejectUnknownKeys(discovery, ["maxControls", "ready", "expect"], "discovery");
+
   const { maxControls = 30, ready, expect = {} } = discovery;
+
   if (!isDimension(maxControls) || maxControls > 200 || !isRecord(expect)) {
     throw new Error("discovery needs maxControls from 1 to 200 and an expect object");
   }
@@ -199,7 +217,11 @@ export function parsePlan(value: unknown, allowEmpty = false): CursorPlan {
     throw new Error("timeout needs an integer from 100 to 60000 milliseconds");
   }
 
-  if (!Array.isArray(checks) || !Array.isArray(menus) || (!allowEmpty && !checks.length && !menus.length)) {
+  if (
+    !Array.isArray(checks) ||
+    !Array.isArray(menus) ||
+    (!allowEmpty && !checks.length && !menus.length)
+  ) {
     throw new Error("Plan needs at least one check or menu");
   }
 

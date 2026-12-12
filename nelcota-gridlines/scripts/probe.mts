@@ -47,12 +47,14 @@ export type GridlinesAudit = {
 export type GridlinesCoverage = {
   source: GridlinesDiagnostic["source"];
   selector: string;
+
   reference?: string;
   edge?: string;
   axis?: "row" | "column";
   expectedPx?: number;
   token?: string;
   discovery?: "automatic";
+
   matched: number;
   measured: number;
   skipped: { target: string; reason: string }[];
@@ -87,7 +89,11 @@ function defaultContainers(): string {
   ].join(", ");
 }
 
-export function formatDiagnostic({ source, selector, reason = "selector matched no containers" }: GridlinesDiagnostic): string {
+export function formatDiagnostic({
+  source,
+  selector,
+  reason = "selector matched no containers",
+}: GridlinesDiagnostic): string {
   return `[gridlines] ${source} ${reason}: ${selector}`;
 }
 
@@ -96,10 +102,19 @@ function validateOptions(options: GridlinesOptions): void {
     throw new TypeError("Gridlines options must be an object.");
   }
 
-  rejectUnknownKeys(options, ["draw", "containers", "spacing", "alignment", "auto", "optical", "padding", "repeat"], "Gridlines options");
-  if (options.auto !== undefined && typeof options.auto !== "boolean" &&
-      (typeof options.auto !== "string" || !options.auto.trim())) throw new TypeError("auto needs a boolean or selector");
-  if (options.optical !== undefined && typeof options.optical !== "boolean") throw new TypeError("optical must be a boolean");
+  rejectUnknownKeys(
+    options,
+    ["draw", "containers", "spacing", "alignment", "auto", "optical", "padding", "repeat"],
+    "Gridlines options",
+  );
+  if (
+    options.auto !== undefined &&
+    typeof options.auto !== "boolean" &&
+    (typeof options.auto !== "string" || !options.auto.trim())
+  )
+    throw new TypeError("auto needs a boolean or selector");
+  if (options.optical !== undefined && typeof options.optical !== "boolean")
+    throw new TypeError("optical must be a boolean");
   if (options.draw !== undefined && typeof options.draw !== "boolean") {
     throw new TypeError("Gridlines draw option must be a boolean.");
   }
@@ -114,15 +129,28 @@ function measureGridlines(options: GridlinesOptions, geometry: Geometry) {
   const spacing = createSpacing(geometry, tolerance);
   const measureAlignment = createAlignment(tolerance);
 
-  const { targets: spacingTargets, plan: spacingPlan, conflicts, tokens, unresolved, requested, diagnostics: spacingDiagnostics } =
-    spacing.readTargets(options.spacing);
-  const { targets: referenceTargets, diagnostics: referenceDiagnostics, coverage } =
-    measureReferences(options.alignment, geometry, tolerance);
+  const {
+    targets: spacingTargets,
+    plan: spacingPlan,
+    conflicts,
+    tokens,
+    unresolved,
+    requested,
+    diagnostics: spacingDiagnostics,
+  } = spacing.readTargets(options.spacing);
+  const {
+    targets: referenceTargets,
+    diagnostics: referenceDiagnostics,
+    coverage,
+  } = measureReferences(options.alignment, geometry, tolerance);
   const layout = measureLayout(options, geometry, spacing, requested, tolerance);
   coverage.push(...layout.coverage);
-  const explicitOnly = !options.containers && !options.auto && (spacingPlan.length > 0 ||
-    layout.coverage.length > 0 ||
-    (Array.isArray(options.alignment) && options.alignment.length > 0));
+  const explicitOnly =
+    !options.containers &&
+    !options.auto &&
+    (spacingPlan.length > 0 ||
+      layout.coverage.length > 0 ||
+      (Array.isArray(options.alignment) && options.alignment.length > 0));
   const containerSelector = options.containers || defaultContainers();
   const candidates = explicitOnly ? [] : geometry.query(containerSelector).filter(layout.inScope);
   const belowDiscoverySize = new Set<Element>();
@@ -136,41 +164,65 @@ function measureGridlines(options: GridlinesOptions, geometry: Geometry) {
   });
   const inferredContainers = new Set(containers);
   const layoutContainers = new Set([...containers, ...spacingTargets.keys()]);
-  const identity = (element: Element) => geometry.elementKey(element, geometry.elementName(element));
-  const matchedContainers = new Set([...candidates, ...spacingPlan.flatMap(({ matches }) => matches)]);
+  const identity = (element: Element) =>
+    geometry.elementKey(element, geometry.elementName(element));
+  const matchedContainers = new Set([
+    ...candidates,
+    ...spacingPlan.flatMap(({ matches }) => matches),
+  ]);
   const ambiguousContainers = geometry.ambiguousKeys([...matchedContainers].map(identity));
   const diagnostics: GridlinesDiagnostic[] = [
-    ...spacingDiagnostics.map(({ selector, reason }) => ({ source: "SPACING" as const, selector, reason })),
-    ...referenceDiagnostics, ...layout.diagnostics,
+    ...spacingDiagnostics.map(({ selector, reason }) => ({
+      source: "SPACING" as const,
+      selector,
+      reason,
+    })),
+    ...referenceDiagnostics,
+    ...layout.diagnostics,
   ];
 
   const reports: GridlinesReport[] = [];
   const guideTargets: GuideTarget[] = [];
   const inferredMeasured = new Set<Element>();
   const spacingMeasured = new Map<Element, Set<"row" | "column">>();
-  const name = (element: Element) => element.id ? "#" + element.id : geometry.elementName(element);
+  const name = (element: Element) =>
+    element.id ? "#" + element.id : geometry.elementName(element);
 
-  for (const container of new Set([...layoutContainers, ...referenceTargets.keys(), ...layout.targets.keys()])) {
+  for (const container of new Set([
+    ...layoutContainers,
+    ...referenceTargets.keys(),
+    ...layout.targets.keys(),
+  ])) {
     const bounds = geometry.visibleBounds(container);
     if (!bounds) continue;
 
     const containerName = geometry.elementName(container);
     const containerKey = identity(container);
     const context = { key: containerKey, name: container.id ? "#" + container.id : containerName };
-    const items = inferredContainers.has(container) ? geometry.readItems(container, bounds, options.optical ?? !!options.auto) : [];
+    const items = inferredContainers.has(container)
+      ? geometry.readItems(container, bounds, options.optical ?? !!options.auto)
+      : [];
     const flexLines = inferredContainers.has(container) ? geometry.flexRows(container, items) : [];
     const { direction, writingMode } = getComputedStyle(container);
     const horizontal = writingMode === "horizontal-tb";
     const { measurements, opposite, ...alignment } = measureAlignment(
-      items, bounds, flexLines, context, geometry.ambiguousKeys(items.map(({ key }) => key)),
+      items,
+      bounds,
+      flexLines,
+      context,
+      geometry.ambiguousKeys(items.map(({ key }) => key)),
       direction === "rtl" && horizontal ? "rtl" : "ltr",
     );
     if (measurements.length) inferredMeasured.add(container);
     // Leading and trailing guides follow the container, so a row in the other direction needs its own container.
     if (horizontal && opposite.length) {
-      diagnostics.push({ source: "CONTAINERS", selector: context.name,
-        reason: `${opposite.length} rows run opposite to the container direction (${
-          opposite.map(({ y, item }) => `y${y} ${item}`).join(", ")}) in` });
+      diagnostics.push({
+        source: "CONTAINERS",
+        selector: context.name,
+        reason: `${opposite.length} rows run opposite to the container direction (${opposite
+          .map(({ y, item }) => `y${y} ${item}`)
+          .join(", ")}) in`,
+      });
     }
     const expected = spacingTargets.get(container);
     const gaps = expected && spacing.measure(container, expected);
@@ -179,7 +231,11 @@ function measureGridlines(options: GridlinesOptions, geometry: Geometry) {
       spacingMeasured.set(container, measuredAxes);
       for (const axis of ["row", "column"] as const) {
         if (expected[axis] !== undefined && !measuredAxes.has(axis)) {
-          diagnostics.push({ source: "SPACING", selector: context.name, reason: "no measurable " + axis + " pairs in" });
+          diagnostics.push({
+            source: "SPACING",
+            selector: context.name,
+            reason: "no measurable " + axis + " pairs in",
+          });
         }
       }
     }
@@ -199,34 +255,59 @@ function measureGridlines(options: GridlinesOptions, geometry: Geometry) {
       ...alignment,
       measurements: [
         ...measurements.map<Measurement>((check) =>
-          ambiguousContainers.has(containerKey) ? { ...check, ambiguous: true } : check),
-        ...explicit, ...extra,
+          ambiguousContainers.has(containerKey) ? { ...check, ambiguous: true } : check,
+        ),
+        ...explicit,
+        ...extra,
       ],
       ...(expected && gaps && { spacing: { expected, gaps: gaps.map(({ gap }) => gap) } }),
     });
 
     if (options.draw !== false) {
-      guideTargets.push({ container, bounds, direction: alignment.direction, lines: alignment.lines, gaps,
-        references: explicit, deviations: [...measurements, ...explicit, ...extra].filter((check) => check.miss) });
+      guideTargets.push({
+        container,
+        bounds,
+        direction: alignment.direction,
+        lines: alignment.lines,
+        gaps,
+        references: explicit,
+        deviations: [...measurements, ...explicit, ...extra].filter((check) => check.miss),
+      });
     }
   }
 
   if (!explicitOnly) {
-    const skipped = candidates.flatMap((element) => inferredMeasured.has(element) &&
-      !belowDiscoverySize.has(element) ? [] : [{
-      target: name(element),
-      reason: belowDiscoverySize.has(element) ? "below-discovery-size" :
-        geometry.visibleBounds(element) ? "no-alignment-measurements" : geometry.skipReason(element),
-    }]);
+    const skipped = candidates.flatMap((element) =>
+      inferredMeasured.has(element) && !belowDiscoverySize.has(element)
+        ? []
+        : [
+            {
+              target: name(element),
+              reason: belowDiscoverySize.has(element)
+                ? "below-discovery-size"
+                : geometry.visibleBounds(element)
+                  ? "no-alignment-measurements"
+                  : geometry.skipReason(element),
+            },
+          ],
+    );
     const measured = candidates.length - skipped.length;
     coverage.unshift({
-      source: "CONTAINERS", selector: containerSelector, matched: candidates.length, measured, skipped,
+      source: "CONTAINERS",
+      selector: containerSelector,
+      matched: candidates.length,
+      measured,
+      skipped,
       ...(!options.containers && { discovery: "automatic" }),
     });
     // Containers clipped away by a scroller that renders, as in a carousel, are reported but not a partial measurement.
     if (options.containers && (!measured || skipped.some(({ reason }) => reason !== "clipped"))) {
-      diagnostics.push({ source: "CONTAINERS", selector: options.containers,
-        ...(candidates.length && { reason: `measured ${measured}/${candidates.length} matched containers for` }),
+      diagnostics.push({
+        source: "CONTAINERS",
+        selector: options.containers,
+        ...(candidates.length && {
+          reason: `measured ${measured}/${candidates.length} matched containers for`,
+        }),
       });
     }
   }
@@ -235,24 +316,47 @@ function measureGridlines(options: GridlinesOptions, geometry: Geometry) {
     if (!matches.length) diagnostics.push({ source: "SPACING", selector });
     else {
       const visible = matches.filter((element) => geometry.visibleBounds(element)).length;
-      const clipped = matches.filter((element) =>
-        !geometry.visibleBounds(element) && geometry.skipReason(element) === "clipped").length;
+      const clipped = matches.filter(
+        (element) => !geometry.visibleBounds(element) && geometry.skipReason(element) === "clipped",
+      ).length;
       if (!visible || visible + clipped < matches.length) {
-        diagnostics.push({ source: "SPACING", selector, reason: visible
-          ? `found ${visible}/${matches.length} visible containers for` : "selector matched no visible containers" });
+        diagnostics.push({
+          source: "SPACING",
+          selector,
+          reason: visible
+            ? `found ${visible}/${matches.length} visible containers for`
+            : "selector matched no visible containers",
+        });
       }
     }
     for (const axis of ["row", "column"] as const) {
       if (expected[axis] === undefined) continue;
-      const skipped = matches.flatMap((element) => spacingMeasured.get(element)?.has(axis) ? [] : [{
-        target: name(element),
-        reason: unresolved.get(element)?.has(axis) ? "unresolved-token" :
-          conflicts.get(element)?.has(axis) ? "conflicting-expectations" :
-          geometry.visibleBounds(element) ? "no-measurable-pairs" : geometry.skipReason(element),
-      }]);
+      const skipped = matches.flatMap((element) =>
+        spacingMeasured.get(element)?.has(axis)
+          ? []
+          : [
+              {
+                target: name(element),
+                reason: unresolved.get(element)?.has(axis)
+                  ? "unresolved-token"
+                  : conflicts.get(element)?.has(axis)
+                    ? "conflicting-expectations"
+                    : geometry.visibleBounds(element)
+                      ? "no-measurable-pairs"
+                      : geometry.skipReason(element),
+              },
+            ],
+      );
       const input = expected[axis];
-      coverage.push({ source: "SPACING", selector, axis, ...(typeof input === "string" ? { token: input } : { expectedPx: input }), matched: matches.length,
-        measured: matches.length - skipped.length, skipped });
+      coverage.push({
+        source: "SPACING",
+        selector,
+        axis,
+        ...(typeof input === "string" ? { token: input } : { expectedPx: input }),
+        matched: matches.length,
+        measured: matches.length - skipped.length,
+        skipped,
+      });
     }
   }
 
@@ -283,7 +387,12 @@ export function probeSource(entry: "console" | "audit" = "console"): string {
   // Emit the complete browser scope for both console pasting and Playwright injection.
   const functions = [
     rejectUnknownKeys,
-    createGeometry, createLengths, styleHints, majority, measureLayout, gapMeasurement,
+    createGeometry,
+    createLengths,
+    styleHints,
+    majority,
+    measureLayout,
+    gapMeasurement,
     createAlignment,
     createSpacing,
     createGuideRenderer,
@@ -296,7 +405,8 @@ export function probeSource(entry: "console" | "audit" = "console"): string {
   ];
 
   const declarations = functions.map((fn) => fn.toString()).join("\n\n");
-  if (entry === "audit") return `window.__gridlinesAudit = (() => {\n${declarations}\nreturn inspectGridlines;\n})();`;
+  if (entry === "audit")
+    return `window.__gridlinesAudit = (() => {\n${declarations}\nreturn inspectGridlines;\n})();`;
   return `(() => {\n${declarations}\nwindow.__gridlinesStop?.();\nwindow.__gridlinesLive = liveGridlines;\nwindow.__gridlines = gridlines;\nwindow.__gridlinesAudit = inspectGridlines;\n})();`;
 }
 

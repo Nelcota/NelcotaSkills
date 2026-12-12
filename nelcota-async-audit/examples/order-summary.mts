@@ -64,14 +64,18 @@ if (import.meta.main) {
 
   const pendingPage = Promise.withResolvers<Order[]>();
   let pageFinished = false;
-  const failingCount = getOrderSummary({
-    authorize: () => Promise.resolve("shop-1"),
-    loadPage: () => pendingPage.promise.then((orders) => {
-      pageFinished = true;
-      return orders;
-    }),
-    count: () => Promise.reject(new Error("Count unavailable")),
-  }, "user-1");
+  const failingCount = getOrderSummary(
+    {
+      authorize: () => Promise.resolve("shop-1"),
+      loadPage: () =>
+        pendingPage.promise.then((orders) => {
+          pageFinished = true;
+          return orders;
+        }),
+      count: () => Promise.reject(new Error("Count unavailable")),
+    },
+    "user-1",
+  );
 
   await assert.rejects(failingCount, /Count unavailable/);
   assert.equal(pageFinished, false);

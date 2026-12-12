@@ -14,7 +14,12 @@ import { auditStates } from "./states.mts";
 export type { Check, Kind, Status } from "./checks.mts";
 
 async function scanScreens(
-  page: Page, probe: ColorProbe, plan: ColorPlan, theme: Theme, outDir: string, add: RecordCheck,
+  page: Page,
+  probe: ColorProbe,
+  plan: ColorPlan,
+  theme: Theme,
+  outDir: string,
+  add: RecordCheck,
 ) {
   const options = { scope: plan.scope, ignore: plan.ignore };
 
@@ -24,8 +29,11 @@ async function scanScreens(
   let count = 0;
   async function measureScreen(name: string) {
     await page.waitForTimeout(100);
-    const found = await probe.evaluate((probe, options) => probe.collect(options),
-      { ...options, within: null, skip: [...measured] });
+    const found = await probe.evaluate((probe, options) => probe.collect(options), {
+      ...options,
+      within: null,
+      skip: [...measured],
+    });
     for (const item of found.pending) pending.set(item.key, item);
     if (!found.items.length) return;
 
@@ -64,7 +72,10 @@ async function scanScreens(
   let lastY: number | null = null;
   for (let screen = 0; screen < count - 1; screen++) {
     if (![...pending.values()].some(({ reason }) => reason === "offscreen")) break;
-    const { y } = await probe.evaluate((probe, screen) => probe.scrollToScreen(screen), screen + 0.5);
+    const { y } = await probe.evaluate(
+      (probe, screen) => probe.scrollToScreen(screen),
+      screen + 0.5,
+    );
     if (y === lastY) break;
     lastY = y;
     await measureScreen(`screen-${screen + 1}-${screen + 2}`);
@@ -87,7 +98,10 @@ export async function auditColors(
 
   async function auditTheme(theme: Theme) {
     const context = await browser.newContext({
-      viewport: plan.viewport, deviceScaleFactor: 1, colorScheme: theme.colorScheme, reducedMotion: "reduce",
+      viewport: plan.viewport,
+      deviceScaleFactor: 1,
+      colorScheme: theme.colorScheme,
+      reducedMotion: "reduce",
     });
     context.setDefaultTimeout(plan.timeoutMs);
     try {
@@ -96,7 +110,8 @@ export async function auditColors(
       if (theme.htmlClass || Object.keys(theme.htmlAttributes).length) {
         await page.evaluate(({ htmlClass, htmlAttributes }) => {
           if (htmlClass) document.documentElement.classList.add(htmlClass);
-          for (const [name, value] of Object.entries(htmlAttributes)) document.documentElement.setAttribute(name, value);
+          for (const [name, value] of Object.entries(htmlAttributes))
+            document.documentElement.setAttribute(name, value);
         }, theme);
       }
       if (plan.waitFor) await page.locator(plan.waitFor).first().waitFor({ state: "visible" });
@@ -118,10 +133,15 @@ export async function auditColors(
       for (const item of pending) notReached.push({ ...item, theme: theme.name });
 
       const targets = await discoverTargets(page, probe, plan, add);
-      for (const { id: _id, ...target } of targets) stateTargets.push({ theme: theme.name, ...target });
+      for (const { id: _id, ...target } of targets)
+        stateTargets.push({ theme: theme.name, ...target });
       await auditStates({ page, probe, plan, theme, outDir, add }, targets);
       if (!hasScope || !hasScopedCheck) {
-        scopeGaps.push({ theme: theme.name, scope: plan.scope, reason: hasScope ? "no-checks" : "scope-not-found" });
+        scopeGaps.push({
+          theme: theme.name,
+          scope: plan.scope,
+          reason: hasScope ? "no-checks" : "scope-not-found",
+        });
       }
     } finally {
       await context.close();
@@ -135,8 +155,9 @@ export async function auditColors(
   }
 
   const statuses = ["passed", "failed", "review", "exempt", "unmeasured"] as const;
-  const summary = Object.fromEntries(statuses.map((status) =>
-    [status, checks.filter((check) => check.status === status).length])) as Record<Status, number>;
+  const summary = Object.fromEntries(
+    statuses.map((status) => [status, checks.filter((check) => check.status === status).length]),
+  ) as Record<Status, number>;
 
   return {
     summary,

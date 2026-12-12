@@ -15,12 +15,19 @@ For a boolean field with no other transforms, these are the cases to probe in a 
 
 ```ts
 const patch = z.object({ enabled: z.boolean().nullish() });
-for (const input of [{}, { enabled: undefined }, { enabled: null }, { enabled: false }, { enabled: "false" }]) {
+
+for (const input of [
+  {},
+  { enabled: undefined },
+  { enabled: null },
+  { enabled: false },
+  { enabled: "false" },
+]) {
   const result = patch.safeParse(input);
   if (result.success) {
     console.log(Object.hasOwn(result.data, "enabled"), result.data.enabled);
   } else {
-    console.log(result.error.issues.map(issue => issue.path));
+    console.log(result.error.issues.map((issue) => issue.path));
   }
 }
 ```

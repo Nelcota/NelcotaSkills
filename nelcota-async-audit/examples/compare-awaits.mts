@@ -37,10 +37,31 @@ async function join(reads: Reads) {
 
 const comparisons = [
   { label: "Serial calls", read: serial, submitted: ["page"], started: ["page"] },
-  { label: "Early starts, separate awaits", read: startThenAwait, submitted: ["page", "count"], started: ["page", "count"] },
-  { label: "Early starts, joined awaits", read: join, submitted: ["page", "count"], started: ["page", "count"] },
-  { label: "Count starts after a short await", read: startAfterShortAwait, submitted: ["page", "count"], started: ["page", "count"] },
-  { label: "Joined calls, one execution slot", read: join, submitted: ["page", "count"], started: ["page"], singleSlot: true },
+  {
+    label: "Early starts, separate awaits",
+    read: startThenAwait,
+    submitted: ["page", "count"],
+    started: ["page", "count"],
+  },
+  {
+    label: "Early starts, joined awaits",
+    read: join,
+    submitted: ["page", "count"],
+    started: ["page", "count"],
+  },
+  {
+    label: "Count starts after a short await",
+    read: startAfterShortAwait,
+    submitted: ["page", "count"],
+    started: ["page", "count"],
+  },
+  {
+    label: "Joined calls, one execution slot",
+    read: join,
+    submitted: ["page", "count"],
+    started: ["page"],
+    singleSlot: true,
+  },
 ];
 
 for (const { label, read, singleSlot, submitted, started } of comparisons) {
@@ -63,19 +84,24 @@ for (const { label, read, singleSlot, submitted, started } of comparisons) {
     if (!singleSlot) return start();
 
     const result = slot.then(start);
-    slot = result.then(() => {}, () => {});
+    slot = result.then(
+      () => {},
+      () => {},
+    );
     return result;
   }
 
   const summary = read({
-    page: () => submit("page", () => {
-      pageStarted.resolve();
-      return page.promise;
-    }),
-    count: () => submit("count", () => {
-      countStarted.resolve();
-      return count.promise;
-    }),
+    page: () =>
+      submit("page", () => {
+        pageStarted.resolve();
+        return page.promise;
+      }),
+    count: () =>
+      submit("count", () => {
+        countStarted.resolve();
+        return count.promise;
+      }),
   });
 
   // A macrotask lets queued microtasks submit and start later work while the page stays pending.

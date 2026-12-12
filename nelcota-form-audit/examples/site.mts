@@ -13,7 +13,8 @@ export function createExampleServer() {
     }
 
     if (pathname === "/api/register") {
-      response.writeHead(405, { "Content-Type": "text/plain; charset=utf-8" })
+      response
+        .writeHead(405, { "Content-Type": "text/plain; charset=utf-8" })
         .end("Run the form audit to supply mocked responses.");
       return;
     }

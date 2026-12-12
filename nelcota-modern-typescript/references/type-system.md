@@ -13,6 +13,7 @@ const permissions = {
   reader: ["read"],
   editor: ["read", "write"],
 } as const satisfies Record<Role, readonly string[]>;
+
 type Action = (typeof permissions)[Role][number];
 ```
 
@@ -34,7 +35,8 @@ A `const` type parameter (TS 5.0+) preserves inline literals with a compatible r
 
 ```ts
 function initialState<const S extends readonly string[]>(
-  states: S, initial: NoInfer<S[number]>,
+  states: S,
+  initial: NoInfer<S[number]>,
 ): S[number] {
   if (!states.includes(initial)) throw new RangeError("Unknown state");
   return initial;
@@ -51,7 +53,7 @@ In a type test, pass `"stopped"` and check for a diagnostic on that argument. An
 TS 5.5+ can infer a type predicate from a single explicit refinement. A predicate promises both outcomes. For example, a guard claiming `x is number` based on a positive-number check incorrectly excludes negative numbers from the false branch. Split the type check from the business condition.
 
 ```ts
-const ids = [0, undefined, 3].filter(x => x !== undefined);
+const ids = [0, undefined, 3].filter((x) => x !== undefined);
 
 function assertDefined<T>(value: T): asserts value is NonNullable<T> {
   if (value === undefined || value === null) throw new Error("Missing value");

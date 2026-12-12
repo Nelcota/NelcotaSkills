@@ -11,28 +11,56 @@ type Side = "left" | "right" | "top" | "bottom";
 type Sample = { key: string; value: number };
 type Check = Omit<Measurement, "miss" | "location" | "key">;
 
-export function gapMeasurement(element: Element, containerKey: string, entry: MeasuredGap): Measurement {
+export function gapMeasurement(
+  element: Element,
+  containerKey: string,
+  entry: MeasuredGap,
+): Measurement {
   const { gap, keys, ambiguous, edge, nextStart, overlap, hints } = entry;
   const cross = (overlap[0] + overlap[1]) / 2;
-  const at = (n: number) => gap.physicalAxis === "x" ? { x: n, y: cross } : { x: cross, y: n };
+  const at = (n: number) => (gap.physicalAxis === "x" ? { x: n, y: cross } : { x: cross, y: n });
   const style = getComputedStyle(element);
   const property = gap.axis + "-gap";
   const value = style.getPropertyValue(property);
   const margins = hints.filter((hint) => / margin-(?:left|right|top|bottom): /.test(hint));
-  const extra = margins.reduce((sum, hint) => sum + parseFloat(hint.slice(hint.lastIndexOf(":") + 1)), 0);
-  const explained = gap.miss && margins.length && value.endsWith("px") &&
-    Math.abs(parseFloat(value) + extra - gap.px) <= 1 && hints.length === margins.length;
-  const name = element.id ? "#" + element.id : element.getAttribute("aria-label") || element.localName;
+  const extra = margins.reduce(
+    (sum, hint) => sum + parseFloat(hint.slice(hint.lastIndexOf(":") + 1)),
+    0,
+  );
+  const explained =
+    gap.miss &&
+    margins.length &&
+    value.endsWith("px") &&
+    Math.abs(parseFloat(value) + extra - gap.px) <= 1 &&
+    hints.length === margins.length;
+  const name = element.id
+    ? "#" + element.id
+    : element.getAttribute("aria-label") || element.localName;
   return {
     key: JSON.stringify([containerKey, "spacing", gap.axis, keys]),
     location: [name, gap.from + " to " + gap.to, gap.axis + " gap"].join(" / "),
-    measuredPx: gap.px, expectedPx: gap.expected, physicalAxis: gap.physicalAxis, miss: gap.miss,
-    category: "spacing", confidence: "high", basis: "rule",
-    point: at(nextStart), referencePoint: at(edge + gap.expected),
+    measuredPx: gap.px,
+    expectedPx: gap.expected,
+    physicalAxis: gap.physicalAxis,
+    miss: gap.miss,
+    category: "spacing",
+    confidence: "high",
+    basis: "rule",
+    point: at(nextStart),
+    referencePoint: at(edge + gap.expected),
     ...(ambiguous && { ambiguous: true }),
-    ...(explained && { cause: `The ${value} CSS gap plus ${Number(extra.toFixed(2))}px in adjacent margins accounts for the measured space.` }),
-    ...(gap.miss && { hints: [property + ": " + value, ...hints, ...(!hints.length && parseFloat(value) === gap.expected
-      ? ["Check track stretch, distributed space and item sizing"] : [])] }),
+    ...(explained && {
+      cause: `The ${value} CSS gap plus ${Number(extra.toFixed(2))}px in adjacent margins accounts for the measured space.`,
+    }),
+    ...(gap.miss && {
+      hints: [
+        property + ": " + value,
+        ...hints,
+        ...(!hints.length && parseFloat(value) === gap.expected
+          ? ["Check track stretch, distributed space and item sizing"]
+          : []),
+      ],
+    }),
   };
 }
 
@@ -49,20 +77,25 @@ export function majority(samples: Sample[], tolerance: number) {
 }
 
 export function measureLayout(
-  options: GridlinesOptions, geometry: Geometry, spacing: ReturnType<typeof createSpacing>,
-  requested: Map<Element, Set<Axis>>, tolerance: number,
+  options: GridlinesOptions,
+  geometry: Geometry,
+  spacing: ReturnType<typeof createSpacing>,
+  requested: Map<Element, Set<Axis>>,
+  tolerance: number,
 ) {
   const targets = new Map<Element, Measurement[]>();
   const diagnostics: GridlinesDiagnostic[] = [];
   const coverage: GridlinesCoverage[] = [];
   const lengths = createLengths();
   const sides = ["left", "right", "top", "bottom"] as const;
-  const name = (el: Element) => el === document.documentElement ? "Page" :
-    el.id ? "#" + el.id : geometry.elementName(el);
+  const name = (el: Element) =>
+    el === document.documentElement ? "Page" : el.id ? "#" + el.id : geometry.elementName(el);
   const key = (el: Element) => geometry.elementKey(el);
   const parentKey = (el: Element) => geometry.elementKey(el, geometry.elementName(el));
-  const px = (el: Element, prop: string) => parseFloat(getComputedStyle(el).getPropertyValue(prop)) || 0;
-  const scoped = typeof options.auto === "string" ? new Set(geometry.query(options.auto)) : undefined;
+  const px = (el: Element, prop: string) =>
+    parseFloat(getComputedStyle(el).getPropertyValue(prop)) || 0;
+  const scoped =
+    typeof options.auto === "string" ? new Set(geometry.query(options.auto)) : undefined;
   function inScope(element: Element) {
     if (!scoped) return true;
     for (let node: Element | null = element; node; node = geometry.composedParent(node)) {
@@ -78,26 +111,53 @@ export function measureLayout(
   }
   function add(el: Element, label: string, identity: unknown[], data: Check) {
     const miss = Math.abs(data.measuredPx - data.expectedPx) > tolerance;
-    store(el, { ...data, miss, key: JSON.stringify(identity), location: name(el) + " / " + label,
-      ...(miss && !data.hints && { hints: styleHints(el) }) });
+    store(el, {
+      ...data,
+      miss,
+      key: JSON.stringify(identity),
+      location: name(el) + " / " + label,
+      ...(miss && !data.hints && { hints: styleHints(el) }),
+    });
   }
   function rules(input: unknown, source: string) {
     if (input === undefined) return [];
     if (!Array.isArray(input)) throw new TypeError(source + " must be an array");
     return input.map((rule: unknown) => {
-      if (!rule || typeof rule !== "object" || !("selector" in rule) ||
-          typeof rule.selector !== "string" || !rule.selector.trim()) throw new TypeError(source + " needs a selector");
+      if (
+        !rule ||
+        typeof rule !== "object" ||
+        !("selector" in rule) ||
+        typeof rule.selector !== "string" ||
+        !rule.selector.trim()
+      )
+        throw new TypeError(source + " needs a selector");
       const selector = rule.selector;
       return { selector, matches: geometry.query(selector), rule: rule as Record<string, unknown> };
     });
   }
-  function record(source: GridlinesDiagnostic["source"], selector: string, matches: Element[],
-    skipped: GridlinesCoverage["skipped"], edge?: string) {
+  function record(
+    source: GridlinesDiagnostic["source"],
+    selector: string,
+    matches: Element[],
+    skipped: GridlinesCoverage["skipped"],
+    edge?: string,
+  ) {
     const measured = matches.length - skipped.length;
-    coverage.push({ source, selector, matched: matches.length, measured, skipped, ...(edge && { edge }) });
+    coverage.push({
+      source,
+      selector,
+      matched: matches.length,
+      measured,
+      skipped,
+      ...(edge && { edge }),
+    });
     if (!measured || skipped.some((s) => s.reason !== "clipped")) {
       const reasons = [...new Set(skipped.map((s) => s.reason))].join(", ");
-      diagnostics.push({ source, selector, reason: `measured ${measured}/${matches.length} ${edge ?? "targets"}${reasons ? " (" + reasons + ")" : ""} for` });
+      diagnostics.push({
+        source,
+        selector,
+        reason: `measured ${measured}/${matches.length} ${edge ?? "targets"}${reasons ? " (" + reasons + ")" : ""} for`,
+      });
     }
   }
   function inset(el: Element, side: Side, measuredPx: number, expectedPx: number, border = true) {
@@ -105,10 +165,17 @@ export function measureLayout(
     const x = side === "left" || side === "right";
     const sign = side === "left" || side === "top" ? 1 : -1;
     const origin = box[side] + sign * (border ? px(el, "border-" + side + "-width") : 0);
-    const at = (d: number) => x ? { x: origin + sign * d, y: box.top + box.height / 2 }
-      : { x: box.left + box.width / 2, y: origin + sign * d };
-    return { measuredPx, expectedPx, physicalAxis: x ? "x" as const : "y" as const,
-      point: at(measuredPx), referencePoint: at(expectedPx) };
+    const at = (d: number) =>
+      x
+        ? { x: origin + sign * d, y: box.top + box.height / 2 }
+        : { x: box.left + box.width / 2, y: origin + sign * d };
+    return {
+      measuredPx,
+      expectedPx,
+      physicalAxis: x ? ("x" as const) : ("y" as const),
+      point: at(measuredPx),
+      referencePoint: at(expectedPx),
+    };
   }
 
   type PaddingTarget = { expected: number; input: Length; ambiguous: boolean };
@@ -131,7 +198,12 @@ export function measureLayout(
         const prior = targets.get(side);
         if (expected === undefined || prior === null || (prior && prior.expected !== expected)) {
           targets.set(side, null);
-        } else targets.set(side, { expected, input, ambiguous: !!prior?.ambiguous || ambiguous.has(key(el)) });
+        } else
+          targets.set(side, {
+            expected,
+            input,
+            ambiguous: !!prior?.ambiguous || ambiguous.has(key(el)),
+          });
       }
     }
   }
@@ -139,8 +211,11 @@ export function measureLayout(
   for (const { selector, matches, side, input } of paddingCoverage) {
     const skipped = matches.flatMap((el) => {
       if (padding.get(el)?.get(side)) return [];
-      const reason = !geometry.visibleBounds(el) ? geometry.skipReason(el) :
-        lengths.resolve(el, input) === undefined ? "unresolved-token " + input : "conflicting-expectations";
+      const reason = !geometry.visibleBounds(el)
+        ? geometry.skipReason(el)
+        : lengths.resolve(el, input) === undefined
+          ? "unresolved-token " + input
+          : "conflicting-expectations";
       return [{ target: name(el), reason }];
     });
     record("PADDING", selector, matches, skipped, side);
@@ -150,9 +225,14 @@ export function measureLayout(
       if (!target) continue;
       add(el, "padding-" + side, [key(el), "padding", side], {
         ...inset(el, side, px(el, "padding-" + side), target.expected),
-        category: "padding", basis: "rule", confidence: "high",
-        hints: ["padding-" + side + ": " + getComputedStyle(el).getPropertyValue("padding-" + side)],
-        ...(typeof target.input === "string" && { token: target.input }), ...(target.ambiguous && { ambiguous: true }),
+        category: "padding",
+        basis: "rule",
+        confidence: "high",
+        hints: [
+          "padding-" + side + ": " + getComputedStyle(el).getPropertyValue("padding-" + side),
+        ],
+        ...(typeof target.input === "string" && { token: target.input }),
+        ...(target.ambiguous && { ambiguous: true }),
       });
     }
   }
@@ -161,29 +241,45 @@ export function measureLayout(
     const axes = (["row", "column"] as const).filter((axis) => !requested.get(el)?.has(axis));
     if (!axes.length) return;
     const style = getComputedStyle(el);
-    const gaps = spacing.measure(el, Object.fromEntries(axes.map((axis) => [axis, 0]))).filter((entry) => {
-      if (entry.distributed) return false;
-      const rowMain = style.flexDirection.startsWith("row");
-      const main = style.display.includes("flex") ? (entry.gap.axis === "column") === rowMain : entry.gap.axis === "column";
-      return !(main ? style.justifyContent : style.alignContent).startsWith("space-");
-    });
+    const gaps = spacing
+      .measure(el, Object.fromEntries(axes.map((axis) => [axis, 0])))
+      .filter((entry) => {
+        if (entry.distributed) return false;
+        const rowMain = style.flexDirection.startsWith("row");
+        const main = style.display.includes("flex")
+          ? (entry.gap.axis === "column") === rowMain
+          : entry.gap.axis === "column";
+        return !(main ? style.justifyContent : style.alignContent).startsWith("space-");
+      });
     for (const [axis, entries] of Map.groupBy(gaps, (entry) => entry.gap.axis)) {
       const declared = getComputedStyle(el).getPropertyValue(axis + "-gap");
       const css = declared.endsWith("px") ? parseFloat(declared) : undefined;
-      const samples = entries.map(({ gap, keys }) => ({ key: JSON.stringify(keys), value: gap.px }));
-      const pattern = majority(samples.filter(({ value }) => value >= 0), tolerance);
+      const samples = entries.map(({ gap, keys }) => ({
+        key: JSON.stringify(keys),
+        value: gap.px,
+      }));
+      const pattern = majority(
+        samples.filter(({ value }) => value >= 0),
+        tolerance,
+      );
       const expected = pattern?.expectedPx ?? css;
       if (expected === undefined) continue;
       for (const entry of entries) {
         const { gap } = entry;
         if (gap.px < -tolerance) continue; // Report intersecting boxes once as overlap.
-        const check = gapMeasurement(el, parentKey(el), { ...entry, gap: { ...gap, expected, miss: Math.abs(gap.px - expected) > tolerance } });
+        const check = gapMeasurement(el, parentKey(el), {
+          ...entry,
+          gap: { ...gap, expected, miss: Math.abs(gap.px - expected) > tolerance },
+        });
         check.key = JSON.stringify([parentKey(el), "auto-gap", axis, entry.keys]);
         check.basis = pattern ? "peers" : "css";
         check.confidence = pattern?.confidence ?? "low";
         if (pattern) {
           check.support = pattern.support;
-          check.referenceKeys = pattern.peers.map((p) => p.key).filter((id) => id !== JSON.stringify(entry.keys)).sort();
+          check.referenceKeys = pattern.peers
+            .map((p) => p.key)
+            .filter((id) => id !== JSON.stringify(entry.keys))
+            .sort();
         }
         store(el, check);
       }
@@ -204,8 +300,9 @@ export function measureLayout(
     function compare(label: string, side: Side, parts: Element[], isPadding: boolean) {
       const samples = members.map((el, i) => ({
         key: keys[i]!,
-        value: isPadding ? px(el, "padding-" + side) :
-          parts[i]!.getBoundingClientRect()[side] - el.getBoundingClientRect()[side],
+        value: isPadding
+          ? px(el, "padding-" + side)
+          : parts[i]!.getBoundingClientRect()[side] - el.getBoundingClientRect()[side],
       }));
       const pattern = majority(samples, tolerance);
       if (!pattern) return;
@@ -215,19 +312,34 @@ export function measureLayout(
         const miss = Math.abs(sample.value - pattern.expectedPx) > tolerance;
         add(el, selector + " / " + label, [sample.key, "component", selector, label], {
           ...inset(el, side, sample.value, pattern.expectedPx, isPadding),
-          category: "component", basis: "peers", support: pattern.support, confidence: pattern.confidence,
-          referenceKeys: pattern.peers.filter((p) => p.key !== sample.key).map((p) => p.key).sort(),
+          category: "component",
+          basis: "peers",
+          support: pattern.support,
+          confidence: pattern.confidence,
+          referenceKeys: pattern.peers
+            .filter((p) => p.key !== sample.key)
+            .map((p) => p.key)
+            .sort(),
           ...(duplicates.size && { ambiguous: true }),
           ...(miss && { hints: [...styleHints(el), ...(isPadding ? [] : styleHints(parts[i]!))] }),
         });
       });
     }
     for (const side of sides) compare("padding-" + side, side, members, true);
-    const children = members.map((el) => part ? [...el.querySelectorAll(part)] :
-      [...geometry.flowChildren(el)].filter((child) => geometry.inFlowBounds(child)));
+    const children = members.map((el) =>
+      part
+        ? [...el.querySelectorAll(part)]
+        : [...geometry.flowChildren(el)].filter((child) => geometry.inFlowBounds(child)),
+    );
     for (const [index, child] of (children[0] ?? []).entries()) {
       const parts = children.map((list) => list[index]);
-      if (!parts.every((item): item is Element => !!item && (part !== undefined || signature(item) === signature(child)))) continue;
+      if (
+        !parts.every(
+          (item): item is Element =>
+            !!item && (part !== undefined || signature(item) === signature(child)),
+        )
+      )
+        continue;
       const label = part ?? signature(child) + "[" + (index + 1) + "]";
       compare(label + " left", "left", parts, false);
       compare(label + " top", "top", parts, false);
@@ -236,7 +348,8 @@ export function measureLayout(
   for (const { selector, matches, rule } of rules(options.repeat, "repeat")) {
     rejectUnknownKeys(rule, ["selector", "part"], "repeat rule");
     const part = rule.part;
-    if (part !== undefined && (typeof part !== "string" || !part.trim())) throw new TypeError("repeat needs a part selector");
+    if (part !== undefined && (typeof part !== "string" || !part.trim()))
+      throw new TypeError("repeat needs a part selector");
     if (part) document.querySelector(part);
     const skipped: GridlinesCoverage["skipped"] = [];
     const visible = matches.filter((el) => {
@@ -257,7 +370,8 @@ export function measureLayout(
       visible.forEach((el) => explicitPeers.add(el));
       peers(visible, selector, part);
       for (const el of visible) {
-        if (!targets.get(el)?.some((m) => m.category === "component")) skipped.push({ target: name(el), reason: "no-majority" });
+        if (!targets.get(el)?.some((m) => m.category === "component"))
+          skipped.push({ target: name(el), reason: "no-majority" });
       }
     } else for (const el of visible) skipped.push({ target: name(el), reason: "need-three-peers" });
     record("REPEAT", selector, matches, skipped);
@@ -272,20 +386,35 @@ export function measureLayout(
       const clipped = overflow === "hidden" || overflow === "clip";
       if (!clipped && !(horizontal && (root || scoped?.has(el)))) continue;
       if (scoped?.has(el) && !root && ["auto", "scroll"].includes(overflow)) continue;
-      const delta = horizontal ? el.scrollWidth - el.clientWidth : el.scrollHeight - el.clientHeight;
-      const x = root ? document.documentElement.clientWidth : box.right - px(el, "border-right-width");
+      const delta = horizontal
+        ? el.scrollWidth - el.clientWidth
+        : el.scrollHeight - el.clientHeight;
+      const x = root
+        ? document.documentElement.clientWidth
+        : box.right - px(el, "border-right-width");
       const y = box.bottom - px(el, "border-bottom-width");
-      const point = horizontal ? { x, y: root ? innerHeight / 2 : box.top + box.height / 2 } :
-        { x: box.left + box.width / 2, y };
+      const point = horizontal
+        ? { x, y: root ? innerHeight / 2 : box.top + box.height / 2 }
+        : { x: box.left + box.width / 2, y };
       const category = clipped ? "clipping" : "overflow";
       const axis = horizontal ? "x" : "y";
       add(el, category + " " + axis, [id, category, axis], {
-        category, physicalAxis: axis, basis: "geometry", confidence: clipped ? "low" : "high",
-        measuredPx: delta, expectedPx: 0, referencePoint: point,
+        category,
+        physicalAxis: axis,
+        basis: "geometry",
+        confidence: clipped ? "low" : "high",
+        measuredPx: delta,
+        expectedPx: 0,
+        referencePoint: point,
         point: { x: point.x + (horizontal ? delta : 0), y: point.y + (horizontal ? 0 : delta) },
       });
     }
-    if (el instanceof SVGSVGElement && (options.optical ?? true) && box.width <= 64 && box.height <= 64) {
+    if (
+      el instanceof SVGSVGElement &&
+      (options.optical ?? true) &&
+      box.width <= 64 &&
+      box.height <= 64
+    ) {
       const ink = geometry.inkBounds(el);
       for (const side of ["left", "top"] as const) {
         const size = side === "left" ? "width" : "height";
@@ -293,19 +422,29 @@ export function measureLayout(
         const mid = box[size] / 2;
         const shift = ink[side] + ink[size] / 2 - box[side] - mid;
         add(el, "SVG ink center " + axis, [key(el), "ink", axis], {
-          ...inset(el, side, mid + shift, mid, false), measuredPx: shift, expectedPx: 0,
-          category: "optical", basis: "ink", confidence: "low",
+          ...inset(el, side, mid + shift, mid, false),
+          measuredPx: shift,
+          expectedPx: 0,
+          category: "optical",
+          basis: "ink",
+          confidence: "low",
         });
       }
     }
     if (!(el instanceof HTMLElement) || !el.childNodes.length || style.display === "inline") return;
-    for (const [side, other] of [["right", "left"], ["bottom", "top"]] as const) {
+    for (const [side, other] of [
+      ["right", "left"],
+      ["bottom", "top"],
+    ] as const) {
       if (padding.get(el)?.has(side) || padding.get(el)?.has(other)) continue;
       const value = px(el, "padding-" + side);
       const target = px(el, "padding-" + other);
       if (!value && !target) continue;
       add(el, "padding-" + side + " vs " + other, [key(el), "symmetry", side], {
-        ...inset(el, side, value, target), category: "padding", basis: "symmetry", confidence: "low",
+        ...inset(el, side, value, target),
+        category: "padding",
+        basis: "symmetry",
+        confidence: "low",
       });
     }
   }
@@ -319,13 +458,16 @@ export function measureLayout(
     const style = getComputedStyle(el);
     const layout = /grid|flex/.test(style.display);
     if (layout || children.length >= 4) discoverGaps(el);
-    const groups = Map.groupBy(children.map(({ child }) => child).filter((child) => !explicitPeers.has(child)), signature);
+    const groups = Map.groupBy(
+      children.map(({ child }) => child).filter((child) => !explicitPeers.has(child)),
+      signature,
+    );
     for (const [label, group] of groups) {
       if (group.length >= 3 && group[0]?.children.length) peers(group, name(el) + " / " + label);
     }
     const ambiguous = geometry.ambiguousKeys(children.map(({ child }) => key(child)));
     const containerKey = parentKey(el);
-    type Child = typeof children[number];
+    type Child = (typeof children)[number];
     function overlap(a: Child, b: Child, adjacent: boolean) {
       const x = Math.max(a.bounds.left, b.bounds.left);
       const y = Math.max(a.bounds.top, b.bounds.top);
@@ -336,8 +478,12 @@ export function measureLayout(
       const horizontal = w <= h;
       const ids = [key(a.child), key(b.child)].sort();
       add(el, name(a.child) + " × " + name(b.child) + " overlap", [containerKey, "overlap", ids], {
-        category: "overlap", confidence: "medium", basis: "geometry", measuredPx: depth, expectedPx: 0,
-        ...(depth > tolerance && { physicalAxis: horizontal ? "x" as const : "y" as const }),
+        category: "overlap",
+        confidence: "medium",
+        basis: "geometry",
+        measuredPx: depth,
+        expectedPx: 0,
+        ...(depth > tolerance && { physicalAxis: horizontal ? ("x" as const) : ("y" as const) }),
         point: horizontal ? { x: x + w, y: y + h / 2 } : { x: x + w / 2, y: y + h },
         referencePoint: horizontal ? { x, y: y + h / 2 } : { x: x + w / 2, y },
         ...(depth > tolerance && { hints: [...styleHints(a.child), ...styleHints(b.child)] }),
@@ -349,7 +495,8 @@ export function measureLayout(
     const vertical = el.scrollHeight > el.scrollWidth;
     const start = vertical ? "top" : "left";
     const end = vertical ? "bottom" : "right";
-    const ordered = children.map((item, index) => ({ ...item, index }))
+    const ordered = children
+      .map((item, index) => ({ ...item, index }))
       .sort((a, b) => a.bounds[start] - b.bounds[start]);
     for (const [i, a] of ordered.entries()) {
       for (let j = i + 1; j < ordered.length; j++) {
@@ -368,11 +515,20 @@ export function measureLayout(
       if (!bounds) continue;
       measured++;
       inspectBox(el, bounds);
-      if (el.childElementCount || el.shadowRoot || el instanceof HTMLSlotElement) inspectChildren(el);
+      if (el.childElementCount || el.shadowRoot || el instanceof HTMLSlotElement)
+        inspectChildren(el);
     }
     const selector = typeof options.auto === "string" ? options.auto : "*";
-    coverage.push({ source: "AUTO", selector, matched: elements.length, measured, skipped: [], discovery: "automatic" });
-    if (!measured) diagnostics.push({ source: "AUTO", selector, reason: "no rendered elements for" });
+    coverage.push({
+      source: "AUTO",
+      selector,
+      matched: elements.length,
+      measured,
+      skipped: [],
+      discovery: "automatic",
+    });
+    if (!measured)
+      diagnostics.push({ source: "AUTO", selector, reason: "no rendered elements for" });
   }
   return { targets, coverage, diagnostics, inScope };
 }

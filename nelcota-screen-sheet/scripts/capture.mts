@@ -19,17 +19,21 @@ type CaptureOptions = {
 
 type Overflow = { width: number; scrollWidth: number; offenders: string[] };
 type PageError = { text: string; resourceUrl?: string };
+
 const stateTimeoutMs = 10_000;
+
 export type Shot = {
   screen: string;
   viewport: string;
   url: string;
   finalUrl?: string;
   expectedUrl?: string;
+
   file: string | null;
   status: "ok" | "issues" | "skipped" | "failed";
   httpStatus?: number | null;
   expectedHttpStatus?: number;
+
   overflow?: Overflow;
   issues: string[];
 };
@@ -39,7 +43,8 @@ export type Shot = {
 export function errorText(error: unknown): string {
   const lines = (error instanceof Error ? error.message : String(error)).split(/\r?\n/);
   const end = lines.findIndex((line) => line.trim() === "Call log:");
-  return lines.slice(0, end === -1 ? undefined : end)
+  return lines
+    .slice(0, end === -1 ? undefined : end)
     .map((line) => line.trim())
     .filter(Boolean)
     .slice(0, 2)
@@ -69,7 +74,11 @@ function measureOverflow(): Overflow {
   const root = document.body ?? document.documentElement;
   const contained = (element: Element) => {
     if (getComputedStyle(element).position === "fixed") return true;
-    for (let ancestor = element.parentElement; ancestor && ancestor !== root; ancestor = ancestor.parentElement) {
+    for (
+      let ancestor = element.parentElement;
+      ancestor && ancestor !== root;
+      ancestor = ancestor.parentElement
+    ) {
       const style = getComputedStyle(ancestor);
       if (style.position === "fixed" || style.overflowX !== "visible") return true;
     }
@@ -77,10 +86,15 @@ function measureOverflow(): Overflow {
   };
   const crossing = [...root.querySelectorAll("*")].flatMap((element) => {
     const box = element.getBoundingClientRect();
-    return box.width > 0 && box.right > width + 1 && !contained(element) ? [{ element, right: box.right }] : [];
+    return box.width > 0 && box.right > width + 1 && !contained(element)
+      ? [{ element, right: box.right }]
+      : [];
   });
   const innermost = crossing
-    .filter(({ element }) => !crossing.some((other) => other.element !== element && element.contains(other.element)))
+    .filter(
+      ({ element }) =>
+        !crossing.some((other) => other.element !== element && element.contains(other.element)),
+    )
     .toSorted((a, b) => b.right - a.right)
     .map(({ element }) => element);
   const describe = (element: Element) => {
@@ -93,7 +107,10 @@ function measureOverflow(): Overflow {
   return { width, scrollWidth, offenders: innermost.slice(0, 3).map(describe) };
 }
 
-function httpStatusIssue(httpStatus: number | null, expected: number | undefined): string | undefined {
+function httpStatusIssue(
+  httpStatus: number | null,
+  expected: number | undefined,
+): string | undefined {
   if (expected !== undefined) {
     if (httpStatus === expected) return;
     return `HTTP ${httpStatus ?? "status unavailable"}, expected ${expected}`;
@@ -103,11 +120,7 @@ function httpStatusIssue(httpStatus: number | null, expected: number | undefined
   return `HTTP ${httpStatus}, expected 200`;
 }
 
-function collectIssues(
-  statusIssue: string | undefined,
-  overflow: Overflow,
-  pageErrors: string[],
-) {
+function collectIssues(statusIssue: string | undefined, overflow: Overflow, pageErrors: string[]) {
   const issues: string[] = [];
   if (statusIssue !== undefined) issues.push(statusIssue);
 
@@ -121,34 +134,52 @@ function collectIssues(
   return [...issues, ...pageErrors];
 }
 
-async function waitForCondition(page: Page, condition: CaptureCondition, leftExpectedPath: () => boolean) {
+async function waitForCondition(
+  page: Page,
+  condition: CaptureCondition,
+  leftExpectedPath: () => boolean,
+) {
   const locator = page.locator(condition.selector);
   const deadline = performance.now() + stateTimeoutMs;
   while (!leftExpectedPath()) {
     const ready = await locator.evaluateAll((elements, condition) => {
       const visible = elements.filter((element) => {
         const bounds = element.getBoundingClientRect();
-        return bounds.width > 0 && bounds.height > 0 &&
-          element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+        return (
+          bounds.width > 0 &&
+          bounds.height > 0 &&
+          element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+        );
       });
       if (condition.state === "hidden") return visible.length === 0;
       const [element] = visible;
       if (elements.length !== 1 || !element) return false;
-      const text = (element instanceof HTMLElement ? element.innerText : element.textContent)
-        ?.replace(/\s+/g, " ").trim() ?? "";
-      return (condition.text === undefined || text === condition.text.replace(/\s+/g, " ").trim()) &&
+      const text =
+        (element instanceof HTMLElement ? element.innerText : element.textContent)
+          ?.replace(/\s+/g, " ")
+          .trim() ?? "";
+      return (
+        (condition.text === undefined || text === condition.text.replace(/\s+/g, " ").trim()) &&
         (condition.attribute === undefined ||
-          element.getAttribute(condition.attribute.name) === condition.attribute.value);
+          element.getAttribute(condition.attribute.name) === condition.attribute.value)
+      );
     }, condition);
     if (ready) return;
     const remaining = deadline - performance.now();
-    if (remaining <= 0) throw new Error(`Timed out waiting for screen state: ${JSON.stringify(condition)}`);
+    if (remaining <= 0)
+      throw new Error(`Timed out waiting for screen state: ${JSON.stringify(condition)}`);
     await delay(Math.min(50, remaining));
   }
 }
 
-async function prepareScreen(page: Page, screen: Screen, url: string, expectedUrl: string): Promise<void> {
-  const leftExpectedPath = () => !sameScreen(page.url(), url) && !sameScreen(page.url(), expectedUrl);
+async function prepareScreen(
+  page: Page,
+  screen: Screen,
+  url: string,
+  expectedUrl: string,
+): Promise<void> {
+  const leftExpectedPath = () =>
+    !sameScreen(page.url(), url) && !sameScreen(page.url(), expectedUrl);
   if (leftExpectedPath()) return;
 
   if (screen.click) {
@@ -194,9 +225,13 @@ async function capture(
   const pageErrors: PageError[] = [];
   const documentResponses: Response[] = [];
   const relevantErrors = () => {
-    const failedDocuments = new Set(documentResponses
-      .filter((response) => response.status() >= 400).map((response) => response.url()));
-    return pageErrors.filter(({ resourceUrl }) => !resourceUrl || !failedDocuments.has(resourceUrl))
+    const failedDocuments = new Set(
+      documentResponses
+        .filter((response) => response.status() >= 400)
+        .map((response) => response.url()),
+    );
+    return pageErrors
+      .filter(({ resourceUrl }) => !resourceUrl || !failedDocuments.has(resourceUrl))
       .map(({ text }) => text);
   };
 
@@ -239,8 +274,9 @@ async function capture(
       documentUrl: performance.getEntriesByType("navigation")[0]?.name.split("#")[0],
     }));
     const response = documentUrl
-      ? documentResponses.findLast((candidate) => candidate.url().split("#")[0] === documentUrl) ?? initialResponse
-      : documentResponses.at(-1) ?? initialResponse;
+      ? (documentResponses.findLast((candidate) => candidate.url().split("#")[0] === documentUrl) ??
+        initialResponse)
+      : (documentResponses.at(-1) ?? initialResponse);
     const unexpectedDestination = !sameScreen(finalUrl, expectedUrl);
     const canDiscover = !unexpectedDestination && (!response || response.ok());
 
@@ -264,7 +300,9 @@ async function capture(
       // A redirect or script can reach sign-out after the request passed the discovery filter.
       const destination = URL.parse(finalUrl);
       if (destination && isSessionAction(destination)) {
-        issues.unshift(`Reached a sign-out or destructive URL: ${finalUrl}. Later captures may have lost the session`);
+        issues.unshift(
+          `Reached a sign-out or destructive URL: ${finalUrl}. Later captures may have lost the session`,
+        );
       }
     }
     return {
@@ -279,7 +317,12 @@ async function capture(
       issues,
     };
   } catch (error) {
-    return { ...shot, file: null, status: "failed", issues: [errorText(error), ...relevantErrors()] };
+    return {
+      ...shot,
+      file: null,
+      status: "failed",
+      issues: [errorText(error), ...relevantErrors()],
+    };
   } finally {
     await context.close();
   }
@@ -290,7 +333,11 @@ function shotFilename(screen: Screen, viewport: Viewport, usedFiles: Set<string>
   let filename = `${stem}.png`;
 
   // Windows and macOS file systems ignore case, so compare names the same way.
-  for (let suffix = 2; usedFiles.has(filename.toLowerCase()) || /^sheet-\d+\.png$/i.test(filename); suffix++) {
+  for (
+    let suffix = 2;
+    usedFiles.has(filename.toLowerCase()) || /^sheet-\d+\.png$/i.test(filename);
+    suffix++
+  ) {
     filename = `${stem}-${suffix}.png`;
   }
 
@@ -310,11 +357,22 @@ export async function captureScreens(
   // Discovery can enqueue screens while the current screen is being captured.
   for (let screen = takeScreen(); screen; screen = takeScreen()) {
     const url = new URL(screen.path, base).href;
-    const expectedUrl = screen.expectPath === undefined ? url : new URL(screen.expectPath, base).href;
+    const expectedUrl =
+      screen.expectPath === undefined ? url : new URL(screen.expectPath, base).href;
 
     for (const viewport of plan.viewports) {
       const file = join(outDir, shotFilename(screen, viewport, usedFiles));
-      const shot = await capture(browser, plan, screen, url, expectedUrl, viewport, file, allowActions, hooks);
+      const shot = await capture(
+        browser,
+        plan,
+        screen,
+        url,
+        expectedUrl,
+        viewport,
+        file,
+        allowActions,
+        hooks,
+      );
       shots.push(shot);
     }
   }

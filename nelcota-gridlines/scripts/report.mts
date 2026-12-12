@@ -7,13 +7,41 @@ type Ranges = ReturnType<typeof transitions>;
 type Runs = ReturnType<typeof reportData>;
 
 function reportData(viewports: ViewportReport[]) {
-  return viewports.map(({ name, width, height, screenshot, report, coverageReport, findingsReport, measured, diagnostics, deviations, measurements }) => {
-    const failures = measurements?.filter((m) => m.miss) ?? [];
-    const crop = cropSize({ width, height });
-    return { name, width, height, screenshot, report, coverageReport, findingsReport, measured, diagnostics,
-      cropRatio: Math.max(360, crop.width) / crop.height,
-      findings: failures.map((m, i) => ({ ...m, evidence: deviations[i]?.evidence })) };
-  });
+  return viewports.map(
+    ({
+      name,
+      width,
+      height,
+
+      screenshot,
+      report,
+      coverageReport,
+      findingsReport,
+
+      measured,
+      diagnostics,
+      deviations,
+      measurements,
+    }) => {
+      const failures = measurements?.filter((m) => m.miss) ?? [];
+      const crop = cropSize({ width, height });
+      return {
+        name,
+        width,
+        height,
+
+        screenshot,
+        report,
+        coverageReport,
+        findingsReport,
+
+        measured,
+        diagnostics,
+        cropRatio: Math.max(360, crop.width) / crop.height,
+        findings: failures.map((m, i) => ({ ...m, evidence: deviations[i]?.evidence })),
+      };
+    },
+  );
 }
 
 // Runs in the local HTML file. Render page content and filenames as text only.
@@ -32,6 +60,7 @@ function startReport(runs: Runs, ranges: Ranges, failure?: { viewport: string; m
     a.rel = "noopener";
     return a;
   };
+
   function icon(id: string) {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     const use = document.createElementNS(svg.namespaceURI, "use");
@@ -52,44 +81,76 @@ function startReport(runs: Runs, ranges: Ranges, failure?: { viewport: string; m
     theme.replaceChildren(icon(light ? "moon" : "sun"));
   }
   let light = false;
-  try { light = localStorage.getItem("gridlines-theme") === "light"; } catch { /* Storage may be disabled for file URLs. */ }
+  try {
+    light = localStorage.getItem("gridlines-theme") === "light";
+  } catch {
+    /* Storage may be disabled for file URLs. */
+  }
   setLight(light);
   theme.onclick = () => {
     light = !light;
     setLight(light);
-    try { localStorage.setItem("gridlines-theme", light ? "light" : "dark"); } catch { /* Session only. */ }
+    try {
+      localStorage.setItem("gridlines-theme", light ? "light" : "dark");
+    } catch {
+      /* Session only. */
+    }
   };
   if (failure) get("failure").textContent = failure.viewport + " · " + failure.message;
   const total = runs.reduce((sum, run) => sum + run.findings.length, 0);
-  get("summary").append(make("span", count(total, "finding")), make("span", count(runs.length, "viewport")),
-    make("span", count(runs.reduce((sum, run) => sum + run.measured, 0), "check")));
+  get("summary").append(
+    make("span", count(total, "finding")),
+    make("span", count(runs.length, "viewport")),
+    make(
+      "span",
+      count(
+        runs.reduce((sum, run) => sum + run.measured, 0),
+        "check",
+      ),
+    ),
+  );
   const files = get<HTMLDetailsElement>("files");
-  if (!runs.length) { get("audit").hidden = files.hidden = true; return; }
+  if (!runs.length) {
+    get("audit").hidden = files.hidden = true;
+    return;
+  }
   document.addEventListener("click", (e) => {
     if (!(e.target instanceof Element && e.target.closest("#files summary"))) files.open = false;
   });
-  let current = runs.findIndex((run) => run.findings.length || run.diagnostics.length || !run.measured);
+  let current = runs.findIndex(
+    (run) => run.findings.length || run.diagnostics.length || !run.measured,
+  );
   if (current === -1) current = 0;
   const category = get<HTMLSelectElement>("category");
   const confidence = get<HTMLSelectElement>("confidence");
   const search = get<HTMLInputElement>("search");
-  for (const value of new Set(runs.flatMap((v) => v.findings.map((f) => f.category ?? "alignment")))) {
+  for (const value of new Set(
+    runs.flatMap((v) => v.findings.map((f) => f.category ?? "alignment")),
+  )) {
     category.add(new Option(capitalize(value), value));
   }
   const controls = runs.map((run, i) => {
     const button = make("button");
     button.append(icon(run.width < 600 ? "phone" : run.width < 1024 ? "tablet" : "desktop"));
-    if (run.name !== "w" + run.width && run.name !== "default") button.append(make("span", capitalize(run.name), "device"));
-    button.append(make("span", run.width + " px"), make("span", String(run.findings.length), "count"));
+    if (run.name !== "w" + run.width && run.name !== "default")
+      button.append(make("span", capitalize(run.name), "device"));
+    button.append(
+      make("span", run.width + " px"),
+      make("span", String(run.findings.length), "count"),
+    );
     button.title = run.name + " · " + count(run.findings.length, "finding");
-    button.onclick = () => { current = i; refresh(); };
+    button.onclick = () => {
+      current = i;
+      refresh();
+    };
     get("widths").append(button);
     return button;
   });
   for (const range of ranges) {
     const item = make("details");
-    const label = range.incomplete ? "Incomplete coverage" :
-      range.appeared.length + " appeared · " + range.disappeared.length + " disappeared";
+    const label = range.incomplete
+      ? "Incomplete coverage"
+      : range.appeared.length + " appeared · " + range.disappeared.length + " disappeared";
     item.append(make("summary", range.from + "–" + range.to + " px · " + label));
     for (const location of range.appeared) item.append(make("p", "+ " + location));
     for (const location of range.disappeared) item.append(make("p", "− " + location));
@@ -118,10 +179,17 @@ function startReport(runs: Runs, ranges: Ranges, failure?: { viewport: string; m
       const img = make("img");
       // The portable PNG has a caption above the capture. The inspector already shows these metrics.
       if (close) picture.style.setProperty("--ratio", String(run.cropRatio));
-      img.alt = close ? "Annotated crop of " + finding?.location : "Viewport with measurement guides";
+      img.alt = close
+        ? "Annotated crop of " + finding?.location
+        : "Viewport with measurement guides";
       img.onerror = () => {
-        if (close) { display(false); crop.disabled = true; }
-        else stage.replaceChildren(make("p", "Image unavailable. Keep the PNG files beside this report."));
+        if (close) {
+          display(false);
+          crop.disabled = true;
+        } else
+          stage.replaceChildren(
+            make("p", "Image unavailable. Keep the PNG files beside this report."),
+          );
       };
       img.src = picture.href;
       picture.append(img);
@@ -139,24 +207,45 @@ function startReport(runs: Runs, ranges: Ranges, failure?: { viewport: string; m
       if (i) heading.append(make("span", " / "));
       heading.append(part);
     });
-    const basis = { rule: "Explicit rule", peers: "Peer comparison", css: "CSS", symmetry: "Symmetry",
-      geometry: "Geometry", ink: "Visible ink" };
+    const basis = {
+      rule: "Explicit rule",
+      peers: "Peer comparison",
+      css: "CSS",
+      symmetry: "Symmetry",
+      geometry: "Geometry",
+      ink: "Visible ink",
+    };
     const meta = make("div", "", "meta");
     meta.append(make("span", capitalize(finding.confidence ?? "low") + " confidence"));
     if (finding.basis) meta.append(make("span", basis[finding.basis]));
-    if (finding.support) meta.append(make("span", finding.support.matching + " of " + finding.support.total + " match"));
+    if (finding.support)
+      meta.append(
+        make("span", finding.support.matching + " of " + finding.support.total + " match"),
+      );
     const metrics = make("dl", "", "metrics");
-    for (const [label, value] of [["Measured", fmt(finding.measuredPx)], ["Expected", fmt(finding.expectedPx)],
-      ["Difference", delta(finding.measuredPx - finding.expectedPx)]] as const) {
+    for (const [label, value] of [
+      ["Measured", fmt(finding.measuredPx)],
+      ["Expected", fmt(finding.expectedPx)],
+      ["Difference", delta(finding.measuredPx - finding.expectedPx)],
+    ] as const) {
       const cell = make("div");
       cell.append(make("dt", label), make("dd", value));
       metrics.append(cell);
     }
     detail.append(heading, meta, metrics);
     if (!finding.evidence && run.findingsReport) {
-      detail.append(make("p", "Outside the screenshot. Scroll the target into view and capture again.", "notice"));
+      detail.append(
+        make(
+          "p",
+          "Outside the screenshot. Scroll the target into view and capture again.",
+          "notice",
+        ),
+      );
     }
-    if (finding.ambiguous) detail.append(make("p", "Repeated identity. Verify the same element before comparing runs.", "notice"));
+    if (finding.ambiguous)
+      detail.append(
+        make("p", "Repeated identity. Verify the same element before comparing runs.", "notice"),
+      );
     preview(run, finding);
     if (finding.cause) detail.append(make("p", finding.cause, "cause"));
     const info = make("dl", "", "properties");
@@ -176,7 +265,10 @@ function startReport(runs: Runs, ranges: Ranges, failure?: { viewport: string; m
     const selected = controls[current]!;
     const widths = get("widths");
     const left = selected.offsetLeft - widths.offsetLeft;
-    if (left < widths.scrollLeft || left + selected.offsetWidth > widths.scrollLeft + widths.clientWidth) {
+    if (
+      left < widths.scrollLeft ||
+      left + selected.offsetWidth > widths.scrollLeft + widths.clientWidth
+    ) {
       widths.scrollLeft = left;
     }
     get("workspace").classList.toggle("empty", !run.findings.length);
@@ -190,13 +282,25 @@ function startReport(runs: Runs, ranges: Ranges, failure?: { viewport: string; m
     if (run.findingsReport) links.append(link("Crop index", run.findingsReport));
     const priority = { high: 0, medium: 1, low: 2 };
     const query = search.value.trim().toLowerCase();
-    const matches = run.findings.filter((f) => (!category.value || (f.category ?? "alignment") === category.value) &&
-      (!confidence.value || (f.confidence ?? "low") === confidence.value) &&
-      [f.location, f.token, f.basis, f.category, ...f.hints ?? []].join(" ").toLowerCase().includes(query))
+    const matches = run.findings
+      .filter(
+        (f) =>
+          (!category.value || (f.category ?? "alignment") === category.value) &&
+          (!confidence.value || (f.confidence ?? "low") === confidence.value) &&
+          [f.location, f.token, f.basis, f.category, ...(f.hints ?? [])]
+            .join(" ")
+            .toLowerCase()
+            .includes(query),
+      )
       .sort((a, b) => priority[a.confidence ?? "low"] - priority[b.confidence ?? "low"]);
-    get("results").textContent = (matches.length === run.findings.length ? "" : matches.length + " of ") +
+    get("results").textContent =
+      (matches.length === run.findings.length ? "" : matches.length + " of ") +
       count(run.findings.length, "finding");
-    get<HTMLButtonElement>("clear").disabled = !(category.value || confidence.value || search.value);
+    get<HTMLButtonElement>("clear").disabled = !(
+      category.value ||
+      confidence.value ||
+      search.value
+    );
     list.replaceChildren();
     const jump = get<HTMLSelectElement>("jump");
     const previous = get<HTMLButtonElement>("prev");
@@ -217,9 +321,25 @@ function startReport(runs: Runs, ranges: Ranges, failure?: { viewport: string; m
       detail.scrollTop = 0;
       if (finding) inspect(run, finding);
       else {
-        const title = run.findings.length ? "No matching findings" : !run.measured ? "No measurements" : "No deviations";
-        detail.append(make("h2", title), make("p", run.findings.length ? "Clear the filters to see all findings." :
-          count(run.measured, "check") + " at " + run.width + " px" + (notes.length ? " · Review coverage." : ""), "meta"));
+        const title = run.findings.length
+          ? "No matching findings"
+          : !run.measured
+            ? "No measurements"
+            : "No deviations";
+        detail.append(
+          make("h2", title),
+          make(
+            "p",
+            run.findings.length
+              ? "Clear the filters to see all findings."
+              : count(run.measured, "check") +
+                  " at " +
+                  run.width +
+                  " px" +
+                  (notes.length ? " · Review coverage." : ""),
+            "meta",
+          ),
+        );
         preview(run);
       }
     }
@@ -230,7 +350,7 @@ function startReport(runs: Runs, ranges: Ranges, failure?: { viewport: string; m
       const difference = delta(f.measuredPx - f.expectedPx);
       header.append(make("span", kind), make("span", difference));
       button.append(header, make("span", f.location, "name"));
-      const option = new Option((i + 1) + " / " + matches.length + " · " + kind + " " + difference);
+      const option = new Option(i + 1 + " / " + matches.length + " · " + kind + " " + difference);
       option.title = f.location;
       jump.add(option);
       button.onclick = () => show(i);
@@ -238,7 +358,10 @@ function startReport(runs: Runs, ranges: Ranges, failure?: { viewport: string; m
         if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
         event.preventDefault();
         const target = i + (event.key === "ArrowDown" ? 1 : -1);
-        if (buttons[target]) { buttons[target].focus(); show(target); }
+        if (buttons[target]) {
+          buttons[target].focus();
+          show(target);
+        }
       };
       buttons.push(button);
       list.append(button);
@@ -248,10 +371,26 @@ function startReport(runs: Runs, ranges: Ranges, failure?: { viewport: string; m
     show(0);
   }
   for (const control of [category, confidence, search]) control.oninput = refresh;
-  get("clear").onclick = () => { category.value = ""; confidence.value = ""; search.value = ""; refresh(); search.focus(); };
+  get("clear").onclick = () => {
+    category.value = "";
+    confidence.value = "";
+    search.value = "";
+    refresh();
+    search.focus();
+  };
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && files.open) { files.open = false; files.querySelector("summary")?.focus(); }
-    if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && document.activeElement !== search && search.offsetWidth) {
+    if (e.key === "Escape" && files.open) {
+      files.open = false;
+      files.querySelector("summary")?.focus();
+    }
+    if (
+      e.key === "/" &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.altKey &&
+      document.activeElement !== search &&
+      search.offsetWidth
+    ) {
       e.preventDefault();
       files.open = false;
       search.focus();
@@ -260,11 +399,17 @@ function startReport(runs: Runs, ranges: Ranges, failure?: { viewport: string; m
   refresh();
 }
 
-export function renderReport(viewports: ViewportReport[], ranges: Ranges, error?: { viewport: string; message: string }) {
+export function renderReport(
+  viewports: ViewportReport[],
+  ranges: Ranges,
+  error?: { viewport: string; message: string },
+) {
   const data = JSON.stringify([reportData(viewports), ranges, error]).replaceAll("<", "\\u003c");
   const css = readFileSync(new URL("../assets/report.css", import.meta.url), "utf8");
   const mark = readFileSync(new URL("../assets/logo-mark.svg", import.meta.url), "utf8");
-  const favicon = readFileSync(new URL("../assets/logo-favicon.svg", import.meta.url)).toString("base64");
+  const favicon = readFileSync(new URL("../assets/logo-favicon.svg", import.meta.url)).toString(
+    "base64",
+  );
   const license = readFileSync(new URL("../assets/GeistMono-OFL.txt", import.meta.url), "utf8");
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

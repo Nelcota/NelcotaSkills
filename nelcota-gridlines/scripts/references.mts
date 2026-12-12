@@ -6,7 +6,8 @@ import type { GridlinesCoverage, GridlinesDiagnostic } from "./probe.mts";
 
 export type ReferenceMeasurement = Measurement & { axis: "x" | "y" };
 
-type ReferenceGeometry = Pick<Geometry,
+type ReferenceGeometry = Pick<
+  Geometry,
   "query" | "visibleBounds" | "elementName" | "skipReason" | "elementKey" | "ambiguousKeys"
 >;
 
@@ -19,32 +20,60 @@ export function measureReferences(input: unknown, geometry: ReferenceGeometry, t
 
   const rules: unknown[] = input;
   for (const rule of rules) {
-    if (typeof rule !== "object" || rule === null ||
-        !("selector" in rule) || !("reference" in rule) || !("edge" in rule)) {
+    if (
+      typeof rule !== "object" ||
+      rule === null ||
+      !("selector" in rule) ||
+      !("reference" in rule) ||
+      !("edge" in rule)
+    ) {
       throw new TypeError("Each alignment rule needs selector, reference and edge");
     }
     rejectUnknownKeys(rule, ["selector", "reference", "edge"], "alignment rule");
     const { selector, reference, edge } = rule;
-    if (typeof selector !== "string" || !selector.trim() ||
-        typeof reference !== "string" || !reference.trim() ||
-        (edge !== "left" && edge !== "right" && edge !== "top" && edge !== "bottom" &&
-         edge !== "center-x" && edge !== "center-y")) {
-      throw new TypeError("Alignment needs two CSS selectors and a left, right, top, bottom, center-x or center-y edge");
+    if (
+      typeof selector !== "string" ||
+      !selector.trim() ||
+      typeof reference !== "string" ||
+      !reference.trim() ||
+      (edge !== "left" &&
+        edge !== "right" &&
+        edge !== "top" &&
+        edge !== "bottom" &&
+        edge !== "center-x" &&
+        edge !== "center-y")
+    ) {
+      throw new TypeError(
+        "Alignment needs two CSS selectors and a left, right, top, bottom, center-x or center-y edge",
+      );
     }
 
     const selected = geometry.query(selector);
     const entry: GridlinesCoverage = {
-      source: "ALIGNMENT", selector, reference, edge, matched: selected.length, measured: 0, skipped: [],
+      source: "ALIGNMENT",
+      selector,
+      reference,
+      edge,
+      matched: selected.length,
+      measured: 0,
+      skipped: [],
     };
     coverage.push(entry);
-    const name = (element: Element) => element.id ? "#" + element.id : geometry.elementName(element);
+    const name = (element: Element) =>
+      element.id ? "#" + element.id : geometry.elementName(element);
     const anchors = geometry.query(reference);
     const anchor = anchors.length === 1 ? anchors[0] : undefined;
     const anchorBounds = anchor && geometry.visibleBounds(anchor);
     if (!anchor || !anchorBounds) {
-      diagnostics.push({ source: "ALIGNMENT", selector: reference,
-        reason: "reference must match exactly one element, and that element must be visible" });
-      entry.skipped = selected.map((element) => ({ target: name(element), reason: "reference-unavailable" }));
+      diagnostics.push({
+        source: "ALIGNMENT",
+        selector: reference,
+        reason: "reference must match exactly one element, and that element must be visible",
+      });
+      entry.skipped = selected.map((element) => ({
+        target: name(element),
+        reason: "reference-unavailable",
+      }));
       continue;
     }
 
@@ -58,21 +87,32 @@ export function measureReferences(input: unknown, geometry: ReferenceGeometry, t
     const matches = selected.flatMap((element) => {
       const bounds = geometry.visibleBounds(element);
       if (!bounds || element === anchor) {
-        entry.skipped.push({ target: name(element),
-          reason: element === anchor ? "same-as-reference" : geometry.skipReason(element) });
+        entry.skipped.push({
+          target: name(element),
+          reason: element === anchor ? "same-as-reference" : geometry.skipReason(element),
+        });
         return [];
       }
       return [{ element, bounds, key: geometry.elementKey(element) }];
     });
     entry.measured = matches.length;
     if (!matches.length) {
-      diagnostics.push({ source: "ALIGNMENT", selector, reason: "target matched no visible elements distinct from the reference" });
+      diagnostics.push({
+        source: "ALIGNMENT",
+        selector,
+        reason: "target matched no visible elements distinct from the reference",
+      });
     } else if (entry.skipped.some(({ reason }) => reason !== "clipped")) {
-      diagnostics.push({ source: "ALIGNMENT", selector,
-        reason: `measured ${entry.measured}/${entry.matched} targets for ${edge} against ${reference} in` });
+      diagnostics.push({
+        source: "ALIGNMENT",
+        selector,
+        reason: `measured ${entry.measured}/${entry.matched} targets for ${edge} against ${reference} in`,
+      });
     }
 
-    const ambiguous = geometry.ambiguousKeys(selected.map((element) => geometry.elementKey(element)));
+    const ambiguous = geometry.ambiguousKeys(
+      selected.map((element) => geometry.elementKey(element)),
+    );
     const anchorKey = geometry.elementKey(anchor);
     for (const { element, bounds, key } of matches) {
       const measuredPx = coordinate(bounds);
@@ -80,7 +120,9 @@ export function measureReferences(input: unknown, geometry: ReferenceGeometry, t
       const y = bounds.top + bounds.height / 2;
       const label = name(element);
       const measurement: ReferenceMeasurement = {
-        category: "alignment", basis: "rule", confidence: "high",
+        category: "alignment",
+        basis: "rule",
+        confidence: "high",
         ...(Math.abs(measuredPx - expectedPx) > tolerance && { hints: styleHints(element) }),
         axis: horizontal ? "x" : "y",
         physicalAxis: horizontal ? "x" : "y",
