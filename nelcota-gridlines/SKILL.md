@@ -1,6 +1,6 @@
 ---
 name: nelcota-gridlines
-description: Audit visual alignment in web interfaces using guides and browser measurements. Use for panel edges, icon or label columns, toolbar control centers, and gaps between cards.
+description: Audit visual alignment in web interfaces using guides and browser measurements. Use for misaligned elements or uneven spacing, such as panel edges, icon or label columns, toolbar control centers, and gaps between cards.
 ---
 
 # Nelcota Gridlines

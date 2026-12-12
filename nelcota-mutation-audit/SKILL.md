@@ -33,17 +33,12 @@ For each finding, give the action and item, the requests with their payloads and
 
 The [tasks page](examples/tasks.html) uses a [local server with sample data](examples/site.mts). Mark a task done to save it optimistically, and delete a task to get five seconds to undo before the delete is sent. Each save carries a `Write-Order` header with a page ID and sequence number, and the server ignores a save that arrives after a newer one from the same page.
 
+Start it from this skill's folder. It needs only Node.js 26.
+
 ```sh
-node nelcota-mutation-audit/examples/site.mts
+node examples/site.mts
 ```
 
 The server listens on port 4173. Pass another port as the first argument, or `0` for a free one. Open the address printed by the server.
 
-From the repository, install Chromium for Playwright once and run the tests. To use an existing Chromium build, set `CHROMIUM_PATH` to its executable.
-
-```sh
-npx playwright install chromium
-node --test tests/mutation-audit.test.mts
-```
-
-The tests fail a save and check the rollback of the checkbox and open count, change a task twice while its first save is pending and check that the last choice reaches the server, resume that save when a delete that interrupted it is undone, undo a delete before it is sent, restore a task whose delete fails, resend a save that failed while its task waited for undo, check that a pending delete and a choice that is still saving are sent when the user leaves the page, and check that the last choice wins when the user changes a task again and leaves while the server holds its first save.
+The page shows the expected behavior for the probes above. A failed save rolls back the checkbox and the open count. Changing a task twice while its first save is pending sends the last choice once that save settles, and undoing a delete that interrupted the save resumes it. A delete waits for its undo window, and a failed delete restores the task. A save that failed while its task waited for undo is sent again. Leaving the page sends a pending delete and a choice that is still saving, and the server keeps the last choice even when an earlier save is still held. The [worked comparison](references/diagnosis.md#worked-comparison) walks through two of these cases.

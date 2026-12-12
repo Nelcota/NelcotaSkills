@@ -2,7 +2,7 @@
 
 The runner uses Node.js 26 and Playwright Chromium. Use the project's Playwright installation or set `PW_DIR` to the directory containing `node_modules/playwright`. Set `CHROMIUM_PATH` to use an existing Chromium executable.
 
-From the repository root, run `npm ci` and `npx playwright install chromium`. Start the local registration example in one terminal.
+From the repository root, run `npm ci` and `npx playwright install chromium`. For an installed skill, run the commands below from the directory that contains `SKILL.md`, drop the `nelcota-form-audit/` prefix, and set `PW_DIR` to a Playwright installation. Start the local registration example in one terminal.
 
 ```bash
 node nelcota-form-audit/examples/site.mts

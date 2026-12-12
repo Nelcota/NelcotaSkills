@@ -65,7 +65,7 @@ Name a skill in your prompt and share the screen, route, code, or copy brief rel
 | [`nelcota-design-system-audit`](nelcota-design-system-audit/SKILL.md) | Traces spacing and shared component variants to design system tokens and definitions. | “Use `nelcota-design-system-audit` to check the spacing and button variants on the settings screen.” |
 | [`nelcota-color-audit`](nelcota-color-audit/SKILL.md) | Measures text, field, icon, and focus indicator contrast in the browser across themes and hover, focus, and active states. | “Use `nelcota-color-audit` to check contrast on the settings screen in light and dark mode, including hover and focus.” |
 | [`nelcota-cursor-audit`](nelcota-cursor-audit/SKILL.md) | Checks cursor feedback on controls, clickable regions, drag gestures, and resize handles. | “Use `nelcota-cursor-audit` to check the clickable rows and resize handles in this table.” |
-| [`nelcota-keyboard-audit`](nelcota-keyboard-audit/SKILL.md) | Verifies keyboard navigation and focus through a modal. | “Use `nelcota-keyboard-audit` to check Tab order, Escape, and focus return in this dialog.” |
+| [`nelcota-keyboard-audit`](nelcota-keyboard-audit/SKILL.md) | Verifies keyboard navigation and focus through a modal or dialog. | “Use `nelcota-keyboard-audit` to check Tab order, Escape, and focus return in this dialog.” |
 | [`nelcota-form-audit`](nelcota-form-audit/SKILL.md) | Verifies field errors, data preservation, and duplicate submission handling. | “Use `nelcota-form-audit` to check the registration form after a server error.” |
 | [`nelcota-async-state-audit`](nelcota-async-state-audit/SKILL.md) | Checks loading and refresh states, empty results, error recovery, and out-of-order responses in data views. | “Use `nelcota-async-state-audit` to check whether an earlier order search can overwrite the latest results.” |
 | [`nelcota-mutation-audit`](nelcota-mutation-audit/SKILL.md) | Checks optimistic updates and rollback, repeated clicks, undo for destructive actions, and derived counters when a screen changes saved data. | “Use `nelcota-mutation-audit` to check whether a failed save rolls back the task checkbox and the open count.” |
@@ -76,13 +76,17 @@ Name a skill in your prompt and share the screen, route, code, or copy brief rel
 
 Each skill lives in a `nelcota-` folder that matches the `name` in its `SKILL.md` frontmatter. Write a specific `description` so agents know when to load the skill. Keep supporting material in `references/` and verify runnable examples with the documented tool versions.
 
-The repository uses Node.js 26, TypeScript ESM (`.mts`), and Playwright Chromium. Run the same type check and test suite used by [GitHub Actions](.github/workflows/check.yml).
+Write each `SKILL.md` and its references for the agent that uses the installed skill. The installation copies only the skill folder, so give commands relative to that folder or by the script's absolute path, and keep repository maintenance, such as the test suite, here.
+
+The repository uses Node.js 26, TypeScript ESM (`.mts`), and Playwright Chromium. Run the same type check and test suite used by [GitHub Actions](.github/workflows/check.yml). Set `CHROMIUM_PATH` to use an existing Chromium executable.
 
 ```bash
 npm ci
 npx playwright install chromium
 npm run check
 ```
+
+The repository installs neither Oxlint nor Oxfmt, so CI checks the readability plugin only against a hand-built AST. Before updating the versions in [the Oxlint reference](nelcota-code-readability/references/oxlint.md), set `OXLINT_BIN` and `OXFMT_BIN` to the tools' `bin` scripts and run `node --test tests/code-readability.test.mts`. Those tests run the configuration through Oxlint and check that every `After` example is Oxfmt output.
 
 ## License
 

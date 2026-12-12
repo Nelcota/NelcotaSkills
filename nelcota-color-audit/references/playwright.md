@@ -2,7 +2,7 @@
 
 The runner uses Node.js 26 and Playwright Chromium. Run it from the root of the audited project and pass the script's absolute path, which is in the `scripts` directory next to `SKILL.md`. It loads Playwright from the current directory. If Playwright is installed elsewhere, set `PW_DIR` to the directory that contains `node_modules/playwright`. Set `CHROMIUM_PATH` to use an existing Chromium executable.
 
-From the NelcotaSkills root, run `npm ci` and `npx playwright install chromium` to prepare the checked example. In PowerShell, run both variants with the same plan:
+From the NelcotaSkills root, run `npm ci` and `npx playwright install chromium` to prepare the checked example. For an installed skill, set `$skill` to the directory that contains `SKILL.md` and `PW_DIR` to a Playwright installation. In PowerShell, run both variants with the same plan:
 
 ```powershell
 $skill = (Resolve-Path ./nelcota-color-audit).Path

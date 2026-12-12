@@ -29,19 +29,12 @@ For each finding, give the trigger and applied criteria, the request or cache pa
 
 ## Run the orders example
 
-The [orders page](examples/orders.html) uses a [local server with sample data](examples/site.mts). Search by order number or customer, filter by status or local pickup, and use **Refresh results** to reload the applied query.
+The [orders page](examples/orders.html) uses a [local server with sample data](examples/site.mts). Search by order number or customer, filter by status or local pickup, and use **Refresh results** to reload the applied query. Start it from this skill's folder. It needs only Node.js 26.
 
 ```sh
-node nelcota-async-state-audit/examples/site.mts
+node examples/site.mts
 ```
 
 The server listens on port 4173. Pass another port as the first argument, or `0` for a free one. Open the address printed by the server.
 
-From the repository, install Chromium for Playwright once and run the tests. To use an existing Chromium build, set `CHROMIUM_PATH` to its executable.
-
-```sh
-npx playwright install chromium
-node --test tests/async-state-audit.test.mts
-```
-
-The tests supply changed data on refresh and return an HTTP 503 before retry. They check that a failed refresh keeps the previous rows and says so, and that superseded successes and failures leave the latest rows, status, search text, filters, and applied-filter indicator intact, including when the user returns to a filter whose first read is still pending.
+The page shows the expected behavior for the probes above. A failed refresh keeps the previous rows and says so. A superseded success or failure leaves the latest rows, status, search text, filters, and applied-filter indicator intact, including when the user returns to a filter whose first read is still pending. The [worked comparison](references/diagnosis.md#worked-comparison) walks through these races on the same page.
