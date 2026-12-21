@@ -48,11 +48,14 @@ const textsByControl = (model: PageModel, controls: ReadonlySet<Element>) => {
   return texts
 }
 
+// A visible hard break is intentional, but either line may still wrap under stress.
+const intendedLines = (el: Element) => 1 + [...el.querySelectorAll('br')].filter((br) => br.getClientRects().length > 0).length
+
 const wrapFinding = (el: Element, texts: readonly Text[], model: PageModel): Finding | null => {
   const rects = texts.flatMap((node) => rectsOf(model, node))
   const lines = countLines(rects)
 
-  if (lines < 2 || isMultiBlock(el, model)) return null
+  if (lines < 2 || lines <= intendedLines(el) || isMultiBlock(el, model)) return null
 
 
   const row = rowOf(el, model)

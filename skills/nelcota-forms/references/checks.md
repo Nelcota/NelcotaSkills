@@ -189,7 +189,8 @@ a dev or test environment.
 - `autofill-mangled`: a CEP lookup that rewrites the street or the city more
   than 400 ms after the fill, with a different value.
 - `mask-breaks`: a field meant for a shorter number of the same kind (a
-  landline-only "Telefone fixo", a CEP split in two fields).
+  CEP split in two fields, for example). An explicit "Telefone fixo" label
+  selects a ten-digit sample. A short maxlength alone does not.
 
 ## Limits
 

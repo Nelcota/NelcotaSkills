@@ -36,7 +36,7 @@ the count goes down and the project's type errors do not go up.
 
 | Rule | The claim nothing checks | Level |
 |---|---|---|
-| `unchecked-any` | an `any` or `unknown` from a call (`res.json()`, `JSON.parse`, `require`) given a real type: by `as`, by a declared variable, a return type or a parameter | issue |
+| `unchecked-any` | an `any` or `unknown` from a call (`res.json()`, `JSON.parse`, `require`) given a real type: by `as`, `satisfies`, a declared variable/field/parameter, an assignment, an object/array literal, a return type or an argument | issue |
 | `double-cast` | `x as unknown as T`: a cast the compiler refused, forced through | issue |
 | `narrowing-cast` | `x as T` where `x`'s type does not fit `T`: `event.target as HTMLInputElement`, `{} as Order` | issue |
 | `generic-cast` | `fetchJson<T>(url)`: T is in no parameter, so each call picks a type and the body casts to it; one finding per function, with its calls | issue |
@@ -181,7 +181,9 @@ files use. Then delete `.types/` or add it to `.gitignore`.
   you write against the type it claims.
 - `any` that comes from a library's own types past the first call that returns
   it is reported once, at that call, not at every use.
-- Comments inside strings that look like `// @ts-ignore` are reported.
+- Comments are scanned lexically (strings, template literals and regex literals
+  are skipped), while JSX text in `.tsx` that looks like `// @ts-ignore` is
+  still not parsed as JSX.
 
 ## In CI
 

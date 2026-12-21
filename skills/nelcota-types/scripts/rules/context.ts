@@ -54,17 +54,8 @@ export const originOf = <N extends AstNode>(context: Context<N>, node: N) => {
   return callee === null ? quote(context, inner) : `${quote(context, callee)}()`
 }
 
-// The node that holds this one, past any parentheses.
-export const outerOf = <N extends AstNode>(context: Context<N>, node: N): N | null => {
-  const parent = context.engine.field(node, 'parent')
-
-  if (parent === null || !is(context, parent, 'ParenthesizedExpression')) return parent
-
-
-  return outerOf(context, parent)
-}
-
-// A type the code states on purpose: not any, unknown, an error or a type parameter the caller picks.
-export const isConcrete = (type: TypeInfo | null): type is TypeInfo => type !== null && !type.isAny && !type.isUnknown && !type.isError && !type.hasTypeParameter
+// A type the code states on purpose: not any, unknown (or Promise<unknown>), an error or a type parameter the caller picks.
+export const isConcrete = (type: TypeInfo | null): type is TypeInfo =>
+  type !== null && !type.isAny && !type.carriesUnknown && !type.isError && !type.hasTypeParameter
 
 export const draft = (rule: RuleName, at: number, cause: string, root: string | null = null): Draft => ({ rule, at, cause, root, sites: [] })

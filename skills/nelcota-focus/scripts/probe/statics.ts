@@ -1,6 +1,7 @@
 // What the Tab key can never show: things that look clickable but take no focus, and tabindex above zero.
 
 import { boxOf } from './geometry.ts'
+import { keyOf } from './registry.ts'
 import { selectorOf } from './selector.ts'
 import type { StaticFinding } from './types.ts'
 
@@ -29,18 +30,17 @@ const isUnreachable = (el: HTMLElement) => {
 
 const staticBox = (el: Element) => boxOf(el.getBoundingClientRect(), scrollX, scrollY)
 
-const handlerOf = (el: HTMLElement) => (el.hasAttribute('onclick') ? 'onclick attribute' : 'cursor: pointer')
 
 const unreachable = (scope: Element): StaticFinding[] =>
   [...scope.querySelectorAll('*')]
     .slice(0, SCAN_LIMIT)
     .filter((el): el is HTMLElement => el instanceof HTMLElement && isUnreachable(el))
-    .map((el) => ({ rule: 'unreachable', sel: selectorOf(el), cause: `<${el.localName}> with ${handlerOf(el)}, no tabindex and no role`, box: staticBox(el) }))
+    .map((el) => ({ rule: 'unreachable', key: keyOf(el), sel: selectorOf(el), cause: `<${el.localName}> that Tab cannot reach`, box: staticBox(el) }))
 
 const positiveTabindex = (scope: Element): StaticFinding[] =>
   [...scope.querySelectorAll('[tabindex]')]
     .filter((el) => el instanceof HTMLElement && el.tabIndex > 0)
-    .map((el) => ({ rule: 'positive-tabindex', sel: selectorOf(el), cause: `tabindex="${el.getAttribute('tabindex') ?? ''}"`, box: staticBox(el) }))
+    .map((el) => ({ rule: 'positive-tabindex', key: keyOf(el), sel: selectorOf(el), cause: `tabindex="${el.getAttribute('tabindex') ?? ''}"`, box: staticBox(el) }))
 
 export const statics = (scope: string): StaticFinding[] => {
   const root = document.querySelector(scope)

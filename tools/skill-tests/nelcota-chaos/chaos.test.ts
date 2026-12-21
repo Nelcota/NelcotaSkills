@@ -158,6 +158,7 @@ body { margin: 0; overflow-x: hidden; font: 16px system-ui; }
 </style></head>
 <body>
 <div class="row"><span>Reference</span><span class="code">ORDER-2026-12-17-ABCDEFGHIJKLMNOPQRSTUVWXYZ-0001</span></div>
+<div class="plans"><button><strong>Pro</strong><br>Unlimited projects</button></div>
 <p class="price">Total: $1,234,567.89</p>
 <p class="price-tip" title="Total: $1,234,567.89">Total: $1,234,567.89</p>
 <p class="error" role="alert">Payment failed: card declined by the issuing bank</p>
@@ -208,6 +209,7 @@ const catchesTheForbiddenShortcuts = () => {
   for (const expected of EXPECTED_CHEATS) expect(groups).toContainEqual(expected)
 
   expect(groups.some((entry) => entry[2] === 'p.price-tip')).toBe(false)
+  expect(groups.some((entry) => entry[1] === 'wrapping-control')).toBe(false)
 }
 
 const BLANK_PAGE =

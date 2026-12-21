@@ -20,6 +20,7 @@ export type Plan = {
   shots: boolean
   openers: boolean
   opener: string[]
+  activate: boolean
   failOn: FailOn | null
   format: 'json' | 'text'
   scope: string

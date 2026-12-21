@@ -3,6 +3,7 @@
 ## Contents
 
 - [The two captures](#the-two-captures)
+- [Whose ink it is](#whose-ink-it-is)
 - [Text](#text)
 - [Text over an image](#text-over-an-image)
 - [Placeholders and field values](#placeholders-and-field-values)
@@ -29,6 +30,7 @@ is **ink**: a glyph pixel. The bare pixel at the same spot is the background the
 glyph sits on, whatever painted it: a color, an image, a gradient, a blurred
 layer, a translucent overlay, the shadow of the text itself.
 
+A failing variable background on shadowed text is labeled `text-shadow`.
 Text shadows are kept in the bare capture: a halo behind the letters is part of
 the background that makes them readable.
 
@@ -38,6 +40,26 @@ both the freeze and the bare capture are `<style>` elements.
 The page is scrolled by three quarters of a screen at a time, so a line under a
 sticky header on one screen is clear on the next. Elements are measured the
 first time they are wholly in view.
+
+## Whose ink it is
+
+The bare capture hides every glyph at once, so where two elements share an area
+the ink belongs to both: the words of a cookie bar would be read as the
+paragraph under it. Before judging, the audit asks who is there:
+
+- **Painted over.** The browser lists the layers at five points of each line
+  (and at the middle of each side of a field). A layer counts when it is not
+  related to the element and paints something there: a background, an image, a
+  blur, the backdrop of an open modal. A link stretched over its card paints
+  nothing and does not count. Lines that are clear are read alone; an element
+  with every point covered is `covered`, and is tried again on the next screens.
+- **Shared.** An element whose boxes meet the text, field or icon of another one
+  gets a capture where only its own glyphs are hidden. The difference is its own
+  ink, and only that is judged. Elements that do not touch share one capture.
+
+A layer the mouse goes through (`pointer-events: none`) is not in the browser's
+list: its words are still told apart, but text under its tint is judged as if
+the tint were part of the background.
 
 ## Text
 
@@ -79,7 +101,8 @@ with the color of `::placeholder`. Both need what text of that size needs. A
 
 Only the pictures of controls with no words: links, buttons, `role="button"`
 and `summary` whose only content is an `<svg>` or a small `<img>` (64px at
-most), and buttons whose text is an icon font (private use area). Their ink is
+most, since a larger one is usually artwork: the report counts what it left out
+as `large`), and buttons whose text is an icon font (private use area). Their ink is
 read from pixels and needs 3:1 (WCAG 1.4.11). Icons next to a visible label
 add nothing a reader needs, so they are not judged.
 
@@ -99,7 +122,7 @@ around the field. The best of these needs 3:1: one visible edge is enough.
   `clip-path: inset(50%)` / `clip: rect(0 0 0 0)` anywhere above it.
 - Text in `<script>`, `<style>`, `<template>`, `<option>` and inside `<svg>`.
 - Elements not drawn (`checkVisibility` with opacity and visibility).
-- Ink-free elements: something opaque covers them. They are counted as
+- Elements something is painted over, and ink-free ones. They are counted as
   `covered`, not judged.
 
 ## Where the cause comes from
@@ -120,8 +143,13 @@ backgrounds.
 
 ## Limits
 
-- States behind an interaction (hover, focus, open menus and modals, toasts)
-  are not opened. Open them on the dev page and audit with `--cdp`.
+- Only states a click opens can be reached, with `--open` and `--expect`; hover,
+  focus, drag and typed states are not. Selectors do not reach into shadow
+  roots. Every run loads the page again, `--cdp` included.
+- Dark means `prefers-color-scheme: dark`. A theme set by a class or an
+  attribute may ignore it: open it with `--open '#theme-toggle' --expect
+  'html.dark'`. "Looks the same as light" is decided on the first screen.
+- Images in `<img>` over 64px are counted for visual review. Inline SVGs are measured at any size.
 - Text inside images and canvas is not text to the browser: check it by eye.
 - Color alone to convey meaning (WCAG 1.4.1) and APCA are not checked.
 - Only the first `--max-screens` screens (8 by default) are read.

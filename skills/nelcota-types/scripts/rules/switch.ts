@@ -14,22 +14,30 @@ export const literalLabel = (key: LiteralKey) => {
   return key
 }
 
-// Every literal the cases match, or null when a case is not a literal (then the switch is not over the union).
+const singleLiteralOf = <N extends AstNode>(context: Context<N>, clause: N): LiteralKey | null => {
+  if (!is(context, clause, 'CaseClause')) return null
+
+
+  const test = context.engine.field(clause, 'expression')
+  const literals = test === null ? null : (context.engine.typeOf(test)?.literals ?? null)
+
+  return literals?.length === 1 ? (literals[0] ?? null) : null
+}
+
+// Every single literal the cases statically match. Non-literal or union-typed cases cannot guarantee coverage.
 const coveredBy = <N extends AstNode>(context: Context<N>, clauses: N[]) => {
   const covered = new Set<LiteralKey>()
+  let dynamic = false
 
   for (const clause of clauses) {
-    if (!is(context, clause, 'CaseClause')) continue
+    const literal = singleLiteralOf(context, clause)
 
-    const test = context.engine.field(clause, 'expression')
-    const literals = test === null ? null : (context.engine.typeOf(test)?.literals ?? null)
+    if (literal !== null) covered.add(literal)
 
-    if (literals === null) return null
-
-    for (const literal of literals) covered.add(literal)
+    if (literal === null && is(context, clause, 'CaseClause')) dynamic = true
   }
 
-  return covered
+  return { covered, dynamic }
 }
 
 // What the switch is over, when it is a union of literals: the subject, every member and the clauses.
@@ -51,8 +59,8 @@ export const visitSwitch = <N extends AstNode>(context: Context<N>, node: N) => 
 
 
   const { subject, members, clauses } = shape
-  const covered = coveredBy(context, clauses)
-  const missing = covered === null ? [] : members.filter((member) => !covered.has(member))
+  const { covered, dynamic } = coveredBy(context, clauses)
+  const missing = members.filter((member) => !covered.has(member))
 
   if (missing.length === 0) return
 
@@ -60,6 +68,12 @@ export const visitSwitch = <N extends AstNode>(context: Context<N>, node: N) => 
   const list = missing.map(literalLabel).join(', ')
   const hasDefault = clauses.some((clause) => is(context, clause, 'DefaultClause'))
   const at = context.engine.start(node)
+
+  if (dynamic) {
+    context.report(draft(hasDefault ? 'default-swallows' : 'non-exhaustive', at, `${list} have no guaranteed case: a broad case expression may match only at runtime`))
+
+    return
+  }
 
   if (hasDefault) {
     context.report(draft('default-swallows', at, `${list} fall into \`default\` unnamed; a member added to the type later will too, with no error`))

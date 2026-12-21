@@ -211,7 +211,7 @@ people repeat most:
 
 ```js
 const KEY = 'b' // or '\\' where Ctrl+B is Bold
-const isMac = /Mac|iPhone|iPad/i.test(navigator.userAgentData?.platform ?? navigator.userAgent)
+const isMac = /Mac|iPhone|iPad/i.test(navigator.userAgent)
 collapseButton.setAttribute('aria-keyshortcuts', `${isMac ? 'Meta' : 'Control'}+${KEY.toUpperCase()}`)
 addEventListener('keydown', (event) => {
   const mod = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey

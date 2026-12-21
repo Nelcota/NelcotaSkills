@@ -38,7 +38,7 @@ export type Plan = {
 }
 
 // What a report keeps of its plan, so --against can run the same audit again.
-export type PlanRecord = { target: string | null; routes: string[]; viewports: string[]; scenarios: string[]; seed: number; ignore: string[] }
+export type PlanRecord = { interactions?: string; target: string | null; routes: string[]; viewports: string[]; scenarios: string[]; seed: number; ignore: string[] }
 
 export type Previous = { plan: PlanRecord; shotRuns: string[]; dir?: string }
 
@@ -157,13 +157,22 @@ const isPath = (route: string) => !/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(route.tri
 
 // The audit writes its report and screenshots into --out: the same folder as --against would overwrite the report
 // and screenshots the comparison reads.
-const conflictOf = (flags: Flags, routes: readonly string[]) => {
+const conflictOf = ({ flags, previous, config }: Sources, routes: readonly string[]) => {
   if (flags.against !== null && samePath(flags.against, flags.out)) return `--against and --out are the same folder (${resolve(flags.out)}): write the re-audit to another one, such as --out .chaos/after`
 
   const foreign = routes.find((route) => !isPath(route))
 
 
-  return foreign === undefined ? null : `route "${foreign}" is not a path on the audited site: give paths such as /billing`
+  return foreign === undefined ? interactionConflict(previous, config) : `route "${foreign}" is not a path on the audited site: give paths such as /billing`
+}
+
+// Compare a description only. A report must never supply actions to execute in a signed-in browser.
+const interactionsOf = ({ steps, clicks, overlays }: Pick<Plan, 'steps' | 'clicks' | 'overlays'>) => JSON.stringify({ steps, clicks, overlays })
+
+const interactionConflict = (previous: Previous | null, config: Config) => {
+  const recorded = previous?.plan.interactions
+
+  return recorded !== undefined && recorded !== interactionsOf(config) ? 'steps, clicks or overlays differ from the baseline. Supply the same --config or start a new baseline.' : null
 }
 
 export const resolvePlan = (positional: readonly string[], flags: Flags, config: Config, previous: Previous | null): Result<Plan> => {
@@ -172,7 +181,7 @@ export const resolvePlan = (positional: readonly string[], flags: Flags, config:
   const viewports = allOk(firstOf(flags.viewports, previous?.plan.viewports, config.viewports, DEFAULT_VIEWPORTS).map(parseViewport))
   const scenarios = expandScenarios(firstOf(flags.scenarios, previous?.plan.scenarios, config.scenarios), config.clicks.length > 0)
   const settings = layered({ flags, config, previous })
-  const conflict = conflictOf(flags, settings.routes)
+  const conflict = conflictOf({ flags, config, previous }, settings.routes)
 
   if (conflict !== null) return fail(conflict)
 
@@ -190,6 +199,7 @@ export const resolvePlan = (positional: readonly string[], flags: Flags, config:
 
 export const recordOf = (plan: Plan, target: string): PlanRecord => ({
   target,
+  interactions: interactionsOf(plan),
   routes: plan.routes,
   viewports: plan.viewports.map(viewportName),
   scenarios: plan.scenarios,

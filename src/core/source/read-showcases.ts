@@ -3,13 +3,13 @@ import { join } from 'node:path'
 
 import { isSkillName } from '#contract'
 
-import { failMany, ok, type Result, type SkillIssue } from '../domain/result'
-import { showcaseFrontmatterSchema } from '../domain/skill.schema'
+import { failMany, ok, type Result, type SkillIssue } from '../domain/result.ts'
+import { showcaseFrontmatterSchema } from '../domain/skill.schema.ts'
 import type { ImageExtension, Showcase, ShowcaseSide } from '../domain/skill.types'
-import { validateFrontmatter } from '../domain/validate-frontmatter'
+import { validateFrontmatter } from '../domain/validate-frontmatter.ts'
 import type { Place } from './place'
-import { hashFile, readMediaFileSize } from './read-media'
-import { readRegularTextFile } from './read-regular-file'
+import { hashFile, readMediaFileSize } from './read-media.ts'
+import { readRegularTextFile } from './read-regular-file.ts'
 
 const SIDES = { before: 'antes', after: 'depois' } as const
 const IMAGE_EXTENSIONS = new Map<string, ImageExtension>([

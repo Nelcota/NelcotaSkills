@@ -8,6 +8,7 @@ import {
   noEnterCause,
   type Outcome,
 } from '#skills/nelcota-forms/scripts/cli/judge-submit.ts'
+import { addressFields, typedValue } from '#skills/nelcota-forms/scripts/cli/profile.ts'
 import { staticObservations } from '#skills/nelcota-forms/scripts/cli/statics.ts'
 import type { Field, FieldState, Form } from '#skills/nelcota-forms/scripts/probe/types.ts'
 
@@ -265,4 +266,26 @@ test('Enter that does not submit names its cause', () => {
   expect(noEnterCause({ ...form, native: false }, 'E-mail')).toContain('not in a <form>')
   expect(noEnterCause({ ...form, realSubmit: false }, 'E-mail')).toContain('no submit button')
   expect(noEnterCause(form, 'E-mail')).toContain('keydown')
+})
+
+test('only explicitly landline-only fields use ten digits', () => {
+  const fixed = field(1, { kind: 'tel', label: 'Telefone fixo' })
+  const mobile = field(2, { kind: 'tel', label: 'Celular' })
+
+  expect(addressFields([fixed])).toContainEqual({
+    name: 'PHONE_HOME_WHOLE_NUMBER',
+    value: '+55 11 3333-4444',
+  })
+  expect(addressFields([fixed, mobile])).toEqual(addressFields())
+  expect(typedValue('tel', 'tel', 'Telefone fixo')).toBe('(11) 3333-4444')
+  expect(typedValue('tel', 'tel', 'Fixo ou celular')).toBe('(11) 98765-4321')
+})
+
+test('an invalid explicit autocomplete token is not also a missing token', () => {
+  const fields = [field(2, { kind: 'full-name', autocomplete: 'nome' })]
+  const result = fill([
+    [2, { type: 'Full name', strategy: 'autofillInferred', value: 'Maria' }, 'Maria'],
+  ])
+
+  expect(rulesOf(judgeFill(fields, result))).not.toContain('autofill-guess')
 })

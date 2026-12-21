@@ -91,8 +91,8 @@ On top of the geometry it fails when:
   (`<div> intercepts pointer events`), or it changes no column's width;
 - icons move during the toggle, or the width starts slowly (under 15% one
   frame into the transition: an ease-in or ease-in-out);
-- `aria-expanded` does not follow the state, or the toggle loses focus after
-  the click (a re-rendered button);
+- `aria-expanded` is missing or does not follow the state, or the toggle loses
+  focus after the click (a re-rendered button);
 - a closed panel still has controls reachable with Tab (it is not `inert`), or
   a collapsed sidebar leaves faded controls reachable with Tab instead of
   hiding them with `visibility: hidden` or `inert`;
@@ -511,7 +511,7 @@ const mapSidebar = (columnSelector) => {
         const list = []
         const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          if (node.textContent.trim() && !node.parentElement?.closest('svg') && (!excluded || !excluded.contains(node))) list.push(node)
+          if (node.textContent?.trim() && !node.parentElement?.closest('svg') && (!excluded || !excluded.contains(node))) list.push(node)
         }
         return list
       }

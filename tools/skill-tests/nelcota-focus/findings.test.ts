@@ -20,6 +20,8 @@ import {
 import type { Stop } from '#skills/nelcota-focus/scripts/cli/walk.ts'
 import { isReadBefore } from '#skills/nelcota-focus/scripts/probe/geometry.ts'
 
+const ASKED = { scope: 'body', maxStops: 200, openers: true, opener: [], activate: true }
+
 const stop = (n: number, x: number, y: number, extra: Partial<Stop> = {}): Stop => {
   const box = { x, y, w: 80, h: 30 }
 
@@ -117,7 +119,7 @@ test('one cause is one finding however many elements it touches, worst first', (
 
 test('exit codes: a failed run is 3, findings over --fail-on are 1', () => {
   const findings = groupFindings([{ rule: 'order', sel: '#a → #b', cause: null }])
-  const report = buildReport('page', [
+  const report = buildReport('page', ASKED, [
     toRunReport('desktop', '1280x800', { stops: 4, ending: 'complete' }, findings),
   ])
 
@@ -125,12 +127,12 @@ test('exit codes: a failed run is 3, findings over --fail-on are 1', () => {
   expect(exitCodeOf(report, 'issue')).toBe(0)
   expect(exitCodeOf(report, 'warn')).toBe(1)
   expect(
-    exitCodeOf(buildReport('page', [failedRun('desktop', '1280x800', 'boom')]), 'none'),
+    exitCodeOf(buildReport('page', ASKED, [failedRun('desktop', '1280x800', 'boom')]), 'none'),
   ).toBe(3)
 })
 
 test('compare flags a finding the fix created and a run that failed', () => {
-  const before = buildReport('page', [
+  const before = buildReport('page', ASKED, [
     toRunReport(
       'desktop',
       '1280x800',
@@ -138,7 +140,7 @@ test('compare flags a finding the fix created and a run that failed', () => {
       groupFindings([{ rule: 'no-name', sel: '#c', cause: null }]),
     ),
   ])
-  const after = buildReport('page', [
+  const after = buildReport('page', ASKED, [
     toRunReport(
       'desktop',
       '1280x800',
@@ -152,7 +154,10 @@ test('compare flags a finding the fix created and a run that failed', () => {
   expect(hasRegression(diffReports(after, after))).toBe(false)
   expect(
     hasFailedRun(
-      diffReports(before, buildReport('page', [failedRun('desktop', '1280x800', 'boom')])),
+      diffReports(
+        before,
+        buildReport('page', ASKED, [failedRun('desktop', '1280x800', 'boom')]),
+      ),
     ),
   ).toBe(true)
 })
@@ -167,7 +172,7 @@ test('the page scrolled sideways and an outline cut by its container are their o
   ])
   expect(
     rules({ ring: 'none', ringClip: 'div.seg (overflow: hidden) cuts the outline' }),
-  ).toEqual(['no-ring'])
+  ).toEqual(['clipped-ring'])
 })
 
 test('a stop a sticky header covers only on the way back is obscured, once', () => {

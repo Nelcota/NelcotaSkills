@@ -1,4 +1,4 @@
-import { toAbsoluteUrl } from './site'
+import { toAbsoluteUrl } from './site.ts'
 
 const XML_ENTITIES: Record<string, string> = {
   '&': '&amp;',

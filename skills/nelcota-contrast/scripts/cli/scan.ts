@@ -6,9 +6,11 @@ import { NON_TEXT_NEED, textNeed, type Level, type Rgb } from '../color/color.ts
 import { readEdge, type EdgeReading } from '../color/edge.ts'
 import { inkOf, mergeSamples, readSamples, samplesForColor, samplesFromPixels, type Reading, type Samples } from '../color/measure.ts'
 import { decodePng, type Image } from '../color/png.ts'
-import type { Fade, Kind, Paint, Seen } from '../probe/types.ts'
+import type { Box, Fade, Kind, Paint, Seen } from '../probe/types.ts'
 import { isRecord } from '../kit/result.ts'
+import { checkStillOpen } from './open.ts'
 import type { Page } from './page.ts'
+import type { Plan } from './plan.ts'
 
 export type Measured = {
   key: number
@@ -18,6 +20,7 @@ export type Measured = {
   aa: number
   paint: Paint | null
   fade: Fade | null
+  shadow?: boolean
   samples: Samples | null
   text: Reading | null
   edge: EdgeReading | null
@@ -41,6 +44,10 @@ const needsOf = (seen: Seen, level: Level) => {
 }
 
 const samplesOf = (seen: Seen, drawn: Image, bare: Image): Samples | null => {
+  // Seen through a layer over all of it, such as the backdrop of a modal: the layer mutes it, not its own color.
+  if (seen.cover === 'all') return null
+
+
   const inks = seen.boxes.flatMap((box) => inkOf(drawn, bare, box))
 
   if (inks.length === 0) return null
@@ -52,10 +59,11 @@ const samplesOf = (seen: Seen, drawn: Image, bare: Image): Samples | null => {
 type Pair = { drawn: Image; bare: Image }
 
 const measureOne = (seen: Seen, pair: Pair, level: Level): Measured | null => {
-  const base = { key: seen.key, kind: seen.kind, sel: seen.sel, paint: seen.paint, fade: seen.fade, ...needsOf(seen, level) }
+  const base = { key: seen.key, kind: seen.kind, sel: seen.sel, paint: seen.paint, fade: seen.fade, shadow: seen.shadow, ...needsOf(seen, level) }
   const [box] = seen.boxes
 
-  if (seen.kind === 'field') return box === undefined ? null : { ...base, samples: null, text: null, edge: readEdge(pair.drawn, box, seen.borders) }
+  // With a bar over it, the pixels around a field are the bar's: another screen may show it clear.
+  if (seen.kind === 'field') return box === undefined || seen.cover !== 'none' ? null : { ...base, samples: null, text: null, edge: readEdge(pair.drawn, box, seen.borders) }
 
 
   const samples = samplesOf(seen, pair.drawn, pair.bare)
@@ -78,6 +86,48 @@ const capturePair = async (page: Page) => {
   await page.frame()
 
   return { drawnPng, pair: { drawn: decodePng(drawnPng), bare: decodePng(barePng) } }
+}
+
+const touches = (first: Box, second: Box) => first.x < second.x + second.w + 1 && second.x < first.x + first.w + 1 && first.y < second.y + second.h + 1 && second.y < first.y + first.h + 1
+
+const sharesArea = (first: Seen, second: Seen) => first.boxes.some((box) => second.boxes.some((other) => touches(box, other)))
+
+// Elements that share no area can be hidden together: a screen needs a capture or two, not one per element.
+export const batchesOf = (seen: Seen[]): Seen[][] => {
+  const batches: Seen[][] = []
+
+  for (const entry of seen) {
+    const free = batches.find((batch) => !batch.some((other) => sharesArea(entry, other)))
+
+    if (free === undefined) {
+      batches.push([entry])
+
+      continue
+    }
+
+    free.push(entry)
+  }
+
+  return batches
+}
+
+// For elements that share their area: a capture with their glyphs alone hidden, so the difference is only theirs.
+const captureOwn = async (page: Page, seen: Seen[]) => {
+  const bareOf = new Map<number, Image>()
+
+  for (const batch of batchesOf(seen.filter((entry) => entry.shared))) {
+    await page.evaluate(`globalThis.__contrast.solo(${JSON.stringify(batch.map((entry) => entry.key))})`)
+    await page.frame()
+
+    const image = decodePng(await page.capture())
+
+    await page.evaluate('globalThis.__contrast.unsolo()')
+    await page.frame()
+
+    for (const entry of batch) bareOf.set(entry.key, image)
+  }
+
+  return bareOf
 }
 
 const isSize = (value: unknown): value is { scroll: number; view: number } => isRecord(value) && typeof value['scroll'] === 'number' && typeof value['view'] === 'number'
@@ -108,11 +158,12 @@ type State = { found: Map<number, Measured>; done: Set<number>; unseen: Set<numb
 const scanScreen = async (page: Page, state: State, level: Level) => {
   const seen = await visibleNow(page, [...state.done])
   const { drawnPng, pair } = await capturePair(page)
+  const bareOf = await captureOwn(page, seen)
 
   state.first ??= drawnPng
 
   for (const entry of seen) {
-    const measured = measureOne(entry, pair, level)
+    const measured = measureOne(entry, { drawn: pair.drawn, bare: bareOf.get(entry.key) ?? pair.bare }, level)
 
     if (measured === null) {
       state.unseen.add(entry.key)
@@ -129,7 +180,7 @@ const scanScreen = async (page: Page, state: State, level: Level) => {
 // The samples of every screen are read together, against the element's own need.
 const finish = (measured: Measured): Measured => (measured.samples === null ? measured : { ...measured, text: readSamples(measured.samples, measured.need) })
 
-export const scanPage = async (page: Page, level: Level, maxScreens: number): Promise<Scan> => {
+export const scanPage = async (page: Page, { level, maxScreens, expect }: Pick<Plan, 'level' | 'maxScreens' | 'expect'>): Promise<Scan> => {
   const screens = await screenCount(page, maxScreens)
   const state: State = { found: new Map(), done: new Set(), unseen: new Set(), first: null }
 
@@ -137,6 +188,7 @@ export const scanPage = async (page: Page, level: Level, maxScreens: number): Pr
     await page.evaluate(`window.scrollTo(0, ${String(screen * STEP)} * innerHeight)`)
     await page.frame()
     await scanScreen(page, state, level)
+    await checkStillOpen(page, expect)
   }
 
   await page.evaluate('window.scrollTo(0, 0)')

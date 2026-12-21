@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>A menu behind a click</title>
+    <style>
+      body {
+        margin: 0;
+        height: 1800px;
+        font: 16px/1.5 sans-serif;
+        background: #ffffff;
+        color: #111111;
+      }
+      .menu {
+        display: none;
+        position: fixed;
+        top: 60px;
+        left: 16px;
+        padding: 12px;
+        background: #ffffff;
+      }
+      .menu.open {
+        display: block;
+      }
+      .menu a {
+        color: #bbbbbb;
+      }
+      dialog::backdrop {
+        background: rgb(0 0 0 / 0.6);
+      }
+    </style>
+  </head>
+  <body>
+    <button
+      id="toggle"
+      type="button"
+    >
+      Menu
+    </button>
+    <button
+      id="open-dialog"
+      type="button"
+    >
+      Dialog
+    </button>
+    <a
+      id="leave"
+      href="owner.html"
+      >Leave</a
+    >
+    <nav
+      class="menu"
+      id="menu"
+    >
+      <a href="#entry">Pale entry</a>
+    </nav>
+    <p
+      id="behind"
+      style="color: #666666"
+    >
+      Grey words that pass until the dialog dims the page
+    </p>
+    <dialog id="dialog"><p id="in-dialog">Dark words in the dialog</p></dialog>
+    <script>
+      const menu = document.getElementById('menu')
+
+      // The menu mounts late, as in an app, and with #fragile it closes on the first scroll.
+      document.getElementById('toggle').addEventListener('click', () => {
+        setTimeout(() => menu.classList.toggle('open'), 200)
+      })
+      document.getElementById('open-dialog').addEventListener('click', () => {
+        document.getElementById('dialog').showModal()
+      })
+
+      if (location.hash === '#fragile') {
+        addEventListener('scroll', () => menu.classList.remove('open'))
+      }
+    </script>
+  </body>
+</html>

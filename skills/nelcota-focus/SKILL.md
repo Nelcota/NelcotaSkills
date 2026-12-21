@@ -27,7 +27,8 @@ Nelcota Focus presses them. It walks the page with real Tab presses in a
 Chromium, captures the area of each stop with and without focus to see whether
 anything changes on screen, asks the browser for the accessible name, then
 opens each dialog, menu and popover with Enter and tests it with Tab, the
-arrows and Esc. Findings with one cause are one finding: a single
+arrows and Esc, and presses Enter and Space on every control built by hand.
+Findings with one cause are one finding: a single
 `:focus { outline: none }` that removes the ring from fourteen buttons is one
 thing to fix.
 
@@ -38,20 +39,26 @@ thing to fix.
 | `no-ring` | focus moves and nothing on screen changes | 2.4.7 |
 | `hidden-focus` | focus goes into something not drawn: a closed drawer, a collapsed panel | 2.4.7 |
 | `obscured` | the focused element is under a sticky header, a cookie bar, a fixed footer, going forward or back with Shift+Tab | 2.4.11 |
-| `sideways` | focus scrolls the page sideways: something is wider than the screen | 1.4.10 |
-| `clipped-ring` | the ring shows, but a container with `overflow: hidden` cuts part of it | 2.4.7 |
-| `order` | Tab goes backwards against the layout, with the CSS that reorders it | 2.4.3 |
+| `sideways` | focus scrolls the page sideways (warn) | 1.4.10 |
+| `clipped-ring` | a container cuts a focus outline or solid shadow ring (warn if partly visible, issue if lost) | 2.4.7 |
+| `order` | Tab goes backwards against the layout, with the CSS that reorders it (warn) | 2.4.3 |
 | `positive-tabindex` | `tabindex` above 0 forces an order of its own | 2.4.3 |
-| `unreachable` | it looks clickable (hand cursor) and Tab never reaches it | 2.1.1 |
+| `unreachable` | it handles a click and Tab never reaches it (`warn` when only an ancestor handles it) | 2.1.1 |
+| `no-key-action` | Tab reaches a hand-made control, and neither Enter nor Space works it | 2.1.1 |
 | `no-name` | a screen reader reads only "button" | 4.1.2 |
 | `stuck`, `trap` | Tab stops moving, or cycles among a few stops | 2.1.2 |
 | `no-keyboard-open` | Enter on an opener does nothing | 2.1.1 |
 | `no-focus-in` | a modal or menu opens and focus stays behind | 2.4.3 |
 | `trap-leak` | Tab leaves an open modal for the page behind it | 2.4.3 |
-| `no-escape` | Esc does not close it | 2.1.2 |
+| `no-escape` | Esc does not close it | APG |
 | `focus-lost` | it closes and focus falls to the page instead of the opener | 2.4.3 |
 | `no-arrows` | a menu ignores the arrow keys (warn) | APG |
 | `handmade-modal` | a `div` with `role="dialog"` where `<dialog>` does it all (warn) | APG |
+
+A visible ring and a working key are two checks: a `div` can pass the first and
+fail the second. **APG** rules come from the ARIA Authoring Practices, the
+behavior people expect of a menu or a modal; WCAG does not require them, so never
+report one as a WCAG failure.
 
 How each one is measured, and its false positives:
 [references/checks.md](references/checks.md).
@@ -95,8 +102,10 @@ Openers are found by their markup (`commandfor`, `popovertarget`,
 click handler shows a modal) is invisible to the audit: read the code for
 buttons that open an overlay, pass each with `--opener <selector>` (repeat the flag for
 several) on every audit, before and after, and give it `commandfor` when you fix it. Opening uses
-Enter on the real page, so point the audit at a dev or test environment, never
-at production data.
+Enter on the real page, and hand-made controls (`role="button"` on a `div`) get
+Enter and Space, whatever they do, so point the audit at a dev or test
+environment, never at production data. `--no-activate` skips the second,
+`--no-openers` the first.
 
 ### 2. Read the findings
 
@@ -118,7 +127,7 @@ management used to do, and does it right:
 | `sideways` | `min-width: 0` on the grid or flex child that grew, or `overflow-x: auto` on the row itself |
 | `clipped-ring` | negative `outline-offset` on those controls, or padding on the container |
 | `order`, `positive-tabindex` | move the element in the DOM; drop `order`, `*-reverse`, `tabindex > 0` |
-| `unreachable` | `<button type="button">` or `<a href>` |
+| `unreachable`, `no-key-action` | `<button type="button">` or `<a href>` |
 | `no-name` | visible text, or `aria-label` on an icon-only button |
 | modal findings | `<dialog>` opened by `<button command="show-modal" commandfor="id">`; `closedby="any"` for click outside |
 | menu findings | `<div popover>` opened by `command="toggle-popover"`, `autofocus` on the first item, `focusgroup="menu"` |
@@ -146,8 +155,11 @@ node <skill>/scripts/focus.ts compare .focus/before .focus/after
 ```
 
 `compare` prints `desktop: issue 9 → 0 · warn 3 → 0` per run and lists any
-finding the fix created; it exits 1 on a new finding and 3 when a run failed.
-A run that reports `error` measured nothing, so its zero is not a pass.
+finding the fix created, or a warning that became an issue; it exits 1 on those.
+It exits 3 as inconclusive when a run failed, when a width is on one side only,
+or when the audits differ in `--scope`, `--max-stops`, `--opener`,
+`--no-openers` or `--no-activate`: audit again with the same flags. A run that
+reports `error` measured nothing, so its zero is not a pass.
 
 Stop when no `issue` is left. If the same finding survives two attempts, stop
 and show it to the user rather than stacking workarounds.
@@ -159,28 +171,34 @@ changed and where, and the before and after screenshots. One line on what was
 not checked (a page behind a login, an opener without markup, a flow that
 removes items). Then delete `.focus/` or add it to `.gitignore`.
 
+This audit answers for the keyboard. In a wide accessibility request, contrast
+belongs to nelcota-contrast, labels and error messages to nelcota-forms (a field
+can be reached and named here and still show no visible label), and hostile
+content or widths to nelcota-chaos.
+
 ## Logged-in apps
 
 Chrome 136 and later accept remote debugging only on a separate profile. Start
 one, sign in there yourself, then attach:
 
 ```powershell
-& "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222 --user-data-dir="$env:LOCALAPPDATA\focus-chrome"
+& "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222 --user-data-dir="$env:LOCALAPPDATA\nelcota-chrome"
 ```
 
 ```sh
-# macOS: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --remote-debugging-port=9222 --user-data-dir="$HOME/.focus-chrome"
+# macOS: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --remote-debugging-port=9222 --user-data-dir="$HOME/.nelcota-chrome"
 node <skill>/scripts/focus.ts audit --cdp http://127.0.0.1:9222 --tab dashboard --format text
 ```
 
 The audit reloads that tab between openers and restores its viewport at the
-end. Never type the user's password: ask them to sign in.
+end. Reuse the dedicated browser for the same test account. Run audits one at
+a time and use separate ports and profiles for different accounts. Never type the user's password: ask them to sign in.
 
 ## In CI
 
 `--fail-on issue` exits 1 when any issue is found (`warn` counts warnings too).
-Exit 2 is a usage error and 3 a browser or page error, so a broken run never
-passes as clean. Default output is compact JSON; `--format text` for logs.
+Exit 2 is a usage error or a broken report, and 3 a browser or page error or an
+inconclusive compare, so a broken run never passes as clean. Default output is compact JSON; `--format text` for logs.
 
 ## Files
 

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Projeto · Configurações</title>
 <style>
-  :root { --bg: #f6f6f8; --card: #fff; --ink: #18181b; --muted: #5f5f6b; --line: #e3e3e8; --accent: #4f46e5; --danger: #c0262d; }
+  :root { --bg: #f6f6f8; --card: #fff; --ink: #18181b; --muted: #5f5f6b; --line: #e3e3e8; --field-edge: #8a8a93; --accent: #4f46e5; --danger: #c0262d; }
   * { box-sizing: border-box; }
   body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: var(--ink); background: var(--bg); }
   /* Planted: the ring is removed everywhere. */
@@ -25,7 +25,7 @@
   section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 24px; }
   h1 { font-size: 28px; margin: 0; } h2 { font-size: 18px; margin: 0 0 16px; }
   label { display: grid; gap: 6px; margin-bottom: 16px; color: var(--muted); }
-  input, select { font: inherit; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); }
+  input, select { font: inherit; padding: 9px 12px; border: 1px solid var(--field-edge); border-radius: 8px; color: var(--ink); }
   .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
   .plan { border: 1px solid var(--line); border-radius: 10px; padding: 16px; cursor: pointer; }
   .plan.selected { border-color: var(--accent); }
@@ -36,6 +36,7 @@
   .modal { position: fixed; inset: 0; display: none; place-items: center; background: rgb(0 0 0 / 0.4); }
   .modal.open { display: grid; }
   .modal-card { width: min(420px, 90vw); background: var(--card); border-radius: 12px; padding: 24px; }
+  .report { color: var(--accent); text-decoration: underline; cursor: pointer; }
   footer { max-width: 760px; margin: 0 auto 24px; padding: 0 24px; display: flex; gap: 16px; }
   /* Planted: a fixed bar with no room reserved under it. */
   .cookies { position: fixed; inset: auto 0 0 0; height: 80px; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; background: #18181b; color: #fff; }
@@ -93,7 +94,10 @@
   <section class="faq"><button type="button" aria-expanded="false" onclick="this.setAttribute('aria-expanded', String(this.parentElement.classList.toggle('open')))">Como cancelo?</button><div class="answer"><p>Veja a <a href="#">política de cancelamento</a>.</p></div></section>
 </main>
 
-<footer><a href="#">Ajuda</a><a href="#">Privacidade</a><a href="#">Status</a></footer>
+<footer><a href="#">Ajuda</a><a href="#">Privacidade</a><a href="#">Status</a>
+  <!-- Planted: Tab reaches it and it has a name, but only a click works: Enter and Space do nothing. -->
+  <span class="report" role="button" tabindex="0" onclick="this.textContent = 'Relato enviado'">Relatar problema</span>
+</footer>
 
 <!-- Planted: a hand-made modal: focus is not moved in, Tab leaves it, Esc does nothing. -->
 <div class="modal" id="delete-modal" role="dialog" aria-modal="true" aria-labelledby="delete-title">
@@ -110,6 +114,7 @@
 <div class="cookies"><span>Usamos cookies para lembrar suas preferências.</span><button type="button">Aceitar</button></div>
 
 <script>
+  // The demo stores nothing: the fields only give Tab somewhere to stop, so they are not in a form.
   const accountButton = document.getElementById('account-button')
   const accountMenu = document.getElementById('account-menu')
   accountButton.addEventListener('click', () => {

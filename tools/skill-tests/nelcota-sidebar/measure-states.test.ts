@@ -56,6 +56,12 @@ test('every drawer problem is reported at once', () => {
   expect(found[3]).toContain('tap targets are 32px tall')
 })
 
+test('a menu button without aria-expanded is reported when the drawer opens', () => {
+  expect(judgeDrawer({ ...drawer, expanded: null })).toEqual([
+    'the menu button has no aria-expanded attribute (expected "true" with the drawer open)',
+  ])
+})
+
 test('a drawer whose rows are not found does not pass the tap check by default', () => {
   expect(judgeDrawer({ ...drawer, smallest: null })).toEqual([
     'no tap targets found in the drawer: pass --set targets=<selector of its rows>',

@@ -98,7 +98,8 @@ code, see it pass. Which check fits which task:
   covers. For a reported bug, use the user's own example and numbers.
 - **When you correct a test that asserted the bug, that test is the regression
   test.** Rename it to say what it guards. Do not add a second test with the
-  same inputs: the two always pass or fail together.
+  same inputs: the two always pass or fail together. Add adjacent boundary
+  cases when they exercise distinct behavior or a different failure mode.
 - **On multi-step work**, give each step its own check and finish it before the
   next step.
 

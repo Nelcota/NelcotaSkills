@@ -108,15 +108,15 @@ const isCount = (value: unknown) => typeof value === 'number' && Number.isFinite
 
 const isSum = (value: unknown): value is Sum => isRecord(value) && isCount(value['critical']) && isCount(value['major']) && isCount(value['warning'])
 
-const isRunReport = (value: unknown): value is RunReport => isRecord(value) && typeof value['run'] === 'string' && isSum(value['sum'])
+const isRunReport = (value: unknown): value is RunReport => isRecord(value) && typeof value['run'] === 'string' && isSum(value['sum']) && (value['groups'] === undefined || isStrings(value['groups']))
 
-const isGroupEntry = (value: unknown) => isRecord(value) && typeof value['key'] === 'string' && typeof value['sev'] === 'string'
+const isGroupEntry = (value: unknown) => isRecord(value) && typeof value['id'] === 'string' && typeof value['key'] === 'string' && typeof value['sev'] === 'string' && isStrings(value['runs']) && isStrings(value['kinds']) && isRecord(value['cause'])
 
 const isStrings = (value: unknown) => Array.isArray(value) && value.every((item) => typeof item === 'string')
 
 // --against repeats the plan: its lists and seed are read as they are.
 const isPlanRecord = (value: unknown) =>
-  isRecord(value) && isStrings(value['routes']) && isStrings(value['viewports']) && isStrings(value['scenarios']) && isStrings(value['ignore']) && isCount(value['seed'])
+  isRecord(value) && (value['interactions'] === undefined || typeof value['interactions'] === 'string') && isStrings(value['routes']) && isStrings(value['viewports']) && isStrings(value['scenarios']) && isStrings(value['ignore']) && isCount(value['seed'])
 
 // Deep enough for compare: totals, every run's totals and every group's key and severity are read from it.
 const hasReportParts = (value: Record<string, unknown>) =>

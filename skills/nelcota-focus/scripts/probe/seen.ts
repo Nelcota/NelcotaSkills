@@ -214,12 +214,23 @@ const paddingBoxOf = (el: Element) => {
 const cuts = (shown: { left: number; top: number; right: number; bottom: number }, rect: DOMRect, reach: number) =>
   rect.left - reach < shown.left - SIDE_SLACK || rect.top - reach < shown.top - SIDE_SLACK || rect.right + reach > shown.right + SIDE_SLACK || rect.bottom + reach > shown.bottom + SIDE_SLACK
 
-// An outline drawn outside the box is cut by any ancestor that clips its overflow: the ring shows only in part.
+// Chromium serializes lengths after the color. Only solid, centered outer shadows form a uniform ring.
+const shadowReach = (style: CSSStyleDeclaration) => {
+  const shadows = style.boxShadow.replaceAll(/[^\s,]+\([^)]*\)/g, '').split(',')
+  const spreads = shadows.map((shadow) => /^\s*0px 0px 0px ([\d.]+)px\s*$/.exec(shadow)?.[1] ?? '0')
+
+  return Math.max(...spreads.map(Number))
+}
+
+const outlineReach = (style: CSSStyleDeclaration) => style.outlineStyle === 'none' ? 0 : Number.parseFloat(style.outlineWidth) + Number.parseFloat(style.outlineOffset)
+
 const ringClipOf = (el: Element) => {
   const style = getComputedStyle(el)
-  const reach = Number.parseFloat(style.outlineWidth) + Number.parseFloat(style.outlineOffset)
+  const outline = outlineReach(style)
+  const shadow = shadowReach(style)
+  const reach = Math.max(outline, shadow)
 
-  if (style.outlineStyle === 'none' || !(reach > 0)) return null
+  if (!(reach > 0)) return null
 
 
   const rect = el.getBoundingClientRect()
@@ -227,7 +238,7 @@ const ringClipOf = (el: Element) => {
   for (let current = el.parentElement; current !== null && current !== document.body; current = current.parentElement) {
     const own = getComputedStyle(current)
 
-    if (own.overflowX !== 'visible' && cuts(paddingBoxOf(current), rect, reach)) return `${selectorOf(current)} (overflow: ${own.overflowX === own.overflowY ? own.overflowX : `${own.overflowX} ${own.overflowY}`}) cuts the outline`
+    if (own.overflowX !== 'visible' && cuts(paddingBoxOf(current), rect, reach)) return `${selectorOf(current)} (overflow: ${own.overflowX === own.overflowY ? own.overflowX : `${own.overflowX} ${own.overflowY}`}) cuts the ${shadow > outline ? 'box-shadow' : 'outline'}`
   }
 
   return null

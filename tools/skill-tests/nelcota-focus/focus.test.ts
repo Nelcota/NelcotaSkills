@@ -63,6 +63,7 @@ const findsEveryPlantedFailure = () => {
     'issue obscured',
     'issue obscured',
     'issue unreachable',
+    'issue no-key-action',
     'issue no-name',
     'issue no-focus-in',
     'issue no-focus-in',
@@ -100,7 +101,7 @@ const fixedPagePasses = () => {
   const compared = cli('compare', 'before', 'after')
 
   expect(compared.code).toBe(0)
-  expect(compared.stdout).toContain('1280x800: issue 11 → 0 · warn 3 → 0')
+  expect(compared.stdout).toContain('1280x800: issue 12 → 0 · warn 3 → 0')
 }
 
 // The page sets html { scroll-behavior: smooth } and allows only its own stylesheets. If the injected freeze is

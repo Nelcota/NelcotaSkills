@@ -11,7 +11,7 @@ const ITEMS = 'a[href], button:not([disabled]), input:not([disabled]), select:no
 // The audit presses keys on this many openers at most: each one costs a page load.
 const MAX_TRIGGERS = 12
 
-const isShownBox = (el: Element) => {
+export const isShownBox = (el: Element) => {
   const rect = el.getBoundingClientRect()
 
   return rect.width > 0 && rect.height > 0 && el.checkVisibility({ visibilityProperty: true })
@@ -30,6 +30,8 @@ const triggerList = (extra: string[]) => {
 
   return [...new Set(all)].slice(0, MAX_TRIGGERS)
 }
+
+export const isOpener = (el: Element, extra: string[]) => el.matches(TRIGGERS) || extra.flatMap(safeAll).includes(el)
 
 export const triggerCount = (extra: string[]) => triggerList(extra).length
 

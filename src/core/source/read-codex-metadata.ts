@@ -1,10 +1,10 @@
 import { join } from 'node:path'
 
-import { fail, failMany, ok, type Result } from '../domain/result'
-import { codexMetadataSchema } from '../domain/skill.schema'
-import { readYaml } from '../runtime/frontmatter'
+import { fail, failMany, ok, type Result } from '../domain/result.ts'
+import { codexMetadataSchema } from '../domain/skill.schema.ts'
+import { readYaml } from '../runtime/frontmatter.ts'
 import type { Place } from './place'
-import { readRegularTextFile } from './read-regular-file'
+import { readRegularTextFile } from './read-regular-file.ts'
 
 const METADATA_FILE = 'agents/openai.yaml'
 

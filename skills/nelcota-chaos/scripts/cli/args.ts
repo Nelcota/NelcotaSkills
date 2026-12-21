@@ -50,7 +50,7 @@ Audit options:
   --allow-writes         let POST, PUT, PATCH and DELETE reach the server (local dev only)
   --format <json|text>   stdout format (default: json; shorthand: --json)
 
-Exit codes: 0 pass, 1 findings at --fail-on or a regression, 2 usage or config error, 3 browser or page error.`
+Exit codes: 0 pass, 1 findings at --fail-on or a regression, 2 usage or config error, 3 browser or page error or incomplete comparison.`
 
 const VALUE_FLAGS = ['config', 'scenarios', 'viewports', 'routes', 'cdp', 'tab', 'browser', 'out', 'format', 'seed', 'ignore', 'fail-on', 'against']
 const COMMANDS: Command[] = ['audit', 'compare', 'probe', 'help']

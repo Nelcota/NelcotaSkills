@@ -34,8 +34,44 @@ export type Report = {
   fixes: Partial<Record<RuleName, string>>
 }
 
+const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+
+const isStringList = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string')
+
+const isFindingMeta = (item: Record<string, unknown>) =>
+  typeof item['id'] === 'string' &&
+  typeof item['rule'] === 'string' &&
+  Object.hasOwn(RULES, item['rule']) &&
+  (item['level'] === 'issue' || item['level'] === 'warn') &&
+  typeof item['cause'] === 'string'
+
+const isFindingPlace = (item: Record<string, unknown>) =>
+  typeof item['file'] === 'string' && isFiniteNumber(item['line']) && isFiniteNumber(item['column']) && typeof item['code'] === 'string'
+
+const isFinding = (item: unknown): item is Finding =>
+  isRecord(item) && isFindingMeta(item) && isFindingPlace(item) && (item['root'] === null || typeof item['root'] === 'string') && isStringList(item['sites'])
+
+const isTypeScriptInfo = (value: unknown) =>
+  isRecord(value) && typeof value['version'] === 'string' && (value['api'] === 'native' || value['api'] === 'classic')
+
+const isSkipped = (value: unknown) => isRecord(value) && isFiniteNumber(value['tests']) && isFiniteNumber(value['generated'])
+
+const isSum = (value: unknown) => isRecord(value) && isFiniteNumber(value['issue']) && isFiniteNumber(value['warn'])
+
+const isFixes = (value: unknown) => isRecord(value) && Object.values(value).every((entry) => typeof entry === 'string')
+
+const isReportMeta = (value: Record<string, unknown>) =>
+  value['tool'] === 'nelcota-types' &&
+  (value['v'] === undefined || value['v'] === 1) &&
+  isTypeScriptInfo(value['typescript']) &&
+  typeof value['tsconfig'] === 'string' &&
+  isFiniteNumber(value['files'])
+
+const isReportCounts = (value: Record<string, unknown>) =>
+  isSkipped(value['skipped']) && isFiniteNumber(value['errors']) && isStringList(value['missingFlags']) && isSum(value['sum']) && isFixes(value['fixes'])
+
 export const isReport = (value: unknown): value is Report =>
-  isRecord(value) && value['tool'] === 'nelcota-types' && Array.isArray(value['findings']) && typeof value['errors'] === 'number' && isRecord(value['sum'])
+  isRecord(value) && isReportMeta(value) && isReportCounts(value) && Array.isArray(value['findings']) && value['findings'].every(isFinding)
 
 const LEVEL_ORDER: Level[] = ['issue', 'warn']
 

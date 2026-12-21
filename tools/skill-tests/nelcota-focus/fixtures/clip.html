@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Clip</title>
+    <style>
+      div {
+        display: inline-block;
+        overflow: hidden;
+      }
+      #shadow:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 4px blue;
+      }
+      #outline:focus-visible {
+        outline: 3px solid blue;
+        outline-offset: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <div>
+      <button
+        type="button"
+        id="shadow"
+      >
+        Shadow
+      </button>
+    </div>
+    <div>
+      <button
+        type="button"
+        id="outline"
+      >
+        Outline
+      </button>
+    </div>
+  </body>
+</html>

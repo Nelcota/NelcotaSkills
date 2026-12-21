@@ -21,13 +21,17 @@ left alone on purpose, the known false positives, and a fix.
 
 **Measured:** a call whose result is `any`, or a `Promise` of `any`
 (`res.json()`, `JSON.parse`, `require`, an untyped library), handed to a real
-type in one of four ways: `as T`, `const x: T = …`, `return …` in a function
-that declares its return type, or an argument where the parameter has a type.
-`x as T` where `x` is `unknown` (a caught error, a value typed `unknown` on
-purpose) counts too. `root` is the call, so findings that share it group.
+type: `as T` (including `Promise<any> as Promise<T>`), `satisfies T`,
+`const x: T = …` (or a class field / default parameter), `x = …`, an object
+property or array element with a typed context (`{ order: … }`, `[…]`),
+`return …` in a function that declares its return type, or an argument where
+the parameter has a type. `x as T` where `x` is `unknown` (a caught error, a
+value typed `unknown` on purpose) counts too. `root` is the call, so findings
+that share it group.
 
-**Left alone:** the value stays `any` or `unknown` (`console.log(JSON.parse(s))`,
-`const body: unknown = await res.json()`); the target is a type parameter
+**Left alone:** the value stays `any`, `unknown` or `Promise<unknown>`
+(`console.log(JSON.parse(s))`, `const body: unknown = await res.json()`,
+`const body: Promise<unknown> = res.json()`); the target is a type parameter
 (that is `generic-cast`); `require('./logo.png')` and other asset files, which
 are file handles by design.
 
@@ -37,10 +41,10 @@ a type predicate or an assertion signature, and the finding is right to go.
 
 ```ts
 // before
-const orders = (await res.json()) as Order[]
+const uncheckedOrders = (await res.json()) as Order[]
 
 // after, with zod in the project
-const orders = OrderList.parse(await res.json())
+const parsedOrders = OrderList.parse(await res.json())
 
 // after, with no schema library
 const body: unknown = await res.json()
@@ -63,7 +67,8 @@ made, convert the value (map the fields), or check it.
 says more than the compiler knows. A cast that only widens (`order as { id:
 string }`), a literal cast to its union (`'open' as Status`) and `as const` are
 left alone, and so is an object of CSS variables cast to a style type
-(`{ '--gap': 4 } as CSSProperties`).
+(`{ '--gap': 4 } as CSSProperties`). For mixed CSSProperties objects, the
+ordinary properties must also pass their contextual type checks.
 
 **False positives:** a cast right after a check TypeScript cannot follow, such
 as `key as keyof typeof obj` after `key in obj`. Still worth a guard
@@ -71,11 +76,13 @@ as `key as keyof typeof obj` after `key in obj`. Still worth a guard
 
 ```ts
 // before
-const value = (event.target as HTMLInputElement).value
+const uncheckedValue = (event: Event) => (event.target as HTMLInputElement).value
 
 // after
-if (!(event.target instanceof HTMLInputElement)) return
-const value = event.target.value
+const inputValue = (event: Event) => {
+  if (!(event.target instanceof HTMLInputElement)) return
+  return event.target.value
+}
 // or, in a listener on the input itself: event.currentTarget.value
 ```
 
@@ -93,8 +100,8 @@ build an empty container (`<T>() => ({ items: [] as T[] })`).
 
 ```ts
 // before: the caller decides what the server sent
-export const fetchJson = async <T>(url: string): Promise<T> => (await fetch(url)).json()
-const orders = await fetchJson<Order[]>('/api/orders')
+export const uncheckedJson = async <T>(url: string): Promise<T> => (await fetch(url)).json()
+const uncheckedOrders = await uncheckedJson<Order[]>('/api/orders')
 
 // after: the caller passes the check, T comes from it
 export const fetchJson = async <T>(url: string, schema: { parse: (value: unknown) => T }) =>
@@ -106,36 +113,38 @@ const orders = await fetchJson('/api/orders', OrderList)
 
 **Measured:** a `switch` over a value whose type is a finite union of literals
 (strings, numbers, booleans, enum members, null, undefined), when the cases do
-not name every member. With no `default`, the missing members fall through:
-`non-exhaustive`. With a `default`, they land there unnamed, and so will any
-member added later: `default-swallows`. A `switch` over a plain `string` or
-`number` is left alone.
+not statically name every member. A non-literal or union-typed `case` expression
+(such as a `string` variable) does not count as statically covering a member.
+With no `default`, the missing members fall through: `non-exhaustive`. With a
+`default`, they land there unnamed, and so will any member added later:
+`default-swallows`. A `switch` over a plain `string` or `number` is left alone.
 
 ```ts
 const unhandled = (value: never): never => {
   throw new Error(`unhandled: ${String(value)}`)
 }
 
-switch (status) {
-  case 'open':
-    return 'Aberto'
-  case 'paid':
-    return 'Pago'
-  case 'shipped':
-    return 'Enviado'
-  case 'cancelled':
-    return 'Cancelado'
-  default:
-    return unhandled(status) // a new status fails the build here
+const statusLabel = (status: 'open' | 'paid' | 'shipped' | 'cancelled') => {
+  switch (status) {
+    case 'open':
+      return 'Aberto'
+    case 'paid':
+      return 'Pago'
+    case 'shipped':
+      return 'Enviado'
+    case 'cancelled':
+      return 'Cancelado'
+    default:
+      return unhandled(status) // a new status fails the build here
+  }
 }
 ```
 
 ## ts-ignore and bare-expect-error
 
-**Measured:** in the text of the file: `// @ts-ignore`, `// @ts-nocheck` (and
-their `/* */` forms), and `@ts-expect-error` with nothing after it.
-
-**False positive:** the same text inside a string or a template literal.
+**Measured:** in real comments of the file (strings, template literals and
+regex literals are skipped): `// @ts-ignore`, `// @ts-nocheck` (and their
+`/* */` forms), and `@ts-expect-error` with nothing after it.
 
 **Fix:** remove the comment and fix the error it hid; the project's tsc shows
 it. If it must stay, `// @ts-expect-error <why>`: it fails once the error is

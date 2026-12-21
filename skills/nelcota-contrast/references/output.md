@@ -9,6 +9,7 @@ default, or text with `--format text`.
   "tool": "nelcota-contrast",
   "target": "examples/broken.html",
   "level": "aa",
+  "asked": { "scope": "body", "maxScreens": 8, "open": [], "expect": "" },
   "total": { "issue": 34, "warn": 0, "errors": 0 },
   "runs": [
     {
@@ -44,10 +45,12 @@ default, or text with `--format text`.
 | Field | |
 |---|---|
 | `level` | `aa` or `aaa`, from `--level` |
+| `asked` | the options that change what is measured; `compare` needs them equal |
 | `run` | the viewport name (`desktop`, `narrow`, or `WxH`), with `-dark` for the dark scheme |
 | `scheme` | `light` or `dark` |
 | `checked` | elements read: texts, field texts, icons, field edges |
-| `unseen` | elements in view that left no ink: something opaque covers them |
+| `unseen` | elements in view that something is painted over on every screen, or that left no ink |
+| `large` | pictures over 64px in controls with no words: not judged; absent when there are none |
 | `screens` | screens scrolled through |
 | `same` | `true` when the dark run looked like light and was skipped |
 | `sum` | findings per severity in this run |
@@ -72,5 +75,10 @@ desktop: issue 9 → 0 · warn 0 → 0
 desktop-dark: issue 8 → 0 · warn 0 → 0
 ```
 
-Exit codes: 0 pass, 1 findings over `--fail-on` (or a new finding in
-`compare`), 2 usage error, 3 browser or page error.
+A run on one side only prints `inconclusive: not in the after report`, and
+audits with other options print which one differs. A finding is the same one when
+its rule and cause are, whatever line the cause moved to.
+
+Exit codes: 0 pass, 1 findings over `--fail-on` (or, in `compare`, a new finding
+or a warning that became an issue), 2 usage error or a report that is not whole,
+3 browser or page error, or an inconclusive `compare`.

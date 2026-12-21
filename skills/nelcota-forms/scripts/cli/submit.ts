@@ -104,7 +104,7 @@ const fillEmptyFields = async (page: Page, fields: Field[]) => {
   const states = await readStates(page, fields.map((field) => field.key))
 
   for (const field of fields.filter((entry) => entry.shown)) {
-    const value = typedValue(field.kind, field.type)
+    const value = typedValue(field.kind, field.type, field.label)
     const empty = states.find((state) => state.key === field.key)?.value === ''
 
     if (!empty) continue

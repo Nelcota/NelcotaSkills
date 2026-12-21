@@ -8,9 +8,26 @@ import * as nodeModule from 'node:module'
 export const PROBE_VERSION = 1
 
 // Every probe file except types.ts, which holds types only. Top-level names are unique across them.
-export const PROBE_FILES = ['paint', 'selector', 'collect', 'bare', 'overlay']
+export const PROBE_FILES = ['paint', 'selector', 'owner', 'collect', 'opened', 'bare', 'overlay']
 
-const API = ['collect', 'visible', 'elementOf', 'pageBoxOf', 'bare', 'unbare', 'still', 'draw: drawOverlay', 'clear: clearOverlay']
+const API = [
+  'collect',
+  'visible',
+  'elementOf',
+  'pageBoxOf',
+  'largePictures',
+  'bare',
+  'unbare',
+  'solo: (keys) => solo(elementsOf(keys))',
+  'unsolo',
+  'still',
+  'clickPoint',
+  'isShowing',
+  'isOnScreenNow',
+  'keysIn',
+  'draw: drawOverlay',
+  'clear: clearOverlay',
+]
 
 // All files share one scope in the page, so their imports and exports are removed.
 const IMPORT_STATEMENT = /^import\s[^;]*?from\s*['"][^'"]+['"];?[ \t]*$/gm

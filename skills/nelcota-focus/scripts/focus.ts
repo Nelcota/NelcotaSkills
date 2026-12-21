@@ -7,7 +7,7 @@ import { join } from 'node:path'
 
 import { firstLine } from './kit/result.ts'
 import { parseArgs, USAGE, type Parsed } from './cli/args.ts'
-import { diffReports, diffText, hasFailedRun, hasRegression, readReport } from './cli/compare.ts'
+import { askedGaps, diffReports, diffText, hasFailedRun, hasRegression, readReport } from './cli/compare.ts'
 import { resolvePlan } from './cli/plan.ts'
 import { exitCodeOf, toJson, toText } from './cli/report.ts'
 import { runAudit } from './cli/run.ts'
@@ -49,10 +49,13 @@ const compare = (parsed: Parsed): Outcome => {
 
   const diffs = diffReports(before.value, after.value)
 
-  if (hasFailedRun(diffs)) return { code: RUNTIME_ERROR, error: null, text: diffText(diffs) }
+  const gaps = askedGaps(before.value, after.value)
+  const text = diffText(diffs, gaps)
+
+  if (hasFailedRun(diffs) || gaps.length > 0) return { code: RUNTIME_ERROR, error: null, text }
 
 
-  return { code: hasRegression(diffs) ? 1 : 0, error: null, text: diffText(diffs) }
+  return { code: hasRegression(diffs) ? 1 : 0, error: null, text }
 }
 
 const main = async (args: string[]): Promise<Outcome> => {

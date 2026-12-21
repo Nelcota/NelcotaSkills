@@ -53,6 +53,8 @@ const errorOf = (previous: Report['runs'][number] | undefined, run: Report['runs
 
   if (previous.error !== undefined) return `before: ${previous.error}`
 
+  if (previous.vp !== run.vp) return 'viewport dimensions changed'
+
 
   return null
 }

@@ -36,6 +36,9 @@ const textRule = (measured: Measured, varied: boolean): RuleName => {
   if (measured.kind === 'placeholder' || measured.kind === 'icon') return measured.kind
 
 
+  if (varied && measured.shadow === true) return 'text-shadow'
+
+
   return varied ? 'text-on-image' : 'text'
 }
 
@@ -156,6 +159,9 @@ const scrimFix = (group: Failure[], first: Failure) => {
 const FADE_HINT = 'Drop the opacity: it fades the text on every background. Mute it with a color that passes instead'
 
 const fixOf = (group: Failure[], first: Failure) => {
+  if (first.rule === 'text-shadow') return rules['text-shadow'].fix
+
+
   const value = first.rule === 'text-on-image' ? scrimFix(group, first) : colorFix(group, first)
   const hint = fadeCause(first) === null ? rules[first.rule].fix : FADE_HINT
 

@@ -18,6 +18,19 @@ export const keyOf = (el: Element) => {
 
 export const elementOf = (key: number) => registry.els.get(key) ?? null
 
+// The element that many steps above it, through shadow roots; null past the top.
+export const ancestorOf = (key: number, steps: number) => {
+  let current = elementOf(key)
+
+  for (let step = 0; step < steps && current !== null; step += 1) {
+    const root = current.getRootNode()
+
+    current = current.parentElement ?? (root instanceof ShadowRoot ? root.host : null)
+  }
+
+  return current
+}
+
 export const resetRegistry = () => {
   registry.keys = new WeakMap()
   registry.els.clear()

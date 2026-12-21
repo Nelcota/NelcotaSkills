@@ -1,6 +1,7 @@
 // Finds what has to be readable: every element that owns text, the text and placeholder of fields, the picture
 // of icon-only controls and the edge of each field. Each gets a key the CLI uses across screens.
 
+import { clearBoxes, edgeCover, inksOnScreen, isShared } from './owner.ts'
 import { hasPixelPaint, opacityUp, paintOf, parentAcross, textPaint } from './paint.ts'
 import { selectorOf } from './selector.ts'
 import type { Border, Box, Fade, Kind, Paint, Seen, Side } from './types.ts'
@@ -21,6 +22,9 @@ const CONTROL = 'a[href], button, [role="button"], [role="link"], summary'
 const PRIVATE_USE = /^[\uE000-\uF8FF\s]+$/u
 const ICON_MAX = 64
 const MIN_AREA = 4
+
+// Pictures of icon-only controls over ICON_MAX: left out as artwork, and counted so the report can say so.
+const large: { count: number } = { count: 0 }
 
 const addEntry = (entry: Entry) => {
   const key = entries.size + 1
@@ -113,10 +117,19 @@ const collectFields = (root: ParentNode) => {
   }
 }
 
-const isSmall = (el: Element) => {
+const isSized = (el: Element) => {
   const rect = el.getBoundingClientRect()
 
-  return rect.width > 0 && rect.height > 0 && rect.width <= ICON_MAX && rect.height <= ICON_MAX
+  return rect.width > 0 && rect.height > 0
+}
+
+const isIcon = (el: Element) => {
+  if (el instanceof SVGSVGElement) return true
+
+
+  const rect = el.getBoundingClientRect()
+
+  return rect.width <= ICON_MAX && rect.height <= ICON_MAX
 }
 
 // Words a sighted user reads in the control; the <title> of an inline svg is not drawn.
@@ -135,9 +148,11 @@ const collectIcons = (root: ParentNode) => {
   for (const control of root.querySelectorAll(CONTROL)) {
     if (hasWords(control) || isInactive(control)) continue
 
-    const pictures = [...control.querySelectorAll('svg, img')].filter((el) => el.parentElement?.closest('svg') === null && isSmall(el))
+    const pictures = [...control.querySelectorAll('svg, img')].filter((el) => el.parentElement?.closest('svg') === null && isSized(el))
 
-    for (const picture of pictures) {
+    large.count += pictures.filter((el) => !isIcon(el)).length
+
+    for (const picture of pictures.filter(isIcon)) {
       picture.setAttribute(ICON_ATTR, '')
       addEntry({ kind: 'icon', el: picture, nodes: [] })
     }
@@ -154,6 +169,7 @@ const markClippedText = () => {
 export const collect = (scope: string) => {
   entries.clear()
   owners.clear()
+  large.count = 0
 
   const root = document.querySelector(scope)
 
@@ -241,7 +257,19 @@ const fadeOf = (el: Element): Fade | null => {
   return null
 }
 
-const seenOf = (key: number, entry: Entry): Seen | null => {
+type Inks = ReturnType<typeof inksOnScreen>
+
+// A field's edge is not ink: it only has to be clear of what is over it.
+const ownership = (entry: Entry, boxes: Box[], inks: Inks): Pick<Seen, 'boxes' | 'shared' | 'cover'> => {
+  if (entry.kind === 'field') return { boxes, shared: false, cover: edgeCover(entry.el, boxes) }
+
+
+  const clear = clearBoxes(entry.el, boxes)
+
+  return { ...clear, shared: clear.cover !== 'none' || isShared(entry.el, clear.boxes, inks) }
+}
+
+const seenOf = (key: number, entry: Entry, inks: Inks): Seen | null => {
   const boxes = boxesOf(entry).filter(isInView)
   const drawn = entry.el.checkVisibility({ opacityProperty: true, visibilityProperty: true })
 
@@ -254,7 +282,8 @@ const seenOf = (key: number, entry: Entry): Seen | null => {
     key,
     kind: entry.kind,
     sel: selectorOf(entry.el),
-    boxes,
+    shadow: style.textShadow !== 'none',
+    ...ownership(entry, boxes, inks),
     paint: paintFor(entry),
     size: Number.parseFloat(style.fontSize),
     weight: Number(style.fontWeight),
@@ -266,9 +295,16 @@ const seenOf = (key: number, entry: Entry): Seen | null => {
 // What is wholly on screen now, skipping keys the CLI has finished with.
 export const visible = (done: number[]) => {
   const finished = new Set(done)
+  const inks = inksOnScreen([document.body, ...shadowRootsIn(document.body)])
 
-  return [...entries].flatMap(([key, entry]) => (finished.has(key) ? [] : (seenOf(key, entry) ?? [])))
+  return [...entries].flatMap(([key, entry]) => (finished.has(key) ? [] : (seenOf(key, entry, inks) ?? [])))
 }
+
+export const largePictures = () => large.count
+
+export const keysNow = () => [...entries.keys()]
+
+export const elementsOf = (keys: number[]) => keys.flatMap((key) => entries.get(key)?.el ?? [])
 
 export const elementOf = (key: number) => entries.get(key)?.el ?? null
 

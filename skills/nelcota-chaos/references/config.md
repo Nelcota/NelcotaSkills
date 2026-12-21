@@ -71,4 +71,6 @@ then means a regression.
 Flags win. With `--against`, the earlier report's plan comes next (target,
 routes, viewports, scenarios, seed and ignore list), so the re-audit measures
 the same runs even after the config changed; `--ignore` adds to its list.
-The config fills in the rest, then the defaults.
+Reuse the same config for steps, clicks and overlays. A mismatch stops the
+replay with exit 2. Reports never supply actions to execute. A comparison
+with an unchecked group is incomplete and exits 3.

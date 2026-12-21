@@ -87,6 +87,22 @@ test('with no --scheme the plan audits light, and dark only when the page has on
   })
 })
 
+test('a state to open needs to say what shows it, and flags given twice add up in order', () => {
+  const planOf = (...args: string[]) => {
+    const flags = parseArgs(['audit', 'https://example.test', ...args])
+
+    if (!flags.ok) throw new Error(flags.error)
+
+    return resolvePlan(flags.value.positional, flags.value.flags, process.cwd())
+  }
+
+  expect(planOf('--open', '#menu-button').ok).toBe(false)
+  expect(planOf('--open', '#a', '--open', '#b', '--expect', '#menu')).toMatchObject({
+    ok: true,
+    value: { open: ['#a', '#b'], expect: '#menu' },
+  })
+})
+
 const style = (properties: Array<[string, string]>, important = false) => ({
   cssProperties: properties.map(([name, value]) => ({ name, value, important })),
   styleSheetId: 'sheet-1',
@@ -221,6 +237,8 @@ test('a failing flat text is an issue, a few letters on a light patch of an imag
   })
 })
 
+const ASKED = { level: 'aa' as const, scope: 'body', maxScreens: 8, open: [], expect: null }
+
 const finding = (rule: Finding['rule'], cause: string): Finding => ({
   id: 'F1',
   rule,
@@ -244,8 +262,10 @@ const run = (findings: Finding[]) =>
   )
 
 test('compare counts per run and names any finding the fix created', () => {
-  const before = buildReport('page', 'aa', [run([finding('text', 'color: var(--muted) in p')])])
-  const after = buildReport('page', 'aa', [
+  const before = buildReport('page', ASKED, [
+    run([finding('text', 'color: var(--muted) in p')]),
+  ])
+  const after = buildReport('page', ASKED, [
     run([finding('icon', 'color: var(--icon) in .button')]),
   ])
   const diffs = diffReports(before, after)
@@ -257,11 +277,11 @@ test('compare counts per run and names any finding the fix created', () => {
 
 test('a failed run is exit 3 whatever was found, and a skipped dark run says so', () => {
   const name = { run: 'desktop-dark', vp: '1280x800', scheme: 'dark' as const }
-  const failed = buildReport('page', 'aa', [failedRun(name, 'boom')])
-  const same = buildReport('page', 'aa', [run([]), sameRun(name)])
+  const failed = buildReport('page', ASKED, [failedRun(name, 'boom')])
+  const same = buildReport('page', ASKED, [run([]), sameRun(name)])
 
   expect(exitCodeOf(failed, null)).toBe(3)
   expect(exitCodeOf(same, 'warn')).toBe(0)
-  expect(exitCodeOf(buildReport('page', 'aa', [run([finding('text', 'x')])]), 'issue')).toBe(1)
+  expect(exitCodeOf(buildReport('page', ASKED, [run([finding('text', 'x')])]), 'issue')).toBe(1)
   expect(toText(same)).toContain('desktop-dark 1280x800: looks the same as light, skipped')
 })

@@ -9,6 +9,7 @@ import {
 import type { Finding } from '#skills/nelcota-forms/scripts/cli/findings.ts'
 import {
   buildReport,
+  isReport,
   exitCodeOf,
   failedRun,
   toRunReport,
@@ -59,4 +60,29 @@ test('a run that failed is never a pass, in compare or in the exit code', () => 
   expect(exitCodeOf(reportOf([finding({})]), 'issue')).toBe(1)
   expect(exitCodeOf(reportOf([finding({ sev: 'warn' })]), 'issue')).toBe(0)
   expect(exitCodeOf(reportOf([finding({ sev: 'warn' })]), 'warn')).toBe(1)
+})
+
+test('a missing viewport or an invalid finding cannot pass comparison', () => {
+  const phone = reportOf([])
+  const desktop = buildReport('page.html', [toRunReport('desktop', '1280x800', counted, [])])
+  const diffs = diffReports(phone, desktop)
+
+  expect(hasFailedRun(diffs)).toBe(true)
+  expect(diffText(diffs)).toContain('not in the after report')
+  expect(isReport({ ...phone, runs: [null] })).toBe(false)
+  expect(isReport({ ...phone, runs: [{ ...phone.runs[0], findings: [null] }] })).toBe(false)
+})
+
+test('changing submit coverage or narrowing scope invalidates the comparison', () => {
+  const before = reportOf([])
+
+  for (const asked of [
+    { scope: 'body', submit: false },
+    { scope: '#other', submit: true },
+  ]) {
+    const diffs = diffReports(before, { ...before, asked })
+
+    expect(hasFailedRun(diffs)).toBe(true)
+    expect(diffText(diffs)).toContain('--no-submit')
+  }
 })

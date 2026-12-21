@@ -9,7 +9,8 @@ description: >-
   grouped by the CSS or code that causes them. Use when the user wants a screen
   stress-tested, hardened or QA'd before release, asks what breaks with real
   data, translations, empty or error states, slow networks, phones or zoom, or
-  wants edge cases checked in CI. Not for pixel alignment or redesigns.
+  wants edge cases checked in CI. For color checks use nelcota-contrast, for
+  keyboard interaction use nelcota-focus and for alignment use nelcota-inkline.
 license: MIT
 ---
 
@@ -26,6 +27,11 @@ It is an audit with a closed loop: baseline, structural fix, re-audit, and
 no regressions anywhere.
 
 ## Requirements
+
+For multiple audits of the same app, reuse one dedicated test profile and
+its existing CDP port. Run one audit at a time. Use separate ports and
+profiles for different accounts or trust boundaries.
+
 
 - Node 22.18 or later (runs the `.ts` scripts directly), or Bun.
 - Any Chromium: Chrome, Edge, Chromium or a Playwright download. Found on its
@@ -91,14 +97,14 @@ never touched.
 
 ```sh
 # macOS
-"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --remote-debugging-port=9222 --user-data-dir="$HOME/.chaos-chrome"
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --remote-debugging-port=9222 --user-data-dir="$HOME/.nelcota-chrome"
 # Linux
-google-chrome --remote-debugging-port=9222 --user-data-dir="$HOME/.chaos-chrome"
+google-chrome --remote-debugging-port=9222 --user-data-dir="$HOME/.nelcota-chrome"
 ```
 
 ```powershell
 # Windows (PowerShell); Edge works too: "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
-& "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222 --user-data-dir="$env:LOCALAPPDATA\chaos-chrome"
+& "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222 --user-data-dir="$env:LOCALAPPDATA\nelcota-chrome"
 ```
 
 Then, from the project folder:
@@ -165,6 +171,9 @@ user.
 node <skill>/scripts/chaos.ts audit http://localhost:5173 --against .chaos/before --out .chaos/after --format text
 ```
 
+Pass the same `--config` on both runs. A change to steps, clicks or overlays
+requires a new baseline. Older reports did not record those settings.
+
 `--against` repeats the earlier plan exactly (target, routes, viewports,
 scenarios, seed, ignore list), even where `.chaosrc.json` now says otherwise,
 prints the report, then the comparison: `critical 2 → 0 · major 17 → 0`
@@ -189,7 +198,7 @@ broke, what was changed, what is left.
 
 `0` pass · `1` a group at `--fail-on` or worse (`--strict` means major), or a
 regression in the comparison · `2` usage or config error · `3` the browser
-or the page failed. A run that errors is never counted as a pass, and a
+or the page failed, or a previous group could not be rechecked. A run that errors is never counted as a pass, and a
 scenario with nothing to break (no images to fail, no JSON to empty) is
 listed as `skipped` with the reason.
 
@@ -205,8 +214,8 @@ listed as `skipped` with the reason.
   submit something.
 - On a phone width a page wider than the screen widens the layout viewport,
   so the screenshot shows the overflow itself.
-- Text over an image gets `contrast-review` (warning): no algorithm can read
-  that contrast. Check it by eye.
+- Text over an image gets `contrast-review` (warning): use `nelcota-contrast`
+  to measure the pixels and review the result visually.
 - To mark an element that may break on purpose (a marquee, a decorative
   layer), give it `data-chaos-ignore` or pass `--ignore <selector>`.
 

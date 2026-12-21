@@ -73,7 +73,8 @@ const readDrawer = async (page: Page, menu: string): Promise<DrawerState | null>
       }
 
       const active = document.activeElement
-      const focusable = 'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])'
+      const focusable =
+        'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"]):not(:disabled)'
       const menuEl = [...document.querySelectorAll(button)].find((el) => el.checkVisibility()) ?? document.querySelector(button)
 
       return {
@@ -90,6 +91,14 @@ const readDrawer = async (page: Page, menu: string): Promise<DrawerState | null>
   return isDrawerState(raw) ? raw : null
 }
 
+const drawerExpandedIssue = (expanded: string | null) => {
+  if (expanded === null) return ['the menu button has no aria-expanded attribute (expected "true" with the drawer open)']
+
+  if (expanded !== 'true') return [`the menu button still says aria-expanded="${expanded}" with the drawer open`]
+
+  return []
+}
+
 // What is wrong with an open drawer, from what the page reported.
 export const judgeDrawer = (drawer: DrawerState | null) => {
   if (drawer === null) return ['the menu button opened no dialog (mobile.md: a <dialog> opened with showModal())']
@@ -100,7 +109,7 @@ export const judgeDrawer = (drawer: DrawerState | null) => {
 
   if (!drawer.hasFocus) found.push('focus did not move into the drawer')
 
-  if (drawer.expanded === 'false') found.push('the menu button still says aria-expanded="false" with the drawer open')
+  found.push(...drawerExpandedIssue(drawer.expanded))
 
   if (drawer.smallest === null) found.push('no tap targets found in the drawer: pass --set targets=<selector of its rows>')
 

@@ -1,6 +1,6 @@
 import { t } from '#shared/i18n'
 
-import { SHARE_IMAGE, toAbsoluteUrl } from './site'
+import { SHARE_IMAGE, toAbsoluteUrl } from './site.ts'
 
 type PageHeadInput = {
   path: string

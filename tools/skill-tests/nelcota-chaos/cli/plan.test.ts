@@ -5,7 +5,7 @@ import { expect, test } from 'bun:test'
 import { parseArgs } from '#skills/nelcota-chaos/scripts/cli/args.ts'
 import { parseConfig } from '#skills/nelcota-chaos/scripts/cli/config.ts'
 import { fileStem } from '#skills/nelcota-chaos/scripts/cli/names.ts'
-import { resolvePlan } from '#skills/nelcota-chaos/scripts/cli/plan.ts'
+import { recordOf, resolvePlan } from '#skills/nelcota-chaos/scripts/cli/plan.ts'
 
 const flagsOf = (...args: string[]) => {
   const parsed = parseArgs(['audit', ...args])
@@ -164,3 +164,23 @@ test('routes are paths on the audited site, never another site', routesArePaths)
 test('the seed fits 32 bits and a wait step has a ceiling', seedAndWaitHaveBounds)
 
 test('runs on different routes never share a screenshot file', screenshotNamesStayApart)
+
+test('a replay cannot silently drop the selectors or steps of the baseline', () => {
+  const flags = flagsOf().flags
+  const config = configured()
+  const first = resolvePlan(
+    [],
+    flags,
+    { ...config, steps: [{ click: '#open' }], clicks: ['#send'], overlays: ['#dialog'] },
+    null,
+  )
+
+  if (!first.ok) throw new Error(first.error)
+
+  const previous = { plan: recordOf(first.value, 'http://localhost:5173'), shotRuns: [] }
+  const replay = resolvePlan([], flags, config, previous)
+
+  expect(replay.ok).toBe(false)
+
+  if (!replay.ok) expect(replay.error).toContain('--config')
+})

@@ -5,7 +5,7 @@ import { digitsOf, KINDS } from '../probe/kinds.ts'
 import type { Field } from '../probe/types.ts'
 import type { Observation } from './findings.ts'
 import type { Page } from './page.ts'
-import { isTypedType, typedValue } from './profile.ts'
+import { isTypedType, landlineSample, typedValue } from './profile.ts'
 import { probeCall, readNewTexts, readStates } from './state.ts'
 
 // Long enough for a debounced validator (usually 300 ms) to have run.
@@ -23,7 +23,7 @@ const sampleOf = (field: Field) => {
   if (field.lang !== '' && !field.lang.startsWith('pt')) return FOREIGN_SAMPLES[field.kind] ?? KINDS[field.kind].sample
 
 
-  return KINDS[field.kind].sample
+  return landlineSample(field.kind, field.label) ?? KINDS[field.kind].sample
 }
 
 const valueOf = async (page: Page, key: number) => (await readStates(page, [key]))[0]

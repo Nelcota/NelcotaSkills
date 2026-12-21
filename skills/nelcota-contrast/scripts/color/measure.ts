@@ -49,6 +49,7 @@ export const inkOf = (drawn: Image, bare: Image, box: Box): Ink[] => {
   return inks
 }
 
+
 const thin = <T>(values: T[], keep: number) => {
   if (values.length <= keep) return values
 

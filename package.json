@@ -1,8 +1,12 @@
 {
   "name": "nelcota-skills",
   "private": true,
+  "keywords": [
+    "tanstack-intent"
+  ],
   "license": "MIT",
   "type": "module",
+  "types": "./src/contract/index.ts",
   "imports": {
     "#contract": "./src/contract/index.ts",
     "#core": "./src/core/index.ts",

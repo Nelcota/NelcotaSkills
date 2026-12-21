@@ -36,7 +36,7 @@ const tsconfigOf = (target: string, flag: string | null, cwd: string) => {
 
 const readDependencies = (file: string) => {
   try {
-    const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'))
+    const parsed: unknown = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''))
 
     if (!isRecord(parsed)) return []
 

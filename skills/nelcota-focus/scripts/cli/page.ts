@@ -20,7 +20,7 @@ export type Page = {
   reset: () => Promise<void>
 }
 
-export type KeyName = 'Tab' | 'ShiftTab' | 'Enter' | 'Escape' | 'ArrowDown'
+export type KeyName = 'Tab' | 'ShiftTab' | 'Enter' | 'Space' | 'Escape' | 'ArrowDown'
 
 // Chrome acts on a key (moves focus, presses a button, closes a dialog) from its virtual key code and text.
 // modifiers: 8 is Shift in CDP's bit mask.
@@ -28,6 +28,7 @@ const KEYS: Record<KeyName, { key: string; code: string; windowsVirtualKeyCode: 
   Tab: { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 },
   ShiftTab: { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: 8 },
   Enter: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' },
+  Space: { key: ' ', code: 'Space', windowsVirtualKeyCode: 32, text: ' ' },
   Escape: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 },
   ArrowDown: { key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 },
 }

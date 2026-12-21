@@ -2,6 +2,7 @@
 
 import { isRecord } from '../kit/result.ts'
 import type { FailOn } from './args.ts'
+import { isRule } from './rules.ts'
 import { summarize, type Finding, type Summary } from './findings.ts'
 
 // notes: checks that could not run on this page and why, so a zero is never read as a pass it was not.
@@ -9,9 +10,31 @@ export type RunReport = { run: string; vp: string; forms: number; fields: number
 
 export type Total = { issue: number; warn: number; errors: number }
 
-export type Report = { v: 1; tool: 'nelcota-forms'; target: string; total: Total; runs: RunReport[] }
+type Asked = { scope: string; submit: boolean }
 
-export const isReport = (value: unknown): value is Report => isRecord(value) && value['tool'] === 'nelcota-forms' && Array.isArray(value['runs'])
+export type Report = { asked?: Asked; v: 1; tool: 'nelcota-forms'; target: string; total: Total; runs: RunReport[] }
+
+const isStrings = (list: unknown) => Array.isArray(list) && list.every((entry) => typeof entry === 'string')
+
+const isCount = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+
+const hasCounts = (value: unknown, keys: string[]) => isRecord(value) && keys.every((key) => isCount(value[key]))
+
+const hasText = (value: Record<string, unknown>, keys: string[]) => keys.every((key) => typeof value[key] === 'string')
+
+const optionalText = (value: unknown) => value === undefined || typeof value === 'string'
+
+const runHeader = (run: Record<string, unknown>) => hasText(run, ['run', 'vp']) && optionalText(run['shot']) && optionalText(run['error'])
+
+const validItem = (item: unknown) => isRecord(item) && isStrings(item['els']) && isRule(item['rule']) && (item['sev'] === 'issue' || item['sev'] === 'warn') && hasText(item, ['id', 'ref', 'fix']) && isCount(item['n'])
+
+const validRun = (run: unknown) => isRecord(run) && runHeader(run) && hasCounts(run, ['forms', 'fields']) && hasCounts(run['sum'], ['issue', 'warn']) && isStrings(run['notes']) && Array.isArray(run['findings']) && run['findings'].every(validItem)
+
+const validRuns = (runs: unknown) => Array.isArray(runs) && runs.length > 0 && runs.every(validRun)
+
+const validAsked = (value: unknown) => value === undefined || (isRecord(value) && typeof value['scope'] === 'string' && typeof value['submit'] === 'boolean')
+
+export const isReport = (value: unknown): value is Report => isRecord(value) && value['tool'] === 'nelcota-forms' && value['v'] === 1 && typeof value['target'] === 'string' && hasCounts(value['total'], ['issue', 'warn', 'errors']) && validRuns(value['runs']) && validAsked(value['asked'])
 
 export type Counted = { forms: number; fields: number; notes: string[] }
 
@@ -25,7 +48,8 @@ export const toRunReport = (run: string, vp: string, counted: Counted, findings:
 
 export const failedRun = (run: string, vp: string, error: string): RunReport => ({ run, vp, forms: 0, fields: 0, sum: { issue: 0, warn: 0 }, findings: [], notes: [], error })
 
-export const buildReport = (target: string, runs: RunReport[]): Report => ({
+export const buildReport = (target: string, runs: RunReport[], { scope, submit }: Asked = { scope: 'body', submit: true }): Report => ({
+  asked: { scope, submit },
   v: 1,
   tool: 'nelcota-forms',
   target,

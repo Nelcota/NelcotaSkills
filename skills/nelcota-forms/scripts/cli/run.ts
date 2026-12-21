@@ -50,11 +50,20 @@ const fillAll = async (session: Session, forms: Form[], fields: Field[]): Promis
   return found
 }
 
+// A standalone search box may filter as the user types. The last button in its header can be an unrelated action.
+const standaloneSearch = (form: Form, fields: Field[]) => !form.native && !form.realSubmit && fieldsOf(form, fields).filter((field) => field.shown).every((field) => field.type === 'search')
+
 const submitAll = async (context: Context, forms: Form[], fields: Field[]): Promise<Found> => {
   const checked: Checked[] = []
 
   for (const [index, form] of forms.entries()) {
     if (!hasShownField(form, fields)) continue
+
+    if (standaloneSearch(form, fields)) {
+      checked.push({ observations: [], notes: [`${form.sel}: standalone search without a submit button, submission not tested`] })
+
+      continue
+    }
 
     checked.push(await checkEmpty(context, index), await checkServerError(context, index))
   }
@@ -169,5 +178,5 @@ export const runAudit = async (plan: Plan): Promise<Result<Report>> => {
     await session.value.close()
   }
 
-  return { ok: true, value: buildReport(plan.label, runs) }
+  return { ok: true, value: buildReport(plan.label, runs, plan) }
 }

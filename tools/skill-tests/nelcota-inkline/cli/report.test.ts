@@ -268,3 +268,18 @@ test('a width comes from width or inline-size, never from flex-basis', () => {
   expect(won?.rule?.selector).toBe('.icon')
   expect(won?.declaration).toEqual({ name: 'width', value: '18px' })
 })
+
+test('malformed runs and clusters are rejected before comparison', () => {
+  const report = buildReport('test', [failedRun('desktop', '1280x800', 'error')])
+
+  expect(fromJson(JSON.stringify({ ...report, runs: [null] }))).toBeNull()
+  expect(
+    fromJson(JSON.stringify({ ...report, runs: [{ ...report.runs[0], clusters: [null] }] })),
+  ).toBeNull()
+})
+
+test('the report explains a warning grouped into a miss', () => {
+  const report = buildReport('page', [run(1, 1, [cluster('miss', 'padding')])])
+
+  expect(toText(report)).toContain('Individual warnings')
+})

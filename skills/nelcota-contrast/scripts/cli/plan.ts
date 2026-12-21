@@ -28,6 +28,9 @@ export type Plan = {
   format: 'json' | 'text'
   scope: string
   maxScreens: number
+  // Clicked in order on every load, and what must then be on screen.
+  open: string[]
+  expect: string | null
 }
 
 // A wide screen and a phone: hero images crop differently, so text over them meets other pixels.
@@ -75,15 +78,21 @@ const resolveTarget = (positional: string[], flags: Flags, cwd: string): Result<
   return fail('audit needs a URL or a file, or --cdp to audit a tab already open')
 }
 
+const resolveViewports = (given: string[]) => (given.length === 0 ? ok(DEFAULT_VIEWPORTS) : allOk(given.map(parseViewport)))
+
+const labelOf = (positional: string[], flags: Flags) => positional[0] ?? flags.tab ?? flags.cdp ?? ''
+
 export const resolvePlan = (positional: string[], flags: Flags, cwd: string): Result<Plan> => {
   const target = resolveTarget(positional, flags, cwd)
 
   if (!target.ok) return fail(target.error)
 
 
-  const viewports = flags.viewports.length === 0 ? ok(DEFAULT_VIEWPORTS) : allOk(flags.viewports.map(parseViewport))
+  const viewports = resolveViewports(flags.viewports)
 
   if (!viewports.ok) return fail(viewports.error)
+
+  if (flags.open.length > 0 && flags.expect === null) return fail('--open needs --expect <selector>: what the click shows, checked while it is measured')
 
 
   const { viewports: _given, schemes, ...rest } = flags
@@ -92,7 +101,7 @@ export const resolvePlan = (positional: string[], flags: Flags, cwd: string): Re
   return ok({
     ...rest,
     target: target.value,
-    label: positional[0] ?? flags.tab ?? flags.cdp ?? '',
+    label: labelOf(positional, flags),
     viewports: viewports.value,
     schemes: autoDark ? ['light', 'dark'] : [...new Set(schemes)],
     autoDark,

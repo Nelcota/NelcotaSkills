@@ -1,9 +1,9 @@
 import { readdir } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 
-import { failMany, ok, type Result, type SkillIssue } from '../domain/result'
+import { failMany, ok, type Result, type SkillIssue } from '../domain/result.ts'
 import type { Skill } from '../domain/skill.types'
-import { readSkill } from './read-skill'
+import { readSkill } from './read-skill.ts'
 
 const listFolders = async (root: string) => {
   const entries = await readdir(root, { withFileTypes: true }).catch(() => [])

@@ -61,16 +61,21 @@ const PROMISE = /^(?:Promise|PromiseLike)</
 
 const isAnyType = <T>(access: TypeAccess<T>, type: T) => has(access, type, 'Any') && access.intrinsicNameOf(type) !== 'error'
 
+const isPromiseOf = <T>(access: TypeAccess<T>, type: T, match: (argument: T) => boolean) =>
+  PROMISE.test(access.text(type)) && access.typeArguments(type).some(match)
+
 export const describeType = <T>(access: TypeAccess<T>, type: T): TypeInfo => {
   const isError = access.intrinsicNameOf(type) === 'error'
   const members = access.members(type) ?? [type]
   const isAny = isAnyType(access, type)
+  const isUnknown = has(access, type, 'Unknown')
 
   return {
     text: access.text(type),
     isAny,
-    carriesAny: isAny || (PROMISE.test(access.text(type)) && access.typeArguments(type).some((argument) => isAnyType(access, argument))),
-    isUnknown: has(access, type, 'Unknown'),
+    carriesAny: isAny || isPromiseOf(access, type, (argument) => isAnyType(access, argument)),
+    isUnknown,
+    carriesUnknown: isUnknown || isPromiseOf(access, type, (argument) => has(access, argument, 'Unknown')),
     isError,
     hasTypeParameter: mentionsTypeParameter(access, type),
     hasNullish: members.some((member) => has(access, member, 'Null') || has(access, member, 'Undefined')),
