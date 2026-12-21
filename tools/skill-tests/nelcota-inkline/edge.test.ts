@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { isReport, type Report } from '#skills/nelcota-inkline/scripts/cli/report.ts'
+import { fromJson, type Report } from '#skills/nelcota-inkline/scripts/cli/report.ts'
 import { findBrowser } from '#skills/nelcota-inkline/scripts/kit/browser.ts'
 
 const CLI = fileURLToPath(
@@ -156,9 +156,9 @@ const audit = (out: string, ...args: string[]) =>
     child.once('exit', (code) => {
       const file = join(work, out, 'report.json')
 
-      const parsed: unknown = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null
+      const parsed = existsSync(file) ? fromJson(readFileSync(file, 'utf8')) : null
 
-      resolve({ code, report: isReport(parsed) ? parsed : null })
+      resolve({ code, report: parsed })
     })
   })
 

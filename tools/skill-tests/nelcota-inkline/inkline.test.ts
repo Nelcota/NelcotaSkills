@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { isReport } from '#skills/nelcota-inkline/scripts/cli/report.ts'
+import { fromJson } from '#skills/nelcota-inkline/scripts/cli/report.ts'
 import { findBrowser } from '#skills/nelcota-inkline/scripts/kit/browser.ts'
 import type { Cluster } from '#skills/nelcota-inkline/scripts/probe/types.ts'
 
@@ -35,9 +35,9 @@ const cli = (...args: string[]) => {
 
 const audit = (example: string, out: string, ...flags: string[]) => {
   const result = cli('audit', join(EXAMPLES, example), '--out', out, ...flags)
-  const report: unknown = JSON.parse(readFileSync(join(work, out, 'report.json'), 'utf8'))
+  const report = fromJson(readFileSync(join(work, out, 'report.json'), 'utf8'))
 
-  if (!isReport(report)) throw new Error(`${out}/report.json is not an inkline report`)
+  if (report === null) throw new Error(`${out}/report.json is not an inkline report`)
 
   return { ...result, report, clusters: report.runs[0]?.clusters ?? [] }
 }
