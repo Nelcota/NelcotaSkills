@@ -1,0 +1,5 @@
+interface:
+  display_name: "Nelcota Docs First"
+  short_description: "Check the platform and installed docs before hand-coding"
+  brand_color: "#7CF5C8"
+  default_prompt: "Use $nelcota-docs-first to check what the installed libraries already do before writing this."

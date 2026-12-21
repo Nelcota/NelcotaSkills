@@ -1,0 +1,4 @@
+---
+headline: Antes de escrever na mão, ela confere se a biblioteca já faz.
+summary: Esta skill ensina o seu assistente de IA a ver o que o projeto já tem instalado, procurar na plataforma e nas bibliotecas o que resolve o pedido, ler a documentação da versão instalada e só escrever código próprio quando nada cobre, dizendo no fim o que leu e por quê.
+---
