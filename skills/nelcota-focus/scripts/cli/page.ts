@@ -176,6 +176,9 @@ export const openPage = async (cdp: Cdp): Promise<Page> => {
   await Promise.all(['Page.enable', 'Runtime.enable', 'DOM.enable', 'Network.enable', 'Accessibility.enable'].map((method) => cdp.send(method)))
 
   acceptDialogs(cdp)
+  // The freeze is a <style> element: a strict style-src would block it, and smooth scrolling and running animations
+  // would read as focus out of view. The bypass holds for this tab only, for the length of the audit.
+  await cdp.send('Page.setBypassCSP', { enabled: true })
 
   const evaluate = evaluateWith(cdp)
 
@@ -197,6 +200,7 @@ export const openPage = async (cdp: Cdp): Promise<Page> => {
     reset: async () => {
       await evaluate(`document.getElementById('${FREEZE_ID}')?.remove(); globalThis.__focus?.clear()`)
       await cdp.send('Emulation.clearDeviceMetricsOverride')
+      await cdp.send('Page.setBypassCSP', { enabled: false })
     },
   }
 }

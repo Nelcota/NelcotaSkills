@@ -1,0 +1,30 @@
+// Shapes the probe returns to the CLI. Types only: this file is never injected into the page.
+
+export type Box = { x: number; y: number; w: number; h: number }
+
+export type Paint = { r: number; g: number; b: number; a: number }
+
+// text: words in the page. value / placeholder: what a field shows. icon: an icon-only control's picture, or an
+// icon font. field: the edge of an input, select or textarea.
+export type Kind = 'text' | 'value' | 'placeholder' | 'icon' | 'field'
+
+export type Fade = { value: number; sel: string }
+
+export type Side = 'top' | 'right' | 'bottom' | 'left'
+
+export type Border = { side: Side; width: number; color: Paint }
+
+// One element as it is on screen now. boxes are in viewport pixels and lie wholly inside the viewport.
+// paint is null when only the pixels can tell the color: icons, gradient text, blend modes.
+export type Seen = {
+  key: number
+  kind: Kind
+  sel: string
+  boxes: Box[]
+  paint: Paint | null
+  size: number
+  weight: number
+  borders: Border[]
+  // Opacity under 1 on the element or an ancestor: the nearest such element and the opacity it all adds up to.
+  fade: Fade | null
+}

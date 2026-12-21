@@ -1,6 +1,7 @@
 // Where the focused element is, and whether the user can see it: drawn, on screen, not under a fixed bar.
 
 import { boxOf } from './geometry.ts'
+import { drawnEdges } from './pseudo.ts'
 import { keyOf } from './registry.ts'
 import { selectorOf } from './selector.ts'
 import type { Box, Snap, Visibility } from './types.ts'
@@ -143,7 +144,7 @@ const indicatorOf = (el: Element, vis: Visibility) => {
 }
 
 const clipOf = (el: Element): Box | null => {
-  const rect = el.getBoundingClientRect()
+  const rect = drawnEdges(el)
   const left = Math.max(rect.left - RING_ROOM, 0)
   const top = Math.max(rect.top - RING_ROOM, 0)
   const right = Math.min(rect.right + RING_ROOM, innerWidth)

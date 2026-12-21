@@ -1,10 +1,11 @@
 // End to end: the CLI in a real Chromium against examples/. Skipped on machines without one.
 
 import { afterAll, describe, expect, test } from 'bun:test'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { isReport } from '#skills/nelcota-focus/scripts/cli/report.ts'
@@ -18,6 +19,7 @@ const CLI = fileURLToPath(
 const EXAMPLES = fileURLToPath(
   new URL('../../../skills/nelcota-focus/examples/', import.meta.url),
 )
+const STRICT_CSP = fileURLToPath(new URL('fixtures/strict-csp/', import.meta.url))
 const BROWSER_TIMEOUT = 120_000
 
 const work = mkdtempSync(join(tmpdir(), 'focus-test-'))
@@ -101,6 +103,55 @@ const fixedPagePasses = () => {
   expect(compared.stdout).toContain('1280x800: issue 11 → 0 · warn 3 → 0')
 }
 
+// The page sets html { scroll-behavior: smooth } and allows only its own stylesheets. If the injected freeze is
+// blocked, focus glides to each link and the link reads as out of view: hidden-focus on a page with none.
+const TYPES: Record<string, string> = { '.html': 'text/html', '.css': 'text/css' }
+
+const serveStrict = async () => {
+  const server = createServer((request, response) => {
+    const path = new URL(request.url ?? '/', 'http://localhost').pathname
+    const file = join(STRICT_CSP, path === '/' ? 'index.html' : path.slice(1))
+
+    if (!existsSync(file)) {
+      response.writeHead(404).end()
+
+      return
+    }
+
+    response.writeHead(200, {
+      'content-type': TYPES[extname(file)] ?? 'text/plain',
+      'content-security-policy': "default-src 'self'; style-src 'self'",
+    })
+    response.end(readFileSync(file))
+  })
+
+  await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening))
+
+  const address = server.address()
+  const port = typeof address === 'object' && address !== null ? address.port : 0
+
+  return { url: `http://127.0.0.1:${String(port)}/`, close: () => server.close() }
+}
+
+const passesUnderAStrictCsp = async () => {
+  const server = await serveStrict()
+  const child = spawn(
+    process.execPath,
+    [CLI, 'audit', server.url, '--out', 'csp', '--viewport', '1280x800', '--no-openers'],
+    { cwd: work, stdio: 'ignore' },
+  )
+  const code = await new Promise<number | null>((exited) => child.once('exit', exited))
+
+  server.close()
+
+  const report: unknown = JSON.parse(readFileSync(join(work, 'csp', 'report.json'), 'utf8'))
+
+  if (!isReport(report)) throw new Error('csp/report.json is not a nelcota-focus report')
+
+  expect(code).toBe(0)
+  expect(report.runs[0]?.findings).toEqual([])
+}
+
 describe.skipIf(findBrowser(null) === null)('nelcota-focus in a real browser', () => {
   test(
     'finds every planted keyboard failure, each with its cause, and exits 1 with --fail-on issue',
@@ -111,6 +162,12 @@ describe.skipIf(findBrowser(null) === null)('nelcota-focus in a real browser', (
   test(
     'passes the same page fixed with native features, and compare shows the drop',
     fixedPagePasses,
+    BROWSER_TIMEOUT,
+  )
+
+  test(
+    'reads a page with a strict style-src as it is, freeze included',
+    passesUnderAStrictCsp,
     BROWSER_TIMEOUT,
   )
 })

@@ -63,7 +63,7 @@ export const InstallSteps = ({ name, size }: InstallStepsProps) => {
     <section
       id="instalar"
       aria-labelledby="install-title"
-      className="flex scroll-mt-24 flex-col gap-12"
+      className="flex scroll-mt-6 flex-col gap-12"
     >
       <SectionHeading
         id="install-title"

@@ -23,7 +23,7 @@ export const SearchField = ({ value, onChange }: SearchFieldProps) => {
         placeholder={t('catalog.searchPlaceholder')}
         autoComplete="off"
         spellCheck={false}
-        className="h-button w-full rounded-field border border-border-strong bg-surface pr-4 pl-11 text-label text-text transition-colors placeholder:text-text-muted hover:border-text-muted focus-visible:border-mint focus-visible:outline-none"
+        className="h-button w-full rounded-field border border-field-edge bg-surface pr-4 pl-11 text-label text-text transition-colors placeholder:text-text-muted hover:border-text-muted focus-visible:border-mint focus-visible:outline-none"
       />
     </label>
   )

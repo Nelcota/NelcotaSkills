@@ -1,0 +1,5 @@
+interface:
+  display_name: "Nelcota Contrast"
+  short_description: "Audit and fix contrast from the pixels on screen"
+  brand_color: "#7CF5C8"
+  default_prompt: "Use $nelcota-contrast to check the contrast of this page and fix what fails."

@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Contrast edge cases</title>
+    <style>
+      body {
+        margin: 0;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        background: #ffffff;
+        color: #111111;
+      }
+      section {
+        position: relative;
+        height: 220px;
+        margin: 16px;
+        overflow: hidden;
+      }
+      .photo {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .over-photo {
+        position: relative;
+        padding: 24px;
+        color: #ffffff;
+        font-size: 16px;
+      }
+      .glass {
+        position: relative;
+        margin: 24px;
+        padding: 16px;
+        background: rgb(255 255 255 / 0.6);
+        backdrop-filter: blur(12px);
+        color: #8a8a8a;
+      }
+      .gradient-text {
+        font-size: 40px;
+        font-weight: 700;
+        background: linear-gradient(90deg, #f5f5f5, #e0e0e0);
+        background-clip: text;
+        -webkit-background-clip: text;
+        color: transparent;
+      }
+      .pass {
+        color: #111111;
+      }
+      .large-pass {
+        font-size: 32px;
+        color: #8b8b8b;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+        color: #eeeeee;
+      }
+      .icon-font {
+        font-family: monospace;
+        color: #dddddd;
+        background: none;
+        border: 0;
+        font-size: 20px;
+      }
+      select {
+        padding: 6px;
+        border: 1px solid #8a8a8a;
+        color: #b0b0b0;
+        background: #ffffff;
+      }
+      .disabled-button {
+        color: #dddddd;
+      }
+      .cover {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 60px;
+        background: #111111;
+      }
+      .under-cover {
+        position: fixed;
+        bottom: 20px;
+        left: 20px;
+        color: #dddddd;
+        z-index: -1;
+      }
+    </style>
+  </head>
+  <body>
+    <section id="photo-section">
+      <svg
+        class="photo"
+        viewBox="0 0 100 40"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <rect
+          width="50"
+          height="40"
+          fill="#0b1f3a"
+        />
+        <rect
+          x="50"
+          width="50"
+          height="40"
+          fill="#f2efe6"
+        />
+      </svg>
+      <p
+        class="over-photo"
+        id="over-photo"
+      >
+        White words that cross from a dark sky into a pale sand dune, the way hero copy does
+        over a photo, all the way across the frame from left to right edge.
+      </p>
+    </section>
+    <div
+      class="glass"
+      id="glass"
+    >
+      Grey text on a frosted glass panel.
+    </div>
+    <p
+      class="gradient-text"
+      id="gradient-text"
+    >
+      Pale gradient headline
+    </p>
+    <p
+      class="pass"
+      id="pass"
+    >
+      Plain dark text that passes.
+    </p>
+    <p
+      class="large-pass"
+      id="large-pass"
+    >
+      Large grey text at 3.5 to 1
+    </p>
+    <a
+      class="sr-only"
+      href="#main"
+      >Skip to content</a
+    >
+    <button
+      class="icon-font"
+      type="button"
+      aria-label="Settings"
+    >
+      &#xE001;
+    </button>
+    <select aria-label="Plan">
+      <option>Starter</option>
+    </select>
+    <button
+      class="disabled-button"
+      type="button"
+      disabled
+    >
+      Disabled
+    </button>
+    <div class="cover"></div>
+    <p
+      class="under-cover"
+      id="under-cover"
+    >
+      Hidden under the fixed bar
+    </p>
+  </body>
+</html>
