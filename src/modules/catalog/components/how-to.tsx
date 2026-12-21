@@ -92,7 +92,7 @@ export const HowTo = () => {
     <section
       id="como-usar"
       aria-labelledby="how-to-title"
-      className="mx-auto max-w-page scroll-mt-24 px-6 pt-32"
+      className="mx-auto max-w-page scroll-mt-6 px-6 pt-32"
     >
       <SectionHeading
         id="how-to-title"

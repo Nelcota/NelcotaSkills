@@ -7,6 +7,8 @@
   --color-panel: #131315;
   --color-border: #2a2a2f;
   --color-border-strong: #35353b;
+  /* Edge of a text field: 3:1 against the page and the field fill (WCAG 1.4.11), where border-strong is decoration. */
+  --color-field-edge: #6a6a72;
   /* Thin dividers: a faint white, so they read on the flat background and over photos. */
   --color-line: color-mix(in oklab, #ffffff 16%, transparent);
   /* Faint white edge of cards and windows, below line. */

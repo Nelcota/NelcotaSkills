@@ -396,7 +396,8 @@ Widths: `page` (72rem) is the site column; `wide` (90rem) is the skill page's, s
 | `surface` | `#18181B` | cards, fields, windows and notices |
 | `panel` | `#131315` | panel and menu background |
 | `border` | `#2A2A2F` | dividers |
-| `border-strong` | `#35353B` | fields, secondary buttons |
+| `border-strong` | `#35353B` | secondary buttons, windows |
+| `field-edge` | `#6A6A72` | edge of text fields (3:1 on the page) |
 | `line` | white at 16% | thin dividers: lists, tabs, section labels, before and after, footer |
 | `edge` | white at 10% | outline of cards, windows and pills |
 | `tint` | white at 7% | subtle fill: prompt bubble, neutral badges |

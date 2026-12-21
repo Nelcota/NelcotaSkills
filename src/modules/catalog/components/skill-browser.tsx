@@ -82,7 +82,7 @@ export const CatalogSection = ({ skills }: CatalogSectionProps) => {
     <section
       id="skills"
       aria-labelledby="skills-title"
-      className="mx-auto max-w-page scroll-mt-24 px-6 pt-32"
+      className="mx-auto max-w-page scroll-mt-6 px-6 pt-32"
     >
       <SectionHeading
         id="skills-title"

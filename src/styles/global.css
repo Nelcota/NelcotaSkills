@@ -11,8 +11,16 @@
   }
 
   /*
+   * Whatever the browser scrolls into view (a focused control, a hash target) stops below the fixed
+   * bar: its 4rem plus a little room for the focus ring. Sections add their own scroll-margin to it.
+   */
+  html {
+    scroll-padding-top: calc(var(--spacing) * 18);
+  }
+
+  /*
    * Links to a section of the page glide there instead of jumping, the browser's own way: plain
-   * anchors and the router's hash links alike. Each section's scroll-margin keeps it clear of the bar.
+   * anchors and the router's hash links alike.
    */
   @media (prefers-reduced-motion: no-preference) {
     html {
