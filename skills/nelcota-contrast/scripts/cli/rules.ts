@@ -1,0 +1,16 @@
+// The checks, the WCAG criterion each answers to, and the fix that goes with it.
+
+export type RuleName = 'text' | 'text-on-image' | 'field-text' | 'placeholder' | 'icon' | 'field-edge'
+
+export type Severity = 'issue' | 'warn'
+
+type Rule = { wcag: string; order: number; fix: string }
+
+export const rules: Record<RuleName, Rule> = {
+  text: { wcag: '1.4.3', order: 1, fix: 'Change it where it is defined (the token, or the rule in cause), never with a one-off color on the element' },
+  'text-on-image': { wcag: '1.4.3', order: 2, fix: 'Darken or lighten the image under the text with a gradient scrim or a solid backdrop; a text-shadow alone does not lift the worst parts' },
+  'field-text': { wcag: '1.4.3', order: 3, fix: 'The value of a field is text: give it the body text color' },
+  placeholder: { wcag: '1.4.3', order: 4, fix: 'Style ::placeholder with a color that passes, and keep a visible label: a placeholder is a hint, not a label' },
+  icon: { wcag: '1.4.11', order: 5, fix: 'An icon-only control is read by its picture: give the icon (fill, stroke or currentColor) 3:1 against what is behind it' },
+  'field-edge': { wcag: '1.4.11', order: 6, fix: 'Give the field a border at 3:1 against the page, or a fill at 3:1; one of the two is enough' },
+}

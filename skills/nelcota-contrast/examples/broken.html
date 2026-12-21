@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trilha · Planos</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --page: #ffffff;
+    --surface: #f7f7f8;
+    --text: #18181b;
+    --text-muted: #a1a1aa;
+    --link: #60a5fa;
+    --line: #e4e4e7;
+    --icon: #d4d4d8;
+    --accent: #22c55e;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #0f0f11;
+      --surface: #18181b;
+      --text: #f4f4f5;
+      --text-muted: #52525b;
+      --line: #27272a;
+      --icon: #3f3f46;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: var(--page); color: var(--text); }
+  a { color: var(--link); }
+
+  header { position: sticky; top: 0; display: flex; align-items: center; gap: 12px; padding: 12px 24px; background: var(--page); border-bottom: 1px solid var(--line); }
+  header strong { margin-right: auto; }
+  .icon-button { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--icon); }
+  .search { width: 220px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); color: var(--text); font: inherit; }
+  .search::placeholder { color: #c4c4c8; }
+
+  .hero { padding: 96px 24px 72px; background: linear-gradient(100deg, #1e3a8a 0%, #2563eb 45%, #bfdbfe 100%); color: #ffffff; }
+  .hero h1 { max-width: 1100px; margin: 0 auto 12px; font-size: 44px; line-height: 1.1; font-weight: 700; }
+  .hero p { max-width: 1100px; margin: 0 auto; font-size: 18px; }
+
+  main { max-width: 1100px; margin: 0 auto; padding: 48px 24px; }
+  .intro { color: var(--text-muted); }
+  .plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 24px; }
+  .plan { padding: 20px; border-radius: 12px; background: var(--surface); }
+  .plan h2 { margin: 0 0 4px; font-size: 20px; }
+  .plan p { margin: 0 0 16px; color: var(--text-muted); font-size: 14px; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--accent); color: #ffffff; font-size: 12px; font-weight: 600; }
+  .price { font-size: 28px; font-weight: 300; color: #8b8b94; }
+  .note { opacity: 0.45; font-size: 14px; }
+  .cta { display: inline-block; margin-top: 12px; padding: 10px 16px; border: 0; border-radius: 8px; background: var(--text); color: var(--page); font: inherit; }
+  .cta:disabled { background: var(--line); color: #b4b4bb; }
+
+  form { display: grid; gap: 8px; max-width: 420px; margin-top: 40px; }
+  label { font-size: 14px; }
+  .field { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); color: var(--text); font: inherit; }
+
+  footer { padding: 32px 24px; color: var(--text-muted); font-size: 13px; text-align: center; }
+</style>
+</head>
+<body>
+  <header>
+    <strong>Trilha</strong>
+    <input class="search" type="search" placeholder="Buscar planos" aria-label="Buscar planos">
+    <button class="icon-button" type="button" aria-label="Notificações">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg>
+    </button>
+    <button class="icon-button" type="button" aria-label="Conta">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+    </button>
+  </header>
+
+  <section class="hero">
+    <h1>Planos para quem viaja leve e chega longe</h1>
+    <p>Escolha o plano que acompanha o ritmo da sua equipe, sem contrato e sem surpresa na fatura do mês seguinte.</p>
+  </section>
+
+  <main>
+    <p class="intro">Todos os planos incluem suporte por chat, exportação dos dados e <a href="#termos">os mesmos termos de uso</a>.</p>
+
+    <div class="plans">
+      <article class="plan">
+        <span class="badge">Novo</span>
+        <h2>Mochila</h2>
+        <p>Para quem está começando e quer testar com calma.</p>
+        <div class="price">R$ 0</div>
+        <p class="note">Sem cartão de crédito.</p>
+        <button class="cta" type="button" disabled>Plano atual</button>
+      </article>
+      <article class="plan">
+        <h2>Estrada</h2>
+        <p>Para equipes pequenas que já viajam toda semana.</p>
+        <div class="price">R$ 49</div>
+        <p class="note">Cobrado por mês, cancele quando quiser.</p>
+        <button class="cta" type="button">Assinar Estrada</button>
+      </article>
+      <article class="plan">
+        <h2>Expedição</h2>
+        <p>Para empresas com muitas viagens e aprovação em etapas.</p>
+        <div class="price">R$ 129</div>
+        <p class="note">Cobrado por mês, cancele quando quiser.</p>
+        <button class="cta" type="button">Falar com vendas</button>
+      </article>
+    </div>
+
+    <form>
+      <label for="email">E-mail para receber a proposta</label>
+      <input class="field" id="email" type="email" placeholder="voce@empresa.com.br">
+    </form>
+  </main>
+
+  <footer>Trilha Viagens Corporativas · CNPJ 00.000.000/0001-00 · <a href="#privacidade">Privacidade</a></footer>
+</body>
+</html>
