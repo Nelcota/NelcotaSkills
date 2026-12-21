@@ -349,10 +349,15 @@ const emulateMedia = async (cdp: Cdp, colorScheme: string | null) => {
   await cdp.send('Emulation.setEmulatedMedia', { features })
 }
 
-export const openPage = async (cdp: Cdp): Promise<Page> => {
+const enableDomains = async (cdp: Cdp) => {
   await Promise.all(['Page.enable', 'Runtime.enable', 'DOM.enable', 'Network.enable'].map((method) => cdp.send(method)))
   await cdp.send('CSS.enable')
+  // Injected <style> elements (the freeze, the probes) must apply under a strict style-src: this tab only.
+  await cdp.send('Page.setBypassCSP', { enabled: true })
+}
 
+export const openPage = async (cdp: Cdp): Promise<Page> => {
+  await enableDomains(cdp)
   acceptDialogs(cdp)
 
   const evaluate = evaluateWith(cdp)
@@ -406,6 +411,7 @@ export const openPage = async (cdp: Cdp): Promise<Page> => {
       await cdp.send('Emulation.clearDeviceMetricsOverride')
       await emulateTouch(cdp, false)
       await cdp.send('Emulation.setEmulatedMedia', { features: [] })
+      await cdp.send('Page.setBypassCSP', { enabled: false })
     },
   }
 }

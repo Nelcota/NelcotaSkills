@@ -1,0 +1,19 @@
+/* Served with style-src 'self': a <style> element injected by an audit is blocked unless it bypasses the CSP. */
+html {
+  scroll-behavior: smooth;
+}
+body {
+  margin: 0;
+  padding: 24px;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+}
+section {
+  height: 1400px;
+}
+a:focus-visible,
+button:focus-visible {
+  outline: 3px solid #0b57d0;
+  outline-offset: 2px;
+}

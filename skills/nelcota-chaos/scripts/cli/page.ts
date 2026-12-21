@@ -290,6 +290,8 @@ export const openPage = async (cdp: Cdp): Promise<Page> => {
   await cdp.send('Network.setBypassServiceWorker', { bypass: true })
   await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
   dismissDialogs(cdp)
+  // Injected <style> elements (the freeze, the probes) must apply under a strict style-src: this tab only.
+  await cdp.send('Page.setBypassCSP', { enabled: true })
 
   const evaluate = evaluateWith(cdp)
   const requests = watchRequests(cdp)

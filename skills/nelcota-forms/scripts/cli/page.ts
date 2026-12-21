@@ -190,6 +190,8 @@ export const openPage = async (cdp: Cdp): Promise<Page> => {
   await Promise.all(['Page.enable', 'Runtime.enable', 'DOM.enable', 'Network.enable'].map((method) => cdp.send(method)))
 
   acceptDialogs(cdp)
+  // Injected <style> elements (the freeze, the probes) must apply under a strict style-src: this tab only.
+  await cdp.send('Page.setBypassCSP', { enabled: true })
 
   const evaluate = evaluateWith(cdp)
 
