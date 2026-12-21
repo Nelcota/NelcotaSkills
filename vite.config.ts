@@ -4,7 +4,7 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-import { skillsPlugin } from './tools/build/skills-plugin'
+import { skillsPlugin } from './tools/build/skills-plugin.ts'
 
 // Crawled links to files, such as showcase images, are assets and stay as built.
 const isPage = (path: string) => !path.includes('#') && !/\.[a-z0-9]+$/i.test(path)
@@ -13,6 +13,24 @@ const isPage = (path: string) => !path.includes('#') && !/\.[a-z0-9]+$/i.test(pa
 // /skills/<name> page, so a new skill folder needs no route list.
 export default defineConfig({
   server: { port: 3000 },
+  environments: {
+    client: {
+      build: {
+        rolldownOptions: {
+          output: {
+            codeSplitting: {
+              groups: [
+                {
+                  name: 'react-runtime',
+                  test: /[\\/]node_modules[\\/](?:react|react-dom|scheduler)[\\/]/,
+                },
+              ],
+            },
+          },
+        },
+      },
+    },
+  },
   // The footer's year comes from the build, so the prerendered page and the browser agree on it.
   define: { 'import.meta.env.BUILD_YEAR': JSON.stringify(String(new Date().getFullYear())) },
   plugins: [

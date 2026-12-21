@@ -20,13 +20,14 @@
       /* FIX nowrap-toolbar: the tabs stay on one line and scroll inside their own box. */
       .tabs { display: flex; gap: 20px; white-space: nowrap; margin-right: auto; min-width: 0; overflow-x: auto; }
       .tabs a { color: #1c1c22; text-decoration: none; padding: 8px 4px; }
+      .tabs a:focus-visible { outline-offset: -2px; }
       .tabs a[aria-current="page"] { font-weight: 600; border-bottom: 2px solid #5b5bd6; }
       .actions { display: flex; gap: 8px; }
       /* FIX small-targets: 36px buttons, 8px apart. */
       .icon-btn { position: relative; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: #ececf1; }
       .icon-btn svg { width: 14px; height: 14px; }
       /* Control: a badge placed over its button on purpose is not a collision. */
-      .badge { position: absolute; top: -6px; right: -6px; min-width: 16px; height: 16px; border-radius: 8px; background: #e5484d; color: #fff; font-size: 11px; line-height: 16px; text-align: center; }
+      .badge { position: absolute; top: -6px; right: -6px; min-width: 16px; height: 16px; border-radius: 8px; background: #bc3038; color: #fff; font-size: 11px; line-height: 16px; text-align: center; }
 
       main { max-width: 1120px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
       /* FIX layout-shift: the notice keeps its space from the first paint, so nothing moves when it arrives. */
@@ -103,7 +104,7 @@
       </nav>
       <div class="actions">
         <button class="icon-btn" type="button">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="2" /></svg>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" stroke-width="2" /></svg>
           <span class="sr-only">Search</span>
         </button>
         <button class="icon-btn" type="button">
@@ -286,10 +287,21 @@
 
       const exportBtn = $('export-btn')
       const exportMenu = $('export-menu')
+      const items = [...exportMenu.querySelectorAll('[role="menuitem"]')]
       const setMenu = (open) => {
+        if (open === !exportMenu.hidden) return
         exportMenu.hidden = !open
         exportBtn.setAttribute('aria-expanded', String(open))
+        if (open) items[0].focus()
+        else exportBtn.focus()
       }
+      exportMenu.addEventListener('keydown', (event) => {
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+        event.preventDefault()
+        const next = items.indexOf(document.activeElement) + (event.key === 'ArrowDown' ? 1 : -1)
+        items[(next + items.length) % items.length].focus()
+      })
+      exportMenu.addEventListener('click', () => setMenu(false))
       exportBtn.addEventListener('click', () => setMenu(exportMenu.hidden))
       document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') setMenu(false)

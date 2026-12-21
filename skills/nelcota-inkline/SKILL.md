@@ -50,6 +50,11 @@ axis is measured.
 
 ## Requirements
 
+For multiple audits of the same app, reuse one dedicated test profile and
+its existing CDP port. Run one audit at a time. Use separate ports and
+profiles for different accounts or trust boundaries.
+
+
 - Node 22.18 or later (runs the `.ts` scripts directly), or Bun.
 - Any Chromium: Chrome, Edge, Chromium or a Playwright download. Found on its
   own; set `CHROME_PATH` or `--browser` to pick one.
@@ -143,7 +148,11 @@ node <skill>/scripts/inkline.ts audit http://localhost:5173 --out .inkline/after
 node <skill>/scripts/inkline.ts compare .inkline/before .inkline/after
 ```
 
-`compare` prints `miss 12 → 0 · warn 1 → 0` per run, lists any new cluster,
+Counts describe individual measurements. Each cluster shows its highest
+severity, so a miss can include a warning. The browser may compute a
+different spelling from the authored declaration shown after the arrow.
+
+`compare` prints `miss 12 → 0 · warn 1 → 0 · optical 1 → 1` per run, lists any new cluster,
 writes `compare-<run>.png` beside the after report, and exits 1 if a fix
 created a new miss anywhere (a new cluster, or a warn pushed into a miss). A fix that clears one breakpoint and breaks
 another is not done: audit every configured breakpoint, not only the one you
@@ -175,14 +184,14 @@ separate Chrome with its own profile, sign in there once, then attach:
 
 ```sh
 # macOS
-"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --remote-debugging-port=9222 --user-data-dir="$HOME/.inkline-chrome"
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --remote-debugging-port=9222 --user-data-dir="$HOME/.nelcota-chrome"
 # Linux
-google-chrome --remote-debugging-port=9222 --user-data-dir="$HOME/.inkline-chrome"
+google-chrome --remote-debugging-port=9222 --user-data-dir="$HOME/.nelcota-chrome"
 ```
 
 ```powershell
 # Windows (PowerShell); Edge works too: "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
-& "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222 --user-data-dir="$env:LOCALAPPDATA\inkline-chrome"
+& "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222 --user-data-dir="$env:LOCALAPPDATA\nelcota-chrome"
 ```
 
 Then, from the project folder:

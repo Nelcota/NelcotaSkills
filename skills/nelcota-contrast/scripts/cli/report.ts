@@ -4,8 +4,11 @@ import { isRecord } from '../kit/result.ts'
 import type { FailOn } from './args.ts'
 import { summarize, type Finding, type Summary } from './findings.ts'
 import type { Scheme } from './page.ts'
+import type { Plan } from './plan.ts'
+import { isRule } from './rules.ts'
 
 // checked: elements read. unseen: elements in view that left no ink, covered by something on top of them.
+// large: pictures of icon-only controls too large to be judged as icons.
 // same: a dark run skipped because the page did not change in dark.
 export type RunReport = {
   run: string
@@ -14,6 +17,7 @@ export type RunReport = {
   checked: number
   unseen: number
   screens: number
+  large?: number
   sum: Summary
   findings: Finding[]
   shot?: string
@@ -23,11 +27,67 @@ export type RunReport = {
 
 export type Total = { issue: number; warn: number; errors: number }
 
-export type Report = { v: 1; tool: 'nelcota-contrast'; target: string; level: string; total: Total; runs: RunReport[] }
+// What was asked besides the page and its runs: two audits compare only when they asked the same.
+export type Asked = { scope: string; maxScreens: number; open: string[]; expect: string }
 
-export const isReport = (value: unknown): value is Report => isRecord(value) && value['tool'] === 'nelcota-contrast' && Array.isArray(value['runs'])
+// asked is absent from reports written before it was recorded.
+export type Report = { v: 1; tool: 'nelcota-contrast'; target: string; level: string; asked?: Asked; total: Total; runs: RunReport[] }
 
-type Counts = { checked: number; unseen: number; screens: number }
+const isText = (value: unknown): value is string => typeof value === 'string'
+
+const isCount = (value: unknown) => typeof value === 'number' && Number.isInteger(value) && value >= 0
+
+const isTexts = (value: unknown) => Array.isArray(value) && value.every(isText)
+
+const areTexts = (record: Record<string, unknown>, names: string[]) => names.every((name) => isText(record[name]))
+
+const areCounts = (record: Record<string, unknown>, names: string[]) => names.every((name) => isCount(record[name]))
+
+// Fields toJson leaves out when they have nothing to say.
+const isAbsentOr = (value: unknown, check: (value: unknown) => boolean) => value === undefined || check(value)
+
+const isSeverity = (value: unknown) => value === 'issue' || value === 'warn'
+
+const isFinding = (value: unknown) =>
+  isRecord(value) &&
+  areTexts(value, ['id', 'wcag', 'fg', 'fix']) &&
+  isRule(value['rule']) &&
+  isSeverity(value['sev']) &&
+  areCounts(value, ['n']) &&
+  [value['ratio'], value['need']].every(Number.isFinite) &&
+  [value['els'], value['bg']].every(isTexts) &&
+  isAbsentOr(value['cause'], isText)
+
+const isSum = (value: unknown) => isRecord(value) && areCounts(value, ['issue', 'warn'])
+
+const isFindings = (value: unknown) => Array.isArray(value) && value.every(isFinding)
+
+const isScheme = (value: unknown) => value === 'light' || value === 'dark'
+
+const isRun = (value: unknown) =>
+  isRecord(value) &&
+  areTexts(value, ['run', 'vp']) &&
+  isScheme(value['scheme']) &&
+  areCounts(value, ['checked', 'unseen', 'screens']) &&
+  isSum(value['sum']) &&
+  isFindings(value['findings']) &&
+  isAbsentOr(value['error'], isText) &&
+  isAbsentOr(value['same'], (same) => same === true)
+
+const isAsked = (value: unknown) => isRecord(value) && areTexts(value, ['scope', 'expect']) && areCounts(value, ['maxScreens']) && isTexts(value['open'])
+
+// A report this version wrote, whole: compare reads every part of it.
+export const isReport = (value: unknown): value is Report =>
+  isRecord(value) &&
+  value['v'] === 1 &&
+  value['tool'] === 'nelcota-contrast' &&
+  areTexts(value, ['target', 'level']) &&
+  isAbsentOr(value['asked'], isAsked) &&
+  Array.isArray(value['runs']) &&
+  value['runs'].length > 0 &&
+  value['runs'].every(isRun)
+
+type Counts = { checked: number; unseen: number; screens: number; large?: number }
 
 export const toRunReport = (name: { run: string; vp: string; scheme: Scheme }, counts: Counts, findings: Finding[]): RunReport => ({ ...name, ...counts, sum: summarize(findings), findings })
 
@@ -35,11 +95,14 @@ export const failedRun = (name: { run: string; vp: string; scheme: Scheme }, err
 
 export const sameRun = (name: { run: string; vp: string; scheme: Scheme }): RunReport => ({ ...name, checked: 0, unseen: 0, screens: 0, sum: { issue: 0, warn: 0 }, findings: [], same: true })
 
-export const buildReport = (target: string, level: string, runs: RunReport[]): Report => ({
+type Asking = Pick<Plan, 'level' | 'scope' | 'maxScreens' | 'open' | 'expect'>
+
+export const buildReport = (target: string, { level, scope, maxScreens, open, expect }: Asking, runs: RunReport[]): Report => ({
   v: 1,
   tool: 'nelcota-contrast',
   target,
   level,
+  asked: { scope, maxScreens, open, expect: expect ?? '' },
   total: {
     issue: runs.reduce((sum, run) => sum + run.sum.issue, 0),
     warn: runs.reduce((sum, run) => sum + run.sum.warn, 0),
@@ -66,16 +129,19 @@ const runLines = (run: RunReport) => {
 
   if (run.error !== undefined) return [`${label}: error, ${run.error}`]
 
-  if (run.same === true) return [`${label}: looks the same as light, skipped`]
+  if (run.same === true) return [`${label}: looks the same as light, skipped (only prefers-color-scheme was changed: open a theme set by a class with --open)`]
 
 
   const head = `${label}: ${String(run.sum.issue)} issue · ${String(run.sum.warn)} warn · ${String(run.checked)} checked · ${String(run.unseen)} covered · ${String(run.screens)} screens`
+  const large = run.large === undefined ? [] : [`  not judged: ${String(run.large)} icon-only control img element(s) over 64px, check by eye`]
   const shot = run.shot === undefined ? [] : [`  shot: ${run.shot}`]
 
-  return [head, ...run.findings.flatMap(findingLines), ...shot]
+  return [head, ...run.findings.flatMap(findingLines), ...large, ...shot]
 }
 
-export const toText = (report: Report) => [`nelcota-contrast · ${report.target} · WCAG ${report.level.toUpperCase()}`, ...report.runs.flatMap(runLines)].join('\n')
+const openedText = (report: Report) => (report.asked === undefined || report.asked.open.length === 0 ? '' : ` · opened ${report.asked.open.join(', ')}`)
+
+export const toText = (report: Report) => [`nelcota-contrast · ${report.target} · WCAG ${report.level.toUpperCase()}${openedText(report)}`, ...report.runs.flatMap(runLines)].join('\n')
 
 export const exitCodeOf = (report: Report, failOn: FailOn | null) => {
   if (report.total.errors > 0) return 3

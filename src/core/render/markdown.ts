@@ -2,9 +2,9 @@ import type { RenderOptions, UrlTransform } from '@tanstack/markdown'
 import { autolinksExtension } from '@tanstack/markdown/extensions/autolinks'
 import { renderHtml } from '@tanstack/markdown/html'
 
-import { highlightCode } from './highlight'
-import { sanitizeHtml } from './sanitize'
-import { isSafePublishedUrl } from './url-policy'
+import { highlightCode } from './highlight.ts'
+import { sanitizeHtml } from './sanitize.ts'
+import { isSafePublishedUrl } from './url-policy.ts'
 
 /**
  * A relative address, such as references/axes.md, points to a file of the skill folder. That

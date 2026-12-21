@@ -24,6 +24,9 @@ export const readReport = (dir: string): Result<Report> => {
 const findingKey = (finding: Finding) => `${finding.rule}|${[...finding.els].sort().join(',')}`
 
 export const diffReports = (before: Report, after: Report): Diff[] => {
+  if (before.asked?.scope !== after.asked?.scope || before.asked?.submit !== after.asked?.submit) return [{ run: 'plan', before: null, after: null, added: [] }]
+
+
   const names = [...new Set([...before.runs, ...after.runs].map((run) => run.run))]
 
   return names.map((run) => {
@@ -37,7 +40,22 @@ export const diffReports = (before: Report, after: Report): Diff[] => {
 
 const countOf = (run: RunReport | null, sev: 'issue' | 'warn') => (run === null ? '-' : String(run.sum[sev]))
 
+const mismatch = (diff: Diff) => {
+  if (diff.before === null && diff.after === null) return 'different or unknown --scope or --no-submit settings. Repeat both audits with the same options.'
+
+  if (diff.before === null) return 'not in the before report'
+
+  if (diff.after === null) return 'not in the after report'
+
+  return diff.before.vp === diff.after.vp ? null : 'viewport dimensions changed'
+}
+
 const diffLines = (diff: Diff) => {
+  const reason = mismatch(diff)
+
+  if (reason !== null) return [`${diff.run}: error: ${reason}`]
+
+
   const head = `${diff.run}: issue ${countOf(diff.before, 'issue')} → ${countOf(diff.after, 'issue')} · warn ${countOf(diff.before, 'warn')} → ${countOf(diff.after, 'warn')}`
   const errors = [diff.before, diff.after].flatMap((run) => (run?.error === undefined ? [] : [`  error: ${run.error}`]))
 
@@ -46,6 +64,6 @@ const diffLines = (diff: Diff) => {
 
 export const diffText = (diffs: Diff[]) => diffs.flatMap(diffLines).join('\n')
 
-export const hasFailedRun = (diffs: Diff[]) => diffs.some((diff) => diff.before?.error !== undefined || diff.after?.error !== undefined)
+export const hasFailedRun = (diffs: Diff[]) => diffs.some((diff) => mismatch(diff) !== null || diff.before?.error !== undefined || diff.after?.error !== undefined)
 
 export const hasRegression = (diffs: Diff[]) => diffs.some((diff) => diff.added.length > 0)

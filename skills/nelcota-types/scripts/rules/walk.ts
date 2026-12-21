@@ -1,7 +1,7 @@
 // One walk over each file, handing every node to the rules that look at its kind.
 
 import type { AstNode, Engine, KindName, SourceUnit } from '../engine/engine.types.ts'
-import { visitArrowBody, visitCall, visitReturn, visitVariable } from './any.ts'
+import { visitArray, visitArrowBody, visitAssignment, visitCall, visitPropertyAssignment, visitReturn, visitSatisfies, visitVariable } from './any.ts'
 import { visitAnyKeyword, visitCast, visitNonNull } from './casts.ts'
 import { scanComments } from './comments.ts'
 import type { Context, Draft } from './context.ts'
@@ -16,6 +16,12 @@ const VISITORS: [kind: KindName, visit: Visitor][] = [
   ['NonNullExpression', (context, _state, node) => visitNonNull(context, node)],
   ['AnyKeyword', (context, _state, node) => visitAnyKeyword(context, node)],
   ['VariableDeclaration', (context, _state, node) => visitVariable(context, node)],
+  ['PropertyDeclaration', (context, _state, node) => visitVariable(context, node)],
+  ['Parameter', (context, _state, node) => visitVariable(context, node)],
+  ['BinaryExpression', (context, _state, node) => visitAssignment(context, node)],
+  ['PropertyAssignment', (context, _state, node) => visitPropertyAssignment(context, node)],
+  ['ArrayLiteralExpression', (context, _state, node) => visitArray(context, node)],
+  ['SatisfiesExpression', (context, _state, node) => visitSatisfies(context, node)],
   ['ReturnStatement', (context, _state, node) => visitReturn(context, node)],
   ['ArrowFunction', (context, _state, node) => visitArrowBody(context, node)],
   ['CallExpression', (context, _state, node) => visitCall(context, node)],

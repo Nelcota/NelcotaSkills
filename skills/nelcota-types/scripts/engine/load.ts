@@ -16,7 +16,7 @@ const NATIVE_MAJOR = 7
 
 const readPackage = (dir: string): Result<TypeScriptPackage> => {
   try {
-    const parsed: unknown = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+    const parsed: unknown = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8').replace(/^\uFEFF/, ''))
 
     const version = isRecord(parsed) && parsed['name'] === 'typescript' ? parsed['version'] : null
 

@@ -5,7 +5,7 @@ import { RULE_ORDER, RULES, type Rule, type Severity } from './rules.ts'
 
 export type Observation = { rule: Rule; sel: string; cause: string | null; sev?: Severity }
 
-export type Finding = { id: string; rule: Rule; sev: Severity; wcag: string; n: number; els: string[]; cause: string | null; fix: string }
+export type Finding = { id: string; rule: Rule; sev: Severity; wcag: string | null; apg?: true; n: number; els: string[]; cause: string | null; fix: string }
 
 // A finding lists this many elements; n still counts them all.
 const MAX_ELEMENTS = 5
@@ -41,7 +41,7 @@ const toFinding = (group: Observation[]): Finding | null => {
   // Two copies of the same markup can share a selector: n counts what was seen, els lists the distinct selectors.
   const els = [...new Set(group.map((observation) => observation.sel))]
 
-  return { id: '', rule: first.rule, sev: first.sev ?? info.sev, wcag: info.wcag, n: group.length, els: els.slice(0, MAX_ELEMENTS), cause: sharedCause(first.cause), fix: info.fix }
+  return { id: '', rule: first.rule, sev: first.sev ?? info.sev, wcag: info.wcag, ...(info.wcag === null ? { apg: true } : {}), n: group.length, els: els.slice(0, MAX_ELEMENTS), cause: sharedCause(first.cause), fix: info.fix }
 }
 
 export const groupFindings = (observations: Observation[]): Finding[] => {

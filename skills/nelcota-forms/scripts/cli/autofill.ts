@@ -30,9 +30,9 @@ const hasFamily = (field: Field) => field.shown && field.kind !== null && KINDS[
 
 const anchorOf = (fields: Field[]) => fields.find((field) => field.shown && field.kind !== null && KINDS[field.kind].family !== null) ?? null
 
-const tryTrigger = async (page: Page, fieldId: number) => {
+const tryTrigger = async (page: Page, fieldId: number, fields: Field[]) => {
   for (let attempt = 0; attempt < TRIGGER_TRIES; attempt += 1) {
-    const done = await page.cdp.send('Autofill.trigger', { fieldId, address: { fields: addressFields() } }).then(
+    const done = await page.cdp.send('Autofill.trigger', { fieldId, address: { fields: addressFields(fields) } }).then(
       () => true,
       () => false,
     )
@@ -115,7 +115,7 @@ export const autofillForm = async (page: Page, form: Form, fields: Field[]): Pro
   event.done.catch(() => undefined)
 
   try {
-    if (fieldId === null || !(await tryTrigger(page, fieldId))) return { recognized: false, filled: new Map(), values: new Map() }
+    if (fieldId === null || !(await tryTrigger(page, fieldId, own))) return { recognized: false, filled: new Map(), values: new Map() }
 
 
     return await toResult(page, own, await event.done)

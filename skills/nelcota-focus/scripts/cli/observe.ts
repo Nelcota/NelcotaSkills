@@ -27,6 +27,15 @@ export const backwardPairs = (stops: Stop[]): Pair[] => {
   })
 }
 
+const missingRing = (stop: Stop, ringCause: string | null): Observation[] => {
+  if (stop.ring !== 'none') return []
+
+  if (stop.ringClip !== null) return [{ rule: 'clipped-ring', sel: stop.sel, cause: stop.ringClip, sev: 'issue' }]
+
+
+  return [{ rule: 'no-ring', sel: stop.sel, cause: ringCause }]
+}
+
 const visibilityObservations = (stop: Stop, ringCause: string | null): Observation[] => {
   if (stop.vis === 'offscreen') return [{ rule: 'hidden-focus', sel: stop.sel, cause: stop.cover }]
 
@@ -36,7 +45,7 @@ const visibilityObservations = (stop: Stop, ringCause: string | null): Observati
   if (stop.vis === 'covered') return [{ rule: 'obscured', sel: stop.sel, cause: stop.cover }]
 
 
-  const ring: Observation[] = stop.ring === 'none' ? [{ rule: 'no-ring', sel: stop.sel, cause: ringCause }] : []
+  const ring = missingRing(stop, ringCause)
 
   return stop.vis === 'partly' ? [...ring, { rule: 'obscured', sel: stop.sel, cause: stop.cover, sev: 'warn' }] : ring
 }

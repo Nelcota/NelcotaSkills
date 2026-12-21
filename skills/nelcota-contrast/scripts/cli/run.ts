@@ -9,6 +9,7 @@ import { fail, firstLine, isRecord, ok, type Result } from '../kit/result.ts'
 import type { Box } from '../probe/types.ts'
 import { causeFinder } from './cause.ts'
 import { buildFindings } from './findings.ts'
+import { checkWasRead, openState } from './open.ts'
 import { openPage, type Page, type Scheme } from './page.ts'
 import type { Plan, Viewport } from './plan.ts'
 import { buildReport, failedRun, sameRun, toRunReport, type Report, type RunReport } from './report.ts'
@@ -20,10 +21,11 @@ type Session = { page: Page; url: string; close: () => Promise<void> }
 // Screenshots stop at a few screens: a long feed would make an image nobody reads.
 const MAX_SHOT_SCREENS = 4
 
-const loadPage = async (page: Page, url: string, scope: string) => {
+const loadPage = async (page: Page, url: string, plan: Plan) => {
   await page.navigate(url)
   await page.evaluate(buildSnippet())
-  await page.evaluate(`globalThis.__contrast.collect(${JSON.stringify(scope)})`)
+  await openState(page, plan)
+  await page.evaluate(`globalThis.__contrast.collect(${JSON.stringify(plan.scope)})`)
 }
 
 const noTabMessage = (http: string, tab: string | null) => (tab === null ? `no tab to audit at ${http}` : `no tab whose URL contains "${tab}"`)
@@ -127,7 +129,11 @@ const findingsOf = async (page: Page, measured: Measured[]) => {
 
 const measureRun = async (job: Job, light: Light, name: RunName): Promise<RunReport> => {
   const { page } = job.session
-  const scan = await scanPage(page, job.plan.level, job.plan.maxScreens)
+  const scan = await scanPage(page, job.plan)
+
+  await checkWasRead(page, job.plan.expect, new Set(scan.measured.map((entry) => entry.key)))
+
+  const large = await page.evaluate('globalThis.__contrast.largePictures()')
   const { findings, marks } = await findingsOf(page, scan.measured)
   const shot = job.plan.shots ? join(job.plan.out, `${name.run}.png`) : null
 
@@ -135,7 +141,7 @@ const measureRun = async (job: Job, light: Light, name: RunName): Promise<RunRep
 
   if (shot !== null) await drawShot(page, marks, shot, job.viewport.height)
 
-  const report = toRunReport(name, { checked: scan.measured.length, unseen: scan.unseen, screens: scan.screens }, findings)
+  const report = toRunReport(name, { checked: scan.measured.length, unseen: scan.unseen, screens: scan.screens, ...(typeof large === 'number' && large > 0 ? { large } : {}) }, findings)
 
   return shot === null ? report : { ...report, shot }
 }
@@ -147,7 +153,7 @@ const auditOne = async (job: Job, light: Light): Promise<RunReport> => {
   try {
     await page.setViewport(job.viewport.width, job.viewport.height)
     await page.setScheme(job.scheme)
-    await loadPage(page, url, job.plan.scope)
+    await loadPage(page, url, job.plan)
 
     return (await isSameAsLight(job, light)) ? sameRun(name) : await measureRun(job, light, name)
   } catch (error) {
@@ -178,7 +184,7 @@ export const runAudit = async (plan: Plan): Promise<AuditResult> => {
 
 
   try {
-    return { ok: true, value: buildReport(plan.label, plan.level, await auditAll(session.value, plan)) }
+    return { ok: true, value: buildReport(plan.label, plan, await auditAll(session.value, plan)) }
   } finally {
     await session.value.close()
   }

@@ -27,7 +27,10 @@ export type Snap = {
 
 export type StaticRule = 'unreachable' | 'positive-tabindex'
 
-export type StaticFinding = { rule: StaticRule; sel: string; cause: string | null; box: Box }
+export type StaticFinding = { rule: StaticRule; key: number; sel: string; cause: string | null; box: Box }
+
+// A focusable element that is no native control; role is empty when it has none.
+export type Handmade = { key: number; sel: string; role: string }
 
 export type OrderCause = { sel: string; decl: string }
 

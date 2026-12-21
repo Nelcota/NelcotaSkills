@@ -55,9 +55,18 @@ node scripts/contrast.ts compare <before-dir> <after-dir>
 | `--out <dir>` | Report and screenshots (default `.contrast`) |
 | `--no-shots` | Skip the screenshots with the findings drawn |
 | `--scope <selector>` | Only audit inside this element |
+| `--open <selector>` | Click this on every load before measuring, repeatable, in order; needs `--expect` |
+| `--expect <selector>` | What has to be on screen while it is measured, such as the menu `--open` shows |
 | `--max-screens <n>` | Screens to scroll through at most (default 8) |
 | `--fail-on <none\|issue\|warn>` | Exit 1 when findings reach this level |
 | `--format json\|text` | Output on stdout (default `json`; `--json` is a shortcut) |
+
+A menu, a modal or a class-based theme is closed again by the reload each run
+starts with. `--open '#menu-button' --expect '#menu'` opens it every time, and
+the run fails if it is not there while the page is read.
+
+`compare` exits 3 when the two audits did not cover the same widths, schemes and
+options: a phone left out is not a fix.
 
 The audit tab bypasses the page's Content Security Policy for its own length,
 so it can add the styles it measures with.
@@ -69,7 +78,8 @@ UIs ship most, in light and dark: a muted grey token read by five rules, a pale
 link color, notes faded with `opacity`, white on a bright green badge, hero copy
 over a gradient that runs into light blue, a pale placeholder, grey icon-only
 buttons and hairline field borders. `examples/fixed.html` is the same page
-fixed at its tokens, and audits clean.
+fixed at its tokens, and audits clean. The pages are demos of color only: their
+fields send nothing, so nelcota-forms has something to say about them.
 
 ```
 $ node scripts/contrast.ts audit examples/broken.html --format text --viewport 1280x800 --scheme light
@@ -97,8 +107,8 @@ $ node scripts/contrast.ts audit examples/broken.html --format text --viewport 1
 
 ## CI
 
-Exit codes: 0 passed, 1 findings over the limit, 2 usage error, 3 browser or
-page error. A run that could not be measured never passes.
+Exit codes: 0 passed, 1 findings over the limit, 2 usage error or a broken
+report, 3 browser or page error, or an inconclusive `compare`. A run that could not be measured never passes.
 
 The path below is where Claude Code installs the skill (`.claude/skills/`);
 Codex and most other agents install it in `.agents/skills/`.

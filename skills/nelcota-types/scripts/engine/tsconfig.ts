@@ -5,10 +5,11 @@ import { dirname, resolve } from 'node:path'
 
 import { fail, isRecord, ok, type Result } from '../kit/result.ts'
 
-// tsconfig is JSON with comments and trailing commas. Strings are copied as they are, so a "//" inside one stays.
+// tsconfig is JSON with comments, trailing commas and an optional UTF-8 BOM. Strings are copied as they are, so a "//" inside one stays.
 export const stripJsonc = (source: string) => {
+  const withoutBom = source.replace(/^\uFEFF/, '')
   const pattern = /("(?:[^"\\]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g
-  const withoutComments = source.replace(pattern, (_match, text: string | undefined) => text ?? '')
+  const withoutComments = withoutBom.replace(pattern, (_match, text: string | undefined) => text ?? '')
 
   return withoutComments.replace(/("(?:[^"\\]|\\.)*")|,(\s*[}\]])/g, (match, text: string | undefined, close: string | undefined) => text ?? close ?? match)
 }

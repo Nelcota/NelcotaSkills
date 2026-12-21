@@ -198,10 +198,10 @@ const buildEngine = (typescript: TypeScriptPackage, loaded: Loaded): Engine<Nati
     return `native:${String(target.id)}`
   }
 
-  const isAssignable = (from: NativeNode, to: NativeNode) => {
+  const isAssignable = (from: NativeNode, to: NativeNode | 'context') => {
     const checker = checkerOf(from)
     const source = checker?.getTypeAtLocation(from)
-    const target = checker?.getTypeAtLocation(to)
+    const target = to === 'context' ? checker?.getContextualType(from) : checker?.getTypeAtLocation(to)
 
     return checker === null || source === undefined || target === undefined ? null : checker.isTypeAssignableTo(source, target)
   }

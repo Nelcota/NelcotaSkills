@@ -59,9 +59,9 @@ const unexpected = (field: Field, got: Filled): Observation[] => {
 // Chrome filled the right thing, but only by reading the label: a token makes it certain.
 const guessed = (field: Field, kind: Kind, got: Filled): Observation[] => {
   const { tokens } = KINDS[kind]
-  const token = fieldToken(field.autocomplete) ?? ''
+  const token = fieldToken(field.autocomplete)
 
-  if (got.strategy === 'autocompleteAttribute' || tokens.length === 0 || tokens.includes(token)) return []
+  if (got.strategy === 'autocompleteAttribute' || tokens.length === 0 || (token !== null && token !== 'on')) return []
 
 
   // One finding for all of them: each element carries its own token, the cause is shared.

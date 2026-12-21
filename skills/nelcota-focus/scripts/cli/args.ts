@@ -14,6 +14,7 @@ export type Flags = {
   shots: boolean
   openers: boolean
   opener: string[]
+  activate: boolean
   failOn: FailOn | null
   format: 'json' | 'text'
   scope: string
@@ -37,12 +38,14 @@ Audit options:
   --no-shots             skip the screenshots with the tab order drawn
   --opener <selector>    also open this control from the keyboard (repeatable)
   --no-openers           skip opening dialogs, menus and popovers
+  --no-activate          skip pressing Enter and Space on hand-made controls
   --scope <selector>     only look for unreachable controls inside this element (default: body)
   --max-stops <n>        Tab presses to follow at most (default: 200)
   --fail-on <none|issue|warn>  exit 1 when findings reach this level
   --format <json|text>   stdout format (default: json; --json is a shortcut)
 
-Exit codes: 0 pass, 1 findings over the limit, 2 usage error, 3 browser or page error.`
+Exit codes: 0 pass, 1 findings over the limit, 2 usage error, 3 browser or page error,
+or a compare of audits that did not cover the same runs.`
 
 const VALUE_FLAGS = new Set(['viewport', 'cdp', 'tab', 'browser', 'out', 'opener', 'scope', 'max-stops', 'fail-on', 'format'])
 const COMMANDS: Command[] = ['audit', 'compare', 'help']
@@ -57,6 +60,7 @@ const defaultFlags = (): Flags => ({
   shots: true,
   openers: true,
   opener: [],
+  activate: true,
   failOn: null,
   format: 'json',
   scope: 'body',
@@ -66,6 +70,7 @@ const defaultFlags = (): Flags => ({
 const SWITCHES: Record<string, Partial<Flags>> = {
   'no-shots': { shots: false },
   'no-openers': { openers: false },
+  'no-activate': { activate: false },
   json: { format: 'json' },
 }
 

@@ -12,6 +12,9 @@ export type Fade = { value: number; sel: string }
 
 export type Side = 'top' | 'right' | 'bottom' | 'left'
 
+// How much of an element something unrelated to it is painted over.
+export type Cover = 'none' | 'some' | 'all'
+
 export type Border = { side: Side; width: number; color: Paint }
 
 // One element as it is on screen now. boxes are in viewport pixels and lie wholly inside the viewport.
@@ -27,4 +30,8 @@ export type Seen = {
   borders: Border[]
   // Opacity under 1 on the element or an ancestor: the nearest such element and the opacity it all adds up to.
   fade: Fade | null
+  // Its boxes also hold the ink of another element, or something is drawn over them: the ink has to be told apart.
+  shadow: boolean
+  shared: boolean
+  cover: Cover
 }

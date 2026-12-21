@@ -10,7 +10,8 @@ export type Diff = { before: Report; after: Report; added: Finding[] }
 
 export const readReport = (dir: string): Result<Report> => {
   try {
-    const parsed: unknown = JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8'))
+    const raw = readFileSync(join(dir, 'report.json'), 'utf8').replace(/^\uFEFF/, '')
+    const parsed: unknown = JSON.parse(raw)
 
     return isReport(parsed) ? ok(parsed) : fail(`${dir}/report.json is not a nelcota-types report`)
   } catch {
@@ -18,19 +19,41 @@ export const readReport = (dir: string): Result<Report> => {
   }
 }
 
-// A fix edits lines, so a finding that stays may quote different code. Findings are counted per rule and file:
-// only a rule and file with more findings than before has new ones, and those are the ones whose code is new.
+// A fix edits lines, so a finding that stays may move or quote different code. Findings are counted per rule and file,
+// and occurrences per rule, file and code: only a rule and file with more findings than before has new ones, and any
+// finding beyond the previous count for its exact code is reported as new (catching duplicated lines).
 const pairOf = (finding: Finding) => `${finding.rule}|${finding.file}`
 
-export const diffReports = (before: Report, after: Report): Diff => {
+const keyOf = (finding: Finding) => `${pairOf(finding)}|${finding.code}`
+
+const countBy = (findings: Finding[], key: (finding: Finding) => string) => {
   const counts = new Map<string, number>()
 
-  for (const finding of before.findings) counts.set(pairOf(finding), (counts.get(pairOf(finding)) ?? 0) + 1)
+  for (const finding of findings) counts.set(key(finding), (counts.get(key(finding)) ?? 0) + 1)
 
+  return counts
+}
 
-  const known = new Set(before.findings.map((finding) => `${pairOf(finding)}|${finding.code}`))
-  const grown = new Set([...new Set(after.findings.map(pairOf))].filter((pair) => after.findings.filter((finding) => pairOf(finding) === pair).length > (counts.get(pair) ?? 0)))
-  const added = after.findings.filter((finding) => grown.has(pairOf(finding)) && !known.has(`${pairOf(finding)}|${finding.code}`))
+export const diffReports = (before: Report, after: Report): Diff => {
+  const beforePairs = countBy(before.findings, pairOf)
+  const afterPairs = countBy(after.findings, pairOf)
+  const remaining = countBy(before.findings, keyOf)
+  const added: Finding[] = []
+
+  for (const finding of after.findings) {
+    const key = keyOf(finding)
+    const left = remaining.get(key) ?? 0
+
+    if (left > 0) {
+      remaining.set(key, left - 1)
+
+      continue
+    }
+
+    const pair = pairOf(finding)
+
+    if ((afterPairs.get(pair) ?? 0) > (beforePairs.get(pair) ?? 0)) added.push(finding)
+  }
 
   return { before, after, added }
 }

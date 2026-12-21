@@ -176,7 +176,7 @@ export const openPage = async (cdp: Cdp): Promise<Page> => {
     capture: captureWith(cdp),
     screenshot: screenshotWith(cdp, evaluate),
     reset: async () => {
-      await evaluate(`document.getElementById('${FREEZE_ID}')?.remove(); globalThis.__contrast?.unbare(); globalThis.__contrast?.clear()`)
+      await evaluate(`document.getElementById('${FREEZE_ID}')?.remove(); globalThis.__contrast?.unbare(); globalThis.__contrast?.unsolo(); globalThis.__contrast?.clear()`)
       await cdp.send('Emulation.clearDeviceMetricsOverride')
       await cdp.send('Emulation.setEmulatedMedia', { features: [] })
       await cdp.send('Page.setBypassCSP', { enabled: false })

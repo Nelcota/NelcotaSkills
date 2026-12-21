@@ -5,7 +5,7 @@ import { open, readFile } from 'node:fs/promises'
 import type { MediaSize } from '#contract'
 
 import type { ImageExtension } from '../domain/skill.types'
-import { readMediaSize } from './media-size'
+import { readMediaSize } from './media-size.ts'
 
 /** Enough for the size in the header of every picture and recording the showcases use. */
 const HEADER_BYTES = 64 * 1024

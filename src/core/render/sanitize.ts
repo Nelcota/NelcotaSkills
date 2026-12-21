@@ -1,5 +1,5 @@
-import { createHtmlRewriter, type RewriterElement } from '../runtime/bun-parsers'
-import { isExternalHttpUrl, isSafePublishedUrl } from './url-policy'
+import { createHtmlRewriter, type RewriterElement } from '../runtime/bun-parsers.ts'
+import { isExternalHttpUrl, isSafePublishedUrl } from './url-policy.ts'
 
 const ALLOWED_TAGS = new Set([
   'a',

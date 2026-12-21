@@ -141,6 +141,9 @@ html:has(.drawer[open]) { overflow: hidden; }
 ```js
 const drawer = document.querySelector('#drawer')
 const menu = document.querySelector('.menu-button')
+if (!(drawer instanceof HTMLDialogElement) || !(menu instanceof HTMLButtonElement)) {
+  throw new Error('Missing drawer or menu button')
+}
 
 menu.addEventListener('click', () => {
   drawer.showModal()
@@ -153,7 +156,7 @@ drawer.addEventListener('click', (event) => {
   const outside = event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom
   if (event.target === drawer && outside) drawer.close()
   // Choosing a destination closes it.
-  if (event.target.closest('a[href]')) drawer.close()
+  if (event.target instanceof Element && event.target.closest('a[href]')) drawer.close()
 })
 // Close the drawer if the viewport widens to desktop while it is open.
 matchMedia('(width < 48rem)').addEventListener('change', (event) => {

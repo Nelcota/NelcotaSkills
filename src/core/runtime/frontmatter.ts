@@ -1,4 +1,4 @@
-import { bunParsers } from './bun-parsers'
+import { bunParsers } from './bun-parsers.ts'
 
 export type Frontmatter = {
   data: unknown

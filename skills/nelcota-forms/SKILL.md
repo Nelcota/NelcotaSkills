@@ -20,6 +20,9 @@ license: MIT
 
 # Nelcota Forms
 
+Pair with nelcota-focus for the keyboard path and nelcota-contrast for field
+visibility and borders.
+
 A form fails people in ways a screenshot never shows. The browser's autofill
 leaves the phone empty because the field says "Celular" and nothing else. A CEP
 field with `type="number"` throws away what autofill wrote. A CPF mask cut by
@@ -62,6 +65,11 @@ How each one is measured, what it cannot see, and its known false positives:
 [references/checks.md](references/checks.md).
 
 ## Requirements
+
+For multiple audits of the same app, reuse one dedicated test profile and
+its existing CDP port. Run one audit at a time. Use separate ports and
+profiles for different accounts or trust boundaries.
+
 
 - Node 22.18 or later (runs the `.ts` scripts directly), or Bun.
 - A **full** Chromium: Chrome, Edge, Chromium or Playwright's `chromium`, found
@@ -163,7 +171,9 @@ node <skill>/scripts/forms.ts compare .forms/before .forms/after
 ```
 
 `compare` prints `desktop: issue 14 → 0 · warn 3 → 0` per run and lists any
-finding the fix created; it exits 1 on a new finding and 3 when a run failed.
+finding the fix created; it exits 1 on a new finding and 3 if a run failed,
+was omitted or changed dimensions. Keep `--scope` and `--no-submit` the same
+for both runs. Recreate a baseline from an older version that lacks these settings.
 A run that reports `error` measured nothing, so its zero is not a pass, and a
 `note` means part of it was not measured.
 
@@ -181,6 +191,10 @@ and any finding left on purpose, with why. Then delete `.forms/` or add it to
 
 ## What it cannot reach
 
+A standalone search box outside a form with no submit control may be a live
+filter. Its markup is checked and the report notes the skipped submission.
+Test any custom search action separately.
+
 - Each check reloads the URL. A step of a single-page app that has no URL of
   its own (step 2 of a wizard) cannot be audited; audit what is reachable and
   review the rest by hand.
@@ -193,11 +207,11 @@ Chrome 136 and later accept remote debugging only on a separate profile. Start
 one, sign in there yourself, then attach:
 
 ```powershell
-& "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222 --user-data-dir="$env:LOCALAPPDATA\forms-chrome"
+& "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222 --user-data-dir="$env:LOCALAPPDATA\nelcota-chrome"
 ```
 
 ```sh
-# macOS: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --remote-debugging-port=9222 --user-data-dir="$HOME/.forms-chrome"
+# macOS: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --remote-debugging-port=9222 --user-data-dir="$HOME/.nelcota-chrome"
 node <skill>/scripts/forms.ts audit --cdp http://127.0.0.1:9222 --tab checkout --format text
 ```
 

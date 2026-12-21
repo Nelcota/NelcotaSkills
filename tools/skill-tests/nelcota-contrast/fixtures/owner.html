@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Elements that share their area</title>
+    <style>
+      body {
+        margin: 0;
+        height: 780px;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        background: #ffffff;
+        color: #111111;
+      }
+      .row {
+        position: absolute;
+        left: 20px;
+        margin: 0;
+      }
+      .bar {
+        position: absolute;
+        left: 0;
+        width: 700px;
+        height: 60px;
+        background: #111111;
+        color: #ffffff;
+        line-height: 60px;
+      }
+      .stretched::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+      }
+      .icon {
+        width: 40px;
+        height: 40px;
+        border: 0;
+        background: #ffffff;
+      }
+      .dot {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: #b00020;
+        color: #ffffff;
+        font-size: 11px;
+        line-height: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Wholly under an opaque bar whose own words fall in the same box. -->
+    <p
+      class="row"
+      id="under-bar"
+      style="top: 20px"
+    >
+      Dark words nobody sees, with the words of the bar right over them
+    </p>
+    <div
+      class="bar"
+      style="top: 0"
+    >
+      White words of the bar over the paragraph
+    </div>
+
+    <!-- The same, under a layer the mouse goes through. -->
+    <p
+      class="row"
+      id="under-ghost"
+      style="top: 90px"
+    >
+      Dark words under a layer that lets the mouse through
+    </p>
+    <div
+      class="bar"
+      style="top: 70px; pointer-events: none"
+    >
+      White words of the layer over the paragraph
+    </div>
+
+    <!-- The first line is under the bar, the second is clear and pale: it has to be found. -->
+    <p
+      class="row"
+      id="half-pale"
+      style="top: 175px; color: #aaaaaa"
+    >
+      First line under the bar<br />Second line in plain sight
+    </p>
+    <div
+      class="bar"
+      style="top: 140px"
+    >
+      White words over the first line
+    </div>
+
+    <!-- A link stretched over its card is over every word, and hides none. -->
+    <article
+      class="row"
+      style="top: 250px; width: 400px; height: 60px"
+    >
+      <a
+        class="stretched"
+        href="#card"
+        >Card</a
+      >
+      <p
+        id="card-pale"
+        style="margin: 0; color: #aaaaaa"
+      >
+        Pale words under a stretched link
+      </p>
+    </article>
+
+    <!-- A count over a corner of the icon: the icon is judged by its own strokes. -->
+    <button
+      class="icon row"
+      id="bell"
+      type="button"
+      aria-label="Alerts"
+      style="top: 330px"
+    >
+      <svg
+        id="bell-icon"
+        width="24"
+        height="24"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="#dddddd"
+        stroke-width="3"
+      >
+        <path d="M4 20 L12 4 L20 20 Z" />
+      </svg>
+      <span
+        class="dot"
+        aria-hidden="true"
+      ></span>
+    </button>
+
+    <!-- Words the mouse goes through, drawn over a panel that is no relation of theirs. -->
+    <div
+      class="row"
+      style="top: 560px; width: 400px; height: 40px; background: #eeeeee"
+    ></div>
+    <p
+      class="row"
+      id="ghost-pale"
+      style="top: 566px; color: #aaaaaa; pointer-events: none"
+    >
+      Pale words over an unrelated panel
+    </p>
+
+    <!-- A field under a bar: the pixels around it are the bar's. -->
+    <input
+      class="row"
+      id="covered-field"
+      aria-label="Covered"
+      style="top: 400px; width: 200px; border: 1px solid #555555"
+    />
+    <div
+      class="bar"
+      style="top: 385px"
+    ></div>
+
+    <!-- Large inline icons must still be judged. -->
+    <button
+      class="row"
+      type="button"
+      aria-label="Play"
+      style="top: 470px; border: 0; background: #ffffff"
+    >
+      <svg
+        id="large-play"
+        width="72"
+        height="72"
+        viewBox="0 0 24 24"
+      >
+        <path
+          d="M6 4 L20 12 L6 20 Z"
+          fill="#eeeeee"
+        />
+      </svg>
+    </button>
+  </body>
+</html>

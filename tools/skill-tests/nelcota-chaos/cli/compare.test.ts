@@ -84,6 +84,7 @@ const skippedRunIsNotAFix = () => {
 
   expect(comparison.fixed).toBe(0)
   expect(comparison.unchecked).toBe(1)
+  expect(exitCodeOfComparison(comparison)).toBe(3)
   expect(comparison.runs.find((diff) => diff.run === 'empty@1280')?.skipped).toBe(
     'no JSON data in the responses to rewrite',
   )
@@ -110,3 +111,26 @@ test(
 )
 
 test('a group gone from a run that was measured again is fixed', measuredRunStillCountsFixes)
+
+test('a dropped viewport cannot turn a clean baseline into a pass', () => {
+  const desktop = run('baseline@1280', 'baseline', [])
+  const before = reportOf([desktop, run('baseline@320', 'baseline', [])])
+  const comparison = compareReports(before, reportOf([desktop]))
+
+  expect(exitCodeOfComparison(comparison)).toBe(3)
+  expect(comparisonText(comparison)).toContain('baseline@320: ERROR not in the after report')
+})
+
+test('the six-run display limit cannot hide a skipped seventh check', () => {
+  const names = Array.from({ length: 7 }, (_, index) => 'baseline@' + String(320 + index))
+  const before = reportOf(names.map((name) => run(name, 'baseline', [group('a', 'major')])))
+  const after = reportOf(
+    names.map((name, index) =>
+      run(name, 'baseline', [], index === 6 ? { skipped: 'not available' } : {}),
+    ),
+  )
+  const comparison = compareReports(before, after)
+
+  expect(comparison.unchecked).toBe(1)
+  expect(exitCodeOfComparison(comparison)).toBe(3)
+})

@@ -5,15 +5,16 @@ import { join } from 'node:path'
 
 import { fail, ok, type Result } from '../kit/result.ts'
 import type { Finding } from './findings.ts'
-import { isReport, type Report, type RunReport } from './report.ts'
+import { isReport, type Asked, type Report, type RunReport } from './report.ts'
 
-export type Diff = { run: string; before: RunReport | null; after: RunReport | null; added: Finding[] }
+// gap: why this run cannot be compared; null when both sides measured it.
+export type Diff = { run: string; before: RunReport | null; after: RunReport | null; added: Finding[]; gap: string | null }
 
 export const readReport = (dir: string): Result<Report> => {
   try {
     const parsed: unknown = JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8'))
 
-    return isReport(parsed) ? ok(parsed) : fail(`${dir}/report.json is not a nelcota-focus report`)
+    return isReport(parsed) ? ok(parsed) : fail(`${dir}/report.json is not a nelcota-focus report this version can read: audit again`)
   } catch {
     return fail(`cannot read ${dir}/report.json`)
   }
@@ -21,16 +22,51 @@ export const readReport = (dir: string): Result<Report> => {
 
 const findingKey = (finding: Finding) => `${finding.rule}|${finding.cause ?? finding.els.join(',')}`
 
+// New: not there before, or only a warning before.
+const addedTo = (before: Finding[], after: Finding[]) => {
+  const known = new Set(before.map(findingKey))
+  const issues = new Set(before.filter((finding) => finding.sev === 'issue').map(findingKey))
+
+  return after.filter((finding) => !known.has(findingKey(finding)) || (finding.sev === 'issue' && !issues.has(findingKey(finding))))
+}
+
+const gapOf = (before: RunReport | null, after: RunReport | null) => {
+  if (before === null) return 'not in the before report'
+
+
+  return after === null ? 'not in the after report' : null
+}
+
 export const diffReports = (before: Report, after: Report): Diff[] => {
   const names = [...new Set([...before.runs, ...after.runs].map((run) => run.run))]
 
   return names.map((run) => {
     const old = before.runs.find((entry) => entry.run === run) ?? null
     const now = after.runs.find((entry) => entry.run === run) ?? null
-    const known = new Set((old?.findings ?? []).map(findingKey))
+    const gap = gapOf(old, now)
 
-    return { run, before: old, after: now, added: (now?.findings ?? []).filter((finding) => !known.has(findingKey(finding))) }
+    return { run, before: old, after: now, added: gap === null ? addedTo(old?.findings ?? [], now?.findings ?? []) : [], gap }
   })
+}
+
+const ASKED: Array<[keyof Asked, string]> = [['scope', '--scope'], ['maxStops', '--max-stops'], ['openers', 'opening controls'], ['opener', '--opener'], ['activate', 'pressing hand-made controls']]
+
+const shown = (value: Asked[keyof Asked]) => {
+  const text = Array.isArray(value) ? value.join(' ') : String(value)
+
+  return text === '' ? 'none' : text
+}
+
+// Options that change what is measured: with another scope or fewer openers, fewer findings is not a fix.
+export const askedGaps = (before: Report, after: Report): string[] => {
+  const [old, now] = [before.asked, after.asked]
+
+  if (old === undefined && now === undefined) return []
+
+  if (old === undefined || now === undefined) return [`the ${old === undefined ? 'before' : 'after'} report does not say what was asked: audit again`]
+
+
+  return ASKED.flatMap(([key, flag]) => (JSON.stringify(old[key]) === JSON.stringify(now[key]) ? [] : [`${flag} ${shown(old[key])} → ${shown(now[key])}`]))
 }
 
 const countOf = (run: RunReport | null, sev: 'issue' | 'warn') => (run === null ? '-' : String(run.sum[sev]))
@@ -39,11 +75,14 @@ const diffLines = (diff: Diff) => {
   const head = `${diff.run}: issue ${countOf(diff.before, 'issue')} → ${countOf(diff.after, 'issue')} · warn ${countOf(diff.before, 'warn')} → ${countOf(diff.after, 'warn')}`
   const errors = [diff.before, diff.after].flatMap((run) => (run?.error === undefined ? [] : [`  error: ${run.error}`]))
 
-  return [head, ...errors, ...diff.added.map((finding) => `  new ${finding.sev} ${finding.rule}: ${finding.els.join(', ')}`)]
+  const gap = diff.gap === null ? [] : [`  inconclusive: ${diff.gap}`]
+
+  return [head, ...errors, ...gap, ...diff.added.map((finding) => `  new ${finding.sev} ${finding.rule}: ${finding.els.join(', ')}`)]
 }
 
-export const diffText = (diffs: Diff[]) => diffs.flatMap(diffLines).join('\n')
+export const diffText = (diffs: Diff[], gaps: string[] = []) => [...diffs.flatMap(diffLines), ...gaps.map((gap) => `inconclusive, the audits differ: ${gap}`)].join('\n')
 
-export const hasFailedRun = (diffs: Diff[]) => diffs.some((diff) => diff.before?.error !== undefined || diff.after?.error !== undefined)
+// A run that failed, or that one side did not measure: its zero is not a pass.
+export const hasFailedRun = (diffs: Diff[]) => diffs.some((diff) => diff.gap !== null || diff.before?.error !== undefined || diff.after?.error !== undefined)
 
 export const hasRegression = (diffs: Diff[]) => diffs.some((diff) => diff.added.length > 0)

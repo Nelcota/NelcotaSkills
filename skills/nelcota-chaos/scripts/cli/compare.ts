@@ -54,8 +54,9 @@ const regressionOf = (group: Group, earlier: ReadonlyMap<string, Group>): Regres
 
 const isMeasured = (run: RunReport) => run.error === undefined && run.skipped === undefined
 
-// An earlier group counts as fixed only where one of its runs was measured again and no longer has it.
-const wasRechecked = (group: Group, measured: ReadonlySet<string>) => group.runs.some((run) => measured.has(run))
+// Group.runs is capped for display. The reverse index on each run keeps every group ID.
+const uncheckedIds = (before: Report, measured: ReadonlySet<string>) =>
+  new Set(before.runs.filter((run) => !measured.has(run.run)).flatMap((run) => run.groups ?? []))
 
 const diffOf = (run: RunReport, previous: RunReport | undefined): Diff => ({
   run: run.run,
@@ -67,19 +68,30 @@ const diffOf = (run: RunReport, previous: RunReport | undefined): Diff => ({
   skipped: run.skipped ?? null,
 })
 
+// Even a clean baseline cannot be verified by dropping its viewport from the next run.
+const missingRuns = (before: Report, after: Report): Diff[] => {
+  const present = new Set(after.runs.map((run) => run.run))
+
+  return before.runs.filter((run) => !present.has(run.run)).map((run) => ({
+    run: run.run, before: run.sum, after: emptySum(), beforeShot: null, afterShot: null, error: 'not in the after report', skipped: null,
+  }))
+}
+
 export const compareReports = (before: Report, after: Report): Comparison => {
   const earlier = new Map(before.groups.map((group) => [group.key, group]))
   const kept = new Set(after.groups.map((group) => group.key))
   const earlierRuns = new Map(before.runs.map((run) => [run.run, run]))
   const measured = new Set(after.runs.filter(isMeasured).map((run) => run.run))
   const gone = before.groups.filter((group) => !kept.has(group.key))
+  const unchecked = uncheckedIds(before, measured)
+  const unresolved = gone.filter((group) => unchecked.has(group.id) || !group.runs.every((run) => measured.has(run))).length
 
   return {
     total: { before: totalOf(before), after: totalOf(after) },
-    runs: after.runs.map((run) => diffOf(run, earlierRuns.get(run.run))),
+    runs: [...after.runs.map((run) => diffOf(run, earlierRuns.get(run.run))), ...missingRuns(before, after)],
     added: after.groups.flatMap((group) => regressionOf(group, earlier) ?? []),
-    fixed: gone.filter((group) => wasRechecked(group, measured)).length,
-    unchecked: gone.filter((group) => !wasRechecked(group, measured)).length,
+    fixed: gone.length - unresolved,
+    unchecked: unresolved,
   }
 }
 
@@ -101,7 +113,7 @@ const plural = (count: number, word: string) => `${String(count)} ${word}${count
 const totalLine = (comparison: Comparison) => {
   const unchecked = comparison.unchecked === 0 ? '' : ` · ${plural(comparison.unchecked, 'group')} not checked again (their runs were skipped or failed)`
 
-  return `total: ${arrow(comparison.total.before, comparison.total.after)} · ${plural(comparison.fixed, 'group')} fixed${unchecked}`
+  return `${comparison.unchecked > 0 ? 'INCOMPLETE · ' : ''}total: ${arrow(comparison.total.before, comparison.total.after)} · ${plural(comparison.fixed, 'group')} fixed${unchecked}`
 }
 
 const runLine = (diff: Diff) => {
@@ -120,7 +132,7 @@ export const comparisonText = (comparison: Comparison) =>
   [totalLine(comparison), ...comparison.runs.filter((diff) => diff.error !== null || !isClean(diff)).map(runLine), ...comparison.added.map(regressionLine)].join('\n')
 
 export const exitCodeOfComparison = (comparison: Comparison) => {
-  if (comparison.runs.some((diff) => diff.error !== null)) return 3
+  if (comparison.unchecked > 0 || comparison.runs.some((diff) => diff.error !== null)) return 3
 
 
   return comparison.added.length > 0 ? 1 : 0

@@ -19,7 +19,27 @@ export type Total = { miss: number; warn: number; optical: number; clusters: num
 export type Report = { v: 1; tool: 'inkline'; target: string; total: Total; runs: RunReport[] }
 
 // A parsed report.json written by this tool.
-export const isReport = (value: unknown): value is Report => isRecord(value) && value['tool'] === 'inkline' && Array.isArray(value['runs'])
+const isStrings = (list: unknown) => Array.isArray(list) && list.every((entry) => typeof entry === 'string')
+
+const isCause = (cause: unknown) => cause === null || (isRecord(cause) && typeof cause['sig'] === 'string' && typeof cause['prop'] === 'string')
+
+const isCount = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+
+const hasCounts = (value: unknown, keys: string[]) => isRecord(value) && keys.every((key) => isCount(value[key]))
+
+const hasText = (value: Record<string, unknown>, keys: string[]) => keys.every((key) => typeof value[key] === 'string')
+
+const optionalText = (value: unknown) => value === undefined || typeof value === 'string'
+
+const runHeader = (run: Record<string, unknown>) => hasText(run, ['run', 'vp']) && optionalText(run['shot']) && optionalText(run['error'])
+
+const validItem = (item: unknown) => isRecord(item) && isStrings(item['els']) && isStrings(item['axes']) && typeof item['delta'] === 'number' && (item['sev'] === 'miss' || item['sev'] === 'warn' || item['sev'] === 'optical') && isCause(item['cause'])
+
+const validRun = (run: unknown) => isRecord(run) && runHeader(run) && hasCounts(run['sum'], ['miss', 'warn', 'optical', 'clusters', 'ok', 'ambiguous']) && Array.isArray(run['clusters']) && run['clusters'].every(validItem)
+
+const validRuns = (runs: unknown) => Array.isArray(runs) && runs.length > 0 && runs.every(validRun)
+
+export const isReport = (value: unknown): value is Report => isRecord(value) && value['tool'] === 'inkline' && value['v'] === 1 && typeof value['target'] === 'string' && hasCounts(value['total'], ['miss', 'warn', 'optical', 'clusters', 'errors']) && validRuns(value['runs'])
 
 export const runName = (scenario: string, breakpoint: string) => (scenario === 'default' ? breakpoint : `${scenario}@${breakpoint}`)
 
@@ -114,7 +134,10 @@ const causeText = (cluster: Cluster) => {
   const where = whereOf(cause)
   const flags = flagsOf(cause)
 
-  return `${cause.el} ${cause.prop}: ${cause.is} (peers ${cause.peers})${where === '' ? '' : ` ← ${where}`}${flags === '' ? '' : ` [${flags}]`}`
+  // Preserve the browser's computed spelling while distinguishing it from the authored CSS.
+  const computed = cause.is === 'flow-start' || cause.is === 'flow-end' ? 'computed ' : ''
+
+  return `${cause.el} ${cause.prop}: ${computed}${cause.is} (peers ${cause.peers})${where === '' ? '' : ` ← ${where}`}${flags === '' ? '' : ` [${flags}]`}`
 }
 
 const clusterLine = (cluster: Cluster) =>
@@ -135,6 +158,8 @@ export const toText = (report: Report) => {
     const capped = run.sum.capped === true ? ' · capped: narrow it with --scope' : ''
 
     lines.push(`${head}: ${String(run.sum.miss)} miss · ${String(run.sum.warn)} warn · ${String(run.sum.optical)} optical · ${String(run.sum.ok)} aligned${capped}`)
+
+    if (run.sum.warn > 0 && !run.clusters.some((cluster) => cluster.sev === 'warn')) lines.push('  Individual warnings are grouped under the highest severity of their cluster.')
 
     if (run.scale.base !== null) lines.push(`  scale: ${String(run.scale.base)}px (${run.scale.src})`)
 

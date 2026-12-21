@@ -1,7 +1,7 @@
 import { installCommand, skillPath, skillSourceUrl } from '#contract'
 import { t } from '#shared/i18n'
 
-import { toAbsoluteUrl } from './site'
+import { toAbsoluteUrl } from './site.ts'
 
 type LlmsSkill = {
   name: string

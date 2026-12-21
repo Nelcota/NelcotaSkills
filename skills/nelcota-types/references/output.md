@@ -40,9 +40,12 @@ issue 9 → 0 · warn 4 → 1 · type errors 0 → 0
   new issue narrowing-cast: src/view.ts:31 const input = event.target as HTMLInputElement
 ```
 
-A fix edits lines, so findings are matched per rule and file: a finding that
-only moved is not new. A new one is listed with its code. `compare` exits 1 when
-a finding is new or the type errors went up.
+A fix edits lines, so findings are counted per rule and file, and matched by
+occurrence count per rule, file and code: a finding that only moved lines is
+not new, while duplicating an existing finding in the same file is caught as
+new. A new one is listed with its code. `compare` exits 1 when a finding is new
+or the type errors went up, and exits 2 if either `report.json` is missing or
+malformed.
 
 ## Exit codes
 

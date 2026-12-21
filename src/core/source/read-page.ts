@@ -1,11 +1,11 @@
 import { join } from 'node:path'
 
-import { ok, type Result } from '../domain/result'
-import { pageFrontmatterSchema } from '../domain/skill.schema'
+import { ok, type Result } from '../domain/result.ts'
+import { pageFrontmatterSchema } from '../domain/skill.schema.ts'
 import type { SkillPage } from '../domain/skill.types'
-import { validateFrontmatter } from '../domain/validate-frontmatter'
+import { validateFrontmatter } from '../domain/validate-frontmatter.ts'
 import type { Place } from './place'
-import { readRegularTextFile } from './read-regular-file'
+import { readRegularTextFile } from './read-regular-file.ts'
 
 const PAGE_FILE = 'pagina.md'
 

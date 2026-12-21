@@ -5,9 +5,11 @@ export type AstNode = { readonly kind: number }
 
 export const KIND_NAMES = [
   'AnyKeyword',
+  'ArrayLiteralExpression',
   'ArrowFunction',
   'AsExpression',
   'AwaitExpression',
+  'BinaryExpression',
   'Block',
   'CallExpression',
   'CaseClause',
@@ -18,9 +20,13 @@ export const KIND_NAMES = [
   'MethodDeclaration',
   'NonNullExpression',
   'ObjectLiteralExpression',
+  'Parameter',
   'ParenthesizedExpression',
   'PropertyAccessExpression',
+  'PropertyAssignment',
+  'PropertyDeclaration',
   'ReturnStatement',
+  'SatisfiesExpression',
   'SwitchStatement',
   'TypeAssertionExpression',
   'TypeReference',
@@ -40,6 +46,8 @@ export type TypeInfo = {
   // any itself, or a Promise of any.
   carriesAny: boolean
   isUnknown: boolean
+  // unknown itself, or a Promise of unknown.
+  carriesUnknown: boolean
   isError: boolean
   // The type is a type parameter, or one sits in its union or type arguments: `T`, `T | null`, `Promise<T>`.
   hasTypeParameter: boolean
@@ -76,7 +84,7 @@ export type Engine<N extends AstNode> = {
   typeOf: (node: N) => TypeInfo | null
   contextualTypeOf: (node: N) => TypeInfo | null
   // Whether a value of the first node's type fits the second node's type; null when either is unknown to the checker.
-  isAssignable: (from: N, to: N) => boolean | null
+  isAssignable: (from: N, to: N | 'context') => boolean | null
   // A key for the symbol a name refers to, through imports: the same key at the declaration and at every call.
   symbolKey: (node: N) => string | null
   errors: () => Diagnostic[]

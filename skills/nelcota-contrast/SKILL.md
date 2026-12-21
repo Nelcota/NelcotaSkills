@@ -41,12 +41,16 @@ screen that uses it.
 | `text` | text on a flat background | 4.5:1, 3:1 at 24px or 18.66px bold | 1.4.3 |
 | `text-on-image` | text over an image, gradient or video: the hardest tenth of the letters | same | 1.4.3 |
 | `field-text` | the value shown in an input or select | same | 1.4.3 |
+| `text-shadow` | uneven contrast behind shadowed text | same | 1.4.3 |
 | `placeholder` | `::placeholder`, read from the field's own shadow node | same | 1.4.3 |
 | `icon` | the picture of a control with no words (icon buttons, icon fonts) | 3:1 | 1.4.11 |
 | `field-edge` | a field's border or fill against what surrounds it, the better of the two | 3:1 | 1.4.11 |
 
-Disabled controls and `inert` content are exempt, as WCAG says. Text that
-something opaque covers leaves no ink and is counted as `covered`, not judged.
+Disabled controls and `inert` content are exempt, as WCAG says. What something
+else is painted over (a sticky bar, the backdrop of a modal) is counted as
+`covered`, not judged, and two elements that share an area are each judged by
+their own letters. Inline SVG icons are measured at any size. Review raster
+images over 64px manually. The report counts those as large artwork.
 `--level aaa` asks 7:1 and 4.5:1; failing AAA while passing AA is a `warn`.
 
 How each one is measured, and its limits:
@@ -81,14 +85,31 @@ node <skill>/scripts/contrast.ts audit http://localhost:5173 --out .contrast/bef
 
 It audits a desktop width (1280x800) and a phone (390x844), each in light and
 in dark. A dark run that looks the same as light is skipped and says so. Pass
-`--viewport <WxH>` or `--scheme light|dark` (both repeatable) to choose. Each
+`--viewport <WxH>` or `--scheme light|dark` (both repeatable) to choose. The
+scheme is `prefers-color-scheme` only: a theme switched by a class or an
+attribute does not follow it, and is opened like any other state (below). Each
 run writes `<out>/<run>.png`: the page with every failing element outlined in
 pink, tagged with its finding and its ratio. Look at it: a hero, a card footer,
 a toolbar of grey icons shows at a glance.
 
-The page is scrolled a screen at a time (8 at most, `--max-screens`). States
-behind a click (a menu, a modal, a hover) are not opened: open them on the dev
-page and audit with `--cdp`, or say they were not checked.
+The page is scrolled a screen at a time (8 at most, `--max-screens`).
+
+**States behind a click** (a menu, a modal, a theme button) need an audit of
+their own. The page is loaded again for every run, with `--cdp` too, so a menu
+you opened by hand is closed by the time it is measured. Say what to click and
+what it shows:
+
+```sh
+node <skill>/scripts/contrast.ts audit <url> --open '#menu-button' --expect '#menu' --scope '#menu' --out .contrast/menu-before --format text
+node <skill>/scripts/contrast.ts audit <url> --open '#theme-toggle' --expect 'html.dark' --out .contrast/dark-before --format text
+```
+
+`--open` (repeatable, in order) is a real click on every load. `--expect` has to
+be on screen after it, stay there on every screen, and hold something that was
+read: if not, the run is an `error` and exits 3, never a clean zero. If the menu
+closes on scroll, add `--max-screens 1`. If the control exists at one width
+only, pass that `--viewport`. A state that needs a hover, a drag or typing is
+not reached: say it was not checked.
 
 ### 2. Read the findings
 
@@ -132,8 +153,11 @@ node <skill>/scripts/contrast.ts compare .contrast/before .contrast/after
 ```
 
 `compare` prints `desktop: issue 9 → 0 · warn 0 → 0` per run and lists any
-finding the change created; it exits 1 on a new finding and 3 when a run
-failed. A run that reports `error` measured nothing, so its zero is not a pass.
+finding the change created, or a warning that became an issue; it exits 1 on
+those. It exits 3 as inconclusive when a run failed, when a width or a scheme is
+on one side only, or when the audits differ in `--level`, `--scope`,
+`--max-screens`, `--open` or `--expect`: audit again with the same flags. A run
+that reports `error` measured nothing, so its zero is not a pass.
 
 Stop when no `issue` is left. If the same finding survives two attempts, stop
 and show it to the user rather than stacking overrides.
@@ -142,9 +166,14 @@ and show it to the user rather than stacking overrides.
 
 A short message: the line from `compare`, one sentence per finding on what
 changed and where (the token and its old and new value), and the before and
-after screenshots. One line on what was not checked (states behind a click,
+after screenshots. One line on what was not checked (states you did not open,
 pages behind a login, text inside images). Then delete `.contrast/` or add it
 to `.gitignore`.
+
+This audit answers for color alone. In a wide accessibility request, keys,
+focus and names belong to nelcota-focus, labels and error messages to
+nelcota-forms, and hostile content or widths to nelcota-chaos. Where chaos asks
+for a review by eye of text over an image, this one measures it.
 
 ## Logged-in apps
 
@@ -152,22 +181,23 @@ Chrome 136 and later accept remote debugging only on a separate profile. Start
 one, sign in there yourself, then attach:
 
 ```powershell
-& "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222 --user-data-dir="$env:LOCALAPPDATA\contrast-chrome"
+& "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222 --user-data-dir="$env:LOCALAPPDATA\nelcota-chrome"
 ```
 
 ```sh
-# macOS: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --remote-debugging-port=9222 --user-data-dir="$HOME/.contrast-chrome"
+# macOS: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --remote-debugging-port=9222 --user-data-dir="$HOME/.nelcota-chrome"
 node <skill>/scripts/contrast.ts audit --cdp http://127.0.0.1:9222 --tab dashboard --format text
 ```
 
-The audit reloads that tab for each run and restores its viewport and color
-scheme at the end. Never type the user's password: ask them to sign in.
+The audit reloads that tab for each run (use `--open` for what was open) and
+restores its viewport and color scheme at the end. Reuse the dedicated browser for the same test account. Run audits one at
+a time and use separate ports and profiles for different accounts. Never type the user's password: ask them to sign in.
 
 ## In CI
 
 `--fail-on issue` exits 1 when any issue is found (`warn` counts warnings too).
-Exit 2 is a usage error and 3 a browser or page error, so a broken run never
-passes as clean. Default output is compact JSON; `--format text` for logs.
+Exit 2 is a usage error or a broken report, and 3 a browser or page error or an
+inconclusive compare, so a broken run never passes as clean. Default output is compact JSON; `--format text` for logs.
 
 ## Files
 

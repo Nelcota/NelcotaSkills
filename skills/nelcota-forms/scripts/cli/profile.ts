@@ -2,6 +2,7 @@
 // every other kind of field. Made up, and never sent anywhere: every write request is answered by the audit itself.
 
 import type { Kind } from '../probe/kinds.ts'
+import type { Field } from '../probe/types.ts'
 
 // Chrome's own field names (components/autofill field_types) and the values a saved profile would hold.
 export const ADDRESS_PROFILE: Record<string, string> = {
@@ -25,7 +26,13 @@ export const ADDRESS_PROFILE: Record<string, string> = {
   ADDRESS_HOME_COUNTRY: 'BR',
 }
 
-export const addressFields = () => Object.entries(ADDRESS_PROFILE).map(([name, value]) => ({ name, value }))
+export const addressFields = (fields: Field[] = []) => {
+  const phones = fields.filter((field) => field.shown && field.kind === 'tel')
+  const fixed = phones.length > 0 && phones.every((field) => landlineSample(field.kind, field.label) !== null)
+  const profile = fixed ? { ...ADDRESS_PROFILE, PHONE_HOME_WHOLE_NUMBER: '+55 11 3333-4444' } : ADDRESS_PROFILE
+
+  return Object.entries(profile).map(([name, value]) => ({ name, value }))
+}
 
 // What the audit types into a field autofill left empty, so a submit is not stopped by blanks the test made.
 const TYPED: Record<Kind, string> = {
@@ -70,7 +77,15 @@ const BY_TYPE: Record<string, string> = {
   'datetime-local': '2030-12-01T10:30',
 }
 
-export const typedValue = (kind: Kind | null, type: string) => {
+// A national landline has ten digits. A short maxlength alone may be the bug being tested.
+export const landlineSample = (kind: Kind | null, label: string) => kind === 'tel' && /\bfixo\b/i.test(label) && !/celular|móvel|movel/i.test(label) ? '(11) 3333-4444' : null
+
+export const typedValue = (kind: Kind | null, type: string, label = '') => {
+  const landline = landlineSample(kind, label)
+
+  if (landline !== null) return landline
+
+
   const byType = BY_TYPE[type]
 
   if (byType !== undefined) return byType

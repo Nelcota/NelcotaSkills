@@ -36,8 +36,9 @@ before writing. A lookup costs a minute; a hand-made `debounce` lives for years.
 
 ## 1. Know what is installed
 
-Read the manifest **and** the lockfile: the manifest says what was asked for,
-the lockfile says what runs. Note the exact version of every package the change
+Start with the package's manifest to identify direct dependencies. Then
+check the lockfile for their resolved versions. A transitive entry alone
+does not establish that this package can import it. Note the exact version of every package the change
 will touch, and the runtime and targets: `engines`, `.nvmrc`, `.node-version`,
 `browserslist`, the `target` in `tsconfig`, the Python or Go version. A
 platform API is only available if every target has it.

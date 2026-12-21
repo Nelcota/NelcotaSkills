@@ -1,6 +1,6 @@
-import { readSkills } from '../source/read-skills'
-import { resolveSkillsRoot } from '../source/skills-root'
-import { type Catalog, createCatalog, formatIssues } from './catalog'
+import { readSkills } from '../source/read-skills.ts'
+import { resolveSkillsRoot } from '../source/skills-root.ts'
+import { type Catalog, createCatalog, formatIssues } from './catalog.ts'
 
 type Env = Readonly<Record<string, string | undefined>>
 

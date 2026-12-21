@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 
-import { parseFrontmatter } from '../runtime/frontmatter'
-import { fail, failMany, ok, type Result } from './result'
+import { parseFrontmatter } from '../runtime/frontmatter.ts'
+import { fail, failMany, ok, type Result } from './result.ts'
 
 type Parsed<T> = {
   data: T

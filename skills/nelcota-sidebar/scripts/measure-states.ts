@@ -218,6 +218,14 @@ const readExpanded = async (page: Page, toggle: string | null): Promise<string |
   return typeof raw === 'string' ? raw : null
 }
 
+const shortcutExpandedProblem = (toggle: string | null, expanded: string | null, shortcut: string) => {
+  if (toggle !== null && expanded === null) return [`after ${shortcut} the toggle has no aria-expanded attribute (expected "false")`]
+
+  if (expanded === 'true') return [`after ${shortcut} the toggle still says aria-expanded="true"`]
+
+  return []
+}
+
 // The shortcut toggles the same state as the button, and a second press undoes it.
 export const runShortcut = async (session: Session, failures: string[]) => {
   const { shortcut, columns, toggle } = session.options
@@ -237,9 +245,7 @@ export const runShortcut = async (session: Session, failures: string[]) => {
     const expanded = await readExpanded(page, toggle)
     const back = (await pressAndRead(page, shortcut, present))[moved] ?? 0
     const start = before[moved] ?? 0
-    const found: string[] = []
-
-    if (expanded === 'true') found.push(`after ${shortcut} the toggle still says aria-expanded="true"`)
+    const found = shortcutExpandedProblem(toggle, expanded, shortcut)
 
     if (Math.abs(back - start) > SAME) found.push(`a second ${shortcut} left ${present[moved] ?? 'the column'} at ${String(back)}px instead of ${String(start)}px`)
 

@@ -169,10 +169,15 @@ const buildEngine = (ts: ClassicTs, typescript: TypeScriptPackage, input: { kind
     return declarationKey((symbol.flags & aliasFlag) === 0 ? symbol : checker.getAliasedSymbol(symbol))
   }
 
-  const isAssignable = (from: ClassicNode, to: ClassicNode) => {
+  const isAssignable = (from: ClassicNode, to: ClassicNode | 'context') => {
     const checker = checkerOf(from)
 
-    return checker === null ? null : checker.isTypeAssignableTo(checker.getTypeAtLocation(from), checker.getTypeAtLocation(to))
+    if (checker === null) return null
+
+
+    const target = to === 'context' ? checker.getContextualType(from) : checker.getTypeAtLocation(to)
+
+    return target === undefined ? null : checker.isTypeAssignableTo(checker.getTypeAtLocation(from), target)
   }
 
   return {

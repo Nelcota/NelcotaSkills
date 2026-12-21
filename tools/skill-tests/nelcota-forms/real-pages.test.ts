@@ -53,7 +53,7 @@ const page = (api: string, onFailure: string, extra = '') => `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cadastro</title>
 <style>body{font:16px/1.5 sans-serif;margin:24px}input,select,button{font:inherit}label{display:block;margin-top:8px}.hp{position:absolute;left:-9999px}</style></head>
 <body>
-<header><form action="/busca" role="search"><label for="q">Buscar produtos</label><input id="q" name="q" type="search"><button>Buscar</button></form><span id="relogio"></span></header>
+<header><form action="/busca" role="search"><label for="q">Buscar produtos</label><input id="q" name="q" type="search"><button>Buscar</button></form><span id="relogio"></span><div><label>Filtro <input type="search"></label><button type="button">Conta</button></div></header>
 <main>
 <form id="cadastro" action="${api}" method="post">
   <label for="nome">Nome completo</label><input id="nome" name="nome" autocomplete="name" required>
@@ -186,6 +186,7 @@ const busyPagePasses = async () => {
   expect(findings.map((finding) => `${finding.rule}: ${finding.cause}`)).toEqual([])
   // The search form posts as a page load: what its answer says is the server's, so it is a note, not a finding.
   expect(notes.some((note) => note.includes('posts as a page load'))).toBe(true)
+  expect(notes.some((note) => note.includes('standalone search'))).toBe(true)
 }
 
 const silentFormIsFound = async () => {

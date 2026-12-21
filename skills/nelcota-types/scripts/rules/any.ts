@@ -1,10 +1,12 @@
 // `any` from outside (a response, JSON.parse, a storage read) handed to code that states a real type.
-// Reported where it enters: a declared variable, a return, an argument. Casts are left to casts.ts.
+// Reported where it enters: a declared variable, an assignment, an object/array literal, a return, an argument or `satisfies`.
+// Casts are left to casts.ts.
 
 import type { AstNode } from '../engine/engine.types.ts'
 import { draft, is, isCast, isConcrete, originOf, quote, textOf, unwrap, type Context } from './context.ts'
 
 const ASSET = /^['"`][^'"`]*\.(?:png|jpe?g|webp|avif|gif|svg|bmp|ico|mp3|mp4|webm|wav|ttf|otf|woff2?|lottie)['"`]$/i
+const ASSIGN_OPERATORS = new Set(['=', '??=', '||=', '&&='])
 
 // `require('./logo.png')` in React Native and bundlers: a handle to a file, typed any by design, not data to check.
 const isAssetRequire = <N extends AstNode>(context: Context<N>, call: N) => {
@@ -60,6 +62,67 @@ export const visitVariable = <N extends AstNode>(context: Context<N>, node: N) =
   reportPromise(context, initializer, `\`${quote(context, name)}: ${quote(context, annotation)}\``)
 }
 
+export const visitAssignment = <N extends AstNode>(context: Context<N>, node: N) => {
+  const operator = context.engine.field(node, 'operatorToken')
+  const left = context.engine.field(node, 'left')
+  const right = context.engine.field(node, 'right')
+
+  if (operator === null || left === null || right === null || !ASSIGN_OPERATORS.has(textOf(context, operator))) return
+
+  if (isCast(context, unwrap(context, right)) || !isAnyFromCall(context, right)) return
+
+
+  const expected = context.engine.typeOf(left)
+
+  if (!isConcrete(expected)) return
+
+
+  reportPromise(context, right, `assigning it to \`${quote(context, left)}: ${expected.text}\``)
+}
+
+export const visitPropertyAssignment = <N extends AstNode>(context: Context<N>, node: N) => {
+  const initializer = context.engine.field(node, 'initializer')
+  const name = context.engine.field(node, 'name')
+
+  if (initializer === null || name === null || isCast(context, unwrap(context, initializer)) || !isAnyFromCall(context, initializer)) return
+
+
+  const expected = context.engine.contextualTypeOf(initializer)
+
+  if (expected === null) {
+    reportInferred(context, name, initializer)
+
+    return
+  }
+
+  if (!isConcrete(expected)) return
+
+
+  reportPromise(context, initializer, `putting it in \`${quote(context, name)}: ${expected.text}\``)
+}
+
+export const visitArray = <N extends AstNode>(context: Context<N>, node: N) => {
+  for (const element of context.engine.items(node, 'elements')) {
+    if (isCast(context, unwrap(context, element)) || !isAnyFromCall(context, element)) continue
+
+    const expected = context.engine.contextualTypeOf(element)
+
+    if (isConcrete(expected)) reportPromise(context, element, `putting it in an element typed \`${expected.text}\``)
+  }
+}
+
+export const visitSatisfies = <N extends AstNode>(context: Context<N>, node: N) => {
+  const value = context.engine.field(node, 'expression')
+  const target = context.engine.field(node, 'type')
+
+  if (value === null || target === null || isCast(context, unwrap(context, value)) || !isAnyFromCall(context, value)) return
+
+
+  const expected = context.engine.typeOf(target)
+
+  if (isConcrete(expected)) reportPromise(context, value, `checking it with \`satisfies ${quote(context, target)}\``)
+}
+
 // A returned value, or an arrow function's expression body, checked against the return type the function declares.
 const judgeReturned = <N extends AstNode>(context: Context<N>, value: N) => {
   if (isCast(context, unwrap(context, value)) || !isAnyFromCall(context, value)) return
@@ -90,7 +153,7 @@ export const visitArrowBody = <N extends AstNode>(context: Context<N>, node: N) 
 
 export const visitCall = <N extends AstNode>(context: Context<N>, node: N) => {
   for (const argument of context.engine.items(node, 'arguments')) {
-    if (!isAnyFromCall(context, argument)) continue
+    if (isCast(context, unwrap(context, argument)) || !isAnyFromCall(context, argument)) continue
 
     const expected = context.engine.contextualTypeOf(argument)
 

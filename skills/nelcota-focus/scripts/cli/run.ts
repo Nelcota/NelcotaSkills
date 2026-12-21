@@ -7,7 +7,9 @@ import type { OrderCause, StaticFinding } from '../probe/types.ts'
 import { findBrowser, launchBrowser, listTargets, pickTarget, type Target } from '../kit/browser.ts'
 import { connectCdp } from '../kit/cdp.ts'
 import { fail, firstLine, isRecord, ok, type Result } from '../kit/result.ts'
+import { testActivation } from './activate.ts'
 import { groupFindings, type Observation } from './findings.ts'
+import { clickHandlerOf } from './handlers.ts'
 import { backwardPairs, walkObservations, type OrderJump } from './observe.ts'
 import { testOpeners } from './openers.ts'
 import { openPage, type Page } from './page.ts'
@@ -87,7 +89,7 @@ const openSession = async (plan: Plan): Promise<Result<Session>> => {
 
 const STATIC_RULES = new Set(['unreachable', 'positive-tabindex'])
 
-const isStatic = (value: unknown): value is StaticFinding => isRecord(value) && STATIC_RULES.has(String(value['rule'])) && typeof value['sel'] === 'string'
+const isStatic = (value: unknown): value is StaticFinding => isRecord(value) && STATIC_RULES.has(String(value['rule'])) && typeof value['key'] === 'number' && typeof value['sel'] === 'string'
 
 const isOrderCause = (value: unknown): value is OrderCause => isRecord(value) && typeof value['sel'] === 'string' && typeof value['decl'] === 'string'
 
@@ -95,6 +97,36 @@ const staticFindings = async (page: Page, scope: string): Promise<StaticFinding[
   const found = await page.evaluate(`globalThis.__focus.statics(${JSON.stringify(scope)})`)
 
   return Array.isArray(found) ? found.filter(isStatic) : []
+}
+
+// A hand cursor promises a click; the browser says who would answer it. Nobody listening is decoration.
+const staticObservation = async (page: Page, { rule, key, sel, cause }: StaticFinding): Promise<Observation[]> => {
+  if (rule !== 'unreachable') return [{ rule, sel, cause }]
+
+
+  const handler = await clickHandlerOf(page, key, true)
+
+  if (handler === 'none') return []
+
+  if (handler === 'above') return [{ rule, sel, sev: 'warn', cause: `${cause ?? ''}: it shows a hand cursor, and only an ancestor handles clicks; check whether it acts` }]
+
+
+  return [{ rule, sel, cause: `${cause ?? ''}, with a click handler` }]
+}
+
+const judgeStatics = async (page: Page, statics: StaticFinding[]) => {
+  const kept: StaticFinding[] = []
+  const observations: Observation[] = []
+
+  for (const entry of statics) {
+    const seen = await staticObservation(page, entry)
+
+    if (seen.length > 0) kept.push(entry)
+
+    observations.push(...seen)
+  }
+
+  return { kept, observations }
 }
 
 const ringCauses = async (page: Page, stops: Stop[]) => {
@@ -133,6 +165,15 @@ const drawShot = async (page: Page, shot: Shot) => {
   await page.evaluate('globalThis.__focus.clear()')
 }
 
+const pressControls = async (page: Page, url: string, plan: Plan) => {
+  const reload = () => loadPage(page, url)
+
+  const opened = plan.openers ? await testOpeners(page, reload, plan.opener) : []
+  const activation = plan.activate ? await testActivation(page, reload, plan) : { observations: [], untried: 0 }
+
+  return { observations: [...opened, ...activation.observations], untried: activation.untried }
+}
+
 const auditOne = async (session: Session, plan: Plan, viewport: Viewport): Promise<RunReport> => {
   const vp = `${String(viewport.width)}x${String(viewport.height)}`
   const { page, url } = session
@@ -141,17 +182,17 @@ const auditOne = async (session: Session, plan: Plan, viewport: Viewport): Promi
     await page.setViewport(viewport.width, viewport.height)
     await loadPage(page, url)
 
-    const statics = await staticFindings(page, plan.scope)
+    const statics = await judgeStatics(page, await staticFindings(page, plan.scope))
     const walk = await walkTabs(page, plan.maxStops)
-    const fromStatics: Observation[] = statics.map((entry) => ({ rule: entry.rule, sel: entry.sel, cause: entry.cause }))
     const jumps = await orderJumps(page, walk.stops)
-    const seen = [...fromStatics, ...walkObservations(walk, await ringCauses(page, walk.stops), jumps, await walkBack(page, walk))]
+    const seen = [...statics.observations, ...walkObservations(walk, await ringCauses(page, walk.stops), jumps, await walkBack(page, walk))]
     const shot = plan.shots ? join(plan.out, `${viewport.name}.png`) : null
 
-    if (shot !== null) await drawShot(page, { walk, observations: seen, statics, path: shot, height: viewport.height })
+    if (shot !== null) await drawShot(page, { walk, observations: seen, statics: statics.kept, path: shot, height: viewport.height })
 
-    const opened = plan.openers ? await testOpeners(page, () => loadPage(page, url), plan.opener) : []
-    const report = toRunReport(viewport.name, vp, { stops: walk.stops.length, ending: walk.ending }, groupFindings([...seen, ...opened]))
+    const pressed = await pressControls(page, url, plan)
+    const counts = { stops: walk.stops.length, ending: walk.ending, ...(pressed.untried > 0 ? { untried: pressed.untried } : {}) }
+    const report = toRunReport(viewport.name, vp, counts, groupFindings([...seen, ...pressed.observations]))
 
     return shot === null ? report : { ...report, shot }
   } catch (error) {
@@ -177,5 +218,5 @@ export const runAudit = async (plan: Plan): Promise<AuditResult> => {
     await session.value.close()
   }
 
-  return { ok: true, value: buildReport(plan.label, runs) }
+  return { ok: true, value: buildReport(plan.label, plan, runs) }
 }

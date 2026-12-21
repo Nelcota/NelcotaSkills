@@ -16,7 +16,7 @@ import {
 } from '#core'
 import { buildLlmsTxt, buildRobots, buildSitemap } from '#shared/seo'
 
-import { encodeWebp } from './encode-image'
+import { encodeWebp } from './encode-image.ts'
 
 /** Reads a published file's bytes or text: a picture is encoded only when it is asked for. */
 type PublicFile = () => Promise<Uint8Array | string>

@@ -65,9 +65,10 @@ wider than the viewport: usually a grid or flex child whose min-content width
 
 ### `clipped-ring`
 
-The ring shows (`no-ring` passes) but the element's `outline`, with its
-offset, reaches past the padding box of an ancestor whose `overflow` is not
-`visible`, which cuts it. Rings drawn with `box-shadow` are not measured.
+The outline plus its offset, or a centered outer box-shadow with zero blur,
+reaches past a clipping ancestor. A partially visible ring is a warning.
+When the pixel check finds no visible change, a clipped ring is an issue.
+Offset, blurred and inset shadows are outside this geometry check.
 
 ### `order`
 
@@ -99,13 +100,40 @@ An empty name is reported, except for roles `none` and `presentation`.
 
 The outermost element with a computed `cursor: pointer` that is not focusable,
 not inside a link, button, label or other control, has no focusable descendant,
-is not inert and is on screen. The hand cursor is the signal: it promises a
-click. A framework that attaches its click handlers on the root leaves no other
-trace in the DOM.
+is not inert and is on screen. The hand cursor finds the candidates, and the
+browser says who listens for a click (`DOMDebugger.getEventListeners`):
+
+- the element or something in it: `issue`;
+- only something around it, up to `window` (a framework that handles clicks on
+  the root, or an analytics script): `warn`, check whether it acts;
+- nobody: decoration, not reported.
 
 ### `positive-tabindex`
 
 Every element with `tabindex` above 0.
+
+## Hand-made controls: `no-key-action`
+
+A ring shows where focus is; it does not say the control works. Every focusable
+element that is no native control, has the role `button`, `link`, `checkbox` or
+`switch`, or no role and nothing focusable in it, and is not disabled, is looked
+at. Openers are left to the check below. The element gets focus on a freshly
+loaded page, then Enter, then Space. Any of these is an answer: a `click`, a
+`preventDefault()` on the key, a change in the document, focus moving, a
+navigation. One key that works is enough.
+
+With no answer to either key:
+
+- it handles the click itself and listens for no key: `issue`;
+- it handles the click and listens for keys, or only an ancestor handles the
+  click: `warn`, since its effect may be one the audit cannot see;
+- nobody handles a click: nothing, since the mouse does nothing either.
+
+At most 12 controls are pressed per run; the report counts the rest as
+`untried`. A page that changes by itself (a clock, a ticker) can pass for an
+answer, and a control that only sends a request from its key handler can pass
+for silent. Other roles (`tab`, `option`, `slider`) have keys of their own and
+are not pressed. Controls inside shadow roots are not looked at.
 
 ## Openers
 
@@ -131,14 +159,15 @@ over 80% of the screen), a non-modal `dialog` (its role, or an opener with
 `"listbox"`) or a `popup`. Then:
 
 1. `no-focus-in`: a modal or menu opened and focus is not inside it.
-2. `no-arrows` (menus with two items or more): ArrowDown from the first item
+2. `no-arrows` (APG, menus with two items or more): ArrowDown from the first item
    leaves focus where it was.
 3. `trap-leak` (modals): Tab, pressed one more time than it has items, lands on
    an element outside it. Focus on the browser's own controls is fine: that is
    where a native modal sends it between its last and first item.
-4. `handmade-modal`: a modal that is not a `<dialog>` opened with
+4. `handmade-modal` (APG): a modal that is not a `<dialog>` opened with
    `showModal()`.
-5. `no-escape`: Esc leaves it open. Otherwise `focus-lost` when focus is not
+5. `no-escape` (APG): Esc leaves it open. WCAG 2.1.2 only fails when no key at all
+   leaves it. Otherwise `focus-lost` when focus is not
    back on the opener.
 
 Flows that remove the focused element (deleting a row, closing a toast) are not

@@ -20,6 +20,8 @@ export type Flags = {
   format: 'json' | 'text'
   scope: string
   maxScreens: number
+  open: string[]
+  expect: string | null
 }
 
 export type Parsed = { command: Command; positional: string[]; flags: Flags }
@@ -40,13 +42,16 @@ Audit options:
   --out <dir>            report and screenshots (default: .contrast)
   --no-shots             skip the screenshots with the findings drawn
   --scope <selector>     only audit inside this element (default: body)
+  --open <selector>      click this before measuring, on every load (repeatable, in order; needs --expect)
+  --expect <selector>    what must be on screen while it is measured, such as the menu --open shows
   --max-screens <n>      screens to scroll through at most (default: 8)
   --fail-on <none|issue|warn>  exit 1 when findings reach this level
   --format <json|text>   stdout format (default: json; --json is a shortcut)
 
-Exit codes: 0 pass, 1 findings over the limit, 2 usage error, 3 browser or page error.`
+Exit codes: 0 pass, 1 findings over the limit, 2 usage error, 3 browser or page error,
+or a compare of audits that did not cover the same runs.`
 
-const VALUE_FLAGS = new Set(['viewport', 'scheme', 'level', 'cdp', 'tab', 'browser', 'out', 'scope', 'max-screens', 'fail-on', 'format'])
+const VALUE_FLAGS = new Set(['viewport', 'scheme', 'level', 'cdp', 'tab', 'browser', 'out', 'scope', 'open', 'expect', 'max-screens', 'fail-on', 'format'])
 const COMMANDS: Command[] = ['audit', 'compare', 'help']
 const DEFAULT_MAX_SCREENS = 8
 
@@ -63,6 +68,8 @@ const defaultFlags = (): Flags => ({
   format: 'json',
   scope: 'body',
   maxScreens: DEFAULT_MAX_SCREENS,
+  open: [],
+  expect: null,
 })
 
 const SWITCHES: Record<string, Partial<Flags>> = {
@@ -93,6 +100,12 @@ const ENUMS: Record<string, { choices: readonly string[]; apply: EnumFlag }> = {
   'fail-on': { choices: FAIL_ON, apply: (flags, value) => (oneOf(FAIL_ON, value) ? { ...flags, failOn: value } : null) },
 }
 
+// Flags given more than once add up.
+const LISTS: Record<string, (flags: Flags, value: string) => Flags> = {
+  viewport: (flags, value) => ({ ...flags, viewports: [...flags.viewports, value] }),
+  open: (flags, value) => ({ ...flags, open: [...flags.open, value] }),
+}
+
 const applyValue = (flags: Flags, name: string, value: string): Result<Flags> => {
   const choice = ENUMS[name]
   const chosen = choice?.apply(flags, value) ?? null
@@ -101,7 +114,9 @@ const applyValue = (flags: Flags, name: string, value: string): Result<Flags> =>
 
   if (choice !== undefined) return fail(`--${name} is ${choice.choices.join(' or ')}, got "${value}"`)
 
-  if (name === 'viewport') return ok({ ...flags, viewports: [...flags.viewports, value] })
+  const list = LISTS[name]
+
+  if (list !== undefined) return ok(list(flags, value))
 
   if (name !== 'max-screens') return ok({ ...flags, [name]: value })
 

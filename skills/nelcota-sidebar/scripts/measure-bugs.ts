@@ -8,17 +8,24 @@ type BugCheck = { toggle: string; columns: string; state: ToggleState }
 
 const isStringList = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string')
 
-const evaluateBugs = ({ toggle, columns, state }: BugCheck): string[] => {
+const evaluateToggleBugs = ({ toggle, state }: { toggle: string; state: ToggleState }): string[] => {
+  const root = document.scrollingElement
+  const sideways = root === null || root.scrollWidth <= root.clientWidth + 1 ? [] : ['the page scrolls sideways']
+
+  if (state === 'loaded') return sideways
+
   // The visible match, as clicked: a selector may also match the copy in a closed drawer.
   const button = toggle === '' ? null : ([...document.querySelectorAll(toggle)].find((el) => el.checkVisibility()) ?? null)
 
   const staleToggle = () => {
-    const expanded = button?.getAttribute('aria-expanded') ?? null
+    if (button === null) return []
+
+    const expanded = button.getAttribute('aria-expanded')
     const wanted = state === 'closed' ? 'false' : 'true'
 
-    if (expanded === null || expanded === wanted) return []
+    if (expanded === wanted) return []
 
-    return [`the toggle says aria-expanded="${expanded}", expected "${wanted}"`]
+    return [expanded === null ? `the toggle has no aria-expanded attribute, expected "${wanted}"` : `the toggle says aria-expanded="${expanded}", expected "${wanted}"`]
   }
 
   // After a click the toggle keeps focus. A re-rendered button drops it to the page.
@@ -30,12 +37,17 @@ const evaluateBugs = ({ toggle, columns, state }: BugCheck): string[] => {
     return ['the toggle lost focus after the click (was it re-rendered?)']
   }
 
-  const focusable = 'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])'
+  return [...staleToggle(), ...lostFocus(), ...sideways]
+}
+
+// A closed panel keeps its controls unless marked inert; a collapsed rail's faded controls
+// (brand row, header actions, section headings) stay Tab-reachable unless visibility: hidden or inert.
+const evaluateClosedControls = (columns: string): string[] => {
+  const focusable =
+    'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"]):not(:disabled)'
 
   const isFadedReachable = (el: Element, column: Element) => {
-    if (el.closest('[inert]') !== null) return false
-
-    if (getComputedStyle(el).visibility === 'hidden') return false
+    if (el.closest('[inert]') !== null || getComputedStyle(el).visibility === 'hidden') return false
 
     for (let node: Element | null = el; node !== null && node !== column; node = node.parentElement) {
       const style = getComputedStyle(node)
@@ -48,46 +60,49 @@ const evaluateBugs = ({ toggle, columns, state }: BugCheck): string[] => {
     return false
   }
 
-  // A closed panel keeps its controls unless marked inert; a collapsed rail's faded controls
-  // (brand row, header actions, section headings) stay Tab-reachable unless visibility: hidden or inert.
-  const reachableWhenClosed = () => {
-    const matched = columns === '' ? [] : [...document.querySelectorAll(columns)].filter((el) => el.closest('dialog:not([open])') === null)
-    const closed = matched.filter((column) => column.getBoundingClientRect().width < 1)
-    const closedControls = closed.flatMap((column) =>
-      [...column.querySelectorAll(focusable)].filter((el) => el.closest('[inert]') === null && el.checkVisibility({ visibilityProperty: true })),
-    )
-    const collapsed = matched.filter((column) => {
-      const width = column.getBoundingClientRect().width
+  const isCollapsedRail = (column: Element, width: number) => {
+    if (column.getAttribute('data-collapsed') === 'true' || column.getAttribute('data-state') === 'collapsed') return true
 
-      return width >= 1 && (column.getAttribute('data-collapsed') === 'true' || width <= 64)
-    })
-    const fadedControls = collapsed.flatMap((column) => [...column.querySelectorAll(focusable)].filter((el) => isFadedReachable(el, column)))
-    const found: string[] = []
+    if (document.documentElement.getAttribute('data-sidebar') === 'collapsed') return true
 
-    if (closedControls.length > 0) found.push(`${closedControls.length} controls in a closed panel can still be reached with Tab (mark the panel inert)`)
+    if (getComputedStyle(column).getPropertyValue('--sb-rail').trim() === '') return width <= 64
 
-    if (fadedControls.length > 0) found.push(`${fadedControls.length} faded controls in a collapsed sidebar can still be reached with Tab (set visibility: hidden or inert)`)
+    const probe = document.createElement('div')
+    probe.style.cssText = 'position:absolute;visibility:hidden;width:var(--sb-rail)'
+    column.append(probe)
+    const rail = Number.parseFloat(getComputedStyle(probe).width)
+    probe.remove()
 
-    return found
+    return Number.isFinite(rail) && rail > 0 ? width < 2 * rail : width <= 64
   }
 
-  const sidewaysScroll = () => {
-    const root = document.scrollingElement
+  const matched = columns === '' ? [] : [...document.querySelectorAll(columns)].filter((el) => el.closest('dialog:not([open])') === null)
+  const closed = matched.filter((column) => column.getBoundingClientRect().width < 1)
+  const closedControls = closed.flatMap((column) =>
+    [...column.querySelectorAll(focusable)].filter((el) => el.closest('[inert]') === null && el.checkVisibility({ visibilityProperty: true })),
+  )
+  const collapsed = matched.filter((column) => {
+    const width = column.getBoundingClientRect().width
 
-    if (root === null || root.scrollWidth <= root.clientWidth + 1) return []
+    return width >= 1 && isCollapsedRail(column, width)
+  })
+  const fadedControls = collapsed.flatMap((column) => [...column.querySelectorAll(focusable)].filter((el) => isFadedReachable(el, column)))
+  const found: string[] = []
 
-    return ['the page scrolls sideways']
-  }
+  if (closedControls.length > 0) found.push(`${closedControls.length} controls in a closed panel can still be reached with Tab (mark the panel inert)`)
 
-  if (state === 'loaded') return sidewaysScroll()
+  if (fadedControls.length > 0) found.push(`${fadedControls.length} faded controls in a collapsed sidebar can still be reached with Tab (set visibility: hidden or inert)`)
 
-  if (state === 'reopened') return [...staleToggle(), ...lostFocus(), ...sidewaysScroll()]
-
-  return [...staleToggle(), ...lostFocus(), ...reachableWhenClosed(), ...sidewaysScroll()]
+  return found
 }
 
 export const findBugs = async (page: Evaluator, check: BugCheck): Promise<string[]> => {
-  const result = await page.evaluate(evaluateBugs, check)
+  const primary = await page.evaluate(evaluateToggleBugs, { toggle: check.toggle, state: check.state })
+  const found = isStringList(primary) ? primary : []
 
-  return isStringList(result) ? result : []
+  if (check.state !== 'closed') return found
+
+  const closed = await page.evaluate(evaluateClosedControls, check.columns)
+
+  return [...found, ...(isStringList(closed) ? closed : [])]
 }

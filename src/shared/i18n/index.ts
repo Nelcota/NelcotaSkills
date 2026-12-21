@@ -1,2 +1,2 @@
-export { t } from './translate'
+export { t } from './translate.ts'
 export type { TranslationKey } from './translate'

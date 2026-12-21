@@ -35,7 +35,7 @@ export const FIXES: Record<CauseKind, string> = {
   'no-submit-lock': 'disable the control (disabled and aria-busy) from the click until the request settles',
   'small-target': 'at least 24×24px with padding or a larger hit area (44×44px is better for touch), or 24px between targets',
   'low-contrast': 'darken the text or lighten the background, at the token, to 4.5:1 (3:1 for large text)',
-  'contrast-review': 'text over an image or gradient: check it by eye, or add a solid or scrim background behind it',
+  'contrast-review': 'text over an image or gradient: measure with nelcota-contrast and review the pixels before changing the background',
   'unreserved-space': 'reserve the space before the data arrives: a skeleton of the same size, min-height or aspect-ratio',
   'masked-overflow': 'remove overflow-x: hidden from the page wrapper and fix the element that overflows',
   'uncaught-error': 'handle the failure where it is thrown (see the message); an uncaught error stops the screen',

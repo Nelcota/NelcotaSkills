@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Hand-made controls</title>
+    <style>
+      .hand {
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Only the click is handled. -->
+    <div
+      id="mute"
+      role="button"
+      tabindex="0"
+    >
+      Mute
+    </div>
+    <div
+      id="roleless"
+      tabindex="0"
+    >
+      No role
+    </div>
+
+    <!-- One of the two keys is enough to use it. -->
+    <div
+      id="enter"
+      role="button"
+      tabindex="0"
+    >
+      Enter works
+    </div>
+    <div
+      id="space"
+      role="checkbox"
+      aria-checked="false"
+      tabindex="0"
+    >
+      Space works
+    </div>
+
+    <!-- Not known for sure: a warning. -->
+    <div
+      id="own-keys"
+      role="button"
+      tabindex="0"
+    >
+      Arrow keys only
+    </div>
+    <section id="wrap">
+      <div
+        id="delegated"
+        role="button"
+        tabindex="0"
+      >
+        Handled by the section
+      </div>
+      <p
+        class="hand"
+        id="maybe"
+      >
+        A hand inside a clickable section
+      </p>
+    </section>
+
+    <!-- Nothing to report. -->
+    <div
+      id="off"
+      role="button"
+      aria-disabled="true"
+      tabindex="0"
+    >
+      Disabled
+    </div>
+    <div
+      id="tab"
+      role="tab"
+      tabindex="0"
+    >
+      A tab has its own keys
+    </div>
+    <div
+      id="scroller"
+      tabindex="0"
+    >
+      <button type="button">In a scroll area</button>
+    </div>
+    <p
+      class="hand"
+      id="decorative"
+    >
+      Only a hand cursor
+    </p>
+
+    <!-- A mouse-only click, on the element and on something inside it. -->
+    <p
+      class="hand"
+      id="clickable"
+    >
+      Clickable
+    </p>
+    <div
+      class="hand"
+      id="outer"
+    >
+      <b id="inner">Clickable inside</b>
+    </div>
+
+    <script>
+      const on = (id, type, handler) =>
+        document.getElementById(id).addEventListener(type, handler)
+      const act = (event) => {
+        event.currentTarget.title += 'x'
+      }
+
+      for (const id of [
+        'mute',
+        'roleless',
+        'enter',
+        'space',
+        'own-keys',
+        'wrap',
+        'off',
+        'tab',
+        'scroller',
+        'clickable',
+        'inner',
+      ])
+        on(id, 'click', act)
+
+      on('enter', 'keydown', (event) => {
+        if (event.key === 'Enter') event.currentTarget.click()
+      })
+      on('space', 'keydown', (event) => {
+        if (event.key === ' ') event.preventDefault()
+      })
+      on('own-keys', 'keydown', (event) => {
+        if (event.key === 'ArrowDown') act(event)
+      })
+    </script>
+  </body>
+</html>
