@@ -123,16 +123,12 @@ export const findFullBrowser = (explicit: string | null): string | null => {
   return [...playwrightBrowsers(), ...systemBrowsers()].find((path) => !isHeadlessShell(path) && isFile(path)) ?? null
 }
 
-// No crash reporter: Google Chrome's holds a crashed tab while it writes a report, and the audit waits for a tab that
-// is already gone.
 const LAUNCH_FLAGS = [
   '--headless',
   '--remote-debugging-port=0',
   '--no-first-run',
   '--no-default-browser-check',
   '--disable-extensions',
-  '--disable-breakpad',
-  '--disable-crash-reporter',
   '--hide-scrollbars',
   '--mute-audio',
   '--force-color-profile=srgb',

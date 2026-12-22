@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 
 import { findBrowser, launchBrowser, type Launched } from '#kit/browser.ts'
 import { connectCdp, type Cdp } from '#kit/cdp.ts'
-import { createLoader } from '#kit/load.ts'
+import { createLoader, isDead } from '#kit/load.ts'
 import { isRecord } from '#kit/result.ts'
 
 const BROWSER_TIMEOUT = 60_000
@@ -107,8 +107,17 @@ const goesOnWithoutTheTracker = async () => {
   expect(await textAfter('/tracker')).toBe('Orders')
 }
 
-const saysThePageCrashed = async (url: string) => {
-  expect(await failureOf(url)).toContain('crashed the browser tab')
+const saysThePageCrashed = async () => {
+  expect(await failureOf('chrome://kill')).toContain('crashed the browser tab')
+  expect(await textAfter('/')).toBe('Orders')
+}
+
+// The system may hold the crashed tab past the limit, as Linux does on CI while it saves the tab's memory.
+const givesUpOnACrash = async () => {
+  const failure = await failureOf('chrome://crash')
+
+  expect(isDead(failure)).toBe(true)
+  expect(failure).toContain('crashed')
   expect(await textAfter('/')).toBe('Orders')
 }
 
@@ -141,10 +150,15 @@ describe.skipIf(findBrowser(null) === null)('opening a page in a real Chromium',
     )
   })
 
-  // One dies of its own fault, the other is ended by the system, as when memory runs out.
-  test.each(['chrome://crash', 'chrome://kill'])(
-    'says that the page crashed instead of waiting for it: %s',
+  test(
+    'says that the page crashed instead of waiting for it',
     saysThePageCrashed,
+    BROWSER_TIMEOUT,
+  )
+
+  test(
+    'takes a tab that crashed for dead, however late the system reports it',
+    givesUpOnACrash,
     BROWSER_TIMEOUT,
   )
 })
