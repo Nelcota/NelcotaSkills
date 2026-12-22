@@ -5,7 +5,8 @@ import type { Item, ProbeOptions } from './types.ts'
 import { composedChildren, hasArea, isHidden, isSkippedTag, regionOf, walkComposed } from './walk.ts'
 
 // surfaces: cards, panels and media larger than an icon, the content a line can cross between its members.
-export type Collected = { items: Item[]; rows: Element[]; boxes: Element[]; surfaces: Element[]; capped: boolean }
+// fields: the inputs and selects a button beside them has to line up with.
+export type Collected = { items: Item[]; rows: Element[]; boxes: Element[]; surfaces: Element[]; fields: Element[]; capped: boolean }
 
 const MAX_ICON = 64
 const MAX_ROW_HEIGHT = 96
@@ -70,6 +71,36 @@ const isMonogram = (el: Element) => {
 
 
   return hasVisibleBox(getComputedStyle(el))
+}
+
+// Letters or a step number in a box that keeps its width whatever they say: wider than the ink it holds. A count
+// pill hugs its text instead.
+const TILE_SLACK = 2
+
+const holdsItsWidth = (el: Element) => {
+  const style = getComputedStyle(el)
+  const range = document.createRange()
+
+  range.selectNodeContents(el)
+
+  const room = el.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight)
+
+  return room - range.getBoundingClientRect().width > TILE_SLACK
+}
+
+// The initials of an avatar, square or not, straight inside its box or in one more wrapper.
+export const isLetterTile = (el: Element): boolean => {
+  const text = el.textContent.trim()
+
+  if (text.length === 0 || text.length > MAX_INITIALS || !isSmall(el)) return false
+
+
+  const [child] = el.children
+
+  if (child !== undefined) return el.childElementCount === 1 && !hasOwnText(el) && isLetterTile(child)
+
+
+  return hasVisibleBox(getComputedStyle(el)) && holdsItsWidth(el)
 }
 
 export const isIcon = (el: Element) => {
@@ -172,6 +203,8 @@ const record = (collected: Collected, el: Element, style: CSSStyleDeclaration) =
 
   if (isSurface(el, style)) collected.surfaces.push(el)
 
+  if (el.matches('input, select')) collected.fields.push(el)
+
 
   return true
 }
@@ -197,7 +230,7 @@ const visitor = (collected: Collected, options: ProbeOptions) => (el: Element) =
 }
 
 export const collect = (root: Element, options: ProbeOptions): Collected => {
-  const collected: Collected = { items: [], rows: [], boxes: [], surfaces: [], capped: false }
+  const collected: Collected = { items: [], rows: [], boxes: [], surfaces: [], fields: [], capped: false }
 
   walkComposed(root, visitor(collected, options))
 

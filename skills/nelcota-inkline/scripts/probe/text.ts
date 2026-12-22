@@ -1,6 +1,6 @@
 // Text measured by its glyphs: Range rects for the edges, font metrics for the baseline and cap height.
 
-import { lineCount } from './geometry.ts'
+import { lineCount, readPx } from './geometry.ts'
 
 type Metrics = { ascent: number; descent: number; cap: number }
 
@@ -127,6 +127,10 @@ const firstLineEdges = (el: Element, firstLine: DOMRect[]) => {
 
   return { l: Math.min(l, lead.left), r: Math.max(r, lead.right) }
 }
+
+// letter-spacing is added after every letter, the last one included: the box of the words ends that much past the ink
+// (or before it, when the spacing is negative).
+export const spaceAfterInk = (el: Element) => (readPx(getComputedStyle(el).letterSpacing) ?? 0) * el.currentCSSZoom
 
 // The edges come from the whole run of words, inline children included (an amount may end in a bold figure); the
 // lines and the baselines come from the element's own words, set in its own font.

@@ -35,7 +35,7 @@ never an average, so one outlier cannot drag the line.
 | `label-x` | the left edge of the first letter of every label |
 | `label-end` | the right edge of right-aligned text, such as amounts |
 | `trail-x` | the right edge of trailing badges, counts and chevrons |
-| `center-y` | an icon against the cap height of the label beside it |
+| `center-y` | an icon against the cap height of the label beside it, and a button against the field beside it |
 | `box-center` | an icon inside its own square button or avatar |
 
 Deviations of 0.75px or less are ignored. Up to 2px is a `warn`; 2px or more
@@ -159,10 +159,17 @@ If a run reports `error` (the page answered an HTTP error, showed nothing to
 measure, or a step failed), fix that first: an errored run measured nothing,
 so its zero is not a pass, and `compare` exits 3 on it.
 
-Stop when there are no misses. A remaining `warn` without a cause usually
-comes from font metrics; the report gives the hint. If a miss remains after
-two attempts at the same cluster, stop and show the user the cluster rather
-than stacking overrides.
+Stop when there are no misses, but do not call the page aligned on that alone:
+zero misses covers the axes above, on the pages, widths and states you audited.
+Look at the screenshot of each page, and read the CSS you touched for a neighbor
+with the same mistake. What you find by eye needs a cause you can name, like any
+other miss. A step of 6px or more that a class or a token asks for (a highlight
+card with more padding, an indented child row) is the design: leave it as it is
+and mention it to the user.
+
+A remaining `warn` without a cause usually comes from font metrics; the report
+gives the hint. If a miss remains after two attempts at the same cluster, stop
+and show the user the cluster rather than stacking overrides.
 
 ### 5. Deliver
 

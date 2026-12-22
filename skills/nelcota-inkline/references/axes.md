@@ -82,13 +82,20 @@ down), negative left (or up).
   what the eye reads: an inline box, or a one-line item of a flex or grid
   row narrower than the row. A label that opens with a bold word or a link
   starts at that word.
-- `label-end`: the right edge of right-aligned or end-aligned text.
+- `label-x` beside an avatar: initials or a step number in a box that keeps
+  its width stand where an icon would, so the names after them are a column. A
+  pill that hugs its text does not: what follows it is not one.
+- `label-end`: the right edge of right-aligned or end-aligned text, without
+  the space `letter-spacing` adds after the last letter.
 - `trail-x`: the right edge of the child drawn last in a row (rightmost, or
   leftmost in right-to-left text, so a `row-reverse` row is read as drawn)
   when it is pushed away from the rest (`justify-content: space-between`, a growing sibling, or
   a gap of 16px or more). Icons and text inside a trailing item are not also
   counted on `icon-x` or `label-x`. Start-aligned text that wraps is never
-  trailing: it ends where its words do, a ragged edge rather than a line.
+  trailing: it ends where its words do, a ragged edge rather than a line. A
+  wrapper with no visible box is measured by the last thing it draws at its
+  end, so a badge pushed in by its own margin is caught; a button or link keeps
+  its own edge.
 
 Centered text is skipped: its edges move with its length. That includes text
 centered by flex or grid (`justify-content: center` on a button or tab), found
@@ -100,6 +107,10 @@ the words before it end.
 
 In right-to-left text, `start` hangs from the right edge, so those labels are
 checked on `label-end`, and trailing items sit on the left.
+
+A card filled edge to edge by a table shares the table's inset: its other
+labels (a title above, a footer below) are compared with the first column. A
+table set inside the card's own padding is not compared with them.
 
 ## Row axis: center-y
 
@@ -116,6 +127,13 @@ There is no group here: the comparison is between the two, so the truth is
 the label. Rows whose difference comes from the font alone, with no CSS
 difference against an aligned row, get the `text-box` hint instead of a
 cause.
+
+In a flex row or grid, a button (or a second field) is also compared with the
+one-line field beside it. Each child of the row counts when it holds exactly one
+control with a visible box; a textarea, a checkbox and a toolbar do not. Their
+tops, middles or bottoms may line up, and the closest of the three is the
+delta. The reference is the control most of the others agree with, a field
+before a button.
 
 ## Box axis: box-center and optical
 
@@ -184,6 +202,11 @@ inline style first, else the last author rule that sets the property or one
 of its shorthands. That gives `rule`, `css`, `at` (file and line, including
 Vite's served CSS) and `token` (the `var()` behind that side).
 
+When no style explains a deviation, the report looks for an empty element
+inside the deviant or beside it: an empty error message or badge still takes
+its flex or grid gap, and an empty inline box the space after it. The `hint`
+names it.
+
 ## Fix level
 
 - `token`: the declaration uses a token whose own value is off the spacing
@@ -205,5 +228,7 @@ a larger `--spacing` is some project's own gap and counts as one more token.
   dialogs and hover states need a scenario.
 - Canvas, WebGL, images of text and closed shadow roots are opaque.
 - Rotated or skewed icons are measured by their projected bounding box.
+- A button with no visible box beside a field, and controls 6px or more apart,
+  are not judged.
 - Elements in different stacking contexts that only line up by accident
   (an overlay over a table) are not peers unless they share a region.

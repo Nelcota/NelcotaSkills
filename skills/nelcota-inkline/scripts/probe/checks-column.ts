@@ -1,12 +1,13 @@
 // Column axes: icon centers, label starts and ends, and trailing edges that nearly share a line.
 
-import { findCause } from './cause.ts'
-import { lineCount, toBox, midX, unionBox, type Box } from './geometry.ts'
+import { findCause, type Culprit } from './cause.ts'
+import { emptyChildOf, emptyHint } from './empty.ts'
+import { lineCount, readPx, toBox, midX, unionBox, type Box } from './geometry.ts'
 import { iconFrame } from './ink.ts'
-import { hasVisibleBox } from './items.ts'
+import { hasVisibleBox, isIcon, isLetterTile } from './items.ts'
 import { makeFinding } from './finding.ts'
 import { childrenIn, signature } from './selector.ts'
-import { hasOwnText, textInk, toBand } from './text.ts'
+import { hasOwnText, spaceAfterInk, textInk, toBand } from './text.ts'
 import { linkedRuns } from './runs.ts'
 import { tableColumnOf, type Tables } from './table.ts'
 import { classify, isWithin, lineGroups, pickTruth } from './truth.ts'
@@ -106,7 +107,58 @@ const iconSample = (item: Item): Sample => {
   return { axis: 'icon-x', el: item.el, value: midX(frame), region: item.region, box: frame }
 }
 
-const trailingSample = (el: Element): Sample => {
+const CENTER_TOLERANCE = 1
+
+type Span = { l: number; r: number }
+
+const contentSpan = (el: Element): Span => {
+  const style = getComputedStyle(el)
+  const rect = el.getBoundingClientRect()
+
+  return {
+    l: rect.left + Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.borderLeftWidth),
+    r: rect.right - Number.parseFloat(style.paddingRight) - Number.parseFloat(style.borderRightWidth),
+  }
+}
+
+// What a trailing box draws at its end: a wrapper with no box of its own shows only what it holds, so a badge pushed
+// in by its margin is off the line though its wrapper is on it. Something to press keeps its own edge: that is its area.
+const PRESSABLE = 'a, button, input, select, [role="button"], [role="link"]'
+const WRAPPER_DEPTH = 3
+
+const isDrawnWhole = (el: Element) => hasVisibleBox(getComputedStyle(el)) || hasOwnText(el) || isIcon(el) || el.matches(PRESSABLE)
+
+const gapToEmpty = (parent: Element) => (emptyChildOf(parent) === null ? 0 : (readPx(getComputedStyle(parent).columnGap) ?? 0))
+
+// Only a child laid out against the end, its margin included, and the gap an empty child after it still takes: one
+// that ends earlier (start-aligned text) is ragged.
+const childAtEnd = (parent: Element): Element | undefined => {
+  const rtl = isRtl(parent)
+  const span = contentSpan(parent)
+  const gap = gapToEmpty(parent)
+  const ends = composedChildren(parent).filter(hasArea).flatMap((el) => {
+    const rect = el.getBoundingClientRect()
+    const style = getComputedStyle(el)
+    const inset = rtl ? rect.left - span.l : span.r - rect.right
+    const margin = Number.parseFloat(rtl ? style.marginLeft : style.marginRight)
+
+    return [margin, margin + gap].some((expected) => Math.abs(inset - expected) <= CENTER_TOLERANCE) ? [{ el, inset }] : []
+  })
+
+  return ends.sort((a, b) => a.inset - b.inset)[0]?.el
+}
+
+const drawnEndOf = (trailing: Element) => {
+  let el = trailing
+
+  for (let depth = 0; depth < WRAPPER_DEPTH && !isDrawnWhole(el); depth += 1) el = childAtEnd(el) ?? el
+
+
+  return el
+}
+
+const trailingSample = (trailing: Element): Sample => {
+  const el = drawnEndOf(trailing)
   const rect = el.getBoundingClientRect()
 
   return { axis: 'trail-x', el, value: isRtl(el) ? rect.left : rect.right, region: regionOf(el), box: toBox(rect) }
@@ -141,20 +193,6 @@ const isPill = (el: Element) => {
 
 // Text centered by flex or grid (a button, a tab) reads text-align: start, but its edges move with its length.
 // It is centered when its ink sits in the middle of a content box wider than the ink.
-const CENTER_TOLERANCE = 1
-
-type Span = { l: number; r: number }
-
-const contentSpan = (el: Element): Span => {
-  const style = getComputedStyle(el)
-  const rect = el.getBoundingClientRect()
-
-  return {
-    l: rect.left + Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.borderLeftWidth),
-    r: rect.right - Number.parseFloat(style.paddingRight) - Number.parseFloat(style.borderRightWidth),
-  }
-}
-
 // The content sits in the middle of a wider box.
 const isCenteredIn = (content: Span, box: Span) => {
   const isNarrower = content.r - content.l < box.r - box.l - 2 * CENTER_TOLERANCE
@@ -197,10 +235,11 @@ const isRunInText = (el: Element) => {
 }
 
 // Text after other text in a flex row (a breadcrumb, a run of tabs) starts where its neighbor ends: not a column.
+// The initials of an avatar hold a width of their own, as an icon does, so the names beside them are a column.
 // "Before" is where the eye reads first (left in LTR, right in RTL), not the order of the markup: a reversed row
 // draws its later children first.
 const isTextBefore = (sibling: Element, rect: DOMRect, rtl: boolean) => {
-  if (sibling.textContent.trim() === '') return false
+  if (sibling.textContent.trim() === '' || isLetterTile(sibling)) return false
 
 
   const before = sibling.getBoundingClientRect()
@@ -222,8 +261,15 @@ const isAfterText = (el: Element) => {
   return style.display.endsWith('flex') && style.flexDirection.startsWith('row') && siblings.some((sibling) => isTextBefore(sibling, rect, isRtl(parent)))
 }
 
-const textBoxOf = (el: Element, ink: { l: number; r: number; capTop: number; baseline: number }) =>
-  isPill(el) ? toBox(el.getBoundingClientRect()) : { l: ink.l, t: ink.capTop, r: ink.r, b: ink.baseline }
+const textBoxOf = (el: Element, ink: { l: number; r: number; capTop: number; baseline: number }) => {
+  if (isPill(el)) return toBox(el.getBoundingClientRect())
+
+
+  const space = spaceAfterInk(el)
+  const rtl = isRtl(el)
+
+  return { l: rtl ? ink.l + space : ink.l, t: ink.capTop, r: rtl ? ink.r : ink.r - space, b: ink.baseline }
+}
 
 const textSample = (item: Item): Sample | null => {
   if (isRunInText(item.el) || isAfterText(item.el)) return null
@@ -317,6 +363,8 @@ const addGuide = (group: Sample[], truth: number, output: CheckOutput) => {
   output.guides.push({ x1: truth, y1: Math.min(...boxes.map((box) => box.t)), x2: truth, y2: Math.max(...boxes.map((box) => box.b)) })
 }
 
+const isExplained = (culprit: Culprit | null) => culprit !== null && culprit.cause.partial !== true
+
 const checkGroup = (group: Sample[], run: ColumnRun) => {
   const { context, output } = run
   const { subpixel, miss } = context.options
@@ -345,7 +393,7 @@ const checkGroup = (group: Sample[], run: ColumnRun) => {
 
     const culprit = findCause(deviant.el, reference.el, { axis: deviant.axis, delta }, context.scale.base)
 
-    output.findings.push(makeFinding({ axis: deviant.axis, sev, delta, el: deviant.el, size: group.length, culprit, hint: null }, context))
+    output.findings.push(makeFinding({ axis: deviant.axis, sev, delta, el: deviant.el, size: group.length, culprit, hint: isExplained(culprit) ? null : emptyHint(deviant.el) }, context))
     output.marks.push({ box: deviant.box, tone: sev, key: context.keyOf(deviant.el) })
   }
 }
