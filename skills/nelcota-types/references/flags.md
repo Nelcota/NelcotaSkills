@@ -2,7 +2,9 @@
 
 `flags` checks the project again with each recommended flag the project leaves
 off, and counts the errors each one raises. The numbers are for the user: a
-flag is turned on only when they ask, and as its own change.
+flag is turned on only when they ask, and as its own change. The exception is
+`strictNullChecks` or `noImplicitAny` at `+0` once the findings are fixed:
+nothing is left to adopt, so turn it on in the same change and say so.
 
 ```
 TypeScript 7.0.2 · 0 type error(s) now

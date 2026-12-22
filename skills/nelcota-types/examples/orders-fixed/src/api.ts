@@ -30,7 +30,7 @@ export const loadDraft = (): Order | null => {
 export const loadCurrency = async () => {
   const response = await fetch('/api/settings')
   const settings: unknown = await response.json()
-  const currency = typeof settings === 'object' && settings !== null ? Reflect.get(settings, 'currency') : undefined
+  const currency: unknown = typeof settings === 'object' && settings !== null ? Reflect.get(settings, 'currency') : undefined
 
   return typeof currency === 'string' ? currency : 'BRL'
 }

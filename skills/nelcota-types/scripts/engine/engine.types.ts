@@ -13,6 +13,7 @@ export const KIND_NAMES = [
   'Block',
   'CallExpression',
   'CaseClause',
+  'ConditionalExpression',
   'DefaultClause',
   'FunctionDeclaration',
   'FunctionExpression',
