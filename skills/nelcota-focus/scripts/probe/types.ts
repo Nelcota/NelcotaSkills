@@ -37,3 +37,8 @@ export type OrderCause = { sel: string; decl: string }
 export type OpenedKind = 'modal' | 'dialog' | 'menu' | 'popup'
 
 export type Opened = { key: number; sel: string; kind: OpenedKind; native: boolean; items: number }
+
+// The position of the focused element among the tab stops, -1 when it is not one of them, and how many there are.
+export type Place = { index: number; count: number }
+
+export type Removers = { n: number; els: string[] }

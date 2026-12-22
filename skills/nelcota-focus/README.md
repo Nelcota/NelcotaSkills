@@ -52,6 +52,9 @@ node scripts/focus.ts compare <before-dir> <after-dir>
 | `--opener <selector>` | Also open this control from the keyboard, repeatable |
 | `--no-openers` | Skip opening dialogs, menus and popovers |
 | `--no-activate` | Skip pressing Enter and Space on controls built by hand |
+| `--remove <selector>` | Press this control and check where focus goes once its item is gone, repeatable. It deletes for real |
+| `--setup <selector>` | With `--remove`: press this first, to bring an item to the page, repeatable |
+| `--confirm <selector>` | With `--remove`: press this after it, when the page asks first, repeatable |
 | `--scope <selector>` | Only look for unreachable controls inside this element |
 | `--max-stops <n>` | Tab presses to follow at most (default 200) |
 | `--fail-on <none\|issue\|warn>` | Exit 1 when findings reach this level |
@@ -107,7 +110,8 @@ $ node scripts/focus.ts audit examples/broken.html --format text --viewport 1280
 ## CI
 
 Exit codes: 0 passed, 1 findings over the limit, 2 usage error or a broken
-report, 3 browser or page error, or an inconclusive `compare`. A run that could not be measured never passes.
+report, 3 browser or page error, a removal that could not be tried, or an
+inconclusive `compare`. A run that could not be measured never passes.
 
 The path below is where Claude Code installs the skill (`.claude/skills/`);
 Codex and most other agents install it in `.agents/skills/`.

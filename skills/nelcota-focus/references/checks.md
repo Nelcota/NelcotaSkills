@@ -170,5 +170,31 @@ over 80% of the screen), a non-modal `dialog` (its role, or an opener with
    leaves it. Otherwise `focus-lost` when focus is not
    back on the opener.
 
-Flows that remove the focused element (deleting a row, closing a toast) are not
-exercised: check by hand that focus lands on a neighbor, not on the page.
+## Removed items: `removal-lost`
+
+Runs only with `--remove <selector>`, since it deletes for real. On a freshly
+loaded page it presses each `--setup` in order, focuses the last match of the
+selector on screen, then presses Enter and each `--confirm`. The item counts as
+removed when there are fewer matches than before, within 3 seconds. Then, on
+another fresh page, it does the same from the top of the list, up to three times,
+which empties a short list.
+
+After each removal the page has a little over a second to move focus. Focus on
+any element passes: check on screen that it is a sensible one. With focus on the
+page itself (`document.body`), one Tab is pressed:
+
+- it lands earlier among the tab stops than where the item was, so the person is
+  sent back, as when the whole list is drawn again: `issue`;
+- it goes on from the same place: `warn`. The browser remembers the spot when only
+  the item leaves, but there is no ring and a screen reader is left with nothing
+  to read. That is Chromium, the only browser measured.
+
+A short list hides the difference: near the top, going back to the first item and
+going on from the same place are the same stop. Test with four items or more.
+
+`not proven` (exit 3) means nothing on screen matched, or Enter removed nothing.
+Without `--remove`, buttons inside a list item, row or article whose name says
+remove or delete, in a few languages, are counted as `removers` and never pressed.
+
+Not covered: closing a toast, a pressed button that is disabled or drawn again
+without its item leaving (a quantity), and whether the removal is announced.

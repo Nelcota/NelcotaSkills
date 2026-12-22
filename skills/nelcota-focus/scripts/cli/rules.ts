@@ -18,6 +18,7 @@ export type Rule =
   | 'trap-leak'
   | 'no-escape'
   | 'focus-lost'
+  | 'removal-lost'
   | 'no-arrows'
   | 'handmade-modal'
 
@@ -45,6 +46,7 @@ export const RULES: Record<Rule, RuleInfo> = {
   'trap-leak': { sev: 'issue', wcag: '2.4.3', fix: 'Use <dialog> with showModal(): the page behind becomes inert natively. Delete hand-made traps and inert toggling.' },
   'no-escape': { sev: 'issue', wcag: null, fix: 'A modal <dialog> and popover="auto" close on Esc natively; closedby="any" adds click outside.' },
   'focus-lost': { sev: 'issue', wcag: '2.4.3', fix: 'Native dialogs and popovers return focus to their invoker; a hand-made one must call trigger.focus() when it closes.' },
+  'removal-lost': { sev: 'issue', wcag: '2.4.3', fix: 'After removing an item, focus the same control on the next one, else on the previous one, else the heading or empty message (tabindex="-1"); redraw only that item, not the whole list.' },
   'no-arrows': { sev: 'warn', wcag: null, fix: 'focusgroup="menu" on the menu, with a roving-tabindex fallback loaded only when !("focusGroup" in HTMLElement.prototype).' },
   'handmade-modal': { sev: 'warn', wcag: null, fix: 'Replace the hand-made overlay by <dialog> opened with command="show-modal": inert page, Esc, focus in and back come native.' },
 }

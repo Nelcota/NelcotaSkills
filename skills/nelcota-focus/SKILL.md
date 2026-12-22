@@ -6,12 +6,13 @@ description: >-
   shows, finds focus hidden in closed drawers or under sticky bars, tab order
   that jumps against the layout, clickable divs the keyboard cannot reach and
   nameless buttons, then opens every dialog, menu and popover from the keyboard
-  to check focus in, Tab containment, arrow keys, Esc and focus return. Fixes
-  with the native platform (dialog, popover, commandfor, focusgroup, inert,
-  :focus-visible) instead of hand-made traps. Use when the user asks for a
-  keyboard, focus, tab order or accessibility pass, says a modal or menu does
-  not work with the keyboard, the ring is gone, or focus gets lost. Not for
-  color contrast in general, alignment or redesigns.
+  to check focus in, Tab containment, arrow keys, Esc and focus return, and can
+  delete a list item to see where focus goes. Fixes with the native platform
+  (dialog, popover, commandfor, focusgroup, inert, :focus-visible) instead of
+  hand-made traps. Use when the user asks for a keyboard, focus, tab order or
+  accessibility pass, says a modal or menu does not work with the keyboard, the
+  ring is gone, or focus gets lost, also after deleting a row or a cart item.
+  Not for color contrast in general, alignment or redesigns.
 license: MIT
 ---
 
@@ -52,6 +53,7 @@ thing to fix.
 | `trap-leak` | Tab leaves an open modal for the page behind it | 2.4.3 |
 | `no-escape` | Esc does not close it | APG |
 | `focus-lost` | it closes and focus falls to the page instead of the opener | 2.4.3 |
+| `removal-lost` | an item is removed and focus falls to the page; issue when the next Tab also goes back, else `warn` (only with `--remove`) | 2.4.3 |
 | `no-arrows` | a menu ignores the arrow keys (warn) | APG |
 | `handmade-modal` | a `div` with `role="dialog"` where `<dialog>` does it all (warn) | APG |
 
@@ -76,10 +78,11 @@ Copy this checklist into the work and tick it as you go.
 
 ```
 - [ ] 1. Baseline: audit, save the report, look at the screenshot
-- [ ] 2. Read the findings worst first
-- [ ] 3. Fix each finding at its cause, with the native platform
-- [ ] 4. Re-audit, then compare with the baseline
-- [ ] 5. Deliver: "issue N → 0" and the before/after screenshots
+- [ ] 2. Lists with a remove button: audit again with --remove, on test data
+- [ ] 3. Read the findings worst first
+- [ ] 4. Fix each finding at its cause, with the native platform
+- [ ] 5. Re-audit with the same flags, then compare with the baseline
+- [ ] 6. Deliver: "issue N → 0" and the before/after screenshots
 ```
 
 ### 1. Baseline
@@ -107,14 +110,39 @@ Enter and Space, whatever they do, so point the audit at a dev or test
 environment, never at production data. `--no-activate` skips the second,
 `--no-openers` the first.
 
-### 2. Read the findings
+### 2. Items that can be removed
+
+The button that removes a row, a cart line or a file leaves the page with its
+item, and focus falls to the page unless the code moves it. The audit does not
+press these on its own, since pressing deletes: it names the ones it sees as
+`not tried`. Also read the code for removals that are not on screen yet (an
+empty cart, a closed tab) or have another name (a `−` that takes the last unit).
+On test data only, make the baseline with them:
+
+```sh
+node <skill>/scripts/focus.ts audit http://localhost:5173 --out .focus/before --format text \
+  --setup "#products li:nth-child(1) button" --setup "#products li:nth-child(2) button" \
+  --remove "#cart .remove"
+```
+
+- `--setup` is pressed first, in order, on every fresh page. Bring four items when
+  you can: with fewer, staying in place and being sent back look the same.
+- `--confirm` is pressed after it, when the page asks in its own dialog
+  (`--confirm "#confirm .yes"`); a browser `confirm()` is accepted alone.
+- It removes the last item, then up to three from the top, at each width. Items
+  deleted on a server stay deleted: seed enough, or pass one `--viewport`.
+- `not proven` means the removal could not be made (exit 3). Fix the selectors;
+  it is not a pass. When no key press can bring an item (a file upload), test on
+  a temporary copy that starts with some, or check by hand and say so.
+
+### 3. Read the findings
 
 Findings come sorted by severity (`issue`, then `warn`), then by rule. Each
 says which elements (`els`, `n` in all), the `cause` when one was found (the
 CSS rule, the hiding element, the bar on top, the reordering declaration) and
 the `fix`. Field reference: [references/output.md](references/output.md).
 
-### 3. Fix at the cause, native first
+### 4. Fix at the cause, native first
 
 The modern fix deletes code. The browser now does what hand-made focus
 management used to do, and does it right:
@@ -130,6 +158,7 @@ management used to do, and does it right:
 | `unreachable`, `no-key-action` | `<button type="button">` or `<a href>` |
 | `no-name` | visible text, or `aria-label` on an icon-only button |
 | modal findings | `<dialog>` opened by `<button command="show-modal" commandfor="id">`; `closedby="any"` for click outside |
+| `removal-lost` | focus the same button on the next item, else the previous one, else the heading or empty message, and ignore a held Enter; [pattern](references/native.md#removed-items) |
 | menu findings | `<div popover>` opened by `command="toggle-popover"`, `autofocus` on the first item, `focusgroup="menu"` |
 
 Rules that keep a fix modern and correct, in full in
@@ -147,7 +176,7 @@ Rules that keep a fix modern and correct, in full in
 - Changing an opener's markup or a shared component changes every screen that
   uses it: say so to the user first.
 
-### 4. Re-audit and compare
+### 5. Re-audit and compare
 
 ```sh
 node <skill>/scripts/focus.ts audit http://localhost:5173 --out .focus/after --format text
@@ -158,18 +187,19 @@ node <skill>/scripts/focus.ts compare .focus/before .focus/after
 finding the fix created, or a warning that became an issue; it exits 1 on those.
 It exits 3 as inconclusive when a run failed, when a width is on one side only,
 or when the audits differ in `--scope`, `--max-stops`, `--opener`,
-`--no-openers` or `--no-activate`: audit again with the same flags. A run that
+`--no-openers`, `--no-activate` or the `--remove` flags, or when a removal was
+not proven: audit again with the same flags. A run that
 reports `error` measured nothing, so its zero is not a pass.
 
 Stop when no `issue` is left. If the same finding survives two attempts, stop
 and show it to the user rather than stacking workarounds.
 
-### 5. Deliver
+### 6. Deliver
 
 A short message: the line from `compare`, one sentence per finding on what
 changed and where, and the before and after screenshots. One line on what was
-not checked (a page behind a login, an opener without markup, a flow that
-removes items). Then delete `.focus/` or add it to `.gitignore`.
+not checked (a page behind a login, an opener without markup, a removal that
+could not be tried). Then delete `.focus/` or add it to `.gitignore`.
 
 This audit answers for the keyboard. In a wide accessibility request, contrast
 belongs to nelcota-contrast, labels and error messages to nelcota-forms (a field

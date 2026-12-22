@@ -1,18 +1,26 @@
 // The two outputs: compact JSON for the agent (few tokens, worst first) and short text for people.
 
 import { isRecord } from '../kit/result.ts'
+import type { Removers } from '../probe/types.ts'
 import type { FailOn } from './args.ts'
 import { summarize, type Finding, type Summary } from './findings.ts'
 import type { Plan } from './plan.ts'
 import { isRule } from './rules.ts'
 
-// untried: hand-made controls past the limit, whose Enter and Space were not pressed.
-export type RunReport = { run: string; vp: string; stops: number; ending: string; untried?: number; sum: Summary; findings: Finding[]; shot?: string; error?: string }
+// What a run did not measure. untried: hand-made controls past the limit, whose Enter and Space were not pressed;
+// removers: controls that look like they remove an item, which only --remove presses; unproven: a removal that was
+// asked for and could not be made.
+type Left = { untried?: number; removers?: Removers; unproven?: string[] }
+
+export type RunReport = Left & { run: string; vp: string; stops: number; ending: string; sum: Summary; findings: Finding[]; shot?: string; error?: string }
 
 export type Total = { issue: number; warn: number; errors: number }
 
 // What was asked besides the page and its runs: two audits compare only when they asked the same.
-export type Asked = Pick<Plan, 'scope' | 'maxStops' | 'openers' | 'opener' | 'activate'>
+// removal is there only when one was asked for.
+export type Asked = Pick<Plan, 'scope' | 'maxStops' | 'openers' | 'opener' | 'activate'> & { removal?: RemovalFlags }
+
+type RemovalFlags = Pick<Plan, 'remove' | 'setup' | 'confirm'>
 
 // asked is absent from reports written before it was recorded.
 export type Report = { v: 1; tool: 'nelcota-focus'; target: string; asked?: Asked; total: Total; runs: RunReport[] }
@@ -52,10 +60,13 @@ const isRun = (value: unknown) =>
   areCounts(value, ['stops']) &&
   isSum(value['sum']) &&
   isFindings(value['findings']) &&
+  isAbsentOr(value['unproven'], isTexts) &&
   isAbsentOr(value['error'], isText)
 
+const isRemoval = (value: unknown) => isRecord(value) && ['remove', 'setup', 'confirm'].every((name) => isTexts(value[name]))
+
 const isAsked = (value: unknown) =>
-  isRecord(value) && areTexts(value, ['scope']) && areCounts(value, ['maxStops']) && isTexts(value['opener']) && [value['openers'], value['activate']].every((flag) => typeof flag === 'boolean')
+  isRecord(value) && isAbsentOr(value['removal'], isRemoval) && areTexts(value, ['scope']) && areCounts(value, ['maxStops']) && isTexts(value['opener']) && [value['openers'], value['activate']].every((flag) => typeof flag === 'boolean')
 
 const isRuns = (value: unknown) => Array.isArray(value) && value.length > 0 && value.every(isRun)
 
@@ -63,7 +74,7 @@ const isRuns = (value: unknown) => Array.isArray(value) && value.length > 0 && v
 export const isReport = (value: unknown): value is Report =>
   isRecord(value) && value['v'] === 1 && value['tool'] === 'nelcota-focus' && isText(value['target']) && isAbsentOr(value['asked'], isAsked) && isRuns(value['runs'])
 
-export const toRunReport = (run: string, vp: string, walk: { stops: number; ending: string; untried?: number }, findings: Finding[]): RunReport => ({
+export const toRunReport = (run: string, vp: string, walk: Left & { stops: number; ending: string }, findings: Finding[]): RunReport => ({
   run,
   vp,
   ...walk,
@@ -73,11 +84,20 @@ export const toRunReport = (run: string, vp: string, walk: { stops: number; endi
 
 export const failedRun = (run: string, vp: string, error: string): RunReport => ({ run, vp, stops: 0, ending: 'error', sum: { issue: 0, warn: 0 }, findings: [], error })
 
-export const buildReport = (target: string, { scope, maxStops, openers, opener, activate }: Asked, runs: RunReport[]): Report => ({
+export const askedOf = ({ scope, maxStops, openers, opener, activate, remove, setup, confirm }: Plan): Asked => ({
+  scope,
+  maxStops,
+  openers,
+  opener,
+  activate,
+  ...(remove.length > 0 ? { removal: { remove, setup, confirm } } : {}),
+})
+
+export const buildReport = (target: string, { scope, maxStops, openers, opener, activate, removal }: Asked, runs: RunReport[]): Report => ({
   v: 1,
   tool: 'nelcota-focus',
   target,
-  asked: { scope, maxStops, openers, opener, activate },
+  asked: { scope, maxStops, openers, opener, activate, ...(removal === undefined ? {} : { removal }) },
   total: {
     issue: runs.reduce((sum, run) => sum + run.sum.issue, 0),
     warn: runs.reduce((sum, run) => sum + run.sum.warn, 0),
@@ -106,15 +126,17 @@ const runLines = (run: RunReport) => {
 
   const head = `${label}: ${String(run.sum.issue)} issue · ${String(run.sum.warn)} warn · ${String(run.stops)} tab stops (${run.ending})`
   const untried = run.untried === undefined ? [] : [`  not tried: Enter and Space on ${String(run.untried)} more hand-made control(s)`]
+  const removers = run.removers === undefined ? [] : [`  not tried: ${String(run.removers.n)} control(s) that look like they remove an item (${run.removers.els.join(', ')}): --remove presses one, and deletes for real`]
+  const unproven = (run.unproven ?? []).map((reason) => `  not proven: ${reason}`)
   const shot = run.shot === undefined ? [] : [`  shot: ${run.shot}`]
 
-  return [head, ...run.findings.flatMap(findingLines), ...untried, ...shot]
+  return [head, ...run.findings.flatMap(findingLines), ...untried, ...removers, ...unproven, ...shot]
 }
 
 export const toText = (report: Report) => [`nelcota-focus · ${report.target}`, ...report.runs.flatMap(runLines)].join('\n')
 
 export const exitCodeOf = (report: Report, failOn: FailOn | null) => {
-  if (report.total.errors > 0) return 3
+  if (report.total.errors > 0 || report.runs.some((run) => run.unproven !== undefined)) return 3
 
   if (failOn === 'issue' && report.total.issue > 0) return 1
 

@@ -12,6 +12,7 @@ as of late 2026; check the current status before relying on a newer feature.
 - [Menu and popover](#menu-and-popover)
 - [Arrow keys in a group](#arrow-keys-in-a-group)
 - [Closed panels](#closed-panels)
+- [Removed items](#removed-items)
 - [Pinned bars](#pinned-bars)
 - [Tab order](#tab-order)
 - [React and other frameworks](#react-and-other-frameworks)
@@ -106,6 +107,44 @@ links in the tab order unless it is taken out:
 - Or `hidden` / `display: none` when there is no animation.
 - Or make it a popover or a `<dialog>`, which are closed until opened.
 - `visibility: hidden` also works and can be transitioned.
+
+## Removed items
+
+No native feature moves focus when the focused element leaves the page. Pick the
+place before removing, and focus it after:
+
+```js
+// message: <p role="status">, always in the page
+const removeItem = (item, message) => {
+  const near = item.nextElementSibling ?? item.previousElementSibling
+  const title = item.closest('section').querySelector('h2') // <h2 tabindex="-1">
+
+  item.remove()
+  ;(near?.querySelector('.remove') ?? title).focus()
+  message.textContent = 'Item removido'
+}
+
+// The keydown handler of every remove button. Focus lands on the next one, so without
+// this, holding Enter removes one item after another.
+const ignoreHeldEnter = (event) => {
+  if (event.repeat && event.key === 'Enter') event.preventDefault()
+}
+```
+
+- Next item first, then the previous one, then the heading or the empty message.
+  Give that one `tabindex="-1"`: script can focus it, Tab skips it.
+- Give each button the name of its item (`aria-label="Remover Caneca"`), so what
+  is read on arrival says where the person is.
+- When the list is drawn again from data (`innerHTML`, `replaceChildren`), the
+  neighbor is a new element: keep its id or position and look it up after drawing.
+- After a confirming `<dialog>`, focus the neighbor after `close()`, which first
+  returns focus to the button that is about to leave.
+- When a request comes first, move focus only once the item is really gone, and
+  not if the person has moved on (`document.activeElement` is no longer in it).
+- A pressed button that is drawn again (a quantity) needs the same care: update
+  its text in place, or focus its replacement.
+- In React, stable `key`s keep the other rows' elements. Focus the neighbor's ref
+  in the handler after `flushSync`, or in a layout effect.
 
 ## Pinned bars
 

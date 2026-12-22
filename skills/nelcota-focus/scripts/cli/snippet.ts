@@ -8,7 +8,7 @@ import * as nodeModule from 'node:module'
 export const PROBE_VERSION = 1
 
 // Every probe file except types.ts, which holds types only. Top-level names are unique across them.
-export const PROBE_FILES = ['geometry', 'pseudo', 'registry', 'selector', 'seen', 'statics', 'ring', 'order', 'widgets', 'handmade', 'overlay']
+export const PROBE_FILES = ['geometry', 'pseudo', 'registry', 'selector', 'seen', 'statics', 'ring', 'order', 'widgets', 'handmade', 'removal', 'overlay']
 
 const API = [
   'reset: resetRegistry',
@@ -34,6 +34,10 @@ const API = [
   'handmade',
   'watchAnswer',
   'hasAnswered',
+  'matchCount',
+  'matchKey',
+  'placeOfFocus',
+  'removers',
   'active: deepActive',
   'draw: drawOverlay',
   'clear: clearOverlay',
