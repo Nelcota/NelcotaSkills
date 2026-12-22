@@ -85,6 +85,42 @@ export const honestPromise = (res: Response) => {
 }
 `
 
+const ANY_BRANCHES = `type View = { mode: 'day' | 'week' }
+type Save = (view: View) => void
+
+const base: View = { mode: 'day' }
+declare const isView: (value: unknown) => value is View
+declare const parseView: (value: unknown) => View
+
+export const ternary = (text: string | null): View => (text ? JSON.parse(text) : base)
+export const orElse = (text: string): View => JSON.parse(text) || base
+export const nullish = (text: string): View => JSON.parse(text) ?? base
+export const last = (text: string): View | '' => text && JSON.parse(text)
+export const nested = (text: string | null): View => (text === null ? base : (JSON.parse(text) ?? base))
+export const awaited = async (res: Response): Promise<View> => (res.ok ? await res.json() : base)
+export const blocked = (text: string | null): View => {
+  return text ? JSON.parse(text) : { mode: 'day' }
+}
+export const passed = (save: Save, text: string) => save(JSON.parse(text) ?? base)
+export const both = (first: string, second: string): View =>
+  first ? JSON.parse(first)
+    : JSON.parse(second)
+export const inferred = (text: string | null) => {
+  const view = text ? JSON.parse(text) : null
+
+  return view
+}
+
+export const cast = (text: string | null): View => (text ? (JSON.parse(text) as View) : base)
+export const unknownKept = (text: string | null) => {
+  const view: unknown = text ? JSON.parse(text) : null
+
+  return isView(view) ? view : base
+}
+export const checked = (text: string | null): View => (text ? parseView(JSON.parse(text)) : base)
+export const onlyAsked = (text: string): View => (JSON.parse(text) ? base : base)
+`
+
 const CASTS_EXTRA = `type Order = { id: string; total: number }
 
 export const promiseCast = (res: Response) => res.json() as Promise<Order>
@@ -157,6 +193,24 @@ test.each(TYPESCRIPTS)(
       'unchecked-any src/any-extra.ts:53',
       'any-inferred src/any-extra.ts:24',
     ])
+  },
+  TIMEOUT,
+)
+
+test.each(TYPESCRIPTS)(
+  'any: follows the value into the branches of ? :, ||, ?? and && (TypeScript $name)',
+  ({ dir: typescript }) => {
+    const report = audit(project({ 'src/branches.ts': ANY_BRANCHES }), typescript)
+
+    expect(report.errors).toBe(0)
+    expect(summaryOf(report)).toEqual([
+      ...[8, 9, 10, 11, 12, 13, 15, 17, 19, 20, 27].map(
+        (line) => `unchecked-any src/branches.ts:${String(line)}`,
+      ),
+      'any-inferred src/branches.ts:22',
+    ])
+    expect(report.findings[0]?.root).toBe('JSON.parse()')
+    expect(report.findings[5]?.root).toBe('res.json()')
   },
   TIMEOUT,
 )

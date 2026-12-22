@@ -2,11 +2,13 @@
 // Reported where it enters: a declared variable, an assignment, an object/array literal, a return, an argument or `satisfies`.
 // Casts are left to casts.ts.
 
-import type { AstNode } from '../engine/engine.types.ts'
-import { draft, is, isCast, isConcrete, originOf, quote, textOf, unwrap, type Context } from './context.ts'
+import type { AstNode, TypeInfo } from '../engine/engine.types.ts'
+import { draft, is, isConcrete, originOf, quote, textOf, unwrap, type Context } from './context.ts'
 
 const ASSET = /^['"`][^'"`]*\.(?:png|jpe?g|webp|avif|gif|svg|bmp|ico|mp3|mp4|webm|wav|ttf|otf|woff2?|lottie)['"`]$/i
 const ASSIGN_OPERATORS = new Set(['=', '??=', '||=', '&&='])
+const EITHER_OPERATORS = new Set(['||', '??'])
+const LAST_OPERATORS = new Set(['&&', ','])
 
 // `require('./logo.png')` in React Native and bundlers: a handle to a file, typed any by design, not data to check.
 const isAssetRequire = <N extends AstNode>(context: Context<N>, call: N) => {
@@ -24,6 +26,35 @@ const isAnyFromCall = <N extends AstNode>(context: Context<N>, node: N) => {
   return is(context, inner, 'CallExpression') && !isAssetRequire(context, inner) && context.engine.typeOf(node)?.carriesAny === true
 }
 
+const present = <T>(nodes: (T | null)[]) => nodes.filter((node) => node !== null)
+
+// The expressions this one may hand over as its value: both branches of `a ? b : c`, both sides of `a ?? b`.
+const outcomesOf = <N extends AstNode>(context: Context<N>, node: N): N[] => {
+  const inner = unwrap(context, node)
+
+  const field = (name: string) => context.engine.field(inner, name)
+
+  if (is(context, inner, 'ConditionalExpression')) return present([field('whenTrue'), field('whenFalse')])
+
+  if (!is(context, inner, 'BinaryExpression')) return []
+
+
+  const operator = field('operatorToken')
+  const sign = operator === null ? '' : textOf(context, operator)
+
+  if (EITHER_OPERATORS.has(sign)) return present([field('left'), field('right')])
+
+  return LAST_OPERATORS.has(sign) ? present([field('right')]) : []
+}
+
+// Every call that may give this value while it is any: the value itself, or the ones in its branches.
+const anyCallsIn = <N extends AstNode>(context: Context<N>, node: N): N[] => {
+  if (isAnyFromCall(context, node)) return [node]
+
+
+  return outcomesOf(context, node).flatMap((outcome) => anyCallsIn(context, outcome))
+}
+
 const reportPromise = <N extends AstNode>(context: Context<N>, node: N, claim: string) => {
   const origin = originOf(context, node)
 
@@ -39,27 +70,32 @@ const reportInferred = <N extends AstNode>(context: Context<N>, name: N, initial
   context.report(draft('any-inferred', context.engine.start(name), `${quote(context, name)} is \`${type}\` (from ${origin}): nothing that reads it is checked`, origin))
 }
 
+// Each unchecked call in the value, handed to a place whose type the code states.
+const reportCalls = <N extends AstNode>(context: Context<N>, value: N, expected: TypeInfo | null, claim: (type: string) => string) => {
+  if (!isConcrete(expected)) return
+
+
+  for (const call of anyCallsIn(context, value)) reportPromise(context, call, claim(expected.text))
+}
+
 export const visitVariable = <N extends AstNode>(context: Context<N>, node: N) => {
   const initializer = context.engine.field(node, 'initializer')
   const name = context.engine.field(node, 'name')
 
-  if (initializer === null || name === null || isCast(context, unwrap(context, initializer))) return
-
-  if (!isAnyFromCall(context, initializer)) return
+  if (initializer === null || name === null) return
 
 
   const annotation = context.engine.field(node, 'type')
 
-  if (annotation === null) {
-    reportInferred(context, name, initializer)
+  if (annotation !== null) {
+    reportCalls(context, initializer, context.engine.typeOf(annotation), () => `\`${quote(context, name)}: ${quote(context, annotation)}\``)
 
     return
   }
 
-  if (!isConcrete(context.engine.typeOf(annotation))) return
+  const [call] = anyCallsIn(context, initializer)
 
-
-  reportPromise(context, initializer, `\`${quote(context, name)}: ${quote(context, annotation)}\``)
+  if (call !== undefined) reportInferred(context, name, call)
 }
 
 export const visitAssignment = <N extends AstNode>(context: Context<N>, node: N) => {
@@ -69,45 +105,36 @@ export const visitAssignment = <N extends AstNode>(context: Context<N>, node: N)
 
   if (operator === null || left === null || right === null || !ASSIGN_OPERATORS.has(textOf(context, operator))) return
 
-  if (isCast(context, unwrap(context, right)) || !isAnyFromCall(context, right)) return
 
-
-  const expected = context.engine.typeOf(left)
-
-  if (!isConcrete(expected)) return
-
-
-  reportPromise(context, right, `assigning it to \`${quote(context, left)}: ${expected.text}\``)
+  reportCalls(context, right, context.engine.typeOf(left), (type) => `assigning it to \`${quote(context, left)}: ${type}\``)
 }
 
 export const visitPropertyAssignment = <N extends AstNode>(context: Context<N>, node: N) => {
   const initializer = context.engine.field(node, 'initializer')
   const name = context.engine.field(node, 'name')
 
-  if (initializer === null || name === null || isCast(context, unwrap(context, initializer)) || !isAnyFromCall(context, initializer)) return
+  if (initializer === null || name === null) return
+
+
+  const [call] = anyCallsIn(context, initializer)
+
+  if (call === undefined) return
 
 
   const expected = context.engine.contextualTypeOf(initializer)
 
   if (expected === null) {
-    reportInferred(context, name, initializer)
+    reportInferred(context, name, call)
 
     return
   }
 
-  if (!isConcrete(expected)) return
-
-
-  reportPromise(context, initializer, `putting it in \`${quote(context, name)}: ${expected.text}\``)
+  reportCalls(context, initializer, expected, (type) => `putting it in \`${quote(context, name)}: ${type}\``)
 }
 
 export const visitArray = <N extends AstNode>(context: Context<N>, node: N) => {
   for (const element of context.engine.items(node, 'elements')) {
-    if (isCast(context, unwrap(context, element)) || !isAnyFromCall(context, element)) continue
-
-    const expected = context.engine.contextualTypeOf(element)
-
-    if (isConcrete(expected)) reportPromise(context, element, `putting it in an element typed \`${expected.text}\``)
+    reportCalls(context, element, context.engine.contextualTypeOf(element), (type) => `putting it in an element typed \`${type}\``)
   }
 }
 
@@ -115,26 +142,15 @@ export const visitSatisfies = <N extends AstNode>(context: Context<N>, node: N) 
   const value = context.engine.field(node, 'expression')
   const target = context.engine.field(node, 'type')
 
-  if (value === null || target === null || isCast(context, unwrap(context, value)) || !isAnyFromCall(context, value)) return
+  if (value === null || target === null) return
 
 
-  const expected = context.engine.typeOf(target)
-
-  if (isConcrete(expected)) reportPromise(context, value, `checking it with \`satisfies ${quote(context, target)}\``)
+  reportCalls(context, value, context.engine.typeOf(target), () => `checking it with \`satisfies ${quote(context, target)}\``)
 }
 
 // A returned value, or an arrow function's expression body, checked against the return type the function declares.
-const judgeReturned = <N extends AstNode>(context: Context<N>, value: N) => {
-  if (isCast(context, unwrap(context, value)) || !isAnyFromCall(context, value)) return
-
-
-  const expected = context.engine.contextualTypeOf(value)
-
-  if (!isConcrete(expected)) return
-
-
-  reportPromise(context, value, `returning it as \`${expected.text}\``)
-}
+const judgeReturned = <N extends AstNode>(context: Context<N>, value: N) =>
+  reportCalls(context, value, context.engine.contextualTypeOf(value), (type) => `returning it as \`${type}\``)
 
 export const visitReturn = <N extends AstNode>(context: Context<N>, node: N) => {
   const value = context.engine.field(node, 'expression')
@@ -153,10 +169,6 @@ export const visitArrowBody = <N extends AstNode>(context: Context<N>, node: N) 
 
 export const visitCall = <N extends AstNode>(context: Context<N>, node: N) => {
   for (const argument of context.engine.items(node, 'arguments')) {
-    if (isCast(context, unwrap(context, argument)) || !isAnyFromCall(context, argument)) continue
-
-    const expected = context.engine.contextualTypeOf(argument)
-
-    if (isConcrete(expected)) reportPromise(context, argument, `passing it where \`${expected.text}\` is expected`)
+    reportCalls(context, argument, context.engine.contextualTypeOf(argument), (type) => `passing it where \`${type}\` is expected`)
   }
 }

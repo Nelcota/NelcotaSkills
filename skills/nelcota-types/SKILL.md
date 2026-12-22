@@ -57,8 +57,10 @@ positives: [references/rules.md](references/rules.md).
 - Node 22.18 or later (runs the `.ts` scripts directly). Not Bun: outside Windows, TypeScript 7's API needs Node.
 - TypeScript 5.0 or later installed in the project. The audit uses that copy,
   found from the project folder up, so it sees the project exactly as `tsc`
-  does. With none, ask the user before installing one; `--typescript <folder>`
-  points at another copy.
+  does. A project folder with no `node_modules` may still have one above it (a
+  monorepo): run the audit to find out, and it says when there is none. Then
+  ask the user before installing one; `--typescript <folder>` points at another
+  copy.
 - No dependencies to install.
 
 ## The loop
@@ -69,8 +71,9 @@ Copy this checklist into the work and tick it as you go.
 - [ ] 1. Baseline: audit, save the report; flags if the strict flags are off
 - [ ] 2. Read the findings by root, issues first
 - [ ] 3. Fix at the source, boundary first
-- [ ] 4. Prove it: audit again, compare, run the project's tsc and tests
-- [ ] 5. Deliver: "issue N → 0", what changed, what was left and why
+- [ ] 4. `strict-off` found: measure the flags again, turn it on at +0
+- [ ] 5. Prove it: audit again, compare, run the project's tsc and tests
+- [ ] 6. Deliver: "issue N → 0", what changed, what was left and why
 ```
 
 ### 1. Baseline
@@ -89,7 +92,7 @@ project, pass `--scope src/api` (repeatable).
 
 The first line says which TypeScript ran and how many type errors the project
 has now. If it has errors, tell the user before changing anything: the audit
-still runs, but the proof in step 4 needs that number not to go up.
+still runs, but the proof in step 5 needs that number not to go up.
 
 When the report lists flags as off, measure them:
 
@@ -99,9 +102,18 @@ node <skill>/scripts/types.ts flags --format text
 
 It checks the project again with each flag on (through a temporary tsconfig
 beside the real one that extends it, always removed) and prints how many errors
-each would raise, and in which files. Do not turn a flag on unless the user
-asks: give them the numbers. Adopting one is its own change, described in
-[references/flags.md](references/flags.md).
+each would raise, and in which files. What to do with the numbers:
+
+- **`strictNullChecks` or `noImplicitAny` off** (the `strict-off` finding):
+  measure again after step 3, since handling the missing cases usually removes
+  its errors. At `+0`, turn it on in the audited tsconfig: it changes no code
+  and closes the finding. Above 0, leave it off and give the user the numbers.
+  Leave it off too when the user asked for only part of the project or said not
+  to touch the config.
+- **Any other flag**: do not turn it on unless the user asks; give the numbers.
+
+Either way, tell the user which flag you turned on or left off. How to adopt
+one that raises errors: [references/flags.md](references/flags.md).
 
 ### 2. Read by root
 
@@ -146,7 +158,14 @@ Rules that keep a fix honest:
   to the user first, with the count.
 - The repository's own rules (its CLAUDE.md or AGENTS.md, lint config) win over this list.
 
-### 4. Prove it
+### 4. Close strict-off
+
+Only when the baseline had a `strict-off` finding: run `flags` again and follow
+the rule in step 1. Remove a `false` that cancels `strict: true` in the audited
+tsconfig; when the `false` comes from a config it extends, write `true` in the
+audited one, so no other project changes.
+
+### 5. Prove it
 
 ```sh
 node <skill>/scripts/types.ts audit --out .types/after --format text
@@ -166,7 +185,7 @@ A check that has never failed proves nothing.
 Stop when no issue is left. Fix a warning when the fix is local; otherwise list
 it. If the same finding survives two attempts, stop and show it to the user.
 
-### 5. Deliver
+### 6. Deliver
 
 A short message in the user's language: the line from `compare`, one sentence
 per root on what changed and where, the result of the project's tsc and tests,

@@ -25,7 +25,9 @@ type: `as T` (including `Promise<any> as Promise<T>`), `satisfies T`,
 `const x: T = …` (or a class field / default parameter), `x = …`, an object
 property or array element with a typed context (`{ order: … }`, `[…]`),
 `return …` in a function that declares its return type, or an argument where
-the parameter has a type. `x as T` where `x` is `unknown` (a caught error, a
+the parameter has a type. The value is followed into the branches of `a ? b : c`,
+`a || b` and `a ?? b`, and to the right side of `a && b`: in `return saved ?
+JSON.parse(saved) : base` the call is reported. `x as T` where `x` is `unknown` (a caught error, a
 value typed `unknown` on purpose) counts too. `root` is the call, so findings
 that share it group.
 
@@ -157,8 +159,9 @@ fixed, so it cannot outlive its reason.
 the tsconfig. Without `strictNullChecks` every type also holds `null` and
 `undefined`; without `noImplicitAny` untyped values become `any` silently.
 
-**Fix:** measure with `flags`, then follow [flags.md](flags.md). This is never a
-quick change in an existing project: give the user the numbers first.
+**Fix:** fix the other findings, then measure with `flags`. At `+0` errors, turn
+it on. Above 0 it is not a quick change: give the user the numbers and follow
+[flags.md](flags.md).
 
 ## non-null
 
@@ -180,7 +183,8 @@ parameter that takes anything is `unknown`, not `any`.
 ## any-inferred
 
 **Measured:** a variable with no annotation whose value is `any` (or a Promise
-of `any`) straight from a call: `const data = await res.json()`. Everything that
+of `any`) from a call, straight or in a branch: `const data = await res.json()`,
+`const data = saved ? JSON.parse(saved) : null`. Everything that
 reads `data` is unchecked, so it is reported once, here, with the call as root.
 
 **Fix:** the same as `unchecked-any`: check the value where it enters.
