@@ -107,8 +107,8 @@ const goesOnWithoutTheTracker = async () => {
   expect(await textAfter('/tracker')).toBe('Orders')
 }
 
-const saysThePageCrashed = async () => {
-  expect(await failureOf('chrome://crash')).toContain('crashed the browser tab')
+const saysThePageCrashed = async (url: string) => {
+  expect(await failureOf(url)).toContain('crashed the browser tab')
   expect(await textAfter('/')).toBe('Orders')
 }
 
@@ -141,8 +141,9 @@ describe.skipIf(findBrowser(null) === null)('opening a page in a real Chromium',
     )
   })
 
-  test(
-    'says that the page crashed instead of waiting for it',
+  // One dies of its own fault, the other is ended by the system, as when memory runs out.
+  test.each(['chrome://crash', 'chrome://kill'])(
+    'says that the page crashed instead of waiting for it: %s',
     saysThePageCrashed,
     BROWSER_TIMEOUT,
   )

@@ -14,7 +14,7 @@ type Timer = { done: Promise<void>; cancel: () => void }
 const LIMIT = 30_000
 const CRASHED = 'crashed the browser tab'
 const UNFINISHED = 'did not finish loading'
-const FROZEN = 'loaded and then stopped answering: a script may be running without end'
+const FROZEN = 'loaded and then stopped answering: a script may be running without end, or the tab crashed'
 const PATIENCE = 8000
 const PATIENCE_AFTER = 1500
 const STALLED = 5000
