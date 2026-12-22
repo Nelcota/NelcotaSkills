@@ -80,6 +80,7 @@ const toRunReport = (result: RunResult, ids: ReadonlyMap<string, string>): RunRe
   ...(result.groups.length === 0 ? {} : { groups: result.groups.map((group) => ids.get(group.key) ?? '?') }),
   ...(result.shot === null ? {} : { shot: result.shot }),
   ...(result.capped ? { capped: true as const } : {}),
+  ...(result.notes === undefined || result.notes.length === 0 ? {} : { notes: result.notes }),
   ...(result.error === null ? {} : { error: result.error }),
   ...(result.skipped === null ? {} : { skipped: result.skipped }),
 })

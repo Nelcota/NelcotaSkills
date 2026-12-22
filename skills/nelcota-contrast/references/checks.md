@@ -38,7 +38,8 @@ The page's CSP is bypassed for the audit tab only (`Page.setBypassCSP`), since
 both the freeze and the bare capture are `<style>` elements.
 
 The page is scrolled by three quarters of a screen at a time, so a line under a
-sticky header on one screen is clear on the next. Elements are measured the
+sticky header on one screen is clear on the next. Then the areas that scroll on
+their own are scrolled the same way, taking turns. Elements are measured the
 first time they are wholly in view.
 
 ## Whose ink it is
@@ -120,7 +121,9 @@ around the field. The best of these needs 3:1: one visible edge is enough.
   content: WCAG exempts inactive components.
 - Screen-reader-only text: a box of a pixel or less that clips, or a
   `clip-path: inset(50%)` / `clip: rect(0 0 0 0)` anywhere above it.
-- Text in `<script>`, `<style>`, `<template>`, `<option>` and inside `<svg>`.
+- Text in `<script>`, `<style>`, `<template>` and `<option>`. Text drawn in an
+  inline `<svg>` (the labels of a chart) is measured by its `fill`; letters in
+  the icon of a control count as part of the icon.
 - Elements not drawn (`checkVisibility` with opacity and visibility).
 - Elements something is painted over, and ink-free ones. They are counted as
   `covered`, not judged.
@@ -152,6 +155,9 @@ backgrounds.
 - Images in `<img>` over 64px are counted for visual review. Inline SVGs are measured at any size.
 - Text inside images and canvas is not text to the browser: check it by eye.
 - Color alone to convey meaning (WCAG 1.4.1) and APCA are not checked.
-- Only the first `--max-screens` screens (8 by default) are read.
+- Only the first `--max-screens` screens (8 by default) are read, the areas with
+  a scroll of their own (a side menu, a table, a dialog) counted in. `notes` in
+  the report says how many were left.
+- What is inside an iframe is not read, and `notes` says so: audit its address.
 - A huge `font-size` text whose single glyph spans most of a screen can be
   read only where wholly in view.

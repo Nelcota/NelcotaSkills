@@ -3,6 +3,7 @@
 import { writeFileSync } from 'node:fs'
 
 import type { Cdp } from '../kit/cdp.ts'
+import { createLoader, FONTS_READY } from '../kit/load.ts'
 import { isRecord } from '../kit/result.ts'
 
 export type Page = {
@@ -22,7 +23,6 @@ export type Step = { click: string } | { hover: string } | { focus: string } | {
 // The audit measures a still page: animations and transitions jump to their end state.
 const FREEZE_ID = 'inkline-freeze'
 const FREEZE_CSS = '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;transition-delay:0s!important;caret-color:transparent!important}'
-const NAVIGATION_TIMEOUT = 30_000
 const WAIT_FOR_TIMEOUT = 5_000
 // Running animations get this long to finish before the page is measured anyway.
 const SETTLE_CAP = 1_000
@@ -211,7 +211,7 @@ const actWith = (cdp: Cdp, evaluate: Page['evaluate']) => async (step: Step): Pr
 
 // Fonts loaded, then the finite animations still running on the document timeline finished (capped: one may stall),
 // then two frames, so the styles and layout of the last change are painted.
-const SETTLE_SCRIPT = `document.fonts.ready.then(() => Promise.race([
+const SETTLE_SCRIPT = `${FONTS_READY}.then(() => Promise.race([
   Promise.all(document.getAnimations()
     .filter((animation) => animation.playState === 'running' && animation.timeline === document.timeline && Number.isFinite(animation.effect?.getComputedTiming().endTime))
     .map((animation) => animation.finished.catch(() => undefined)))
@@ -314,10 +314,12 @@ const load = async (cdp: Cdp, url: string) => {
 
   if (typeof errorText === 'string' && errorText !== '') throw new Error(`cannot open ${url}: ${errorText}`)
 
-  if (isRecord(response) && typeof response['loaderId'] === 'string') return
+  if (isRecord(response) && typeof response['loaderId'] === 'string') return true
 
 
   await cdp.send('Page.reload', { ignoreCache: true })
+
+  return true
 }
 
 // alert(), confirm() and "Leave site?" prompts would block every later call: accept them.
@@ -364,19 +366,13 @@ export const openPage = async (cdp: Cdp): Promise<Page> => {
   const act = actWith(cdp, evaluate)
   const { settle, unsettle } = settlerOf(evaluate)
   const status = watchDocumentStatus(cdp, await mainFrameOf(cdp))
+  const loader = createLoader(cdp)
 
   const navigate = async (url: string) => {
-    const loaded = cdp.once('Page.loadEventFired', NAVIGATION_TIMEOUT)
-
     status.reset()
     unsettle()
 
-    try {
-      await load(cdp, url)
-      await loaded.done
-    } finally {
-      loaded.cancel()
-    }
+    await loader.open(url, () => load(cdp, url))
 
     const code = status.read()
 
@@ -384,6 +380,7 @@ export const openPage = async (cdp: Cdp): Promise<Page> => {
     if (code !== null && code >= HTTP_ERROR) throw new Error(`${url} answered HTTP ${String(code)}`)
 
 
+    await loader.settle()
     await settle()
   }
 

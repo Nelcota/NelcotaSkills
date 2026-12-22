@@ -4,6 +4,7 @@
 import { centerOf, countLines, createGrid, distanceTo, elementBox, heightOf, nearby, widthOf, type Grid } from './geometry.ts'
 import type { Finding } from './group.ts'
 import { keepOutermost, pushTo } from './memo.ts'
+import { idIn } from './selector.ts'
 import type { Box } from './types.ts'
 import { composedChildren, composedParent, rectsOf, styleOf, visibleMatching, type PageModel } from './walk.ts'
 
@@ -86,7 +87,7 @@ const CHOICE = 'input[type="checkbox"], input[type="radio"]'
 // The ids that a <label for> points at, read once per measurement.
 const labelledIds = () => new Set([...document.querySelectorAll('label[for]')].map((label) => label.getAttribute('for') ?? ''))
 
-const isLabelled = (el: Element, ids: ReadonlySet<string>) => el.matches(CHOICE) && (el.closest('label') !== null || (el.id !== '' && ids.has(el.id)))
+const isLabelled = (el: Element, ids: ReadonlySet<string>) => el.matches(CHOICE) && (el.closest('label') !== null || ids.has(idIn(el)))
 
 const isDisabled = (el: Element) => el.matches(':disabled') || el.closest('[aria-disabled="true"], [inert]') !== null
 

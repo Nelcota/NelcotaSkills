@@ -2,7 +2,7 @@
 // of icon-only controls and the edge of each field. Each gets a key the CLI uses across screens.
 
 import { clearBoxes, edgeCover, inksOnScreen, isShared } from './owner.ts'
-import { hasPixelPaint, opacityUp, paintOf, parentAcross, textPaint } from './paint.ts'
+import { hasPixelPaint, isSvgText, opacityUp, paintOf, parentAcross, svgPaint, svgScale, textPaint } from './paint.ts'
 import { selectorOf } from './selector.ts'
 import type { Border, Box, Fade, Kind, Paint, Seen, Side } from './types.ts'
 
@@ -13,7 +13,7 @@ const owners = new Map<Element, number>()
 
 const ICON_ATTR = 'data-nelcota-icon'
 const CLIP_ATTR = 'data-nelcota-clip'
-const NO_TEXT = 'script, style, noscript, template, option, title, textarea, select, svg'
+const NO_TEXT = 'script, style, noscript, template, option, title, desc, metadata, textarea, select'
 const INACTIVE = ':disabled, [aria-disabled="true"], [inert]'
 const FIELD = 'input, textarea, select'
 const NOT_FIELDS = new Set(['checkbox', 'radio', 'hidden', 'range', 'color', 'file', 'submit', 'button', 'reset', 'image'])
@@ -60,10 +60,20 @@ const isClippedAway = (el: Element) => {
 
 const shadowRootsIn = (root: ParentNode): ParentNode[] => [...root.querySelectorAll('*')].flatMap((el) => (el.shadowRoot === null ? [] : [el.shadowRoot, ...shadowRootsIn(el.shadowRoot)]))
 
+const textKind = (el: Element, words: string): Kind => {
+  if (isSvgText(el)) return 'svg-text'
+
+
+  return PRIVATE_USE.test(words) ? 'icon' : 'text'
+}
+
+// Letters drawn inside the icon of a control are part of its picture.
+const isInPicture = (el: Element) => isSvgText(el) && el.closest(CONTROL) !== null
+
 const addText = (node: Text) => {
   const el = node.parentElement
 
-  if (el === null || node.data.trim() === '' || el.closest(NO_TEXT) !== null || isInactive(el)) return
+  if (el === null || node.data.trim() === '' || el.closest(NO_TEXT) !== null || isInPicture(el) || isInactive(el)) return
 
 
   const known = owners.get(el)
@@ -75,7 +85,7 @@ const addText = (node: Text) => {
     return
   }
 
-  owners.set(el, addEntry({ kind: PRIVATE_USE.test(node.data) ? 'icon' : 'text', el, nodes: [node] }))
+  owners.set(el, addEntry({ kind: textKind(el, node.data), el, nodes: [node] }))
 }
 
 const collectTexts = (root: ParentNode) => {
@@ -200,14 +210,18 @@ const textBoxes = (nodes: Text[]) =>
     return [...range.getClientRects()].map(toBox)
   })
 
+// CSS zoom enlarges what is on screen and not what getComputedStyle answers.
+const zoomOf = (el: Element) => el.currentCSSZoom
+
 // A field's own text sits in its content box, inside the padding and the border.
 const contentBox = (el: Element): Box => {
   const rect = el.getBoundingClientRect()
   const style = getComputedStyle(el)
-  const left = Number.parseFloat(style.borderLeftWidth) + Number.parseFloat(style.paddingLeft)
-  const top = Number.parseFloat(style.borderTopWidth) + Number.parseFloat(style.paddingTop)
-  const right = Number.parseFloat(style.borderRightWidth) + Number.parseFloat(style.paddingRight)
-  const bottom = Number.parseFloat(style.borderBottomWidth) + Number.parseFloat(style.paddingBottom)
+  const zoom = zoomOf(el)
+  const left = zoom * (Number.parseFloat(style.borderLeftWidth) + Number.parseFloat(style.paddingLeft))
+  const top = zoom * (Number.parseFloat(style.borderTopWidth) + Number.parseFloat(style.paddingTop))
+  const right = zoom * (Number.parseFloat(style.borderRightWidth) + Number.parseFloat(style.paddingRight))
+  const bottom = zoom * (Number.parseFloat(style.borderBottomWidth) + Number.parseFloat(style.paddingBottom))
 
   return { x: rect.x + left, y: rect.y + top, w: rect.width - left - right, h: rect.height - top - bottom }
 }
@@ -228,7 +242,7 @@ const bordersOf = (el: Element): Border[] => {
   const opacity = opacityUp(el)
 
   return SIDES.flatMap((side) => {
-    const width = style.getPropertyValue(`border-${side}-style`) === 'none' ? 0 : Number.parseFloat(style.getPropertyValue(`border-${side}-width`))
+    const width = style.getPropertyValue(`border-${side}-style`) === 'none' ? 0 : zoomOf(el) * Number.parseFloat(style.getPropertyValue(`border-${side}-width`))
     const color = paintOf(style.getPropertyValue(`border-${side}-color`))
 
     return color === null ? [] : [{ side, width, color: { ...color, a: color.a * opacity } }]
@@ -239,6 +253,8 @@ const paintFor = (entry: Entry): Paint | null => {
   if (entry.kind === 'placeholder') return textPaint(entry.el, '::placeholder')
 
   if (entry.kind === 'value') return textPaint(entry.el, null)
+
+  if (entry.kind === 'svg-text') return svgPaint(entry.el)
 
   if (entry.kind !== 'text') return null
 
@@ -285,7 +301,7 @@ const seenOf = (key: number, entry: Entry, inks: Inks): Seen | null => {
     shadow: style.textShadow !== 'none',
     ...ownership(entry, boxes, inks),
     paint: paintFor(entry),
-    size: Number.parseFloat(style.fontSize),
+    size: Number.parseFloat(style.fontSize) * svgScale(entry.el),
     weight: Number(style.fontWeight),
     borders: entry.kind === 'field' ? bordersOf(entry.el) : [],
     fade: fadeOf(entry.el),

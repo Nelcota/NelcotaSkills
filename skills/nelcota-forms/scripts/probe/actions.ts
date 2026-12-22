@@ -1,5 +1,6 @@
 // Small moves the CLI asks for before it presses real keys or clicks: focus a field, empty it, find where to click.
 
+import { deepActive, deepAll } from './deep.ts'
 import { elementOf } from './registry.ts'
 
 type Editable = HTMLInputElement | HTMLTextAreaElement
@@ -14,7 +15,7 @@ export const focusKey = (key: number) => {
   el.scrollIntoView({ block: 'center', inline: 'nearest' })
   el.focus()
 
-  return document.activeElement === el
+  return deepActive() === el
 }
 
 // Selects the whole value, so the next typed or pasted text replaces it the way a person's Ctrl+A would.
@@ -73,13 +74,15 @@ export const fillRest = (formKey: number) => {
 
   let changed = 0
 
-  for (const box of root.querySelectorAll('input[type="checkbox"][required]:not(:checked)')) {
+  for (const box of deepAll(root, 'input[type="checkbox"][required]:not(:checked)')) {
     if (box instanceof HTMLInputElement) box.click()
 
     changed += 1
   }
 
-  for (const select of root.querySelectorAll('select')) {
+  for (const select of deepAll(root, 'select')) {
+    if (!(select instanceof HTMLSelectElement)) continue
+
     const option = [...select.options].find((entry) => entry.value !== '' && !entry.disabled)
 
     if (select.value !== '' || option === undefined) continue

@@ -52,7 +52,7 @@ const isFlexRow = (style: CSSStyleDeclaration) => style.display.includes('flex')
 
 const CONTROL = 'button, a, input, select, [role="button"], [role="tab"], [role="link"]'
 
-const isControl = (el: Element) => el.matches(CONTROL) || (el.children.length === 1 && el.firstElementChild?.matches(CONTROL) === true)
+const isControl = (el: Element) => el.matches(CONTROL) || (el.childElementCount === 1 && el.firstElementChild?.matches(CONTROL) === true)
 
 // A toolbar: most of its items are controls, which cannot shrink below their label.
 const isControlRow = (row: Element) => {

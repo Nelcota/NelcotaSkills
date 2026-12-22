@@ -1,7 +1,7 @@
 // Side-by-side screenshots of the runs that changed, worst first. A run that found nothing in the earlier audit
 // has no screenshot there: its regression still gets an image, with a placeholder on the before side.
 
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -73,6 +73,9 @@ const weightOf = (sum: Sum | null) => (sum === null ? 0 : sum.critical * 100 + s
 
 const maxWeight = (diff: Diff) => Math.max(weightOf(diff.before), weightOf(diff.after))
 
+// The empty page the shots are drawn on.
+const CANVAS = 'compare-canvas.html'
+
 const renderPair = async (page: Awaited<ReturnType<typeof openPage>>, pair: ShotPair, outDir: string) => {
   const after = pngSize(pair.after)
   const before = pair.before === null ? { width: after.width, height: PLACEHOLDER_HEIGHT * 2 } : pngSize(pair.before)
@@ -81,7 +84,7 @@ const renderPair = async (page: Awaited<ReturnType<typeof openPage>>, pair: Shot
   const height = Math.ceil(Math.max(before.height, after.height) / 2 + GAP * 2 + LABEL_HEIGHT)
 
   await page.setViewport(width, height)
-  await page.navigate(pathToFileURL(join(outDir, 'report.json')).href)
+  await page.navigate(pathToFileURL(join(outDir, CANVAS)).href)
   await page.evaluate(sideBySide(pair, [label('before', pair.diff.before), label('after', pair.diff.after)]))
   await page.screenshot(file, Math.ceil(Math.max(before.height, after.height) + GAP * 4 + LABEL_HEIGHT * 2))
 
@@ -102,6 +105,8 @@ export const composeShots = async (diffs: readonly Diff[], dirs: { before: strin
   const browser = await launchBrowser(executable, 'nelcota-chaos-')
   const written: string[] = []
 
+  writeFileSync(join(dirs.after, CANVAS), '<!doctype html>')
+
   try {
     const target = pickTarget(await listTargets(browser.http), null, null)
 
@@ -115,6 +120,7 @@ export const composeShots = async (diffs: readonly Diff[], dirs: { before: strin
 
     cdp.close()
   } finally {
+    rmSync(join(dirs.after, CANVAS), { force: true })
     await browser.close()
   }
 

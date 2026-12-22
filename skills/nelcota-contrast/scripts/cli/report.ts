@@ -9,6 +9,7 @@ import { isRule } from './rules.ts'
 
 // checked: elements read. unseen: elements in view that left no ink, covered by something on top of them.
 // large: pictures of icon-only controls too large to be judged as icons.
+// notes: what was left out, so a zero is never read as a pass it was not.
 // same: a dark run skipped because the page did not change in dark.
 export type RunReport = {
   run: string
@@ -18,6 +19,7 @@ export type RunReport = {
   unseen: number
   screens: number
   large?: number
+  notes?: string[]
   sum: Summary
   findings: Finding[]
   shot?: string
@@ -64,6 +66,9 @@ const isFindings = (value: unknown) => Array.isArray(value) && value.every(isFin
 
 const isScheme = (value: unknown) => value === 'light' || value === 'dark'
 
+// Fields a run has only when there is something to say.
+const hasExtras = (value: Record<string, unknown>) => isAbsentOr(value['notes'], isTexts) && isAbsentOr(value['error'], isText) && isAbsentOr(value['same'], (same) => same === true)
+
 const isRun = (value: unknown) =>
   isRecord(value) &&
   areTexts(value, ['run', 'vp']) &&
@@ -71,8 +76,7 @@ const isRun = (value: unknown) =>
   areCounts(value, ['checked', 'unseen', 'screens']) &&
   isSum(value['sum']) &&
   isFindings(value['findings']) &&
-  isAbsentOr(value['error'], isText) &&
-  isAbsentOr(value['same'], (same) => same === true)
+  hasExtras(value)
 
 const isAsked = (value: unknown) => isRecord(value) && areTexts(value, ['scope', 'expect']) && areCounts(value, ['maxScreens']) && isTexts(value['open'])
 
@@ -87,7 +91,7 @@ export const isReport = (value: unknown): value is Report =>
   value['runs'].length > 0 &&
   value['runs'].every(isRun)
 
-type Counts = { checked: number; unseen: number; screens: number; large?: number }
+type Counts = { checked: number; unseen: number; screens: number; large?: number; notes?: string[] }
 
 export const toRunReport = (name: { run: string; vp: string; scheme: Scheme }, counts: Counts, findings: Finding[]): RunReport => ({ ...name, ...counts, sum: summarize(findings), findings })
 
@@ -136,7 +140,9 @@ const runLines = (run: RunReport) => {
   const large = run.large === undefined ? [] : [`  not judged: ${String(run.large)} icon-only control img element(s) over 64px, check by eye`]
   const shot = run.shot === undefined ? [] : [`  shot: ${run.shot}`]
 
-  return [head, ...run.findings.flatMap(findingLines), ...large, ...shot]
+  const notes = (run.notes ?? []).map((note) => `  note: ${note}`)
+
+  return [head, ...run.findings.flatMap(findingLines), ...large, ...notes, ...shot]
 }
 
 const openedText = (report: Report) => (report.asked === undefined || report.asked.open.length === 0 ? '' : ` · opened ${report.asked.open.join(', ')}`)

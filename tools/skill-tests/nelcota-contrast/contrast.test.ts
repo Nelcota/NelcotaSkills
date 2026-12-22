@@ -129,7 +129,7 @@ const saysABlankPageIsBlank = () => {
   expect(report.runs[0]?.error).toContain('nothing to read')
 }
 
-// Two sizes, one wait of 45 s: a second one would tell nothing new.
+// Two sizes, one wait of 30 s: a second one would tell nothing new.
 const stopsAtAFrozenPage = () => {
   const { code, report } = audit(
     join(PAGES, 'frozen.html'),
@@ -141,7 +141,7 @@ const stopsAtAFrozenPage = () => {
 
   expect(code).toBe(3)
   expect(report.runs).toHaveLength(1)
-  expect(report.runs[0]?.error).toContain('no answer from the browser')
+  expect(report.runs[0]?.error).toContain('stopped answering')
 }
 
 describe.skipIf(findBrowser(null) === null)('nelcota-contrast in a real browser', () => {

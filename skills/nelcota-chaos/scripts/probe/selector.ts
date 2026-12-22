@@ -12,8 +12,15 @@ const stableClasses = (el: Element) => classesOf(el).filter((name) => !STATE_CLA
 
 export const signature = (el: Element) => [el.localName, ...stableClasses(el).slice(0, 3)].join('.')
 
+// A <form> answers with its field of that name: name="id" and name="children" hide form.id and form.children.
+export const idIn = (el: Element) => el.getAttribute('id') ?? ''
+
+export const childrenIn = (el: Element | ShadowRoot) => [...el.childNodes].filter((node) => node instanceof Element)
+
 const segment = (el: Element) => {
-  if (el.id !== '' && !/\d{3,}/.test(el.id)) return `#${CSS.escape(el.id)}`
+  const id = idIn(el)
+
+  if (id !== '' && !/\d{3,}/.test(id)) return `#${CSS.escape(id)}`
 
 
   const classes = classesOf(el).slice(0, 2).map((name) => `.${CSS.escape(name)}`).join('')
@@ -23,12 +30,12 @@ const segment = (el: Element) => {
   if (parent === null) return base
 
 
-  const twins = [...parent.children].filter((child) => child.localName === el.localName && child.className === el.className)
+  const twins = childrenIn(parent).filter((child) => child.localName === el.localName && child.className === el.className)
 
   if (twins.length < 2) return base
 
 
-  return `${base}:nth-of-type(${[...parent.children].filter((child) => child.localName === el.localName).indexOf(el) + 1})`
+  return `${base}:nth-of-type(${childrenIn(parent).filter((child) => child.localName === el.localName).indexOf(el) + 1})`
 }
 
 // Up to three levels, stopping at an id; a shadow boundary shows as ">>".

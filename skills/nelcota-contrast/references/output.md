@@ -51,7 +51,8 @@ default, or text with `--format text`.
 | `checked` | elements read: texts, field texts, icons, field edges |
 | `unseen` | elements in view that something is painted over on every screen, or that left no ink |
 | `large` | pictures over 64px in controls with no words: not judged; absent when there are none |
-| `screens` | screens scrolled through |
+| `screens` | screens scrolled through, areas with a scroll of their own included |
+| `notes` | what was not read: iframes, and screens past `--max-screens`; absent when nothing was left out |
 | `same` | `true` when the dark run looked like light and was skipped |
 | `sum` | findings per severity in this run |
 | `findings[].id` | `F1`, `F2`… in order: issues first, then by rule, then by ratio |

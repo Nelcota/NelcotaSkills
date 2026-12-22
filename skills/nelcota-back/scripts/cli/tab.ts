@@ -1,6 +1,7 @@
 // One clean tab: real clicks and keys, the history a person has, what the screen shows, and the errors it throws.
 
 import type { Cdp } from '../kit/cdp.ts'
+import { createLoader } from '../kit/load.ts'
 import { isRecord } from '../kit/result.ts'
 import type { Step } from './args.ts'
 
@@ -13,7 +14,6 @@ export type Tab = Awaited<ReturnType<typeof openTab>>
 export const DESKTOP: Size = { width: 1280, height: 800, mobile: false }
 export const PHONE: Size = { width: 390, height: 844, mobile: true }
 
-const LOAD_TIMEOUT = 30_000
 const POLL = 100
 const STILL = 4
 const POLLS = 60
@@ -22,20 +22,30 @@ const SETTLE = 300
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-// The controls and the text a person sees, in one order, so two reads compare line by line.
+// Matches through open shadow roots, the page's own first: a list made of web components reads like any other.
+const DEEP = `const deep = (selector, root = document) => [
+  ...root.querySelectorAll(selector),
+  ...[...root.querySelectorAll('*')].flatMap((element) => (element.shadowRoot === null ? [] : deep(selector, element.shadowRoot))),
+]`
+
+// The controls and the text a person sees, in one order, so two reads compare line by line. The place is how far
+// everything on the page is scrolled: in an app the list often scrolls, and not the window.
 const READ = `(() => {
+  ${DEEP}
+  const textOf = (root) => [...root.children].filter((element) => !['SCRIPT', 'STYLE', 'TEMPLATE'].includes(element.tagName)).map((element) => element.innerText ?? '')
+  const shadows = deep('*').flatMap((element) => (element.shadowRoot !== null && element.checkVisibility() ? textOf(element.shadowRoot) : []))
   const nameOf = (element) => element.id || element.name || element.getAttribute('aria-label') || element.innerText.trim()
   const shown = (element) => element.checkVisibility()
-  const fields = [...document.querySelectorAll('input, select, textarea')].filter((element) => shown(element) && !['hidden', 'password', 'submit', 'button'].includes(element.type))
-  const states = [...document.querySelectorAll('[aria-selected], [aria-pressed], [aria-current]')].filter(shown)
+  const fields = deep('input, select, textarea').filter((element) => shown(element) && !['hidden', 'password', 'submit', 'button'].includes(element.type))
+  const states = deep('[aria-selected], [aria-pressed], [aria-current]').filter(shown)
   return {
     url: location.href,
-    scroll: Math.round(scrollY),
+    scroll: Math.round(deep('body *').reduce((sum, element) => sum + element.scrollTop, scrollY)),
     controls: [
       ...fields.map((element) => nameOf(element) + ' = ' + (['checkbox', 'radio'].includes(element.type) ? String(element.checked) : element.value)),
       ...states.map((element) => nameOf(element) + ' = ' + ['aria-selected', 'aria-pressed', 'aria-current'].map((name) => element.getAttribute(name) ?? '').join('')),
     ],
-    lines: (document.body?.innerText ?? '').split('\\n').map((line) => line.trim()).filter((line) => line !== ''),
+    lines: [document.body?.innerText ?? '', ...shadows].join('\\n').split('\\n').map((line) => line.trim()).filter((line) => line !== ''),
   }
 })()`
 
@@ -91,7 +101,8 @@ const historyOf = async (cdp: Cdp) => {
 
 // The last visible match: the item farthest down the list is the one that shows whether the place was kept.
 const pointOf = (selector: string, which: 'first' | 'last') => `(() => {
-  const all = [...document.querySelectorAll(${JSON.stringify(selector)})].filter((element) => element.checkVisibility())
+  ${DEEP}
+  const all = deep(${JSON.stringify(selector)}).filter((element) => element.checkVisibility())
   const element = all.at(${which === 'first' ? '0' : '-1'})
   if (!element) return null
   element.scrollIntoView({ block: 'center', behavior: 'instant' })
@@ -100,10 +111,13 @@ const pointOf = (selector: string, which: 'first' | 'last') => `(() => {
 })()`
 
 // A drawer slid out of the screen is still rendered: only its place says it is closed.
-const ON_SCREEN = `(selector) => [...document.querySelectorAll(selector)].some((element) => {
+const ON_SCREEN = `(selector) => {
+  ${DEEP}
+  return deep(selector).some((element) => {
   const box = element.getBoundingClientRect()
   return element.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && box.width > 0 && box.height > 0 && box.right > 1 && box.bottom > 1 && box.left < innerWidth - 1 && box.top < innerHeight - 1
-})`
+  })
+}`
 
 const CHOOSE = `(element, value) => {
   if (!(element instanceof HTMLSelectElement) || ![...element.options].some((option) => option.value === value)) return false
@@ -116,16 +130,24 @@ const CHOOSE = `(element, value) => {
 type Evaluate = ReturnType<typeof evaluateWith>
 
 type Read = () => Promise<Shown>
+type Loader = ReturnType<typeof createLoader>
+
+// The same line with another number or code in it: a clock, a countdown, "3 seconds ago", a request id.
+export const shapeOf = (line: string) => line.replaceAll(/\S*\d\S*/g, '#')
+
+const quiet = (value: unknown, noise: ReadonlySet<string>) => (isShown(value) ? { ...value, lines: value.lines.filter((line) => !noise.has(shapeOf(line))) } : null)
 
 // Reads until the screen stops changing: a list that arrives late is part of what the person sees.
 const readWith =
-  (evaluate: Evaluate): Read =>
+  (evaluate: Evaluate, loader: Loader, noise: ReadonlySet<string>): Read =>
   async () => {
+    await loader.settle()
+
     let last = ''
     let same = 0
 
     for (let poll = 0; poll < POLLS && same < STILL; poll += 1) {
-      const next = JSON.stringify(await evaluate(READ).catch(() => null))
+      const next = JSON.stringify(quiet(await evaluate(READ).catch(() => null), noise))
 
       same = next === last && next !== 'null' ? same + 1 : 0
       last = next
@@ -141,20 +163,17 @@ const readWith =
   }
 
 // The trips of the browser's own buttons: the address bar, reload and Back.
-const travelWith = (cdp: Cdp, heard: { status: number }, read: Read) => ({
+const travelWith = (cdp: Cdp, heard: { status: number }, read: Read, loader: Loader) => ({
   go: async (url: string) => {
-    const loaded = cdp.once('Page.loadEventFired', LOAD_TIMEOUT)
-
-    try {
+    await loader.open(url, async () => {
       const answer = await cdp.send('Page.navigate', { url })
       const refused = isRecord(answer) ? answer['errorText'] : undefined
 
       if (typeof refused === 'string' && refused !== '') throw new Error(`cannot open ${url}: ${refused}`)
 
-      await loaded.done
-    } finally {
-      loaded.cancel()
-    }
+
+      return isRecord(answer) && typeof answer['loaderId'] === 'string'
+    })
 
     if (heard.status >= HTTP_ERROR) throw new Error(`${url} answered HTTP ${String(heard.status)}`)
 
@@ -162,12 +181,11 @@ const travelWith = (cdp: Cdp, heard: { status: number }, read: Read) => ({
     return read()
   },
   reload: async () => {
-    const loaded = cdp.once('Page.loadEventFired', LOAD_TIMEOUT)
+    await loader.open('the page, reloaded,', async () => {
+      await cdp.send('Page.reload')
 
-    await cdp
-      .send('Page.reload')
-      .then(() => loaded.done)
-      .finally(loaded.cancel)
+      return true
+    })
 
     return read()
   },
@@ -210,7 +228,7 @@ const handsWith = (cdp: Cdp, evaluate: Evaluate, read: Read) => {
   }
 
   const choose = async (selector: string, value: string) => {
-    const done = await evaluate(`(${CHOOSE})(document.querySelector(${JSON.stringify(selector)}), ${JSON.stringify(value)})`)
+    const done = await evaluate(`(() => { ${DEEP}; return (${CHOOSE})(deep(${JSON.stringify(selector)})[0], ${JSON.stringify(value)}) })()`)
 
     if (done !== true) throw new Error(`${selector} is not a <select> with an option value "${value}"`)
 
@@ -227,18 +245,21 @@ const handsWith = (cdp: Cdp, evaluate: Evaluate, read: Read) => {
   return { click, act }
 }
 
-export const openTab = async (cdp: Cdp, size: Size) => {
+// noise: lines the page changes on its own, left out of every read.
+export const openTab = async (cdp: Cdp, size: Size, noise: ReadonlySet<string> = new Set()) => {
   const evaluate = evaluateWith(cdp)
   const heard = listen(cdp)
-  const read = readWith(evaluate)
+  const loader = createLoader(cdp)
+  const read = readWith(evaluate, loader, noise)
 
   await Promise.all(['Page.enable', 'Runtime.enable', 'Network.enable'].map((method) => cdp.send(method)))
   await cdp.send('Emulation.setDeviceMetricsOverride', { ...size, deviceScaleFactor: 1 })
   await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true })
 
   return {
+    read,
     errors: heard.errors,
-    ...travelWith(cdp, heard, read),
+    ...travelWith(cdp, heard, read, loader),
     ...handsWith(cdp, evaluate, read),
     // The last match is scrolled into view, as a person does before clicking it.
     reveal: async (selector: string) => {

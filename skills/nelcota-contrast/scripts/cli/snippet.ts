@@ -8,7 +8,7 @@ import * as nodeModule from 'node:module'
 export const PROBE_VERSION = 1
 
 // Every probe file except types.ts, which holds types only. Top-level names are unique across them.
-export const PROBE_FILES = ['paint', 'selector', 'owner', 'collect', 'opened', 'bare', 'overlay']
+export const PROBE_FILES = ['paint', 'selector', 'owner', 'collect', 'scroll', 'opened', 'bare', 'overlay']
 
 const API = [
   'collect',
@@ -16,6 +16,9 @@ const API = [
   'elementOf',
   'pageBoxOf',
   'largePictures',
+  'areaPositions',
+  'scrollArea',
+  'resetAreas',
   'bare',
   'unbare',
   'solo: (keys) => solo(elementsOf(keys))',

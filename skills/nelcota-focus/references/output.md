@@ -54,6 +54,7 @@ default, or text with `--format text`.
 | `findings[].cause` | what to change, when one was found; absent otherwise |
 | `findings[].fix` | the native fix for the rule |
 | `shot` | the page with the tab order drawn: numbered stops, pink where flagged |
+| `notes` | what was not judged: iframes, and stops the page replaced while they had focus; absent when nothing was left out |
 | `error` | the run failed and measured nothing: fix this first |
 
 Findings with the same rule and the same cause are one finding. Without a

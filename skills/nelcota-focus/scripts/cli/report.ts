@@ -9,8 +9,8 @@ import { isRule } from './rules.ts'
 
 // What a run did not measure. untried: hand-made controls past the limit, whose Enter and Space were not pressed;
 // removers: controls that look like they remove an item, which only --remove presses; unproven: a removal that was
-// asked for and could not be made.
-type Left = { untried?: number; removers?: Removers; unproven?: string[] }
+// asked for and could not be made; notes: parts of the page no key press was judged in.
+type Left = { notes?: string[]; untried?: number; removers?: Removers; unproven?: string[] }
 
 export type RunReport = Left & { run: string; vp: string; stops: number; ending: string; sum: Summary; findings: Finding[]; shot?: string; error?: string }
 
@@ -60,7 +60,7 @@ const isRun = (value: unknown) =>
   areCounts(value, ['stops']) &&
   isSum(value['sum']) &&
   isFindings(value['findings']) &&
-  isAbsentOr(value['unproven'], isTexts) &&
+  [value['unproven'], value['notes']].every((texts) => isAbsentOr(texts, isTexts)) &&
   isAbsentOr(value['error'], isText)
 
 const isRemoval = (value: unknown) => isRecord(value) && ['remove', 'setup', 'confirm'].every((name) => isTexts(value[name]))
@@ -130,7 +130,9 @@ const runLines = (run: RunReport) => {
   const unproven = (run.unproven ?? []).map((reason) => `  not proven: ${reason}`)
   const shot = run.shot === undefined ? [] : [`  shot: ${run.shot}`]
 
-  return [head, ...run.findings.flatMap(findingLines), ...untried, ...removers, ...unproven, ...shot]
+  const notes = (run.notes ?? []).map((note) => `  note: ${note}`)
+
+  return [head, ...run.findings.flatMap(findingLines), ...notes, ...untried, ...removers, ...unproven, ...shot]
 }
 
 export const toText = (report: Report) => [`nelcota-focus · ${report.target}`, ...report.runs.flatMap(runLines)].join('\n')

@@ -18,6 +18,9 @@ export const keyOf = (el: Element) => {
 
 export const elementOf = (key: number) => registry.els.get(key) ?? null
 
+// A page that draws itself again takes the element away while it is being read.
+export const wasReplaced = (key: number) => elementOf(key)?.isConnected !== true
+
 // The element that many steps above it, through shadow roots; null past the top.
 export const ancestorOf = (key: number, steps: number) => {
   let current = elementOf(key)

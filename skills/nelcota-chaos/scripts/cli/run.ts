@@ -15,8 +15,8 @@ import { recordOf, viewportName, type Plan, type Viewport } from './plan.ts'
 import { buildReport, createRegistry } from './merge.ts'
 import { fileStem } from './names.ts'
 import { sumOf, type Report, type RunResult } from './report.ts'
-import { BLANK_HINT, SHOWS_NOTHING } from '../kit/blank.ts'
-import { isUnanswered } from '../kit/cdp.ts'
+import { BLANK_HINT, frameNotes, SHOWN_FRAMES, SHOWS_NOTHING } from '../kit/blank.ts'
+import { isDead, isHopeless } from '../kit/load.ts'
 import { fail, firstLine, isRecord, ok, type Result } from '../kit/result.ts'
 import { enrichCauses } from './rules.ts'
 import { runtimeGroups } from './runtime.ts'
@@ -213,6 +213,13 @@ const progress = (run: RunResult) => {
   process.stderr.write(`chaos: ${run.name}: ${state}\n`)
 }
 
+// The page as it opens says what no scenario reads.
+const withNotes = async (session: Session, run: RunResult): Promise<RunResult> =>
+  run.snapshot === null ? run : { ...run, notes: frameNotes(await session.page.evaluate(SHOWN_FRAMES).catch(() => 0)) }
+
+// A page that opens and then never finishes under a slow network still has its other scenarios to run.
+const endsPlace = (run: RunResult, baseline: Snapshot | null) => isDead(run.error ?? '') || (baseline === null && isHopeless(run.error ?? ''))
+
 // Runs in execution order, results in catalog order: the report reads the same whatever order they ran in.
 const runPlace = async (session: Session, plan: Plan, place: { route: string; viewport: Viewport }, registry: Registry) => {
   const results = new Map<string, RunResult>()
@@ -224,11 +231,11 @@ const runPlace = async (session: Session, plan: Plan, place: { route: string; vi
     const context: Context = { ...place, scenario, baseline, url: routeUrl(session.target, place.route), name: runName(name, place.viewport, place.route, plan.routes.length > 1), place: `${place.route}@${viewportName(place.viewport)}` }
     const run = await runOne(session, plan, context, state).catch((error: unknown) => result(context, { error: firstLine(error) }))
 
+    results.set(name, baseline === null ? await withNotes(session, run) : run)
     baseline ??= run.snapshot
-    results.set(name, run)
     progress(run)
 
-    if (isUnanswered(run.error ?? '')) break
+    if (endsPlace(run, baseline)) break
   }
 
   return plan.scenarios.flatMap((name) => results.get(name) ?? [])
@@ -243,7 +250,7 @@ const runRoute = async (session: Session, plan: Plan, route: string, registry: R
 
     results.push(...runs)
 
-    if (runs.some((run) => isUnanswered(run.error ?? ''))) break
+    if (runs.some((run) => isDead(run.error ?? '')) || runs.every((run) => isHopeless(run.error ?? ''))) break
   }
 
   return results

@@ -1,5 +1,6 @@
 // The forms on the page and every field a person fills in, with the name a screen reader reads and what it asks for.
 
+import { byId, containsAcross, deepAll, parentAcross } from './deep.ts'
 import { kindFromSources, resolveForm } from './kinds.ts'
 import { keyOf } from './registry.ts'
 import { selectorOf } from './selector.ts'
@@ -20,10 +21,10 @@ const isReadOnly = (el: Control) => !(el instanceof HTMLSelectElement) && el.rea
 
 const isFillable = (el: Control) => !(el instanceof HTMLInputElement && SKIPPED_TYPES.has(el.type)) && !el.matches(':disabled') && !isReadOnly(el)
 
-const textOfIds = (ids: string) =>
+const textOfIds = (el: Element, ids: string) =>
   ids
     .split(/\s+/)
-    .map((id) => (id === '' ? '' : (document.getElementById(id)?.textContent ?? '')))
+    .map((id) => byId(el, id)?.textContent ?? '')
     .join(' ')
     .replaceAll(/\s+/g, ' ')
     .trim()
@@ -50,7 +51,7 @@ const labelsOf = (el: Control) => [...(el.labels ?? [])].map(labelText).filter((
 // The accessible name in the order browsers compute it, with a placeholder as the last, weakest source.
 export const nameOf = (el: Control): { label: string; from: NameSource } => {
   const candidates: [() => string, NameSource][] = [
-    [() => textOfIds(el.getAttribute('aria-labelledby') ?? ''), 'aria'],
+    [() => textOfIds(el, el.getAttribute('aria-labelledby') ?? ''), 'aria'],
     [() => (el.getAttribute('aria-label') ?? '').trim(), 'aria'],
     [() => labelsOf(el), 'label'],
     [() => el.title.trim(), 'title'],
@@ -68,9 +69,9 @@ export const nameOf = (el: Control): { label: string; from: NameSource } => {
 
 // What a screen reader adds after the name: aria-describedby, and aria-errormessage while the field is invalid.
 export const descriptionOf = (el: Element) => {
-  const described = textOfIds(el.getAttribute('aria-describedby') ?? '')
+  const described = textOfIds(el, el.getAttribute('aria-describedby') ?? '')
   const invalid = el.getAttribute('aria-invalid') === 'true'
-  const error = invalid ? textOfIds(el.getAttribute('aria-errormessage') ?? '') : ''
+  const error = invalid ? textOfIds(el, el.getAttribute('aria-errormessage') ?? '') : ''
 
   return `${described} ${error}`.trim()
 }
@@ -126,13 +127,13 @@ const fieldOf = (el: Control, form: number): Field => {
   }
 }
 
-const holdsButton = (root: Element) => root.querySelector('button, [role="button"], input[type="submit"]') !== null
+const holdsButton = (root: Element) => deepAll(root, 'button, [role="button"], input[type="submit"]').length > 0
 
 // The first ancestor of the first control, up to the body, for which the test holds.
 const climb = (start: Element, test: (root: Element) => boolean) => {
   let root = start
 
-  while (root !== document.body && !test(root) && root.parentElement !== null) root = root.parentElement
+  for (let parent = parentAcross(root); root !== document.body && !test(root) && parent !== null; parent = parentAcross(root)) root = parent
 
 
   return root
@@ -145,14 +146,14 @@ const looseGroups = (controls: Control[]) => {
   const byRoot = new Map<Element, Control[]>()
 
   for (const el of controls) {
-    const root = climb(el.parentElement ?? document.body, holdsButton)
+    const root = climb(parentAcross(el) ?? document.body, holdsButton)
 
     byRoot.set(root, [...(byRoot.get(root) ?? []), el])
   }
 
   const roots = [...byRoot.keys()]
 
-  const outerOf = (root: Element) => roots.find((other) => other !== root && other.contains(root)) ?? root
+  const outerOf = (root: Element) => roots.find((other) => other !== root && containsAcross(other, root)) ?? root
 
   const merged = new Map<Element, Control[]>()
 
@@ -164,12 +165,12 @@ const looseGroups = (controls: Control[]) => {
 }
 
 const submitOf = (root: Element) => {
-  const native = root.querySelector(SUBMIT_SELECTOR)
+  const [native] = deepAll(root, SUBMIT_SELECTOR)
 
-  if (native !== null) return keyOf(native)
+  if (native !== undefined) return keyOf(native)
 
 
-  const buttons = [...root.querySelectorAll('button, [role="button"], a.button, a.btn')].filter(isShown)
+  const buttons = deepAll(root, 'button, [role="button"], a.button, a.btn').filter(isShown)
   const last = buttons.at(-1)
 
   return last === undefined ? null : keyOf(last)
@@ -181,12 +182,12 @@ const formOf = (root: Element, controls: Control[]): { form: Form; fields: Field
   const kinds = resolveForm(fields.map((field) => field.kind))
   const resolved = fields.map((field, index) => ({ ...field, kind: kinds[index] ?? null }))
 
-  const realSubmit = root.querySelector(SUBMIT_SELECTOR) !== null
+  const realSubmit = deepAll(root, SUBMIT_SELECTOR).length > 0
 
   return { form: { key, sel: selectorOf(root), native: root instanceof HTMLFormElement, submit: submitOf(root), realSubmit, fields: resolved.map((field) => field.key) }, fields: resolved }
 }
 
-const controlsIn = (scope: Element) => [...scope.querySelectorAll(FIELD_SELECTOR)].filter(isControl).filter(isFillable)
+const controlsIn = (scope: Element) => deepAll(scope, FIELD_SELECTOR).filter(isControl).filter(isFillable)
 
 export const collect = (scope: string): { forms: Form[]; fields: Field[] } => {
   const root = document.querySelector(scope)

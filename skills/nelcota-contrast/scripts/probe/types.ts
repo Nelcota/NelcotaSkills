@@ -6,7 +6,7 @@ export type Paint = { r: number; g: number; b: number; a: number }
 
 // text: words in the page. value / placeholder: what a field shows. icon: an icon-only control's picture, or an
 // icon font. field: the edge of an input, select or textarea.
-export type Kind = 'text' | 'value' | 'placeholder' | 'icon' | 'field'
+export type Kind = 'text' | 'svg-text' | 'value' | 'placeholder' | 'icon' | 'field'
 
 export type Fade = { value: number; sel: string }
 

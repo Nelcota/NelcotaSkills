@@ -30,6 +30,7 @@ const API = [
   'focusFirstIn',
   'selectorOfKey',
   'elementOf',
+  'wasReplaced',
   'ancestorOf',
   'handmade',
   'watchAnswer',

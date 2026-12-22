@@ -77,7 +77,7 @@ const record = async (page: Page, snap: Snap, n: number): Promise<Stop> => {
   return { ...snap, n, ring, name, role }
 }
 
-type Step = { done: Walk } | { next: Stop } | { skip: true }
+type Step = { done: Walk } | { next: Stop } | { skip: true } | { lost: true }
 
 // Focus came back to a stop already seen: round the page to the first one, else stuck on the last one, else a loop.
 const endingAt = (stops: Stop[], seenAt: number): Walk => {
@@ -105,25 +105,35 @@ const judge = async (page: Page, stops: Stop[], snap: Snap | null): Promise<Step
   if (seenAt !== -1) return { done: endingAt(stops, seenAt) }
 
 
-  return { next: await record(page, snap, stops.length + 1) }
+  const next = await record(page, snap, stops.length + 1)
+
+  // The page put another element in its place while this one was read: its ring and name say nothing.
+  if ((await page.evaluate(`globalThis.__focus.wasReplaced(${String(snap.key)})`)) === true) return { lost: true }
+
+
+  return { next }
 }
 
-export const walkTabs = async (page: Page, maxStops: number): Promise<Walk> => {
+export const walkTabs = async (page: Page, maxStops: number): Promise<Walk & { lost: number }> => {
   await page.evaluate('document.activeElement?.blur?.(); window.scrollTo(0, 0)')
 
   const stops: Stop[] = []
+  let lost = 0
+
   // A page with nothing to focus never gets a stop: a few presses prove it.
   const presses = maxStops + 3
 
   for (let press = 0; press < presses && stops.length < maxStops; press += 1) {
     const step = await judge(page, stops, await snapNext(page))
 
-    if ('done' in step) return step.done
+    if ('done' in step) return { ...step.done, lost }
 
     if ('next' in step) stops.push(step.next)
+
+    if ('lost' in step) lost += 1
   }
 
-  return { stops, ending: stops.length >= maxStops ? 'cap' : 'complete', loopFrom: -1 }
+  return { stops, ending: stops.length >= maxStops ? 'cap' : 'complete', loopFrom: -1, lost }
 }
 
 // Going back, Shift+Tab scrolls each stop in from the top, where a sticky header waits: the forward walk only ever

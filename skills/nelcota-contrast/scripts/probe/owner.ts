@@ -2,12 +2,13 @@
 // bar over a paragraph) the difference holds the letters of both. This file says which elements share their area,
 // and hides the glyphs of chosen elements alone, so each one is judged by its own letters.
 
-import { opacityUp, paintOf, parentAcross } from './paint.ts'
+import { isSvgText, opacityUp, paintOf, parentAcross } from './paint.ts'
+import { childrenIn } from './selector.ts'
 import type { Box, Cover } from './types.ts'
 
 type Ink = { owner: Element; box: Box }
 
-const NO_INK = 'script, style, noscript, template, option, title, textarea, select, svg'
+const NO_INK = 'script, style, noscript, template, option, title, desc, metadata, textarea, select'
 const INK_FIELDS = 'input, textarea, select, [data-nelcota-icon]'
 const SAME_CONTROL = 'a[href], button, [role="button"], [role="link"], summary'
 const SOLO_ID = 'nelcota-contrast-solo'
@@ -205,9 +206,21 @@ const hideOwn = (el: Element) => {
     return
   }
 
+  if (isSvgText(el)) {
+    paintOver(el, { fill: 'transparent', stroke: 'transparent' })
+
+    return
+  }
+
   const clipped = getComputedStyle(el).backgroundClip === 'text'
 
   paintOver(el, { '-webkit-text-fill-color': 'transparent', ...(clipped ? { 'background-image': 'none' } : {}) })
+}
+
+const ownPaint = (el: Element): Record<string, string> => {
+  const { fill, stroke, webkitTextFillColor } = getComputedStyle(el)
+
+  return isSvgText(el) ? { fill, stroke } : { '-webkit-text-fill-color': webkitTextFillColor }
 }
 
 // Hides the glyphs of these elements only. The fill color is inherited, so the children keep theirs by hand.
@@ -218,9 +231,9 @@ export const solo = (els: Element[]) => {
   style.textContent = SOLO_CSS
   document.head.append(style)
 
-  const kept = els.flatMap((el) => [...el.children]).map((el) => ({ el, fill: getComputedStyle(el).webkitTextFillColor }))
+  const kept = els.flatMap((el) => childrenIn(el)).map((el) => ({ el, styles: ownPaint(el) }))
 
-  for (const { el, fill } of kept) paintOver(el, { '-webkit-text-fill-color': fill })
+  for (const { el, styles } of kept) paintOver(el, styles)
 
   for (const el of els) hideOwn(el)
 }

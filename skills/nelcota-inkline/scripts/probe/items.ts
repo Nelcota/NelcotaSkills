@@ -58,7 +58,7 @@ const MAX_INITIALS = 3
 
 // Most elements have children: they are ruled out before their text is gathered or their box measured.
 const isMonogram = (el: Element) => {
-  if (el.children.length > 0) return false
+  if (el.childElementCount > 0) return false
 
 
   const text = el.textContent.trim()

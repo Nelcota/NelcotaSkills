@@ -4,8 +4,11 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { findBrowser, launchBrowser, listTargets, pickTarget, type Target } from '../kit/browser.ts'
-import { connectCdp, isUnanswered } from '../kit/cdp.ts'
+import { frameNotes, SHOWN_FRAMES } from '../kit/blank.ts'
+import { connectCdp } from '../kit/cdp.ts'
+import { isHopeless } from '../kit/load.ts'
 import { fail, firstLine, isRecord, ok, type Result } from '../kit/result.ts'
+import { servePage } from '../kit/serve.ts'
 import type { Box } from '../probe/types.ts'
 import { causeFinder } from './cause.ts'
 import { buildFindings } from './findings.ts'
@@ -78,9 +81,15 @@ const openSession = async (plan: Plan): Promise<Result<Session>> => {
 
 
   const browser = await launchBrowser(executable, 'nelcota-contrast-')
+  const served = await servePage(plan.target)
 
-  return attach(browser.http, plan, browser.close, false).catch(async (error: unknown) => {
+  const stop = async () => {
     await browser.close()
+    await served.close()
+  }
+
+  return attach(browser.http, { ...plan, target: served.url }, stop, false).catch(async (error: unknown) => {
+    await stop()
 
     throw error
   })
@@ -128,9 +137,12 @@ const findingsOf = async (page: Page, measured: Measured[]) => {
 }
 
 // A blank page, a login wall or a loading veil over everything leaves nothing to read: a failed run, not a clean one.
-const checkSomethingWasRead = (read: number, large: unknown, scope: string) => {
-  if (read === 0 && large === 0) throw new Error(`nothing to read in ${scope}: the page may be empty, still loading, covered, or behind a login`)
+const checkSomethingWasRead = (read: number, large: unknown, scope: string, frames: string[]) => {
+  if (read === 0 && large === 0) throw new Error([`nothing to read in ${scope}: the page may be empty, still loading, covered, or behind a login`, ...frames].join('; '))
 }
+
+// What the limit left out is said, or a long page would read as clean past its first screens.
+const missedNotes = (missed: number) => (missed > 0 ? [`${String(missed)} more screen${missed === 1 ? '' : 's'} not read: raise --max-screens`] : [])
 
 const measureRun = async (job: Job, light: Light, name: RunName): Promise<RunReport> => {
   const { page } = job.session
@@ -140,7 +152,11 @@ const measureRun = async (job: Job, light: Light, name: RunName): Promise<RunRep
 
   const large = await page.evaluate('globalThis.__contrast.largePictures()')
 
-  checkSomethingWasRead(scan.measured.length, large, job.plan.scope)
+  const frames = frameNotes(await page.evaluate(SHOWN_FRAMES))
+
+  checkSomethingWasRead(scan.measured.length, large, job.plan.scope, frames)
+
+  const notes = [...frames, ...missedNotes(scan.missed)]
 
   const { findings, marks } = await findingsOf(page, scan.measured)
   const shot = job.plan.shots ? join(job.plan.out, `${name.run}.png`) : null
@@ -149,7 +165,7 @@ const measureRun = async (job: Job, light: Light, name: RunName): Promise<RunRep
 
   if (shot !== null) await drawShot(page, marks, shot, job.viewport.height)
 
-  const report = toRunReport(name, { checked: scan.measured.length, unseen: scan.unseen, screens: scan.screens, ...(typeof large === 'number' && large > 0 ? { large } : {}) }, findings)
+  const report = toRunReport(name, { checked: scan.measured.length, unseen: scan.unseen, screens: scan.screens, ...(typeof large === 'number' && large > 0 ? { large } : {}), ...(notes.length > 0 ? { notes } : {}) }, findings)
 
   return shot === null ? report : { ...report, shot }
 }
@@ -180,7 +196,7 @@ const auditAll = async (session: Session, plan: Plan) => {
     for (const scheme of plan.schemes) {
       runs.push(await auditOne({ session, plan, viewport, scheme }, light))
 
-      if (isUnanswered(runs.at(-1)?.error ?? '')) return runs
+      if (isHopeless(runs.at(-1)?.error ?? '')) return runs
     }
   }
 

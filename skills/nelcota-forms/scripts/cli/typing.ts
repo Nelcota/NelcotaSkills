@@ -68,6 +68,8 @@ const maskBreaks = async (page: Page, field: Field, sample: string): Promise<Obs
   for (const entry of entries) {
     const kept = await enterValue(page, field.key, entry)
 
+    if ((await probeCall(page, 'wasReplaced', field.key)) === true) return []
+
     if (digitsOf(kept) !== digitsOf(sample)) return [{ rule: 'mask-breaks', sel: field.sel, cause: `${entry.how} "${entry.text}" left "${kept}"${lengthNote(field, sample)}` }]
   }
 

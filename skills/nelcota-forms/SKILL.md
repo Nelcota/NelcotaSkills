@@ -189,8 +189,8 @@ Test any custom search action separately.
 - Each check reloads the URL. A step of a single-page app that has no URL of
   its own (step 2 of a wizard) cannot be audited; audit what is reachable and
   review the rest by hand.
-- Fields inside a shadow root (web components) or an iframe (payment providers)
-  are not seen.
+- Fields inside an iframe (payment providers) or a closed shadow root are not
+  seen: the report notes each iframe.
 
 ## Logged-in apps
 

@@ -77,7 +77,8 @@ static page needs no server: pass the file. Run it once more on the detail page'
 own URL, with a `--do "click:…"` for its tabs.
 
 Each trip is `PASS`, `FAIL` with what changed, or `skipped` with the option that
-was missing. Fix until none fails. **A page error stops everything**: the script
+was missing. Text that changes on its own (a clock, a request id) is left out of
+the comparison, and a `skipped` line names it. Fix until none fails. **A page error stops everything**: the script
 of the page broke, often from an edit of yours, and `node --check` does not see
 it (classic `<script>` files share one scope, so a `const` that another file
 already declares stops the whole file).

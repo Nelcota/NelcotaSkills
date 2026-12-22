@@ -15,6 +15,12 @@ export const STRICT_FLAGS: StrictFlag[] = [
   { name: 'noImplicitReturns', catches: 'a path through a function that returns nothing' },
 ]
 
+const STRICT_BY_DEFAULT = 6
+
+// From TypeScript 6 on, a tsconfig that says nothing about strict has it on.
+export const withDefaults = (options: Record<string, unknown>, version: string): Record<string, unknown> =>
+  options['strict'] === undefined && Number.parseInt(version, 10) >= STRICT_BY_DEFAULT ? { ...options, strict: true } : options
+
 export const isOn = (options: Record<string, unknown>, name: string) => {
   const value = options[name]
 

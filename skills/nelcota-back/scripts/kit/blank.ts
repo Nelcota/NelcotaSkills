@@ -17,3 +17,12 @@ export const SHOWS_NOTHING = `(() => {
 })()`
 
 export const BLANK_HINT = 'the page is blank: it may be empty, still loading, or behind a login'
+
+// Frames large enough to hold content. The page's scripts cannot read inside them, so nothing in them was audited.
+export const SHOWN_FRAMES = `[...document.querySelectorAll('iframe')].filter((frame) => {
+  const box = frame.getBoundingClientRect()
+
+  return box.width * box.height >= 10000 && frame.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+}).length`
+
+export const frameNotes = (count: unknown) => (typeof count === 'number' && count > 0 ? [`${String(count)} iframe${count === 1 ? ' was' : 's were'} not read: audit the address of each one on its own`] : [])

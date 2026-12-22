@@ -8,7 +8,10 @@ import type { StaticFinding } from './types.ts'
 const INTERACTIVE = 'a[href], button, input, select, textarea, summary, label, iframe, [contenteditable=""], [contenteditable="true"], audio[controls], video[controls]'
 const FOCUSABLE = `${INTERACTIVE}, [tabindex]`
 // A page with more elements than this is scanned only this far: the audit must stay fast.
-const SCAN_LIMIT = 6000
+const SCAN_LIMIT = 50_000
+
+// Through open shadow roots: a card inside a web component is clicked like any other.
+const elementsIn = (root: ParentNode): Element[] => [...root.querySelectorAll('*')].flatMap((el) => (el.shadowRoot === null ? [el] : [el, ...elementsIn(el.shadowRoot)]))
 
 const hasPointer = (el: Element | null) => el !== null && getComputedStyle(el).cursor === 'pointer'
 
@@ -31,15 +34,14 @@ const isUnreachable = (el: HTMLElement) => {
 const staticBox = (el: Element) => boxOf(el.getBoundingClientRect(), scrollX, scrollY)
 
 
-const unreachable = (scope: Element): StaticFinding[] =>
-  [...scope.querySelectorAll('*')]
-    .slice(0, SCAN_LIMIT)
+const unreachable = (elements: Element[]): StaticFinding[] =>
+  elements
     .filter((el): el is HTMLElement => el instanceof HTMLElement && isUnreachable(el))
     .map((el) => ({ rule: 'unreachable', key: keyOf(el), sel: selectorOf(el), cause: `<${el.localName}> that Tab cannot reach`, box: staticBox(el) }))
 
-const positiveTabindex = (scope: Element): StaticFinding[] =>
-  [...scope.querySelectorAll('[tabindex]')]
-    .filter((el) => el instanceof HTMLElement && el.tabIndex > 0)
+const positiveTabindex = (elements: Element[]): StaticFinding[] =>
+  elements
+    .filter((el) => el.hasAttribute('tabindex') && el instanceof HTMLElement && el.tabIndex > 0)
     .map((el) => ({ rule: 'positive-tabindex', key: keyOf(el), sel: selectorOf(el), cause: `tabindex="${el.getAttribute('tabindex') ?? ''}"`, box: staticBox(el) }))
 
 export const statics = (scope: string): StaticFinding[] => {
@@ -48,5 +50,7 @@ export const statics = (scope: string): StaticFinding[] => {
   if (root === null) return []
 
 
-  return [...unreachable(root), ...positiveTabindex(root)]
+  const elements = elementsIn(root).slice(0, SCAN_LIMIT)
+
+  return [...unreachable(elements), ...positiveTabindex(elements)]
 }

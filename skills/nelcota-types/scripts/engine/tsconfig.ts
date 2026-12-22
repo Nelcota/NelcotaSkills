@@ -16,7 +16,9 @@ export const stripJsonc = (source: string) => {
 
 const readJson = (path: string): Result<Record<string, unknown>> => {
   try {
-    const parsed: unknown = JSON.parse(stripJsonc(readFileSync(path, 'utf8')))
+    const text = stripJsonc(readFileSync(path, 'utf8'))
+    // tsc reads an empty tsconfig as one with every default.
+    const parsed: unknown = text.trim() === '' ? {} : JSON.parse(text)
 
     return isRecord(parsed) ? ok(parsed) : fail(`${path} is not a JSON object`)
   } catch {
@@ -68,6 +70,8 @@ const expand = (path: string, seen: Set<string>): Result<string[]> => {
   const nested: string[] = []
 
   for (const reference of referencesOf(path, config.value)) {
+    if (!existsSync(reference)) return fail(`${path} references ${reference}, which does not exist`)
+
     const found = expand(reference, seen)
 
     if (!found.ok) return found

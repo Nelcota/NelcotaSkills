@@ -1,7 +1,9 @@
 // What the page did after a submit: submit events, native validation, field values and the text that appeared.
 
+import { allTrees, byId, containsAcross, deepActive, deepAll, parentAcross } from './deep.ts'
 import { descriptionOf } from './fields.ts'
 import { elementOf, keyOf } from './registry.ts'
+import { idIn } from './selector.ts'
 import type { FieldState, NewText, Watched } from './types.ts'
 
 const OVERLAY_PREFIX = 'nelcota-forms-'
@@ -14,6 +16,7 @@ const MESSAGE_REGIONS = '[role="alert"], [role="status"], [aria-live]:not([aria-
 const CONTROL_SELECTOR = 'input:not([type="hidden"]), select, textarea'
 
 const watched: Watched = { submits: 0, navigations: 0, invalids: [] }
+const listening = new WeakSet<Node>()
 const textsBefore = new WeakMap<Element, string>()
 
 const onSubmit = (event: Event) => {
@@ -30,7 +33,7 @@ const onSubmit = (event: Event) => {
 const onInvalid = (event: Event) => {
   const target = event.target
 
-  if (target instanceof Element) watched.invalids.push(target.getAttribute('name') ?? target.id)
+  if (target instanceof Element) watched.invalids.push(target.getAttribute('name') ?? idIn(target))
 }
 
 export const watch = () => {
@@ -38,11 +41,14 @@ export const watch = () => {
   watched.navigations = 0
   watched.invalids = []
 
-  if (Reflect.get(globalThis, '__formsWatching') === true) return
+  // Neither event leaves the shadow root of its form. The window comes last on the page itself.
+  for (const tree of allTrees()) {
+    if (listening.has(tree)) continue
 
-  Reflect.set(globalThis, '__formsWatching', true)
-  globalThis.addEventListener('submit', onSubmit)
-  document.addEventListener('invalid', onInvalid, true)
+    listening.add(tree)
+    ;(tree === document ? globalThis : tree).addEventListener('submit', onSubmit)
+    tree.addEventListener('invalid', onInvalid, true)
+  }
 }
 
 export const seen = (): Watched => ({ ...watched, invalids: [...watched.invalids] })
@@ -73,12 +79,10 @@ const describedBy = (formKey: number) => {
   if (root === null) return []
 
 
-  const ids = [...root.querySelectorAll(CONTROL_SELECTOR)].flatMap((control) => `${control.getAttribute('aria-describedby') ?? ''} ${control.getAttribute('aria-errormessage') ?? ''}`.split(/\s+/))
+  return deepAll(root, CONTROL_SELECTOR).flatMap((control) => {
+    const ids = `${control.getAttribute('aria-describedby') ?? ''} ${control.getAttribute('aria-errormessage') ?? ''}`.split(/\s+/)
 
-  return ids.flatMap((id) => {
-    const el = id === '' ? null : document.getElementById(id)
-
-    return el === null ? [] : [el]
+    return ids.flatMap((id) => byId(control, id) ?? [])
   })
 }
 
@@ -87,14 +91,14 @@ const describedBy = (formKey: number) => {
 const regionsOf = (formKey: number) => {
   const root = elementOf(formKey)
 
-  return [...(root === null ? [] : [root]), ...document.querySelectorAll(MESSAGE_REGIONS), ...describedBy(formKey)]
+  return [...(root === null ? [] : [root]), ...deepAll(document, MESSAGE_REGIONS), ...describedBy(formKey)]
 }
 
 const textElements = (formKey: number) => {
   const found = new Set<Element>()
 
   for (const region of regionsOf(formKey)) {
-    for (const el of [region, ...region.querySelectorAll('*')]) {
+    for (const el of [region, ...deepAll(region, '*')]) {
       if (found.size >= TEXT_LIMIT) break
 
       found.add(el)
@@ -122,7 +126,7 @@ const nearestControl = (el: Element) => {
   // Every control competes, checkboxes and radios too: a message next to the terms checkbox belongs to it, not to
   // the password field above, even though the audit does not judge checkboxes.
   // A control that is not drawn has an empty box at the page's corner: it is near nothing.
-  const drawn = [...document.querySelectorAll(CONTROL_SELECTOR)].filter((control) => control.getBoundingClientRect().width > 0)
+  const drawn = deepAll(document, CONTROL_SELECTOR).filter((control) => control.getBoundingClientRect().width > 0)
 
   for (const control of drawn) {
     const distance = gap(rect, control.getBoundingClientRect())
@@ -136,7 +140,7 @@ const nearestControl = (el: Element) => {
 const ancestorsOf = (el: Element) => {
   const list: Element[] = []
 
-  for (let node = el.parentElement; node !== null && node !== document.body; node = node.parentElement) list.push(node)
+  for (let node = parentAcross(el); node !== null && node !== document.body; node = parentAcross(node)) list.push(node)
 
 
   return list
@@ -144,9 +148,9 @@ const ancestorsOf = (el: Element) => {
 
 // A control that names the text as its description, or the control of the label that holds it.
 const declaredOwner = (el: Element) => {
-  const ids = [el, ...ancestorsOf(el)].map((node) => node.id).filter((id) => id !== '')
+  const ids = [el, ...ancestorsOf(el)].map(idIn).filter((id) => id !== '')
 
-  for (const control of document.querySelectorAll(CONTROL_SELECTOR)) {
+  for (const control of deepAll(document, CONTROL_SELECTOR)) {
     const refs = `${control.getAttribute('aria-describedby') ?? ''} ${control.getAttribute('aria-errormessage') ?? ''}`.split(/\s+/)
 
     if (ids.some((id) => refs.includes(id))) return control
@@ -175,11 +179,7 @@ const labelElementsOf = (field: Element) => (field instanceof HTMLInputElement |
 const pointedAt = (field: Element) =>
   ['aria-describedby', 'aria-errormessage', 'aria-labelledby']
     .flatMap((name) => (field.getAttribute(name) ?? '').split(/\s+/))
-    .flatMap((id) => {
-      const target = id === '' ? null : document.getElementById(id)
-
-      return target === null ? [] : [target]
-    })
+    .flatMap((id) => byId(field, id) ?? [])
 
 const namesText = (key: number | null, el: Element) => {
   const field = key === null ? null : elementOf(key)
@@ -216,9 +216,7 @@ export const states = (fields: number[]): FieldState[] =>
 
 // The focused element, through open shadow roots, as a key; null when focus is on the page itself.
 export const activeKey = () => {
-  let active = document.activeElement
-
-  while (active !== null && active.shadowRoot !== null && active.shadowRoot.activeElement !== null) active = active.shadowRoot.activeElement
+  const active = deepActive()
 
   if (active === null || active === document.body) return null
 
@@ -228,7 +226,7 @@ export const activeKey = () => {
 
 // Focus sits on one of these texts or on an element that holds one: a focused error summary holds its messages.
 export const focusOnTexts = (keys: number[]) => {
-  const active = document.activeElement
+  const active = deepActive()
 
   if (active === null || active === document.body) return false
 
@@ -236,6 +234,6 @@ export const focusOnTexts = (keys: number[]) => {
   return keys.some((key) => {
     const el = elementOf(key)
 
-    return el !== null && (el === active || active.contains(el))
+    return el !== null && containsAcross(active, el)
   })
 }

@@ -73,6 +73,8 @@ it). `error` means the run failed: it is never counted as a pass and sets
 exit code 3. `skipped` gives the reason a scenario had nothing to break.
 `capped` is `true` when the page had more than 8000 elements and the rest were
 left unchecked (shown as `(capped at 8000 elements)` in `--format text`).
+`notes` names what the first run saw and nothing read, such as iframes: audit
+their addresses on their own.
 
 ## Screenshots
 

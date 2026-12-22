@@ -194,7 +194,7 @@ a dev or test environment.
 
 ## Limits
 
-- Fields inside a shadow root (web components) or an iframe (payment
-  providers) are not seen.
+- Fields inside an iframe (payment providers) or a closed shadow root are not
+  seen. Web components with an open one are read.
 - Each check reloads the URL: a step of a single-page app with no URL of its
   own cannot be reached. Point the audit at each step that has one.
