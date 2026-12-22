@@ -248,6 +248,17 @@ export const toUrl = (target: string, files: Files) => {
   return `http://${target}`
 }
 
+const HOST_FIRST = /^(localhost|\[[\da-f:]+\]|[\w-]+(\.[\w-]+)+)(:\d+)?\//i
+
+// "app/menu.html" that is not on disk is a mistyped path. Opened as http://app/menu.html it would fail as a server down.
+const findMissingFile = (target: string, files: Files) => {
+  if (files.isFile(target) || !/\.html?$/i.test(target)) return null
+
+  if (/^[a-z][a-z\d+.-]*:\/\//i.test(target) || HOST_FIRST.test(target)) return null
+
+  return `no such file: ${files.absolute(target)}`
+}
+
 // Every flag must be known, and every flag that is not a switch must carry a value.
 const findFlagError = (flags: Flags, badShort: string | null) => {
   if (badShort !== null) return `unknown flag ${badShort}`
@@ -270,12 +281,14 @@ const findShortcutError = (flags: Flags) => {
   return shortcut === null ? null : findChordError(shortcut)
 }
 
-const findPageError = (positional: string[]) => {
-  if (positional.length === 0) return 'no page given'
+const findPageError = (positional: string[], files: Files) => {
+  const [page] = positional
+
+  if (page === undefined) return 'no page given'
 
   if (positional.length > 1) return `one page at a time, got: ${positional.join(' ')}`
 
-  return null
+  return findMissingFile(page, files)
 }
 
 export const readWait = (value: string | null) => {
@@ -318,7 +331,7 @@ const buildOptions = (flags: Flags, selectors: Record<string, string>, page: str
 
 export const readOptions = (args: string[], files: Files): Parsed => {
   const { flags, positional, badShort } = readFlags(args)
-  const inputError = findFlagError(flags, badShort) ?? findPageError(positional) ?? findShortcutError(flags)
+  const inputError = findFlagError(flags, badShort) ?? findPageError(positional, files) ?? findShortcutError(flags)
 
   if (inputError !== null) return fail(inputError)
 

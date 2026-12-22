@@ -1,17 +1,11 @@
 ---
 name: nelcota-lists
 description: >-
-  Keeps lists, tables, card grids and selects fast when the data grows from ten
-  items to thousands: finds how many items each one really gets, puts only a
-  slice in the page while search, count, sum, sort and "select all" still work
-  on everything, removes the work repeated on every key, and proves it by typing
-  on a slowed-down phone. Use it when building or reviewing a screen that draws
-  a list, table, catalog, feed or select from an API or a database; when such a
-  page is reviewed before release; or when the user says a page freezes, lags
-  while typing, is heavy on the phone, or got slow as the data grew (in
-  Portuguese: lista, tabela, catálogo, trava, lento, pesado, muitos registros,
-  revisar antes de publicar). Not for slow servers or queries, bundle size, or
-  lists that are short by nature.
+  Use when a page with many items is slow to open, freezes, or letters appear
+  late while typing, and before building a screen that draws a list, table,
+  catalog, feed or select from data (lista grande, mil linhas, demora, trava,
+  engasga, lento). Draws only a slice while search, totals and "select all"
+  still cover everything. Not for slow servers or queries.
 license: MIT
 ---
 

@@ -1,19 +1,11 @@
 ---
 name: nelcota-types
 description: >-
-  Finds and fixes the places where a TypeScript project's types claim what
-  nothing checks, with the project's own type checker: JSON, responses and
-  storage reads typed without being checked, casts that claim more than the
-  value is (as unknown as, as HTMLInputElement), generic helpers like
-  fetchJson<T> where every call is a hidden cast, switches that miss a member
-  of a union, @ts-ignore, and strict flags left off, with how many errors each
-  would raise. Fixes at the source: checks input once at the boundary (zod,
-  valibot or a type guard) and lets the checked type flow inward, then proves
-  it with tsc and a before/after count. Use when the user asks to review,
-  harden or clean up types, remove any or casts, turn on strict mode, type an
-  API response, or says it crashed although "TypeScript said it was fine"
-  (in Portuguese: tipagem, tipos, any, cast, strict, "o TS não acusou").
-  Not for code style, formatting, or plain compile errors.
+  Use when touching TypeScript types: removing any or casts, typing data from an
+  API or JSON, a string that should be a union, strict mode, @ts-ignore, or a
+  crash TypeScript did not catch (tipos, tipar, tipagem, any, união, o
+  compilador não reclamou). Finds with the project's own type checker what the
+  types claim and nothing checks. Not for style.
 license: MIT
 ---
 

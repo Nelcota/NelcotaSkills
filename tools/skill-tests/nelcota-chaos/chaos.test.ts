@@ -212,8 +212,28 @@ const catchesTheForbiddenShortcuts = () => {
   expect(groups.some((entry) => entry[1] === 'wrapping-control')).toBe(false)
 }
 
+// Shows its text until the server fails, then goes white with no height at all.
 const BLANK_PAGE =
-  '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Blank</title><style>html,body{margin:0;height:0}</style></head><body><script>fetch("/api/x").catch(()=>{})</script></body></html>'
+  '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Blank</title><style>html,body{margin:0;height:0}</style></head><body><p>Orders</p><script>fetch("/api/x").then((answer)=>{if(answer.status>=500)document.body.textContent=""})</script></body></html>'
+
+const saysABlankPageIsBlank = () => {
+  const page = fileURLToPath(new URL('../fixtures/blank.html', import.meta.url))
+  const out = join(work, 'always-blank')
+  const { code, stderr } = rawCli(
+    work,
+    'audit',
+    page,
+    '--scenarios',
+    'strings',
+    '--viewports',
+    '375',
+    '--out',
+    out,
+  )
+
+  expect(code).toBe(3)
+  expect(stderr).toContain('nothing to measure')
+}
 
 const screenshotsWorkForWhiteScreenDoubleSubmitAndCompare = () => {
   const blank = join(work, 'blank.html')
@@ -314,6 +334,8 @@ describe.skipIf(findBrowser(null) === null)('with a real Chromium', () => {
     catchesTheForbiddenShortcuts,
     BROWSER_TIMEOUT,
   )
+
+  test('fails on a page that is blank from the start', saysABlankPageIsBlank, BROWSER_TIMEOUT)
 
   test(
     'screenshots work on zero-height white screens, double-submit and cross-cwd compare',

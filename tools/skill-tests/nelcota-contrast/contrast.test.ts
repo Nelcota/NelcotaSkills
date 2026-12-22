@@ -120,6 +120,30 @@ const readsTheHardCases = () => {
   expect(present(dark, 'the dark run').same).toBe(true)
 }
 
+const PAGES = fileURLToPath(new URL('../fixtures/', import.meta.url))
+
+const saysABlankPageIsBlank = () => {
+  const { code, report } = audit(join(PAGES, 'blank.html'), 'blank', '--no-shots')
+
+  expect(code).toBe(3)
+  expect(report.runs[0]?.error).toContain('nothing to read')
+}
+
+// Two sizes, one wait of 45 s: a second one would tell nothing new.
+const stopsAtAFrozenPage = () => {
+  const { code, report } = audit(
+    join(PAGES, 'frozen.html'),
+    'frozen',
+    '--no-shots',
+    '--viewport',
+    '390x844',
+  )
+
+  expect(code).toBe(3)
+  expect(report.runs).toHaveLength(1)
+  expect(report.runs[0]?.error).toContain('no answer from the browser')
+}
+
 describe.skipIf(findBrowser(null) === null)('nelcota-contrast in a real browser', () => {
   test(
     'finds every planted failure with its cause and a value, in light and dark',
@@ -138,6 +162,14 @@ describe.skipIf(findBrowser(null) === null)('nelcota-contrast in a real browser'
     readsTheHardCases,
     BROWSER_TIMEOUT,
   )
+
+  test(
+    'fails on a blank page instead of calling it clean',
+    saysABlankPageIsBlank,
+    BROWSER_TIMEOUT,
+  )
+
+  test('gives up on a frozen page after one wait', stopsAtAFrozenPage, BROWSER_TIMEOUT)
 })
 
 test('a page that does not exist is a usage error, not a pass', () => {

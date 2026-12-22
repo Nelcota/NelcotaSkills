@@ -4,7 +4,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { findBrowser, launchBrowser, listTargets, pickTarget, type Target } from '../kit/browser.ts'
-import { connectCdp } from '../kit/cdp.ts'
+import { connectCdp, isUnanswered } from '../kit/cdp.ts'
 import { fail, firstLine, isRecord, ok, type Result } from '../kit/result.ts'
 import type { Box } from '../probe/types.ts'
 import { causeFinder } from './cause.ts'
@@ -127,6 +127,11 @@ const findingsOf = async (page: Page, measured: Measured[]) => {
   }
 }
 
+// A blank page, a login wall or a loading veil over everything leaves nothing to read: a failed run, not a clean one.
+const checkSomethingWasRead = (read: number, large: unknown, scope: string) => {
+  if (read === 0 && large === 0) throw new Error(`nothing to read in ${scope}: the page may be empty, still loading, covered, or behind a login`)
+}
+
 const measureRun = async (job: Job, light: Light, name: RunName): Promise<RunReport> => {
   const { page } = job.session
   const scan = await scanPage(page, job.plan)
@@ -134,6 +139,9 @@ const measureRun = async (job: Job, light: Light, name: RunName): Promise<RunRep
   await checkWasRead(page, job.plan.expect, new Set(scan.measured.map((entry) => entry.key)))
 
   const large = await page.evaluate('globalThis.__contrast.largePictures()')
+
+  checkSomethingWasRead(scan.measured.length, large, job.plan.scope)
+
   const { findings, marks } = await findingsOf(page, scan.measured)
   const shot = job.plan.shots ? join(job.plan.out, `${name.run}.png`) : null
 
@@ -169,7 +177,11 @@ const auditAll = async (session: Session, plan: Plan) => {
   for (const viewport of plan.viewports) {
     const light: Light = { first: null }
 
-    for (const scheme of plan.schemes) runs.push(await auditOne({ session, plan, viewport, scheme }, light))
+    for (const scheme of plan.schemes) {
+      runs.push(await auditOne({ session, plan, viewport, scheme }, light))
+
+      if (isUnanswered(runs.at(-1)?.error ?? '')) return runs
+    }
   }
 
   return runs

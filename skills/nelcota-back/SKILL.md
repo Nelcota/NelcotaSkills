@@ -1,18 +1,11 @@
 ---
 name: nelcota-back
 description: >-
-  Makes a web screen survive the trips people take without thinking: Back,
-  reload, opening its link in a clean tab, and Back on a phone with something
-  open on top. Decides which state belongs in the URL (search, filters, sort,
-  page, tab), what only Back must restore (scroll, loaded items), what Back
-  should close (modals, drawers) and what must never be kept, then fixes it and
-  takes each trip in a browser. Use it when building or reviewing a screen with
-  search, filters, sorting, pagination, tabs, "load more", a list that opens a
-  detail, a modal or a drawer; when a page is reviewed before release; or when
-  the user says a page forgets, loses filters, jumps to the top, Back leaves
-  the site, or a link opens the wrong thing (in Portuguese: voltar, perde o
-  filtro, volta pro topo, recarregar, revisar antes de publicar). Not for data
-  lost after a failed form submit.
+  Use when a screen forgets what the person did after Back, reload or opening
+  its link: search, filter, sort, page, tab or scroll is lost, a shared link
+  opens the wrong list, or Back on a phone leaves the site (voltar, atualizar,
+  recarregar, perdeu o filtro, sumiu a busca, mandar o link). Also when building
+  such a screen. Not for data lost after a failed form submit.
 license: MIT
 ---
 
@@ -66,13 +59,36 @@ offers is in the same file.
 
 ## 3. Take the trips
 
-Take them in a real browser. Turn its back/forward cache off
-(`--disable-features=BackForwardCache` in Chrome): with it on, the browser may
-bring the whole page back from memory and hide these bugs.
+Run them before the first edit, to see what the screen forgets, and again after
+the last one. The script needs Node 22.18+ (or Bun) and a Chromium, nothing to
+install:
 
-After each trip compare the controls **and** the content. Browsers restore a
-`<select>` or a field on their own, so it can say "Lowest price" over a list in
-another order.
+```sh
+node <skill>/scripts/trips.ts <url or html file> \
+  --do "type:#search=chair" --do "select:#status=paid" --do "click:#tab-new" \
+  --more "#load-more" --open "#orders a" \
+  --overlay "#filters -> #panel -> #close-panel"
+```
+
+Give it what this screen has and leave out the rest: `--do` for each control that
+belongs in the URL, `--more` for "load more", `--open` for the links to the
+detail page, `--overlay` for each opener, what it opens and what closes it. A
+static page needs no server: pass the file. Run it once more on the detail page's
+own URL, with a `--do "click:…"` for its tabs.
+
+Each trip is `PASS`, `FAIL` with what changed, or `skipped` with the option that
+was missing. Fix until none fails. **A page error stops everything**: the script
+of the page broke, often from an edit of yours, and `node --check` does not see
+it (classic `<script>` files share one scope, so a `const` that another file
+already declares stops the whole file).
+
+A page behind a login, or a gesture the script does not have, takes the trip by
+hand in a real browser. Turn its back/forward cache off
+(`--disable-features=BackForwardCache` in Chrome): with it on, the browser may
+bring the whole page back from memory and hide these bugs. Compare the controls
+**and** the content: browsers restore a `<select>` or a field on their own, so it
+can say "Lowest price" over a list in another order. The full list (the script does not take the fifth one: a choice
+made inside an overlay is always checked by hand):
 
 1. Change every control, load more, scroll, open an item, press Back.
 2. Reload the list, then the detail page on a tab other than the first.
@@ -91,4 +107,5 @@ judging a leftover entry.
 ## 4. Deliver
 
 Say in a line or two what people will notice. Then name each trip that was not
-taken, and why: reading the code is not taking the trip.
+taken, and why: reading the code is not taking the trip. If no browser could run,
+say that the page was never opened after the change.

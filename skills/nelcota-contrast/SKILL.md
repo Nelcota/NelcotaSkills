@@ -1,19 +1,11 @@
 ---
 name: nelcota-contrast
 description: >-
-  Audits and fixes color contrast in a real browser from the pixels on screen:
-  captures each screen with and without the glyphs, so the background under
-  every letter is what the page paints (photos, gradients, blur, overlays),
-  then checks text, placeholders, field values, icon-only buttons and field
-  borders against WCAG in light and dark. Finds the declaration and CSS custom
-  property behind each failing color, groups the elements that read one token
-  into one finding, and gives the fix as a value: the nearest color of the same
-  hue that passes on every background, or the scrim that makes text over an
-  image readable. Use when the user asks for a contrast, legibility or color
-  accessibility pass, says grey text is too light, text over a photo
-  disappears, a placeholder or border is too faint, or dark mode looks washed
-  out (contraste, legibilidade, texto apagado). Not for keyboard focus,
-  alignment or redesigns.
+  Use when text or icons are hard to read, for any color, theme or legibility
+  change: light grey text, text over a photo or gradient, dark mode, WCAG (não
+  consigo ler, não enxerga, apagado, cinza claro, some na foto, escurecer,
+  contraste). Measures the painted pixels in a real browser and names the CSS to
+  change: picking a darker color by eye misses cases.
 license: MIT
 ---
 

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>All in a web component</title>
+    <style>
+      x-app {
+        display: contents;
+      }
+    </style>
+  </head>
+  <body>
+    <x-app></x-app>
+    <script>
+      customElements.define(
+        'x-app',
+        class extends HTMLElement {
+          connectedCallback() {
+            this.attachShadow({ mode: 'open' }).innerHTML =
+              '<h1>Orders</h1><button type="button">New order</button>'
+          }
+        },
+      )
+    </script>
+  </body>
+</html>

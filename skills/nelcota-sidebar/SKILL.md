@@ -1,14 +1,11 @@
 ---
 name: nelcota-sidebar
 description: >-
-  Builds and polishes app sidebars so every icon, label, count and control sits
-  on shared axes derived from five CSS tokens: a single sidebar or an app rail
-  with a panel, collapse to icons without drift, state kept on reload with no
-  flash, resizable width, the mobile drawer, RTL, Tailwind, React or shadcn/ui.
-  Use when the user creates, refactors, audits or fixes a sidebar, side nav,
-  left menu, navigation drawer or icon rail, or says one looks misaligned,
-  cramped or jumpy, flickers on reload, or breaks on mobile or RTL. Not for top
-  nav bars, tabs, footers, or alignment across whole screens of tables and forms.
+  Use before creating or changing the side menu of an app: adding an item,
+  collapsing it, or making it work on phones, where it covers the screen (menu
+  lateral, menu do lado, barra lateral, coluna da esquerda, navegação no
+  celular). Gives tested code and measures it in a real browser. Not for top
+  bars, tabs or footers.
 license: MIT
 ---
 

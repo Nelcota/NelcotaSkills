@@ -1,14 +1,11 @@
 ---
 name: nelcota-inkline
 description: >-
-  Audits and fixes visual alignment the way the eye sees it: measures text ink,
-  icon frames and SVG centroids in a real browser, finds what misses a shared
-  line by a few pixels, traces each miss to the CSS declaration that causes it
-  and fixes it at the right level, without magic numbers. Use when a screen,
-  table, form, toolbar, card or icon looks off, crooked or not centered, for a
-  pixel-perfect or design QA pass, alignment checks in CI, or optically
-  centering an icon in its button. For a sidebar, use nelcota-sidebar when it is
-  installed. Not for color, contrast, copy or redesigns.
+  Use when something on a screen looks off, crooked, uneven or not centered: a
+  header that does not match its columns, a button lower than its field, an icon
+  beside text, irregular spacing (torto, desalinhado, não bate, mais baixo,
+  espaçamento). Measures the drawn ink in a real browser: reading the CSS misses
+  these. For a side menu use nelcota-sidebar.
 license: MIT
 ---
 

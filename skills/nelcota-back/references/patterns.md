@@ -13,8 +13,8 @@ Plain browser APIs, to adapt to the project's own names and framework.
 sets the controls and the content from it, so they cannot disagree.
 
 ```js
-const STATUS = ['', 'paid', 'new']
 const PAGE = 20
+const offers = (select, value) => [...select.options].some((option) => option.value === value)
 
 const read = () => {
   const params = new URLSearchParams(location.search)
@@ -22,7 +22,7 @@ const read = () => {
 
   return {
     q: params.get('q') ?? '',
-    status: STATUS.includes(status) ? status : '',
+    status: offers(statusSelect, status) ? status : '',
     shown: history.state?.shown ?? PAGE,
   }
 }
@@ -46,6 +46,11 @@ const change = (values) => {
 searchInput.addEventListener('input', () => change({ q: searchInput.value }))
 statusSelect.addEventListener('change', () => change({ status: statusSelect.value }))
 ```
+
+The `<select>` already lists the values it accepts: a second list drifts from it.
+If you do need a new top-level `const`, search every script of the page for its
+name first. Classic `<script>` files share one scope, and a name declared twice
+stops the whole file, so the page comes up empty.
 
 Defaults stay out of the URL. Spread `history.state` when replacing it: routers
 and the patterns below keep their own keys there.

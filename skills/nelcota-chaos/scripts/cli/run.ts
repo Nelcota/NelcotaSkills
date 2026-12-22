@@ -15,6 +15,8 @@ import { recordOf, viewportName, type Plan, type Viewport } from './plan.ts'
 import { buildReport, createRegistry } from './merge.ts'
 import { fileStem } from './names.ts'
 import { sumOf, type Report, type RunResult } from './report.ts'
+import { BLANK_HINT, SHOWS_NOTHING } from '../kit/blank.ts'
+import { isUnanswered } from '../kit/cdp.ts'
 import { fail, firstLine, isRecord, ok, type Result } from '../kit/result.ts'
 import { enrichCauses } from './rules.ts'
 import { runtimeGroups } from './runtime.ts'
@@ -190,6 +192,10 @@ const runOne = async (session: Session, plan: Plan, context: Context, state: { r
 
   await open(session, plan, context, state.place)
 
+  // Only the baseline must show something: a blank page under a failing network is a finding of its own.
+  if (context.scenario.name === 'baseline' && (await session.page.evaluate(SHOWS_NOTHING)) === true) throw new Error(`nothing to measure, ${BLANK_HINT}`)
+
+
   const run = await measureRun(session, plan, context, { registry: state.registry, loadEntries: isReused ? state.place.loadEntries : [] })
 
   state.place.isClean = await leavesClean(session, context.scenario)
@@ -221,9 +227,26 @@ const runPlace = async (session: Session, plan: Plan, place: { route: string; vi
     baseline ??= run.snapshot
     results.set(name, run)
     progress(run)
+
+    if (isUnanswered(run.error ?? '')) break
   }
 
   return plan.scenarios.flatMap((name) => results.get(name) ?? [])
+}
+
+// A page that stopped answering at one size will not answer at the next.
+const runRoute = async (session: Session, plan: Plan, route: string, registry: Registry) => {
+  const results: RunResult[] = []
+
+  for (const viewport of plan.viewports) {
+    const runs = await runPlace(session, plan, { route, viewport }, registry)
+
+    results.push(...runs)
+
+    if (runs.some((run) => isUnanswered(run.error ?? ''))) break
+  }
+
+  return results
 }
 
 export const runAudit = async (plan: Plan): Promise<Result<Report>> => {
@@ -239,7 +262,7 @@ export const runAudit = async (plan: Plan): Promise<Result<Report>> => {
 
   try {
     for (const route of plan.routes) {
-      for (const viewport of plan.viewports) results.push(...(await runPlace(session.value, plan, { route, viewport }, registry)))
+      results.push(...(await runRoute(session.value, plan, route, registry)))
     }
   } finally {
     await session.value.close()

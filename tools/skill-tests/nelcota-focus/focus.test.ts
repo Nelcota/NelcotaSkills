@@ -5,7 +5,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { extname, join } from 'node:path'
+import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { isReport } from '#skills/nelcota-focus/scripts/cli/report.ts'
@@ -37,7 +37,7 @@ const cli = (...args: string[]) => {
 const audit = (example: string, out: string, ...flags: string[]) => {
   const result = cli(
     'audit',
-    join(EXAMPLES, example),
+    resolve(EXAMPLES, example),
     '--out',
     out,
     '--viewport',
@@ -153,6 +153,37 @@ const passesUnderAStrictCsp = async () => {
   expect(report.runs[0]?.findings).toEqual([])
 }
 
+const PAGES = fileURLToPath(new URL('../fixtures/', import.meta.url))
+
+const saysABlankPageIsBlank = () => {
+  const { code, report } = audit(join(PAGES, 'blank.html'), 'blank', '--no-shots')
+
+  expect(code).toBe(3)
+  expect(report.runs[0]?.error).toContain('nothing to press')
+}
+
+const readsAPageMadeOfWebComponents = () => {
+  const { code, report } = audit(join(PAGES, 'shadow.html'), 'shadow', '--no-shots')
+
+  expect(report.runs.map((run) => run.error)).toEqual(report.runs.map(() => undefined))
+  expect(code).toBe(0)
+}
+
+// Two sizes, one wait of 45 s: a second one would tell nothing new.
+const stopsAtAFrozenPage = () => {
+  const { code, report } = audit(
+    join(PAGES, 'frozen.html'),
+    'frozen',
+    '--no-shots',
+    '--viewport',
+    '390x844',
+  )
+
+  expect(code).toBe(3)
+  expect(report.runs).toHaveLength(1)
+  expect(report.runs[0]?.error).toContain('no answer from the browser')
+}
+
 describe.skipIf(findBrowser(null) === null)('nelcota-focus in a real browser', () => {
   test(
     'finds every planted keyboard failure, each with its cause, and exits 1 with --fail-on issue',
@@ -171,6 +202,20 @@ describe.skipIf(findBrowser(null) === null)('nelcota-focus in a real browser', (
     passesUnderAStrictCsp,
     BROWSER_TIMEOUT,
   )
+
+  test(
+    'fails on a blank page instead of calling it clean',
+    saysABlankPageIsBlank,
+    BROWSER_TIMEOUT,
+  )
+
+  test(
+    'does not call a page made of web components blank',
+    readsAPageMadeOfWebComponents,
+    BROWSER_TIMEOUT,
+  )
+
+  test('gives up on a frozen page after one wait', stopsAtAFrozenPage, BROWSER_TIMEOUT)
 })
 
 test('a page that does not exist is a usage error, not a pass', () => {

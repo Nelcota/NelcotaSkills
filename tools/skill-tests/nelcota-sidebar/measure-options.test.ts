@@ -186,6 +186,19 @@ test('a file becomes a file URL and a bare host gets http', () => {
   expect(toUrl('https://example.com', files)).toBe('https://example.com')
 })
 
+test('a page file that is not on disk is said so, and a host with a page is still a URL', () => {
+  const none: Files = { ...files, isFile: () => false }
+
+  const errorOf = (page: string) => readOptions([page], none).error
+
+  expect(errorOf('app/menu.html')).toContain('no such file')
+  expect(errorOf('page.html')).toContain('no such file')
+  expect(errorOf('./page.htm')).toContain('no such file')
+  expect(errorOf('localhost:5173/menu.html')).toBeNull()
+  expect(errorOf('example.com/menu.html')).toBeNull()
+  expect(errorOf('http://localhost:5173/menu.html')).toBeNull()
+})
+
 test('a shortcut with an unknown modifier stops the run before the browser starts', () => {
   expect(read(['page.html', '--shortcut', 'Ctl+B']).error).toContain(
     '--shortcut: unknown modifier "Ctl"',

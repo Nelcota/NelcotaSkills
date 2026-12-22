@@ -4,8 +4,9 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { OrderCause, StaticFinding } from '../probe/types.ts'
+import { BLANK_HINT, SHOWS_NOTHING } from '../kit/blank.ts'
 import { findBrowser, launchBrowser, listTargets, pickTarget, type Target } from '../kit/browser.ts'
-import { connectCdp } from '../kit/cdp.ts'
+import { connectCdp, isUnanswered } from '../kit/cdp.ts'
 import { fail, firstLine, isRecord, ok, type Result } from '../kit/result.ts'
 import { testActivation } from './activate.ts'
 import { groupFindings, type Observation } from './findings.ts'
@@ -130,6 +131,11 @@ const judgeStatics = async (page: Page, statics: StaticFinding[]) => {
   return { kept, observations }
 }
 
+// A page of plain text has no stop and that is fine; one that shows nothing at all was not audited.
+const checkNotBlank = async (page: Page) => {
+  if ((await page.evaluate(SHOWS_NOTHING)) === true) throw new Error(`nothing to press, ${BLANK_HINT}`)
+}
+
 const ringCauses = async (page: Page, stops: Stop[]) => {
   const causes = new Map<number, string | null>()
 
@@ -184,6 +190,7 @@ const auditOne = async (session: Session, plan: Plan, viewport: Viewport): Promi
   try {
     await page.setViewport(viewport.width, viewport.height)
     await loadPage(page, url)
+    await checkNotBlank(page)
 
     const statics = await judgeStatics(page, await staticFindings(page, plan.scope))
     const walk = await walkTabs(page, plan.maxStops)
@@ -223,7 +230,11 @@ export const runAudit = async (plan: Plan): Promise<AuditResult> => {
   const runs: RunReport[] = []
 
   try {
-    for (const viewport of plan.viewports) runs.push(await auditOne(session.value, plan, viewport))
+    for (const viewport of plan.viewports) {
+      runs.push(await auditOne(session.value, plan, viewport))
+
+      if (isUnanswered(runs.at(-1)?.error ?? '')) break
+    }
   } finally {
     await session.value.close()
   }

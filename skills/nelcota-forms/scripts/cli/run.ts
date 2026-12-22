@@ -4,6 +4,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { isUnanswered } from '../kit/cdp.ts'
 import { fail, firstLine, type Result } from '../kit/result.ts'
 import type { Field, Form } from '../probe/types.ts'
 import { autofillForm, enableAutofill } from './autofill.ts'
@@ -126,6 +127,10 @@ const measure = async (session: Session, plan: Plan, viewport: Viewport) => {
   await session.load()
 
   const { forms, fields } = await readCollected(session.page, plan.scope)
+
+  // A blank page, a login wall or a form still closed in a dialog has nothing to fill: a failed run, not a clean one.
+  if (!fields.some((field) => field.shown)) throw new Error(`no form field on screen in ${plan.scope}: the page may be empty, still loading, behind a login, or the form opens with a click (audit an address where it starts open)`)
+
   const fill = await fillAll(session, forms, fields)
   const typed = await typeAll(session, plan.scope)
   const context: Context = { page: session.page, guard: session.guard, scope: plan.scope, load: session.load }
@@ -173,7 +178,11 @@ export const runAudit = async (plan: Plan): Promise<Result<Report>> => {
   const runs: RunReport[] = []
 
   try {
-    for (const viewport of plan.viewports) runs.push(await auditOne(session.value, plan, viewport))
+    for (const viewport of plan.viewports) {
+      runs.push(await auditOne(session.value, plan, viewport))
+
+      if (isUnanswered(runs.at(-1)?.error ?? '')) break
+    }
   } finally {
     await session.value.close()
   }

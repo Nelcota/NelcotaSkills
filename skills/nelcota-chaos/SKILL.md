@@ -1,16 +1,11 @@
 ---
 name: nelcota-chaos
 description: >-
-  Runs a chaos audit of a web page in a real browser and fixes what breaks at
-  its root cause: hostile content (huge names, unbreakable emails, longer
-  translations), hostile networks (empty, blank, slow, 500, offline) and
-  hostile viewports (320px, 200% zoom, open menus, double clicks). Measures
-  overflow, clipping, collisions, blank or endless states and WCAG contrast,
-  grouped by the CSS or code that causes them. Use when the user wants a screen
-  stress-tested, hardened or QA'd before release, asks what breaks with real
-  data, translations, empty or error states, slow networks, phones or zoom, or
-  wants edge cases checked in CI. For color checks use nelcota-contrast, for
-  keyboard interaction use nelcota-focus and for alignment use nelcota-inkline.
+  Use when a screen meets real people, data and networks, or is about to go
+  live: very long names, missing fields, no results, slow or broken internet,
+  API down, translation, small phones, zoom, double clicks (dados de verdade,
+  internet ruim, tela branca, nome gigante, o que pode quebrar). Runs the page
+  under each one in a real browser and names what breaks.
 license: MIT
 ---
 
