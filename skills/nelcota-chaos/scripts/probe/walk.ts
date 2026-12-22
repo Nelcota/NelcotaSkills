@@ -3,6 +3,7 @@
 
 import { textRects, unionOf } from './geometry.ts'
 import { cached } from './memo.ts'
+import { childrenIn } from './selector.ts'
 import type { Box } from './types.ts'
 
 export const OVERLAY_ID = 'nelcota-chaos-overlay'
@@ -42,13 +43,13 @@ export const composedChildren = (el: Element): Element[] => {
   if (el instanceof HTMLSlotElement) {
     const assigned = el.assignedElements({ flatten: true })
 
-    return assigned.length > 0 ? assigned : [...el.children]
+    return assigned.length > 0 ? assigned : childrenIn(el)
   }
 
-  if (el.shadowRoot !== null) return [...el.shadowRoot.children]
+  if (el.shadowRoot !== null) return childrenIn(el.shadowRoot)
 
 
-  return [...el.children]
+  return childrenIn(el)
 }
 
 // Text that renders inside an element: its own text, its shadow root's, or what is slotted into it.

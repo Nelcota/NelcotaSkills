@@ -3,6 +3,7 @@
 import { writeFileSync } from 'node:fs'
 
 import { connectCdp, type Cdp } from './kit/cdp.ts'
+import { createLoader } from './kit/load.ts'
 import { isRecord } from './kit/result.ts'
 import { launchBrowser } from './kit/browser.ts'
 import { dispatchKeyPress } from './measure-keys.ts'
@@ -35,7 +36,6 @@ export type Page = {
 export type Context = { newPage: () => Promise<Page>; close: () => Promise<void> }
 export type Browser = { newContext: (settings: ContextSettings) => Promise<Context>; close: () => Promise<void> }
 
-const NAV_TIMEOUT = 30_000
 const SHOT_FREEZE_ID = '__sb-shot-freeze'
 const SHOT_FREEZE_CSS =
   '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;transition-delay:0s!important;caret-color:transparent!important}'
@@ -135,40 +135,33 @@ const applyEmulation = async (cdp: Cdp, settings: ContextSettings) => {
   }
 }
 
-// The load waiter can fail while the command is still on its way (a page that never loads, a closed
-// socket). Marking it handled at once keeps that from crashing the process: it still throws when awaited.
-const waitForLoad = (cdp: Cdp) => {
-  const loaded = cdp.once('Page.loadEventFired', NAV_TIMEOUT)
+// The two ways the measure moves the page, each ending when what it shows can be measured.
+const navigatorOf = (cdp: Cdp) => {
+  const loader = createLoader(cdp)
 
-  loaded.done.catch(() => undefined)
+  const navigate = async (url: string) => {
+    await loader.open(url, async () => {
+      const response = await cdp.send('Page.navigate', { url })
+      const errorText = isRecord(response) ? response['errorText'] : undefined
 
-  return loaded
-}
+      if (typeof errorText === 'string' && errorText !== '') throw new Error(`cannot open ${url}: ${errorText}`)
 
-export const navigatePage = async (cdp: Cdp, url: string) => {
-  const loaded = waitForLoad(cdp)
 
-  try {
-    const response = await cdp.send('Page.navigate', { url })
-    const errorText = isRecord(response) ? response['errorText'] : undefined
-
-    if (typeof errorText === 'string' && errorText !== '') throw new Error(`cannot open ${url}: ${errorText}`)
-
-    await loaded.done
-  } finally {
-    loaded.cancel()
+      return isRecord(response) && typeof response['loaderId'] === 'string'
+    })
+    await loader.settle()
   }
-}
 
-export const reloadPage = async (cdp: Cdp) => {
-  const loaded = waitForLoad(cdp)
+  const reload = async () => {
+    await loader.open('the page, reloaded,', async () => {
+      await cdp.send('Page.reload', {})
 
-  try {
-    await cdp.send('Page.reload', {})
-    await loaded.done
-  } finally {
-    loaded.cancel()
+      return true
+    })
+    await loader.settle()
   }
+
+  return { navigate, reload }
 }
 
 const captureShot = async (cdp: Cdp, path: string) => {
@@ -195,7 +188,7 @@ const captureShot = async (cdp: Cdp, path: string) => {
 }
 
 const createPage = async (cdp: Cdp, settings: ContextSettings): Promise<Page> => {
-  await Promise.all([cdp.send('Page.enable'), cdp.send('Runtime.enable'), cdp.send('Log.enable'), cdp.send('Page.bringToFront')])
+  await Promise.all([cdp.send('Page.enable'), cdp.send('Runtime.enable'), cdp.send('Log.enable'), cdp.send('Network.enable'), cdp.send('Page.bringToFront')])
 
   if (settings.bypassCSP === true) await cdp.send('Page.setBypassCSP', { enabled: true })
 
@@ -208,9 +201,11 @@ const createPage = async (cdp: Cdp, settings: ContextSettings): Promise<Page> =>
     void cdp.send('Page.handleJavaScriptDialog', { accept: true }).catch(() => undefined)
   })
 
+  const navigator = navigatorOf(cdp)
+
   return {
-    goto: (url) => navigatePage(cdp, url),
-    reload: () => reloadPage(cdp),
+    goto: navigator.navigate,
+    reload: navigator.reload,
     mouse: {
       move: async (x, y) => {
         await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })

@@ -5,7 +5,7 @@
 import { elementBox } from './geometry.ts'
 import type { Finding } from './group.ts'
 import { cached, countBy, keepOutermost, largestCount } from './memo.ts'
-import { describe, signature } from './selector.ts'
+import { childrenIn, describe, signature } from './selector.ts'
 import type { Collection, Snapshot } from './types.ts'
 import { containsComposed, type PageModel } from './walk.ts'
 
@@ -48,7 +48,7 @@ export const createRepeatMemo = (): RepeatMemo => ({ signatures: new Map(), coun
 const signatureIn = (memo: RepeatMemo, el: Element) => cached(memo.signatures, el, signature)
 
 // How many children of a container share each component signature.
-const childCounts = (memo: RepeatMemo, container: Element) => cached(memo.counts, container, () => countBy(container.children, (child) => signatureIn(memo, child)))
+const childCounts = (memo: RepeatMemo, container: Element) => cached(memo.counts, container, () => countBy(childrenIn(container), (child) => signatureIn(memo, child)))
 
 // The children sharing the most common component signature: the rows of a table, the cards of a grid.
 export const repeatedCount = (container: Element, memo = createRepeatMemo()) => largestCount(childCounts(memo, container))
@@ -68,7 +68,7 @@ export const isCollection = (el: Element, model: PageModel, memo = createRepeatM
 
   const repeated = repeatedCount(el, memo)
 
-  return repeated >= MIN_REPEAT && repeated / el.children.length >= 0.6 && el.textContent.trim() !== ''
+  return repeated >= MIN_REPEAT && repeated / el.childElementCount >= 0.6 && el.textContent.trim() !== ''
 }
 
 // The nearest section around a collection, or its grandparent: where an empty state would appear.

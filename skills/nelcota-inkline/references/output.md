@@ -57,6 +57,7 @@
 | `sum.ambiguous` | Groups with no majority, not judged |
 | `sum.capped` | The page had more than 5000 icons and texts; the rest went unchecked. Narrow it with `--scope` |
 | `shot` | 2x screenshot with the overlay: green lines are the truths, tags are cluster ids, red is miss, orange warn or optical |
+| `notes` | What the run could not see: iframes, or a page drawn with CSS `zoom`; absent when nothing was left out |
 | `error` | Set instead of clusters when the run failed: the page did not load or answered HTTP 400 or more, a scenario step failed, `--scope` matched nothing, or the page had no icon or text at all (blank, still loading, a login wall) |
 
 ## Cluster

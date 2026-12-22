@@ -8,6 +8,7 @@ import { resolve } from 'node:path'
 import { applyRow, clickToggle, firstLine, launch, loadSnippets, measure, readSelectorKeys, settle, withPage, type Measure, type Page, type Session } from './measure-browser.ts'
 import { findBugs, type ToggleState } from './measure-bugs.ts'
 import { isRecord } from './kit/result.ts'
+import { servePage } from './kit/serve.ts'
 import { runMap } from './measure-map.ts'
 import { runMobile } from './measure-mobile.ts'
 import { readOptions, USAGE } from './measure-options.ts'
@@ -273,9 +274,11 @@ const main = async (args: string[]) => {
     return 2
   }
 
+  const served = await servePage(options.url)
+
   // The browser is closed whatever happens, so a failed run never leaves a Chromium behind.
   try {
-    const session = { browser: started.browser, options, source: loadSnippets(), errors: [] }
+    const session = { browser: started.browser, options: { ...options, url: served.url }, source: loadSnippets(), errors: [] }
     const { lines, code } = options.isMap ? await runMap(session) : await measureAll(session)
     console.log([`Measuring ${options.url}`, ...lines].join('\n'))
 
@@ -286,6 +289,7 @@ const main = async (args: string[]) => {
     return 2
   } finally {
     await started.browser.close()
+    await served.close()
   }
 }
 

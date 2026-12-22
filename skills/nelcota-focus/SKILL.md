@@ -80,7 +80,9 @@ Copy this checklist into the work and tick it as you go.
 
 ### 1. Baseline
 
-Run from the project folder, with the dev server URL or a file path:
+Run from the project folder, with the dev server URL or a file path.
+A file path is served over HTTP, so its modules run. An app that needs a build
+step still needs its dev server:
 
 ```sh
 node <skill>/scripts/focus.ts audit http://localhost:5173 --out .focus/before --format text

@@ -1,5 +1,7 @@
 // The trips. Each one starts in a clean tab of a private context, so nothing is left over from the one before.
 
+import { setTimeout as sleep } from 'node:timers/promises'
+
 import { findBrowser, launchBrowser } from '../kit/browser.ts'
 import { BLANK_HINT } from '../kit/blank.ts'
 import { connectCdp, type Cdp } from '../kit/cdp.ts'
@@ -7,14 +9,15 @@ import { fail, firstLine, isRecord, ok, type Result } from '../kit/result.ts'
 import { serveLocal } from '../kit/serve.ts'
 import type { Overlay, Plan } from './args.ts'
 import { missOf, unknownUrls } from './compare.ts'
-import { DESKTOP, openTab, PHONE, type Shown, type Size, type Tab } from './tab.ts'
+import { DESKTOP, openTab, PHONE, shapeOf, type Shown, type Size, type Tab } from './tab.ts'
 
 export type Trip = { name: string; state: 'pass' | 'fail' | 'skipped'; detail: string }
 
-type World = { root: Cdp; plan: Plan; url: string }
+type World = { root: Cdp; plan: Plan; url: string; noise: ReadonlySet<string> }
 
 const MAX_SCROLL_MISS = 150
 const MORE_CLICKS = 2
+const CLOCK_TICK = 1100
 
 const idOf = (value: unknown, key: string) => {
   const id = isRecord(value) ? value[key] : undefined
@@ -32,10 +35,35 @@ const inCleanTab = async <T>(world: World, size: Size, work: (tab: Tab) => Promi
     const targetId = idOf(await world.root.send('Target.createTarget', { url: 'about:blank', browserContextId: context }), 'targetId')
     const sessionId = idOf(await world.root.send('Target.attachToTarget', { targetId, flatten: true }), 'sessionId')
 
-    return await work(await openTab(world.root.session(sessionId), size))
+    return await work(await openTab(world.root.session(sessionId), size, world.noise))
   } finally {
     await world.root.send('Target.disposeBrowserContext', { browserContextId: context }).catch(() => undefined)
   }
+}
+
+// Lines in the same place that read the same but for a number or a code.
+const drifted = (first: Shown, second: Shown) => {
+  if (first.lines.length !== second.lines.length) return []
+
+
+  return first.lines.filter((line, index) => line !== second.lines[index] && shapeOf(line) === shapeOf(second.lines[index] ?? '')).map(shapeOf)
+}
+
+// Two visits with nothing done in either, each read twice: what differs changes by itself, and says nothing about the
+// state kept.
+const noiseOf = async (world: World): Promise<ReadonlySet<string>> => {
+  const visit = () =>
+    inCleanTab(world, DESKTOP, async (tab) => {
+      const first = await tab.go(world.url)
+
+      await sleep(CLOCK_TICK)
+
+      return { first, second: await tab.read() }
+    })
+
+  const [one, other] = await Promise.all([visit(), visit()])
+
+  return new Set([...drifted(one.first, one.second), ...drifted(other.first, other.second), ...drifted(one.first, other.first)])
 }
 
 const judged = (name: string, miss: string | null, errors: string[]): Trip => {
@@ -252,7 +280,11 @@ const takeAll = async (world: World): Promise<Trip[]> => {
   if (loaded.state === 'fail') return [loaded]
 
 
-  return [loaded, ...(await stateTrips(world)), ...(await itemTrips(world)), ...(await phoneTrips(world))]
+  const noise = await noiseOf(world)
+  const quiet = { ...world, noise }
+  const ignored = noise.size === 0 ? [] : [skipped('text that changes on its own', `not compared: ${[...noise].slice(0, 3).join(' · ')}`)]
+
+  return [loaded, ...ignored, ...(await stateTrips(quiet)), ...(await itemTrips(quiet)), ...(await phoneTrips(quiet))]
 }
 
 export const runTrips = async (plan: Plan): Promise<Result<Trip[]>> => {
@@ -267,7 +299,7 @@ export const runTrips = async (plan: Plan): Promise<Result<Trip[]>> => {
 
   try {
     const root = await connectCdp(browser.wsUrl)
-    const trips = await takeAll({ root, plan, url: served?.url ?? plan.url ?? '' })
+    const trips = await takeAll({ root, plan, url: served?.url ?? plan.url ?? '', noise: new Set() })
 
     root.close()
 

@@ -4,10 +4,12 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { OrderCause, StaticFinding } from '../probe/types.ts'
-import { BLANK_HINT, SHOWS_NOTHING } from '../kit/blank.ts'
+import { BLANK_HINT, frameNotes, SHOWN_FRAMES, SHOWS_NOTHING } from '../kit/blank.ts'
 import { findBrowser, launchBrowser, listTargets, pickTarget, type Target } from '../kit/browser.ts'
-import { connectCdp, isUnanswered } from '../kit/cdp.ts'
+import { connectCdp } from '../kit/cdp.ts'
+import { isHopeless } from '../kit/load.ts'
 import { fail, firstLine, isRecord, ok, type Result } from '../kit/result.ts'
+import { servePage } from '../kit/serve.ts'
 import { testActivation } from './activate.ts'
 import { groupFindings, type Observation } from './findings.ts'
 import { clickHandlerOf } from './handlers.ts'
@@ -81,9 +83,15 @@ const openSession = async (plan: Plan): Promise<Result<Session>> => {
 
 
   const browser = await launchBrowser(executable, 'nelcota-focus-')
+  const served = await servePage(plan.target)
 
-  return attach(browser.http, plan, browser.close, false).catch(async (error: unknown) => {
+  const stop = async () => {
     await browser.close()
+    await served.close()
+  }
+
+  return attach(browser.http, { ...plan, target: served.url }, stop, false).catch(async (error: unknown) => {
+    await stop()
 
     throw error
   })
@@ -183,6 +191,20 @@ const pressControls = async (page: Page, url: string, plan: Plan) => {
   return { observations: [...opened, ...activation.observations, ...removal.observations], untried: activation.untried, unproven: removal.unproven }
 }
 
+const lostNotes = (lost: number) => (lost > 0 ? [`${String(lost)} tab stop${lost === 1 ? ' was' : 's were'} not judged: the page replaced the element while it had focus`] : [])
+
+type Pressed = Awaited<ReturnType<typeof pressControls>>
+
+// What the run did, and the parts it had to leave out.
+const countsOf = (walk: Walk, pressed: Pressed, removers: Awaited<ReturnType<typeof listRemovers>>, notes: string[]) => ({
+  stops: walk.stops.length,
+  ending: walk.ending,
+  ...(pressed.untried > 0 ? { untried: pressed.untried } : {}),
+  ...(removers === null ? {} : { removers }),
+  ...(notes.length > 0 ? { notes } : {}),
+  ...(pressed.unproven.length > 0 ? { unproven: pressed.unproven } : {}),
+})
+
 const auditOne = async (session: Session, plan: Plan, viewport: Viewport): Promise<RunReport> => {
   const vp = `${String(viewport.width)}x${String(viewport.height)}`
   const { page, url } = session
@@ -200,16 +222,10 @@ const auditOne = async (session: Session, plan: Plan, viewport: Viewport): Promi
 
     if (shot !== null) await drawShot(page, { walk, observations: seen, statics: statics.kept, path: shot, height: viewport.height })
 
+    const notes = [...frameNotes(await page.evaluate(SHOWN_FRAMES)), ...lostNotes(walk.lost)]
     const removers = await listRemovers(page, plan)
     const pressed = await pressControls(page, url, plan)
-    const counts = {
-      stops: walk.stops.length,
-      ending: walk.ending,
-      ...(pressed.untried > 0 ? { untried: pressed.untried } : {}),
-      ...(removers === null ? {} : { removers }),
-      ...(pressed.unproven.length > 0 ? { unproven: pressed.unproven } : {}),
-    }
-    const report = toRunReport(viewport.name, vp, counts, groupFindings([...seen, ...pressed.observations]))
+    const report = toRunReport(viewport.name, vp, countsOf(walk, pressed, removers, notes), groupFindings([...seen, ...pressed.observations]))
 
     return shot === null ? report : { ...report, shot }
   } catch (error) {
@@ -233,7 +249,7 @@ export const runAudit = async (plan: Plan): Promise<AuditResult> => {
     for (const viewport of plan.viewports) {
       runs.push(await auditOne(session.value, plan, viewport))
 
-      if (isUnanswered(runs.at(-1)?.error ?? '')) break
+      if (isHopeless(runs.at(-1)?.error ?? '')) break
     }
   } finally {
     await session.value.close()

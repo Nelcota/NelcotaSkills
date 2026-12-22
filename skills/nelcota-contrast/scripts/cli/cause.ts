@@ -28,6 +28,8 @@ const PAINTED: Family[] = [['background-image', 'background'], ['mix-blend-mode'
 export const propsFor = (kind: Kind, side: Side | null, pixel: boolean): Family[] => {
   if (kind === 'icon') return ICON
 
+  if (kind === 'svg-text') return [['fill'], ['color']]
+
   if (kind === 'text' && pixel) return PAINTED
 
   if (kind !== 'field') return TEXT

@@ -4,8 +4,15 @@ const isReadableClass = (name: string) => !name.includes(':') && !name.includes(
 
 const readableClasses = (el: Element) => (el.getAttribute('class') ?? '').split(/\s+/).filter((name) => name !== '' && isReadableClass(name))
 
+// A <form> answers with its field of that name: name="id" and name="children" hide form.id and form.children.
+export const idIn = (el: Element) => el.getAttribute('id') ?? ''
+
+export const childrenIn = (el: Element | ShadowRoot) => [...el.childNodes].filter((node) => node instanceof Element)
+
 const segmentOf = (el: Element) => {
-  if (el.id !== '' && !/\d{3,}/.test(el.id)) return `#${CSS.escape(el.id)}`
+  const id = idIn(el)
+
+  if (id !== '' && !/\d{3,}/.test(id)) return `#${CSS.escape(id)}`
 
 
   const base = `${el.localName}${readableClasses(el).slice(0, 2).map((name) => `.${CSS.escape(name)}`).join('')}`
@@ -14,7 +21,7 @@ const segmentOf = (el: Element) => {
   if (parent === null) return base
 
 
-  const twins = [...parent.children].filter((child) => child.localName === el.localName)
+  const twins = childrenIn(parent).filter((child) => child.localName === el.localName)
 
   if (twins.length < 2) return base
 

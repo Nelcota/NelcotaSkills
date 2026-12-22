@@ -1,6 +1,6 @@
 // Before and after: the metric diff per run, new clusters (regressions), and side-by-side screenshots.
 
-import { closeSync, existsSync, openSync, readFileSync, readSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -130,6 +130,9 @@ Promise.all([...document.images].map((image) => image.decode()))`
 
 const label = (name: string, summary: Summary | null) => (summary === null ? name : `${name} · ${String(summary.miss)} miss · ${String(summary.warn)} warn`)
 
+// The empty page the shots are drawn on.
+const CANVAS = 'compare-canvas.html'
+
 // One side-by-side image. A missing or unreadable PNG is reported for its run and the others still compose.
 const composeOne = async (page: Page, diff: Diff, outDir: string): Promise<string> => {
   const before = diff.beforeShot ?? ''
@@ -144,7 +147,7 @@ const composeOne = async (page: Page, diff: Diff, outDir: string): Promise<strin
     const totalHeight = Math.ceil(maxHeight / 2) + GAP * 3 + 40
 
     await page.setViewport(totalWidth, totalHeight)
-    await page.navigate(pathToFileURL(join(outDir, 'report.json')).href)
+    await page.navigate(pathToFileURL(join(outDir, CANVAS)).href)
     await page.evaluate(sideBySide({ file: before, width: beforeSize.width, label: label('before', diff.before) }, { file: after, width: afterSize.width, label: label('after', diff.after) }))
     await page.screenshot(file, totalHeight)
 
@@ -166,6 +169,8 @@ export const composeShots = async (diffs: Diff[], outDir: string, browserPath: s
   const browser = await launchBrowser(executable, 'nelcota-inkline-')
   const lines: string[] = []
 
+  writeFileSync(join(outDir, CANVAS), '<!doctype html>')
+
   try {
     const target = pickTarget(await listTargets(browser.http), null, null)
 
@@ -179,6 +184,7 @@ export const composeShots = async (diffs: Diff[], outDir: string, browserPath: s
 
     cdp.close()
   } finally {
+    rmSync(join(outDir, CANVAS), { force: true })
     await browser.close()
   }
 

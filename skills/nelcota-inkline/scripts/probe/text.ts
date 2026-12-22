@@ -85,14 +85,19 @@ const ownTextRects = (nodes: Text[]) =>
 
 export const toBand = (rect: DOMRectReadOnly) => ({ t: rect.top, b: rect.bottom })
 
-// The line box holds the font's ascent and descent; the baseline sits at the descent above its bottom.
-const baselineOf = (rect: DOMRect, metrics: Metrics) => {
+// How much larger the text is on screen than its font says: CSS zoom and transforms scale the box, not the metrics.
+const scaleOf = (rect: DOMRect, metrics: Metrics) => {
   const content = metrics.ascent + metrics.descent
 
-  if (content <= 0) return rect.bottom
+  return content <= 0 ? 1 : rect.height / content
+}
+
+// The line box holds the font's ascent and descent; the baseline sits at the descent above its bottom.
+const baselineOf = (rect: DOMRect, metrics: Metrics) => {
+  if (metrics.ascent + metrics.descent <= 0) return rect.bottom
 
 
-  return rect.top + metrics.ascent * (rect.height / content)
+  return rect.top + metrics.ascent * scaleOf(rect, metrics)
 }
 
 // A bold word or link that opens the text (`<li><strong>Band</strong>: the shared height</li>`) is where the
@@ -148,7 +153,7 @@ export const textInk = (el: Element): TextInk | null => {
 
   return {
     ...firstLineEdges(el, firstLine),
-    capTop: baseline - metrics.cap,
+    capTop: baseline - metrics.cap * scaleOf(first, metrics),
     baseline,
     lastBaseline: baselineOf(lowest, metrics),
     lines: lineCount(own.map(toBand)),

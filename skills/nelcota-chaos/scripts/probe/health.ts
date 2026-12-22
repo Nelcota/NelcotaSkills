@@ -35,7 +35,7 @@ export const findSilentError = (model: PageModel, baseline: Snapshot): Finding[]
   return [{ kind: 'silent-error', sev: 'major', el, box: elementBox(el), cause: { kind: 'no-error-state', el } }]
 }
 
-const isLoader = (el: Element) => el.matches(LOADING) || LOADING_CLASS.test(el.getAttribute('class') ?? '') || (el.children.length === 0 && isLoadingText(textOf(el)))
+const isLoader = (el: Element) => el.matches(LOADING) || LOADING_CLASS.test(el.getAttribute('class') ?? '') || (el.childElementCount === 0 && isLoadingText(textOf(el)))
 
 
 const findLoaders = (model: PageModel): Finding[] =>

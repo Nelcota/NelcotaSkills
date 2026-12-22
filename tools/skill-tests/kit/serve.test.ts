@@ -5,8 +5,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { get } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
-import { serveLocal } from '#kit/serve.ts'
+import { serveLocal, servePage } from '#kit/serve.ts'
 
 // node:http, not fetch: the test DOM replaces fetch with one that enforces the same-origin policy.
 // The path is sent as written: the client must not fix the malformed escape before the server sees it.
@@ -75,3 +76,41 @@ test(
   'a file whose name has % or # is served at a URL that reaches it',
   servesFilesWithUrlCharacters,
 )
+
+const servesTheFolderAbove = async () => {
+  const root = mkdtempSync(join(tmpdir(), 'chaos-serve-'))
+  const page = join(root, 'site', 'pages', 'home.html')
+
+  mkdirSync(join(root, 'site', 'pages'), { recursive: true })
+  writeFileSync(join(root, 'secret.txt'), 'secret')
+  writeFileSync(join(root, 'site', 'base.css'), 'body{}')
+  writeFileSync(join(root, 'site', 'pages', 'own.css'), 'body{}')
+  writeFileSync(
+    page,
+    '<link rel="stylesheet" href="../base.css"><link rel="stylesheet" href="/own.css">',
+  )
+
+  const served = await servePage(`${pathToFileURL(page).href}?tab=1#list`)
+
+  try {
+    expect(served.url).toEndWith('/pages/home.html?tab=1#list')
+    expect(await statusOf(served.url, '/pages/home.html')).toBe(200)
+    expect(await statusOf(served.url, '/base.css')).toBe(200)
+    expect(await statusOf(served.url, '/own.css')).toBe(200)
+    expect(await statusOf(served.url, '/..%2fsecret.txt')).toBe(404)
+  } finally {
+    await served.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+}
+
+test(
+  'a page that loads ../ files gets the folder above, and nothing beyond it',
+  servesTheFolderAbove,
+)
+
+test('an address that is not a file on disk is left as it is', async () => {
+  expect((await servePage('http://localhost:3000/a')).url).toBe('http://localhost:3000/a')
+  expect((await servePage('file:///no/such/page.html')).url).toBe('file:///no/such/page.html')
+  expect((await servePage(null)).url).toBeNull()
+})

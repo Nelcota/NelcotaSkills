@@ -94,13 +94,16 @@ export const launch = async (executablePath: string | null) => {
 // a condition, never a fixed delay. Infinite animations (spinners) are ignored.
 export const settle = async (page: Page) => {
   await page.evaluate(async () => {
-    await document.fonts.ready
+    const limit = new Promise((done) => setTimeout(done, 3000))
+
+    // Held back while anything on the page still loads, an image that never answers included.
+    if (document.readyState === 'complete' || document.fonts.status === 'loading') await Promise.race([document.fonts.ready, limit])
+
     const running = document.getAnimations().filter((animation) => {
       const iterations = animation.effect?.getTiming().iterations ?? 1
 
       return animation.playState === 'running' && iterations !== Infinity
     })
-    const limit = new Promise((done) => setTimeout(done, 3000))
     await Promise.race([Promise.allSettled(running.map((animation) => animation.finished)), limit])
     await new Promise(requestAnimationFrame)
     await new Promise(requestAnimationFrame)

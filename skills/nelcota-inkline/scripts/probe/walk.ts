@@ -1,5 +1,7 @@
 // Walks the composed tree: open shadow roots and slotted content are visited in render order.
 
+import { childrenIn } from './selector.ts'
+
 const SKIPPED_TAGS = new Set(['script', 'style', 'template', 'noscript', 'head', 'meta', 'link', 'title'])
 
 // Regions that never share an axis with their surroundings: tables, overlays and menus.
@@ -25,13 +27,13 @@ export const composedChildren = (el: Element): Element[] => {
   if (el instanceof HTMLSlotElement) {
     const assigned = el.assignedElements({ flatten: true })
 
-    return assigned.length > 0 ? assigned : [...el.children]
+    return assigned.length > 0 ? assigned : childrenIn(el)
   }
 
-  if (el.shadowRoot !== null) return [...el.shadowRoot.children]
+  if (el.shadowRoot !== null) return childrenIn(el.shadowRoot)
 
 
-  return [...el.children]
+  return childrenIn(el)
 }
 
 // Depth first, in document order. The visitor returns false to skip an element's subtree.

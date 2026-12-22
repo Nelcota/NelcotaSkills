@@ -5,7 +5,7 @@ import { lineCount, toBox, midX, unionBox, type Box } from './geometry.ts'
 import { iconFrame } from './ink.ts'
 import { hasVisibleBox } from './items.ts'
 import { makeFinding } from './finding.ts'
-import { signature } from './selector.ts'
+import { childrenIn, signature } from './selector.ts'
 import { hasOwnText, textInk, toBand } from './text.ts'
 import { linkedRuns } from './runs.ts'
 import { tableColumnOf, type Tables } from './table.ts'
@@ -217,7 +217,7 @@ const isAfterText = (el: Element) => {
 
   const style = getComputedStyle(parent)
   const rect = el.getBoundingClientRect()
-  const siblings = [...parent.children].filter((sibling) => sibling !== el)
+  const siblings = childrenIn(parent).filter((sibling) => sibling !== el)
 
   return style.display.endsWith('flex') && style.flexDirection.startsWith('row') && siblings.some((sibling) => isTextBefore(sibling, rect, isRtl(parent)))
 }

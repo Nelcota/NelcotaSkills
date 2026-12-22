@@ -74,6 +74,27 @@ export const textPaint = (el: Element, pseudo: string | null): Paint | null => {
   return { ...paint, a: paint.a * opacityUp(el) }
 }
 
+// The labels of a chart: painted with fill, and drawn at the scale of the viewBox.
+export const isSvgText = (el: Element): el is SVGTextContentElement => el instanceof SVGTextContentElement
+
+// A gradient or a pattern has no single color: its pixels are read instead.
+export const svgPaint = (el: Element): Paint | null => {
+  const { fill, fillOpacity } = getComputedStyle(el)
+
+  if (fill === 'none' || fill.startsWith('url(')) return null
+
+
+  const paint = paintOf(fill)
+
+  return paint === null ? null : { ...paint, a: paint.a * Number(fillOpacity) * opacityUp(el) }
+}
+
+export const svgScale = (el: Element) => {
+  const matrix = isSvgText(el) ? el.getScreenCTM() : null
+
+  return matrix === null ? 1 : Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c))
+}
+
 // Text these effects paint has no single color: its pixels are read instead.
 export const hasPixelPaint = (el: Element) => {
   const style = getComputedStyle(el)

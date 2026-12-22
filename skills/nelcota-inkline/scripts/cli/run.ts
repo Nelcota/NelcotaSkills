@@ -5,12 +5,15 @@ import { join } from 'node:path'
 
 import type { ProbeResult } from '../probe/types.ts'
 import { findBrowser, launchBrowser, listTargets, pickTarget } from '../kit/browser.ts'
+import { frameNotes, SHOWN_FRAMES } from '../kit/blank.ts'
 import { connectCdp, type Cdp } from '../kit/cdp.ts'
+import { isDead, isHopeless } from '../kit/load.ts'
 import type { Breakpoint, Scenario } from './config.ts'
 import { openPage, type Page } from './page.ts'
 import type { Plan } from './plan.ts'
 import { buildReport, failedRun, fileNameOf, runName, toRunReport, type Report, type RunReport } from './report.ts'
 import { fail, firstLine, isRecord, ok, type Result } from '../kit/result.ts'
+import { servePage } from '../kit/serve.ts'
 import { enrichCauses, watchSheets } from './rules.ts'
 import { buildSnippet } from './snippet.ts'
 
@@ -109,7 +112,7 @@ const noBrowserMessage = (named: string | null) => {
   return 'no Chromium found: pass --browser <path>, set CHROME_PATH, or run "npx playwright install chromium"'
 }
 
-const openSession = async (plan: Plan): Promise<Result<Session>> => {
+const openSession = async (plan: Plan, stopServing: () => Promise<void>): Promise<Result<Session>> => {
   if (plan.cdp !== null) {
     const http = plan.cdp.replace(/\/+$/, '')
     const reachable = await fetch(`${http}/json/version`).then((response) => response.ok, () => false)
@@ -127,9 +130,14 @@ const openSession = async (plan: Plan): Promise<Result<Session>> => {
 
   const browser = await launchBrowser(executable, 'nelcota-inkline-')
 
-  // A launched browser that cannot be driven is closed here, or its process would keep the run alive.
-  return attach(browser.http, plan, false, browser.close).catch(async (error: unknown) => {
+  const stop = async () => {
     await browser.close()
+    await stopServing()
+  }
+
+  // A launched browser that cannot be driven is closed here, or its process would keep the run alive.
+  return attach(browser.http, plan, false, stop).catch(async (error: unknown) => {
+    await stop()
 
     throw error
   })
@@ -160,7 +168,12 @@ const prepare = async (session: Session, plan: Plan, breakpoint: Breakpoint, sce
   await page.settle()
 }
 
-const measure = async (session: Session, plan: Plan, name: string, screenHeight: number): Promise<{ result: ProbeResult; shot: string | null }> => {
+// Every limit is in screen pixels: on a zoomed page a small miss falls outside them.
+const PAGE_ZOOM = 'document.body?.currentCSSZoom ?? 1'
+
+const zoomNotes = (zoom: unknown) => (typeof zoom === 'number' && zoom !== 1 ? [`the page is drawn with zoom: ${String(zoom)}, which hides small misses: measure it with zoom: 1`] : [])
+
+const measure = async (session: Session, plan: Plan, name: string, screenHeight: number): Promise<{ result: ProbeResult; notes: string[]; shot: string | null }> => {
   const options = { ...plan.probe, overlay: plan.shots || plan.overlay }
 
   await ensureProbe(session.page, buildSnippet())
@@ -170,7 +183,9 @@ const measure = async (session: Session, plan: Plan, name: string, screenHeight:
   if (!isProbeResult(result)) throw new Error('the probe returned no result')
 
   // A blank page or a login wall has no icon or text to measure: that is a failed run, not a clean one.
-  if (result.items === 0) throw new Error(`nothing to measure in ${plan.probe.scope}: the page may be empty, still loading, or behind a login`)
+  const notes = [...frameNotes(await session.page.evaluate(SHOWN_FRAMES)), ...zoomNotes(await session.page.evaluate(PAGE_ZOOM))]
+
+  if (result.items === 0) throw new Error([`nothing to measure in ${plan.probe.scope}: the page may be empty, still loading, or behind a login`, ...notes].join('; '))
 
   await enrichCauses(session.cdp, result.clusters, session.sheets)
 
@@ -181,7 +196,7 @@ const measure = async (session: Session, plan: Plan, name: string, screenHeight:
   if (!(session.attached && plan.overlay)) await session.page.evaluate('globalThis.__inkline.clear()')
 
 
-  return { result, shot }
+  return { result, notes, shot }
 }
 
 const auditOne = async (session: Session, plan: Plan, breakpoint: Breakpoint, scenario: Scenario): Promise<RunReport> => {
@@ -191,8 +206,8 @@ const auditOne = async (session: Session, plan: Plan, breakpoint: Breakpoint, sc
   try {
     await prepare(session, plan, breakpoint, scenario)
 
-    const { result, shot } = await measure(session, plan, name, breakpoint.height)
-    const report = toRunReport(name, vp, result)
+    const { result, notes, shot } = await measure(session, plan, name, breakpoint.height)
+    const report = { ...toRunReport(name, vp, result), ...(notes.length > 0 ? { notes } : {}) }
 
     return shot === null ? report : { ...report, shot }
   } catch (error) {
@@ -226,12 +241,36 @@ export const invalidSelector = async (page: Page, selectors: string[]): Promise<
 // usage: the plan itself is wrong (exit 2), not the browser or the page (exit 3).
 export type AuditResult = { ok: true; value: Report } | { ok: false; error: string; usage: boolean }
 
-export const runAudit = async (plan: Plan): Promise<AuditResult> => {
-  mkdirSync(plan.out, { recursive: true })
+// A tab that died, or a page no scenario could open, is not tried again at every size.
+const auditAll = async (session: Session, plan: Plan) => {
+  const runs: RunReport[] = []
 
-  const session = await openSession(plan).catch((error: unknown) => fail<Session>(firstLine(error)))
+  for (const breakpoint of plan.breakpoints) {
+    for (const scenario of plan.scenarios) {
+      runs.push(await auditOne(session, plan, breakpoint, scenario))
 
-  if (!session.ok) return { ok: false, error: session.error, usage: false }
+      if (isDead(runs.at(-1)?.error ?? '')) return runs
+    }
+
+    if (runs.every((run) => isHopeless(run.error ?? ''))) return runs
+  }
+
+  return runs
+}
+
+export const runAudit = async (asked: Plan): Promise<AuditResult> => {
+  mkdirSync(asked.out, { recursive: true })
+
+  // The user's own tab stays at its address: only a page opened by the audit is served.
+  const served = await servePage(asked.cdp === null ? asked.target : null)
+  const plan = { ...asked, target: served.url ?? asked.target }
+  const session = await openSession(plan, served.close).catch((error: unknown) => fail<Session>(firstLine(error)))
+
+  if (!session.ok) {
+    await served.close()
+
+    return { ok: false, error: session.error, usage: false }
+  }
 
 
   const invalid = await invalidSelector(session.value.page, selectorsOf(plan)).catch(() => null)
@@ -242,15 +281,9 @@ export const runAudit = async (plan: Plan): Promise<AuditResult> => {
     return { ok: false, error: `not a valid CSS selector: ${invalid}`, usage: true }
   }
 
-  const runs: RunReport[] = []
-
   try {
-    for (const breakpoint of plan.breakpoints) {
-      for (const scenario of plan.scenarios) runs.push(await auditOne(session.value, plan, breakpoint, scenario))
-    }
+    return { ok: true, value: buildReport(plan.label, await auditAll(session.value, plan)) }
   } finally {
     await session.value.close()
   }
-
-  return { ok: true, value: buildReport(plan.label, runs) }
 }

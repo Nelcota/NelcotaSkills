@@ -3,7 +3,7 @@
 // that stayed the same because it was set in px: what a text-only zoom does, and what exposes fixed heights.
 
 import { createRepeatMemo, isCollection, outermost, repeatedCount } from '../probe/states.ts'
-import { signature } from '../probe/selector.ts'
+import { childrenIn, signature } from '../probe/selector.ts'
 import { readPage } from '../probe/walk.ts'
 import { remember } from './undo.ts'
 
@@ -13,7 +13,7 @@ const MAX_CLONE_SIZE = 300
 const ZOOM_ID = 'nelcota-chaos-zoom'
 
 const lastRepeated = (container: Element) => {
-  const children = [...container.children]
+  const children = childrenIn(container)
   const counts = new Map<string, number>()
 
   for (const child of children) counts.set(signature(child), (counts.get(signature(child)) ?? 0) + 1)

@@ -10,7 +10,7 @@ export type Sum = { critical: number; major: number; warning: number }
 
 export type Group = RawGroup & { id: string; runs: string[]; more?: number; new?: true }
 
-export type RunReport = { run: string; vp: string; sum: Sum; groups?: string[]; shot?: string; capped?: true; error?: string; skipped?: string }
+export type RunReport = { run: string; vp: string; sum: Sum; groups?: string[]; shot?: string; capped?: true; notes?: string[]; error?: string; skipped?: string }
 
 export type Report = {
   v: 1
@@ -32,6 +32,8 @@ export type RunResult = {
   groups: RawGroup[]
   shot: string | null
   capped: boolean
+  // What the page holds and the run did not read.
+  notes?: string[]
   error: string | null
   skipped: string | null
   snapshot: Snapshot | null
@@ -85,10 +87,10 @@ const runLine = (run: RunReport) => {
 
   const capped = run.capped === true ? ' (capped at 8000 elements)' : ''
 
-  return `${run.run}: ${sevText(run.sum)}${run.shot === undefined ? '' : ` · ${run.shot}`}${capped}`
+  return `${run.run}: ${sevText(run.sum)}${run.shot === undefined ? '' : ` · ${run.shot}`}${capped}${(run.notes ?? []).map((note) => ` · ${note}`).join('')}`
 }
 
-const isQuiet = (run: RunReport) => run.error === undefined && run.skipped === undefined && run.groups === undefined && run.capped !== true
+const isQuiet = (run: RunReport) => run.error === undefined && run.skipped === undefined && run.groups === undefined && run.capped !== true && run.notes === undefined
 
 const quietLine = (count: number) => (count === 0 ? [] : [`${String(count)} more run${count === 1 ? '' : 's'} found nothing`])
 

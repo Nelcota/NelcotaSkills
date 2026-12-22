@@ -157,7 +157,8 @@ fixed, so it cannot outlive its reason.
 **Measured:** the project's compiler options, as TypeScript resolved them
 (`extends` included): `strictNullChecks` or `noImplicitAny` off. One finding, on
 the tsconfig. Without `strictNullChecks` every type also holds `null` and
-`undefined`; without `noImplicitAny` untyped values become `any` silently.
+`undefined`; without `noImplicitAny` untyped values become `any` silently. From
+TypeScript 6 on, `strict` is on when the tsconfig does not mention it.
 
 **Fix:** fix the other findings, then measure with `flags`. At `+0` errors, turn
 it on. Above 0 it is not a quick change: give the user the numbers and follow

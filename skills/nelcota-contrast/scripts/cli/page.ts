@@ -3,6 +3,7 @@
 import { writeFileSync } from 'node:fs'
 
 import type { Cdp } from '../kit/cdp.ts'
+import { createLoader, FONTS_READY } from '../kit/load.ts'
 import { isRecord } from '../kit/result.ts'
 
 export type Scheme = 'light' | 'dark'
@@ -23,7 +24,6 @@ export type Page = {
 // The audit looks at a still page: transitions and animations jump to their end, the caret is hidden.
 const FREEZE_ID = 'nelcota-contrast-freeze'
 const FREEZE_CSS = '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;transition-delay:0s!important;caret-color:transparent!important;scroll-behavior:auto!important}'
-const NAVIGATION_TIMEOUT = 30_000
 const HTTP_ERROR = 400
 const NEXT_FRAME = 'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))'
 
@@ -106,13 +106,16 @@ const load = async (cdp: Cdp, url: string) => {
   if (typeof errorText === 'string' && errorText !== '') throw new Error(`cannot open ${url}: ${errorText}`)
 
   // The same URL with another #fragment stays in the document and fires no load event: reload instead.
-  if (isRecord(response) && typeof response['loaderId'] === 'string') return
+  if (isRecord(response) && typeof response['loaderId'] === 'string') return true
 
   await cdp.send('Page.reload', { ignoreCache: true })
+
+  return true
 }
 
 const navigateWith = (cdp: Cdp, evaluate: Page['evaluate']) => {
   const status: { last: number | null } = { last: null }
+  const loader = createLoader(cdp)
 
   cdp.on('Network.responseReceived', (params) => {
     const code = mainDocumentStatus(params)
@@ -123,23 +126,17 @@ const navigateWith = (cdp: Cdp, evaluate: Page['evaluate']) => {
   const readStatus = () => status.last
 
   return async (url: string) => {
-    const loaded = cdp.once('Page.loadEventFired', NAVIGATION_TIMEOUT)
-
     status.last = null
 
-    try {
-      await load(cdp, url)
-      await loaded.done
-    } finally {
-      loaded.cancel()
-    }
+    await loader.open(url, () => load(cdp, url))
 
     const code = readStatus()
 
     if (code !== null && code >= HTTP_ERROR) throw new Error(`${url} answered HTTP ${String(code)}`)
 
+    await loader.settle()
     await freeze(evaluate)
-    await evaluate(`document.fonts.ready.then(() => ${NEXT_FRAME})`)
+    await evaluate(`${FONTS_READY}.then(() => ${NEXT_FRAME})`)
   }
 }
 

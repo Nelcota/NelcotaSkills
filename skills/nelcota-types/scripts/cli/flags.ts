@@ -9,9 +9,10 @@ import { withEngine } from '../engine/load.ts'
 import { toPosix } from '../engine/shared.ts'
 import { fail, ok, type Result } from '../kit/result.ts'
 import type { Plan } from './plan.ts'
-import { missingFlags, STRICT_FLAGS } from './strict.ts'
+import { missingFlags, STRICT_FLAGS, withDefaults } from './strict.ts'
 
-const TEMP_NAME = 'tsconfig.nelcota-types.json'
+// Two tsconfig files often share a folder (Vite's app and node), and two audits may run at once: a name for each.
+const tempName = (index: number) => `tsconfig.nelcota-types-${String(process.pid)}-${String(index)}.json`
 
 export type FlagCost = { flag: string; catches: string; errors: number; files: string[] }
 
@@ -24,9 +25,9 @@ export type FlagsReport = {
   flags: FlagCost[]
 }
 
-type Checked = { errors: Diagnostic[]; options: Record<string, unknown> }
+type Checked = { errors: Diagnostic[]; options: Record<string, unknown>; files: number }
 
-const check = (plan: Plan, configs: string[]) => withEngine(plan.typescript, configs, (engine): Checked => ({ errors: engine.errors(), options: engine.options }))
+const check = (plan: Plan, configs: string[]) => withEngine(plan.typescript, configs, (engine): Checked => ({ errors: engine.errors(), options: withDefaults(engine.options, engine.version), files: engine.sources.length }))
 
 const perFile = (errors: Diagnostic[]) => {
   const counts = new Map<string, number>()
@@ -44,7 +45,7 @@ const filesWithMore = (plan: Plan, before: Diagnostic[], after: Diagnostic[]) =>
 }
 
 const withFlagOn = async (plan: Plan, flag: string) => {
-  const temps = plan.configs.map((config) => join(dirname(config), TEMP_NAME))
+  const temps = plan.configs.map((config, index) => join(dirname(config), tempName(index)))
 
   try {
     plan.configs.forEach((config, index) => {
@@ -73,6 +74,8 @@ export const runFlags = async (plan: Plan): Promise<Result<FlagsReport>> => {
   const baseline = await check(plan, plan.configs)
 
   if (!baseline.ok) return fail(baseline.error)
+
+  if (baseline.value.files === 0) return fail(`${toPosix(plan.tsconfig)} holds no TypeScript file`)
 
 
   const costs: FlagCost[] = []

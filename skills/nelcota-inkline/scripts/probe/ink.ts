@@ -160,10 +160,11 @@ export const iconFrame = (el: Element): Box => {
 
 
   const style = getComputedStyle(el)
-  const left = Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.borderLeftWidth)
-  const right = Number.parseFloat(style.paddingRight) + Number.parseFloat(style.borderRightWidth)
-  const top = Number.parseFloat(style.paddingTop) + Number.parseFloat(style.borderTopWidth)
-  const bottom = Number.parseFloat(style.paddingBottom) + Number.parseFloat(style.borderBottomWidth)
+  const zoom = el.currentCSSZoom
+  const left = zoom * (Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.borderLeftWidth))
+  const right = zoom * (Number.parseFloat(style.paddingRight) + Number.parseFloat(style.borderRightWidth))
+  const top = zoom * (Number.parseFloat(style.paddingTop) + Number.parseFloat(style.borderTopWidth))
+  const bottom = zoom * (Number.parseFloat(style.paddingBottom) + Number.parseFloat(style.borderBottomWidth))
 
   return { l: rect.l + left, t: rect.t + top, r: rect.r - right, b: rect.b - bottom }
 }

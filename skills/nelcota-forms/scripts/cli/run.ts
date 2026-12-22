@@ -4,7 +4,8 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { isUnanswered } from '../kit/cdp.ts'
+import { frameNotes, SHOWN_FRAMES } from '../kit/blank.ts'
+import { isHopeless } from '../kit/load.ts'
 import { fail, firstLine, type Result } from '../kit/result.ts'
 import type { Field, Form } from '../probe/types.ts'
 import { autofillForm, enableAutofill } from './autofill.ts'
@@ -129,7 +130,9 @@ const measure = async (session: Session, plan: Plan, viewport: Viewport) => {
   const { forms, fields } = await readCollected(session.page, plan.scope)
 
   // A blank page, a login wall or a form still closed in a dialog has nothing to fill: a failed run, not a clean one.
-  if (!fields.some((field) => field.shown)) throw new Error(`no form field on screen in ${plan.scope}: the page may be empty, still loading, behind a login, or the form opens with a click (audit an address where it starts open)`)
+  const frames = frameNotes(await session.page.evaluate(SHOWN_FRAMES))
+
+  if (!fields.some((field) => field.shown)) throw new Error(`no form field on screen in ${plan.scope}: the page may be empty, still loading, behind a login, or the form opens with a click (audit an address where it starts open)${frames.map((note) => `; ${note}`).join('')}`)
 
   const fill = await fillAll(session, forms, fields)
   const typed = await typeAll(session, plan.scope)
@@ -139,7 +142,7 @@ const measure = async (session: Session, plan: Plan, viewport: Viewport) => {
   const zoomable = viewport.mobile && (await session.page.evaluate(ZOOM_LOCKED)) !== true
   const observations = [...staticObservations(fields, zoomable), ...fill.observations, ...typed, ...submitted.observations]
 
-  return { forms, fields, observations, notes: [...fill.notes, ...submitted.notes] }
+  return { forms, fields, observations, notes: [...frames, ...fill.notes, ...submitted.notes] }
 }
 
 const auditOne = async (session: Session, plan: Plan, viewport: Viewport): Promise<RunReport> => {
@@ -181,7 +184,7 @@ export const runAudit = async (plan: Plan): Promise<Result<Report>> => {
     for (const viewport of plan.viewports) {
       runs.push(await auditOne(session.value, plan, viewport))
 
-      if (isUnanswered(runs.at(-1)?.error ?? '')) break
+      if (isHopeless(runs.at(-1)?.error ?? '')) break
     }
   } finally {
     await session.value.close()

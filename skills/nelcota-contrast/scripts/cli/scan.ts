@@ -26,7 +26,8 @@ export type Measured = {
   edge: EdgeReading | null
 }
 
-export type Scan = { measured: Measured[]; unseen: number; screens: number; first: Buffer | null }
+// missed: screens left out by --max-screens.
+export type Scan = { measured: Measured[]; unseen: number; screens: number; missed: number; first: Buffer | null }
 
 const isSeen = (value: unknown): value is Seen => isRecord(value) && typeof value['key'] === 'number' && typeof value['kind'] === 'string' && Array.isArray(value['boxes'])
 
@@ -135,13 +136,13 @@ const isSize = (value: unknown): value is { scroll: number; view: number } => is
 // Screens overlap by a quarter: a line under a sticky header at the top of one screen is clear on the next.
 const STEP = 0.75
 
-const screenCount = async (page: Page, max: number) => {
+const screenCount = async (page: Page) => {
   const size = await page.evaluate('({ scroll: document.documentElement.scrollHeight, view: innerHeight })')
 
   if (!isSize(size) || size.scroll <= size.view) return 1
 
 
-  return Math.min(max, 1 + Math.ceil((size.scroll - size.view) / (size.view * STEP)))
+  return 1 + Math.ceil((size.scroll - size.view) / (size.view * STEP))
 }
 
 const merge = (known: Measured | undefined, next: Measured): Measured => {
@@ -153,10 +154,15 @@ const merge = (known: Measured | undefined, next: Measured): Measured => {
   return first === null || second === null ? known : { ...known, samples: mergeSamples(first, second) }
 }
 
+type Asked = Pick<Plan, 'level' | 'maxScreens' | 'expect' | 'scope'>
+
 type State = { found: Map<number, Measured>; done: Set<number>; unseen: Set<number>; first: Buffer | null }
 
 const scanScreen = async (page: Page, state: State, level: Level) => {
   const seen = await visibleNow(page, [...state.done])
+
+  if (seen.length === 0 && state.first !== null) return
+
   const { drawnPng, pair } = await capturePair(page)
   const bareOf = await captureOwn(page, seen)
 
@@ -180,8 +186,27 @@ const scanScreen = async (page: Page, state: State, level: Level) => {
 // The samples of every screen are read together, against the element's own need.
 const finish = (measured: Measured): Measured => (measured.samples === null ? measured : { ...measured, text: readSamples(measured.samples, measured.need) })
 
-export const scanPage = async (page: Page, { level, maxScreens, expect }: Pick<Plan, 'level' | 'maxScreens' | 'expect'>): Promise<Scan> => {
-  const screens = await screenCount(page, maxScreens)
+// Columns, lists and wide tables with a scroll of their own, a step at a time, down and then across.
+const scanAreas = async (page: Page, state: State, { level, maxScreens, expect, scope }: Asked) => {
+  const found = await page.evaluate(`globalThis.__contrast.areaPositions(${JSON.stringify(scope)})`)
+  const positions = Array.isArray(found) ? found : []
+
+  for (const position of positions.slice(0, maxScreens)) {
+    await page.evaluate(`globalThis.__contrast.scrollArea(${JSON.stringify(position)})`)
+    await page.frame()
+    await scanScreen(page, state, level)
+    await checkStillOpen(page, expect)
+  }
+
+  await page.evaluate('globalThis.__contrast.resetAreas()')
+
+  return { read: Math.min(positions.length, maxScreens), missed: Math.max(0, positions.length - maxScreens) }
+}
+
+export const scanPage = async (page: Page, asked: Asked): Promise<Scan> => {
+  const { level, maxScreens, expect } = asked
+  const all = await screenCount(page)
+  const screens = Math.min(all, maxScreens)
   const state: State = { found: new Map(), done: new Set(), unseen: new Set(), first: null }
 
   for (let screen = 0; screen < screens; screen += 1) {
@@ -193,7 +218,9 @@ export const scanPage = async (page: Page, { level, maxScreens, expect }: Pick<P
 
   await page.evaluate('window.scrollTo(0, 0)')
 
-  return { measured: [...state.found.values()].map(finish), unseen: state.unseen.size, screens, first: state.first }
+  const areas = await scanAreas(page, state, asked)
+
+  return { measured: [...state.found.values()].map(finish), unseen: state.unseen.size, screens: screens + areas.read, missed: all - screens + areas.missed, first: state.first }
 }
 
 export const backgroundsOf = (measured: Measured): Rgb[] => {

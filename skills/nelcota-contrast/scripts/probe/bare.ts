@@ -7,6 +7,7 @@ const BARE_ID = 'nelcota-contrast-bare'
 const BARE_CSS = [
   '*, *::before, *::after, ::placeholder { -webkit-text-fill-color: transparent !important; }',
   '::placeholder { color: transparent !important; }',
+  'svg text, svg text * { fill: transparent !important; stroke: transparent !important; }',
   '[data-nelcota-icon] { opacity: 0 !important; }',
   '[data-nelcota-clip] { background-image: none !important; }',
 ].join('\n')

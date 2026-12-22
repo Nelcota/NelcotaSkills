@@ -10,6 +10,8 @@ export type RunReport = {
   scale: Scale
   sum: Summary
   clusters: Cluster[]
+  // What was not measured, so a zero is never read as a pass it was not.
+  notes?: string[]
   shot?: string
   error?: string
 }
@@ -143,6 +145,8 @@ const causeText = (cluster: Cluster) => {
 const clusterLine = (cluster: Cluster) =>
   `  ${cluster.id} ${cluster.sev.padEnd(7)} ${cluster.axes.join(',').padEnd(18)} ${signed(cluster.delta).padStart(8)}  ${String(cluster.n)}/${String(cluster.of)}  fix: ${cluster.fix}\n     ${causeText(cluster)}${cluster.src === null ? '' : `\n     src: ${cluster.src}`}`
 
+const noteLines = (run: RunReport) => (run.notes ?? []).map((note) => `  note: ${note}`)
+
 export const toText = (report: Report) => {
   const lines = [`inkline · ${report.target}`]
 
@@ -163,7 +167,7 @@ export const toText = (report: Report) => {
 
     if (run.scale.base !== null) lines.push(`  scale: ${String(run.scale.base)}px (${run.scale.src})`)
 
-    lines.push(...run.clusters.map(clusterLine))
+    lines.push(...run.clusters.map(clusterLine), ...noteLines(run))
 
     if (run.shot !== undefined) lines.push(`  shot: ${run.shot}`)
   }

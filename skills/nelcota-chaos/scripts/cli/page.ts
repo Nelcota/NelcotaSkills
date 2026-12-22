@@ -3,6 +3,7 @@
 import { writeFileSync } from 'node:fs'
 
 import type { Cdp } from '../kit/cdp.ts'
+import { createLoader, FONTS_READY } from '../kit/load.ts'
 import { isRecord } from '../kit/result.ts'
 import { keyEvents } from './keys.ts'
 
@@ -28,7 +29,6 @@ export type Page = {
 // The audit measures a still page: animations and transitions jump to their end state.
 const FREEZE_ID = 'nelcota-chaos-freeze'
 const FREEZE_CSS = '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;transition-delay:0s!important;caret-color:transparent!important}'
-const NAVIGATION_TIMEOUT = 30_000
 const WAIT_FOR_TIMEOUT = 5000
 const POLL_INTERVAL = 100
 // The network counts as idle after this long with no request in flight; a page that polls forever stops at IDLE_MAX.
@@ -251,35 +251,38 @@ const dismissDialogs = (cdp: Cdp) =>
   })
 
 // Navigates and waits for the load event, which a same-document navigation never fires.
-const loadDocument = async (cdp: Cdp, url: string) => {
-  const loaded = cdp.once('Page.loadEventFired', NAVIGATION_TIMEOUT)
+const documentLoader = (cdp: Cdp) => {
+  const loader = createLoader(cdp)
 
-  try {
-    const loaderId = await startNavigation(cdp, url)
+  return async (url: string) => {
+    const started: { loaderId: string | null } = { loaderId: null }
 
-    if (loaderId !== null) await loaded.done
+    await loader.open(url, async () => {
+      started.loaderId = await startNavigation(cdp, url)
 
-    return loaderId
-  } finally {
-    loaded.cancel()
+      return started.loaderId !== null
+    })
+
+    return started.loaderId
   }
 }
 
 const navigateWith = (cdp: Cdp, evaluate: Page['evaluate'], requests: ReturnType<typeof watchRequests>) => {
   const status = watchDocumentStatus(cdp)
+  const loadDocument = documentLoader(cdp)
 
   return async (url: string) => {
     status.reset()
     requests.clear()
 
-    const loaderId = await loadDocument(cdp, url)
+    const loaderId = await loadDocument(url)
     const code = loaderId === null ? null : status.read(loaderId)
 
     if (code !== null && code >= HTTP_ERROR) throw new Error(`${url} answered HTTP ${String(code)}`)
 
     await requests.idle()
     await freeze(evaluate)
-    await evaluate(`document.fonts.ready.then(() => new Promise((resolve) => setTimeout(resolve, ${String(SETTLE_DELAY)})))`)
+    await evaluate(`${FONTS_READY}.then(() => new Promise((resolve) => setTimeout(resolve, ${String(SETTLE_DELAY)})))`)
   }
 }
 

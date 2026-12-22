@@ -3,14 +3,14 @@
 import type { AstNode, Engine, SourceUnit } from '../engine/engine.types.ts'
 import { withEngine } from '../engine/load.ts'
 import { toPosix } from '../engine/shared.ts'
-import type { Result } from '../kit/result.ts'
+import { fail, type Result } from '../kit/result.ts'
 import { draft, type Draft } from '../rules/context.ts'
 import { finishGeneric, newGenericState } from '../rules/generic.ts'
 import { auditSource } from '../rules/walk.ts'
 import { makeLocator } from './locate.ts'
 import type { Plan } from './plan.ts'
 import { buildReport, levelOf, type Finding, type Report } from './report.ts'
-import { looseCore, missingFlags } from './strict.ts'
+import { looseCore, missingFlags, withDefaults } from './strict.ts'
 
 const TEST_PATH = /\.(?:test|spec)\.[cm]?tsx?$|\/__tests__\/|\/__mocks__\//
 
@@ -59,6 +59,7 @@ const strictFinding = (plan: Plan, options: Record<string, unknown>, locate: Loc
 
 const auditEngine = <N extends AstNode>(plan: Plan, engine: Engine<N>): Report => {
   const locate = makeLocator(plan.cwd)
+  const options = withDefaults(engine.options, engine.version)
   const { audited: sources, skipped } = skippedOf(plan, engine.sources)
   const texts = new Map(sources.map((source) => [source.path, source.text]))
   const state = newGenericState()
@@ -78,10 +79,27 @@ const auditEngine = <N extends AstNode>(plan: Plan, engine: Engine<N>): Report =
     files: sources.length,
     skipped,
     errors: engine.errors().length,
-    missingFlags: missingFlags(engine.options),
-    findings: [...strictFinding(plan, engine.options, locate), ...findings, ...generic],
+    missingFlags: missingFlags(options),
+    findings: [...strictFinding(plan, options, locate), ...findings, ...generic],
     dependencies: plan.dependencies,
   })
 }
 
-export const runAudit = (plan: Plan): Promise<Result<Report>> => withEngine(plan.typescript, plan.configs, (engine) => auditEngine(plan, engine))
+// Nothing to read is a wrong folder, a wrong --scope or a project of JavaScript: not a project with nothing wrong.
+const nothingRead = (plan: Plan, { files, skipped }: Report) => {
+  if (files + skipped.tests + skipped.generated > 0) return null
+
+
+  return plan.scope.length > 0 ? `no TypeScript file under --scope ${plan.scope.join(', ')}` : `${toPosix(plan.tsconfig)} holds no TypeScript file`
+}
+
+export const runAudit = async (plan: Plan): Promise<Result<Report>> => {
+  const report = await withEngine(plan.typescript, plan.configs, (engine) => auditEngine(plan, engine))
+
+  if (!report.ok) return report
+
+
+  const reason = nothingRead(plan, report.value)
+
+  return reason === null ? report : fail(reason)
+}

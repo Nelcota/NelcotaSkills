@@ -169,7 +169,7 @@ const readsAPageMadeOfWebComponents = () => {
   expect(code).toBe(0)
 }
 
-// Two sizes, one wait of 45 s: a second one would tell nothing new.
+// Two sizes, one wait of 30 s: a second one would tell nothing new.
 const stopsAtAFrozenPage = () => {
   const { code, report } = audit(
     join(PAGES, 'frozen.html'),
@@ -181,7 +181,7 @@ const stopsAtAFrozenPage = () => {
 
   expect(code).toBe(3)
   expect(report.runs).toHaveLength(1)
-  expect(report.runs[0]?.error).toContain('no answer from the browser')
+  expect(report.runs[0]?.error).toContain('stopped answering')
 }
 
 describe.skipIf(findBrowser(null) === null)('nelcota-focus in a real browser', () => {

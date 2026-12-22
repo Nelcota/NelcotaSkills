@@ -2,7 +2,14 @@
 
 import { afterAll, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -241,4 +248,98 @@ test('compare: a finding that only moved is not new; one more on the same file i
   expect(hasRegression(diffReports(before, broke))).toBe(true)
   expect(exitCodeOf(before, 'issue')).toBe(1)
   expect(exitCodeOf(before, 'none')).toBe(0)
+})
+
+const LOOSE = { strict: false, noUncheckedIndexedAccess: true }
+
+test.each(TYPESCRIPTS)(
+  'two tsconfig files in one folder are both measured, as in a Vite project (TypeScript $name)',
+  ({ dir: typescript }) => {
+    const dir = project(
+      { 'src/a.ts': 'export const a: number = null\n', 'node/b.ts': 'export const b = 1\n' },
+      { compilerOptions: LOOSE },
+    )
+    const text = readFileSync(join(dir, 'tsconfig.json'), 'utf8')
+
+    for (const [name, folder] of [
+      ['app', 'src'],
+      ['node', 'node'],
+    ]) {
+      writeFileSync(
+        join(dir, `tsconfig.${String(name)}.json`),
+        text.replace('"include":["src"]', `"include":["${String(folder)}"]`),
+      )
+    }
+
+    writeFileSync(
+      join(dir, 'tsconfig.json'),
+      JSON.stringify({
+        files: [],
+        references: [{ path: './tsconfig.app.json' }, { path: './tsconfig.node.json' }],
+      }),
+    )
+
+    const cost = flagsOf(dir, typescript).flags.find(
+      (entry) => entry.flag === 'strictNullChecks',
+    )
+
+    expect(cost?.errors).toBe(1)
+    expect(readdirSync(dir).filter((name) => name.includes('nelcota'))).toEqual([])
+  },
+  TIMEOUT,
+)
+
+test.each(TYPESCRIPTS)(
+  'a tsconfig that says nothing about strict has it on from TypeScript 6 (TypeScript $name)',
+  ({ dir: typescript }) => {
+    const dir = project(
+      { 'src/a.ts': 'export const a = 1\n' },
+      { compilerOptions: { strict: undefined } },
+    )
+
+    expect(summaryOf(audit(dir, typescript))).toEqual([])
+  },
+  TIMEOUT,
+)
+
+test('nothing to read is an error, never a clean project', () => {
+  const dir = project({ 'src/read-me.txt': 'no code here' })
+
+  const auditHere = (...args: string[]) =>
+    spawnSync(
+      'node',
+      [
+        CLI,
+        'audit',
+        dir,
+        '--typescript',
+        TYPESCRIPTS[0].dir,
+        '--out',
+        join(dir, 'out'),
+        ...args,
+      ],
+      { encoding: 'utf8' },
+    )
+
+  expect(auditHere().stderr).toContain('holds no TypeScript file')
+
+  writeFileSync(join(dir, 'src', 'a.ts'), 'export const a = 1\n')
+
+  expect(auditHere('--scope', join(dir, 'src', 'typo')).stderr).toContain(
+    'no TypeScript file under',
+  )
+  expect(auditHere().status).toBe(0)
+})
+
+test('a reference to a project that is gone is named', () => {
+  const dir = project({ 'src/a.ts': 'export {}\n' })
+
+  writeFileSync(
+    join(dir, 'tsconfig.json'),
+    JSON.stringify({ files: [], references: [{ path: './gone' }] }),
+  )
+
+  const configs = projectConfigs(join(dir, 'tsconfig.json'))
+
+  expect(configs.ok ? '' : configs.error).toContain('which does not exist')
 })
