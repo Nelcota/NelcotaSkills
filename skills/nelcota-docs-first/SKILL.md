@@ -1,19 +1,11 @@
 ---
 name: nelcota-docs-first
 description: >-
-  Before writing code by hand, finds out whether the platform, the framework or
-  a dependency the project already has does the job, and reads that API's
-  documentation for the exact installed version instead of writing it from
-  memory. Covers the lockfile inventory, the order to look in (language and
-  runtime built-ins, framework, installed packages, the repository's helpers),
-  version-matched sources (shipped types, versioned docs, llms.txt, changelogs)
-  and a report of what was read and what was still written by hand, and why.
-  Use it before writing a utility (debounce, retry, deep merge, date or money
-  formatting, validation, parsing, uuid, slug, focus trap), before calling a
-  dependency's API, when adding a feature that touches a library, after an
-  upgrade, or when the user says to stop reinventing things or to check the
-  docs ("olha a documentação", "não faz na mão", "a lib já faz isso"). Skip it
-  for edits that call no API. The repository's own instructions win.
+  Use before writing a helper or calling a library: debounce, retry, unique ids,
+  grouping, removing duplicates, validation, parsing, phone, money or date
+  formatting, or when asked "by hand or a library?" (na mão ou pronto, formatar,
+  tentar de novo). Finds what the platform or an installed package already does
+  and reads its docs for the installed version.
 license: MIT
 ---
 
@@ -49,8 +41,11 @@ Where to find each ecosystem's files:
 ## 2. Name the need, then ask who already solves it
 
 Write the need in one line, with no implementation in it: "wait until the user
-stops typing", "retry a request with backoff", "check this form input". Then
-look, in this order, and stop at the first that fits:
+stops typing", "retry a request with backoff", "check this form input". **A
+request usually has several: one line each**, also for the small ones inside a
+bigger function (group by a key, drop repeated items, format money). Those are
+the ones that get written by hand unnoticed. Then look, in this order, and stop
+at the first that fits:
 
 1. **The language and the runtime.** `structuredClone`, `Object.groupBy`,
    `crypto.randomUUID`, `URL` and `URLSearchParams`, `Intl` for numbers, money,
@@ -64,6 +59,17 @@ look, in this order, and stop at the first that fits:
    for anything in the area (`grep -i retry bun.lock`). A transitive
    dependency is not yours to import: only use what the manifest lists.
 4. **The repository's own helpers.** Search for the need by name and by shape.
+
+**Before you say a package does not have it, search the whole package**, not the
+entry point you expected it in:
+
+```sh
+grep -rli "retry" node_modules/<package> --include="*.d.ts"
+```
+
+And before you say it cannot do it your way (messages in another language, one
+reason per field, a custom delay), look for the option in its types: validation
+libraries take your own message on every rule.
 
 Nothing fits? A **new dependency** is the user's call: ask, with the package,
 its size and the alternative of writing it. Only then write it by hand.
@@ -130,6 +136,8 @@ source.
 |---|---|
 | "I'll just write a quick helper for this." | 2. Name the need |
 | "I know this library." | 3. Read the documentation |
+| "This package does not have that." | 2. Search the whole package |
+| "It cannot give the messages I need." | 3. Look for the option in its types |
 | "This option was called X." | 3. Read the documentation |
 | "The docs online say…" (no version on the page) | 3. Read the documentation |
 | "Newer runtimes have this." (targets not checked) | 1. Know what is installed |

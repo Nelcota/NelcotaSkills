@@ -1,15 +1,11 @@
 ---
 name: nelcota-rigor
 description: >-
-  A working discipline for code changes the user will ship: read the code and
-  the installed API versions first, keep the diff to the request, reproduce a
-  bug before fixing it, prove the result with a check that was run, and report
-  what was not verified. Use it when fixing a bug or a failing test, acting on
-  a pasted error or stack trace ("it's broken", "arruma isso", "não
-  funciona"), changing several files, working in an unfamiliar codebase,
-  retrying after a fix that did not work, touching data, auth, money or
-  migrations, or reviewing a diff. Skip it for one-line edits the user
-  dictated and when no code changes. The repository's own instructions win.
+  Use when code gives a wrong result or an error, before touching it: wrong
+  total, NaN, a failing test, a stack trace, "it worked yesterday" (não bate,
+  sai errado, quebrado, descobre por quê, conserta, deu erro), or when changing
+  data, auth, money or migrations. Reproduce first, keep the diff to the
+  request, prove the fix with a check that was run.
 license: MIT
 ---
 

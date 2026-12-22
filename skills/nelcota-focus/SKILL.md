@@ -1,18 +1,11 @@
 ---
 name: nelcota-focus
 description: >-
-  Audits and fixes keyboard and focus behavior in a real browser by pressing
-  real keys: walks the page with Tab, sees in pixels whether each focus ring
-  shows, finds focus hidden in closed drawers or under sticky bars, tab order
-  that jumps against the layout, clickable divs the keyboard cannot reach and
-  nameless buttons, then opens every dialog, menu and popover from the keyboard
-  to check focus in, Tab containment, arrow keys, Esc and focus return, and can
-  delete a list item to see where focus goes. Fixes with the native platform
-  (dialog, popover, commandfor, focusgroup, inert, :focus-visible) instead of
-  hand-made traps. Use when the user asks for a keyboard, focus, tab order or
-  accessibility pass, says a modal or menu does not work with the keyboard, the
-  ring is gone, or focus gets lost, also after deleting a row or a cart item.
-  Not for color contrast in general, alignment or redesigns.
+  Use when a page, modal, menu or list must work without a mouse, or for any
+  accessibility request: Tab goes to the wrong place or behind the modal, no
+  visible focus, focus lost after closing or deleting (sem mouse, teclado, foco,
+  Tab, Esc, leitor de tela, acessibilidade). Presses real keys in a real browser
+  and names what fails.
 license: MIT
 ---
 

@@ -4,7 +4,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { isReport } from '#skills/nelcota-forms/scripts/cli/report.ts'
@@ -35,7 +35,7 @@ const cli = (...args: string[]) => {
 const audit = (example: string, out: string, ...flags: string[]) => {
   const result = cli(
     'audit',
-    join(EXAMPLES, example),
+    resolve(EXAMPLES, example),
     '--out',
     out,
     '--viewport',
@@ -107,6 +107,30 @@ const fixedPagePasses = () => {
   expect(compared.stdout).toContain('390x844: issue 14 → 0 · warn 4 → 0')
 }
 
+const PAGES = fileURLToPath(new URL('../fixtures/', import.meta.url))
+
+const saysABlankPageIsBlank = () => {
+  const { code, report } = audit(join(PAGES, 'blank.html'), 'blank', '--no-shots')
+
+  expect(code).toBe(3)
+  expect(report.runs[0]?.error).toContain('no form field')
+}
+
+// Two sizes, one wait of 45 s: a second one would tell nothing new.
+const stopsAtAFrozenPage = () => {
+  const { code, report } = audit(
+    join(PAGES, 'frozen.html'),
+    'frozen',
+    '--no-shots',
+    '--viewport',
+    '390x844',
+  )
+
+  expect(code).toBe(3)
+  expect(report.runs).toHaveLength(1)
+  expect(report.runs[0]?.error).toContain('no answer from the browser')
+}
+
 describe.skipIf(findFullBrowser(null) === null)('nelcota-forms in a real browser', () => {
   test(
     'finds every planted form failure, each with its cause, and exits 1 with --fail-on issue',
@@ -119,6 +143,14 @@ describe.skipIf(findFullBrowser(null) === null)('nelcota-forms in a real browser
     fixedPagePasses,
     BROWSER_TIMEOUT,
   )
+
+  test(
+    'fails on a blank page instead of calling it clean',
+    saysABlankPageIsBlank,
+    BROWSER_TIMEOUT,
+  )
+
+  test('gives up on a frozen page after one wait', stopsAtAFrozenPage, BROWSER_TIMEOUT)
 })
 
 test('a page that does not exist is a usage error, not a pass', () => {

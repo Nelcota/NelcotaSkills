@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Orders</title>
+    <style>
+      li {
+        padding: 24px;
+      }
+    </style>
+  </head>
+  <body>
+    <input
+      id="search"
+      aria-label="Search"
+    />
+    <select
+      id="status"
+      aria-label="Status"
+    >
+      <option value="">All</option>
+      <option value="paid">Paid</option>
+      <option value="new">New</option>
+    </select>
+    <button id="filters">Map</button>
+    <dialog id="panel"><button id="close">Close</button></dialog>
+    <ul id="orders"></ul>
+    <button id="more">Load more</button>
+    <script>
+      const ALL = Array.from({ length: 60 }, (_, index) => ({
+        id: index + 1,
+        name: (index % 2 ? 'Chair ' : 'Table ') + (index + 1),
+        status: index % 3 ? 'paid' : 'new',
+      }))
+      const matching = (text, status) =>
+        ALL.filter(
+          (order) =>
+            order.name.toLowerCase().includes(text.toLowerCase()) &&
+            (status === '' || order.status === status),
+        )
+      const itemOf = (order) =>
+        '<li><a href="order.html?id=' + order.id + '">' + order.name + '</a></li>'
+    </script>
+    <script>
+      const PAGE = 10
+      const status_ = document.getElementById('status')
+      const read = () => {
+        const params = new URLSearchParams(location.search)
+        const status = params.get('status') ?? ''
+        const known = [...status_.options].some((option) => option.value === status)
+        return {
+          q: params.get('q') ?? '',
+          status: known ? status : '',
+          shown: history.state?.shown ?? PAGE,
+        }
+      }
+      const draw = () => {
+        const { q, status, shown } = read()
+        search.value = q
+        status_.value = status
+        orders.innerHTML = matching(q, status).slice(0, shown).map(itemOf).join('')
+        const isOpen = history.state?.overlay === true
+        if (isOpen && !panel.open) panel.showModal()
+        if (!isOpen && panel.open) panel.close()
+      }
+      const change = (name, value) => {
+        const url = new URL(location.href)
+        if (value) url.searchParams.set(name, value)
+        if (!value) url.searchParams.delete(name)
+        history.replaceState({ ...history.state, shown: PAGE }, '', url)
+        draw()
+      }
+      search.addEventListener('input', () => change('q', search.value))
+      status_.addEventListener('change', () => change('status', status_.value))
+      more.addEventListener('click', () => {
+        history.replaceState({ ...history.state, shown: read().shown + PAGE }, '')
+        draw()
+      })
+      filters.addEventListener('click', () => {
+        history.pushState({ ...history.state, overlay: true }, '')
+        draw()
+      })
+      document.getElementById('close').addEventListener('click', () => panel.close())
+      panel.addEventListener('close', () => {
+        if (history.state?.overlay) history.back()
+      })
+      addEventListener('popstate', draw)
+      let timer
+      addEventListener('scroll', () => {
+        clearTimeout(timer)
+        timer = setTimeout(
+          () => history.replaceState({ ...history.state, y: scrollY }, ''),
+          100,
+        )
+      })
+      const y = history.state?.y ?? 0
+      setTimeout(() => {
+        draw()
+        scrollTo(0, y)
+      }, 100)
+    </script>
+  </body>
+</html>

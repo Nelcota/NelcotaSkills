@@ -1,20 +1,11 @@
 ---
 name: nelcota-forms
 description: >-
-  Audits and fixes web forms in a real browser the way people fill them: runs
-  Chrome's own autofill with a test profile and sees which fields it misses,
-  fills wrong or the page's script undoes, types and pastes into masked CPF,
-  CEP, phone and card fields, checks the phone keyboard and iOS zoom, then
-  submits for real (empty, with Enter, against a server that answers 500,
-  twice in a row) with every request answered by the audit, to see whether
-  errors are shown, tied to their field, focused, and whether typed data
-  survives. Fixes with autocomplete tokens, inputmode, <form> and native
-  validation. Use when the user asks to review, fix or harden a form, checkout,
-  sign-up or address form, says autofill fills the wrong field, a mask breaks
-  paste, the phone shows the wrong keyboard, errors are confusing, or data is
-  lost after an error (in Portuguese: formulário, cadastro, checkout,
-  preenchimento automático, máscara de CPF ou CEP). Not for visual redesigns
-  or backend validation.
+  Use when building, changing or fixing any form: sign-up, checkout, address, a
+  "new customer" modal. Covers validation, error messages beside the field, data
+  lost after an error, saving twice, autofill, masks and the phone keyboard
+  (formulário, cadastro, campo, e-mail inválido, salvar duplicado, CPF, CEP).
+  Fills and submits it in a real browser. Not for visual redesigns.
 license: MIT
 ---
 

@@ -17,6 +17,16 @@ type Stop = () => Promise<void>
 const SIGNALS: NodeJS.Signals[] = ['SIGINT', 'SIGTERM']
 const INTERRUPTED = 130
 
+// A frozen page never answers the goodbye either: the tab is closed right after, with whatever it still holds.
+const GOODBYE_TIMEOUT = 5000
+
+const within = (work: Promise<void>, timeout: number) =>
+  new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(resolve, timeout)
+
+    work.then(resolve, reject).finally(() => clearTimeout(timer))
+  })
+
 const servedUrl = async (plan: Plan, fallback: string | null): Promise<{ url: string | null; stop: Stop }> => {
   if (plan.target.local === null) return { url: plan.target.url ?? fallback, stop: () => Promise.resolve() }
 
@@ -61,7 +71,7 @@ const drive = async (target: Target, url: string, stop: Stop): Promise<Session> 
     if (state.closed) return
 
     state.closed = true
-    await guard.stop()
+    await within(guard.stop(), GOODBYE_TIMEOUT)
     cdp.close()
     await stop()
   }

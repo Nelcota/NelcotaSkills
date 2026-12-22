@@ -225,12 +225,12 @@ const removeStaleProfiles = (prefix: string) => {
 }
 
 // profilePrefix names the skill's temp profiles, so one skill never sweeps away another's.
-export const launchBrowser = async (executable: string, profilePrefix: string): Promise<Launched> => {
+export const launchBrowser = async (executable: string, profilePrefix: string, extraFlags: readonly string[] = []): Promise<Launched> => {
   removeStaleProfiles(profilePrefix)
   bindSignals()
 
   const profile = mkdtempSync(join(tmpdir(), profilePrefix))
-  const child = spawn(executable, [...launchFlags(), `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] })
+  const child = spawn(executable, [...launchFlags(), ...extraFlags, `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] })
   const state: { closing: Promise<void> | null } = { closing: null }
 
   // Windows keeps the profile locked for a moment after the kill; a leftover temp folder is harmless.

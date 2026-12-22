@@ -12,6 +12,10 @@ type Abort = (error: Error) => void
 // A call the browser never answers (a page stuck in a dialog or a script loop) fails instead of hanging the run.
 const CALL_TIMEOUT = 45_000
 const CONNECT_TIMEOUT = 15_000
+const NO_ANSWER = 'no answer from the browser'
+
+// A page stuck in a script loop stays stuck at every size: one wait tells, and the next runs need not repeat it.
+export const isUnanswered = (message: string) => message.includes(NO_ANSWER)
 
 export type Waiter = { done: Promise<unknown>; cancel: () => void }
 
@@ -145,7 +149,7 @@ const sendCommand = (transport: Transport, sessionId: string | null, method: str
     const id = transport.counter.next
     const timer = setTimeout(() => {
       transport.pending.delete(id)
-      reject(new Error(`${method}: no answer from the browser after ${String(CALL_TIMEOUT)} ms`))
+      reject(new Error(`${method}: ${NO_ANSWER} after ${String(CALL_TIMEOUT)} ms`))
     }, CALL_TIMEOUT)
 
     const complete = (finish: () => void) => {

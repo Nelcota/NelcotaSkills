@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Orders</title>
+    <style>
+      li {
+        padding: 24px;
+      }
+      #panel {
+        position: fixed;
+        inset: 0;
+        background: white;
+      }
+    </style>
+  </head>
+  <body>
+    <input
+      id="search"
+      aria-label="Search"
+      autocomplete="off"
+    />
+    <select
+      id="status"
+      aria-label="Status"
+      autocomplete="off"
+    >
+      <option value="">All</option>
+      <option value="paid">Paid</option>
+      <option value="new">New</option>
+    </select>
+    <button id="filters">Map</button>
+    <div
+      id="panel"
+      hidden
+    >
+      <button id="close">Close</button>
+    </div>
+    <ul id="orders"></ul>
+    <button id="more">Load more</button>
+    <script>
+      const ALL = Array.from({ length: 60 }, (_, index) => ({
+        id: index + 1,
+        name: (index % 2 ? 'Chair ' : 'Table ') + (index + 1),
+        status: index % 3 ? 'paid' : 'new',
+      }))
+      const matching = (text, status) =>
+        ALL.filter(
+          (order) =>
+            order.name.toLowerCase().includes(text.toLowerCase()) &&
+            (status === '' || order.status === status),
+        )
+      const itemOf = (order) =>
+        '<li><a href="order.html?id=' + order.id + '">' + order.name + '</a></li>'
+    </script>
+    <script>
+      let shown = 10
+      const draw = () => {
+        const found = matching(search.value, status_.value)
+        orders.innerHTML = found.slice(0, shown).map(itemOf).join('')
+      }
+      const status_ = document.getElementById('status')
+      search.addEventListener('input', draw)
+      status_.addEventListener('change', draw)
+      more.addEventListener('click', () => {
+        shown += 10
+        draw()
+      })
+      filters.addEventListener('click', () => (panel.hidden = false))
+      document.getElementById('close').addEventListener('click', () => (panel.hidden = true))
+      setTimeout(draw, 100)
+    </script>
+  </body>
+</html>
