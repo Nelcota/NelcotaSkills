@@ -3,6 +3,8 @@
 
 import { resetPeers } from './cause.ts'
 import { runBoxChecks } from './checks-box.ts'
+import { runTableTextChecks } from './checks-beside-table.ts'
+import { isField, runControlChecks } from './checks-control.ts'
 import { runRowChecks } from './checks-row.ts'
 import { columnSamples, runColumnChecks, trailingOf } from './checks-column.ts'
 import { buildClusters, summarize } from './cluster.ts'
@@ -58,8 +60,12 @@ export const runProbe = (input: Partial<ProbeOptions> = {}): ProbeResult => {
   const collected = collect(root, options)
   const output: CheckOutput = { findings: [], ok: 0, ambiguous: 0, marks: [], guides: [] }
 
-  runColumnChecks(columnSamples(collected.items, trailingOf(collected.rows)), context, output, collected.surfaces)
+  const samples = columnSamples(collected.items, trailingOf(collected.rows))
+
+  runColumnChecks(samples, context, output, collected.surfaces)
+  runTableTextChecks(samples, context, output)
   runRowChecks(collected.rows, collected.items, context, output)
+  runControlChecks(collected.fields.filter(isField), context, output)
   runBoxChecks(collected.boxes, context, output)
 
   const { clusters, labels } = buildClusters(output.findings)

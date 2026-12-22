@@ -1,6 +1,7 @@
 // The likely culprit of a deviation: the computed style that differs from an aligned peer by the same amount.
 
 import { readPx } from './geometry.ts'
+import { isIcon, isLetterTile } from './items.ts'
 import { isOnScale } from './scale.ts'
 import { classesOf, describe, signature, stableClasses } from './selector.ts'
 import type { Axis, Cause, Fix } from './types.ts'
@@ -69,12 +70,16 @@ const isBeside = (sibling: Element, el: Element, rtl: boolean) => {
   return sameLine && (rtl ? a.left > b.left : a.left < b.left)
 }
 
+// Two icons or avatars stand in the same place of their rows even when their classes tell them apart
+// (.avatar against .avatar.company): their widths are compared.
+const isSameSlot = (a: Element, b: Element) => signature(a) === signature(b) || [a, b].every((el) => isIcon(el) || isLetterTile(el))
+
 const siblingPairs = (pairs: Matched[], props: string[], rtl: boolean): Pair[] =>
   pairs.flatMap(({ dev, ref }) => {
     const devSibling = dev.previousElementSibling
     const refSibling = ref.previousElementSibling
 
-    if (devSibling === null || refSibling === null || signature(devSibling) !== signature(refSibling)) return []
+    if (devSibling === null || refSibling === null || !isSameSlot(devSibling, refSibling)) return []
 
     if (!isBeside(devSibling, dev, rtl)) return []
 
@@ -119,7 +124,9 @@ const INSETS = new Set(['left', 'right', 'top', 'bottom'])
 // Keywords that place an element by themselves: a difference in one moves it whatever the lengths say.
 const ALIGNMENT_PROPS = new Set(['align-items', 'align-self', 'justify-content', 'vertical-align'])
 
-const readLength = (prop: string, value: string) => (value === 'auto' && INSETS.has(prop) ? 0 : readPx(value))
+const isNothing = (prop: string, value: string) => (value === 'auto' && INSETS.has(prop)) || (value === 'normal' && prop === 'letter-spacing')
+
+const readLength = (prop: string, value: string) => (isNothing(prop, value) ? 0 : readPx(value))
 
 const compare = (pair: Pair): Candidate[] =>
   pair.props.flatMap((prop) => {
@@ -170,6 +177,9 @@ const leftoverCandidates = (leftDev: Element[], leftRef: Element[], props: strin
 // A larger padding-left pushes content right; a larger margin-right pulls a right-aligned edge left.
 const directionOf = (prop: string, rtl: boolean) => {
   if (prop === 'column-gap' || prop === 'text-indent') return rtl ? -1 : 1
+
+  // The space after the last letter holds the ink off the end of its line.
+  if (prop === 'letter-spacing') return rtl ? 1 : -1
 
   if (/(?:^|-)(?:left|top)(?:-|$)/.test(prop)) return 1
 
@@ -226,13 +236,18 @@ const propsFor = (axis: Axis, rtl: boolean): Props => {
   return props
 }
 
+// The letters of the two labels themselves, whatever their classes: only the edge the text ends on carries the space
+// after its last letter (the right one, or the left one in right-to-left text).
+const letterPairs = (dev: Element, ref: Element, axis: Axis, rtl: boolean): Pair[] =>
+  axis === (rtl ? 'label-x' : 'label-end') ? [{ dev, ref, props: ['letter-spacing'], signed: true }] : []
+
 const candidatesFor = (dev: Element, ref: Element, axis: Axis, rtl: boolean) => {
   const stop = commonAncestor(dev, ref)
   const props = propsFor(axis, rtl)
   const { pairs, leftDev, leftRef } = pairChains(ancestorsOf(dev, stop), ancestorsOf(ref, stop))
   const levels = [props.own, props.parent]
   const chain = pairs.map((pair): Pair => ({ dev: pair.dev, ref: pair.ref, props: levels[pair.depth] ?? props.up, signed: true }))
-  const paired = [...chain.slice(0, 1), ...leadingPairs(dev, ref, axis, rtl), ...siblingPairs(pairs, props.side, rtl), ...chain.slice(1)].flatMap(compare)
+  const paired = [...chain.slice(0, 1), ...letterPairs(dev, ref, axis, rtl), ...leadingPairs(dev, ref, axis, rtl), ...siblingPairs(pairs, props.side, rtl), ...chain.slice(1)].flatMap(compare)
 
   return [...paired, ...leftoverCandidates(leftDev, leftRef, props.up)]
 }
