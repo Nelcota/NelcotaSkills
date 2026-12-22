@@ -4,6 +4,7 @@ import type { Cdp } from '../kit/cdp.ts'
 import { createLoader } from '../kit/load.ts'
 import { isRecord } from '../kit/result.ts'
 import type { Step } from './args.ts'
+import { literal } from './literal.ts'
 
 export type Shown = { url: string; controls: string[]; lines: string[]; scroll: number }
 
@@ -102,7 +103,7 @@ const historyOf = async (cdp: Cdp) => {
 // The last visible match: the item farthest down the list is the one that shows whether the place was kept.
 const pointOf = (selector: string, which: 'first' | 'last') => `(() => {
   ${DEEP}
-  const all = deep(${JSON.stringify(selector)}).filter((element) => element.checkVisibility())
+  const all = deep(${literal(selector)}).filter((element) => element.checkVisibility())
   const element = all.at(${which === 'first' ? '0' : '-1'})
   if (!element) return null
   element.scrollIntoView({ block: 'center', behavior: 'instant' })
@@ -228,7 +229,7 @@ const handsWith = (cdp: Cdp, evaluate: Evaluate, read: Read) => {
   }
 
   const choose = async (selector: string, value: string) => {
-    const done = await evaluate(`(() => { ${DEEP}; return (${CHOOSE})(deep(${JSON.stringify(selector)})[0], ${JSON.stringify(value)}) })()`)
+    const done = await evaluate(`(() => { ${DEEP}; return (${CHOOSE})(deep(${literal(selector)})[0], ${literal(value)}) })()`)
 
     if (done !== true) throw new Error(`${selector} is not a <select> with an option value "${value}"`)
 
@@ -268,6 +269,6 @@ export const openTab = async (cdp: Cdp, size: Size, noise: ReadonlySet<string> =
 
       return read()
     },
-    isOnScreen: async (selector: string) => (await evaluate(`(${ON_SCREEN})(${JSON.stringify(selector)})`)) === true,
+    isOnScreen: async (selector: string) => (await evaluate(`(${ON_SCREEN})(${literal(selector)})`)) === true,
   }
 }
