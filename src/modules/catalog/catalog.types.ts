@@ -6,8 +6,23 @@ export type SkillSummary = {
   headline: string | null
   /** The plain sentence from showcase/pagina.md, or null. */
   summary: string | null
-  fileCount: number
+  /** The group from showcase/pagina.md, or null. */
+  category: string | null
   showcaseCount: number
+}
+
+/** A category offered as a filter, with how many skills of the current search are in it. */
+export type CategoryCount = {
+  category: string
+  count: number
+}
+
+/** What narrows the catalog. It lives in the address, so Back, reload and a shared link keep it. */
+export type SkillFilters = {
+  query: string
+  category: string | null
+  /** Shows every match instead of the first few. */
+  isExpanded: boolean
 }
 
 /** What the navbar menu needs on every page: a few skills and the one it shows off. */

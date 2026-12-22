@@ -4,11 +4,12 @@ import { Icon } from '#shared/ui'
 type SearchFieldProps = {
   value: string
   onChange: (value: string) => void
+  onBlur: () => void
 }
 
-export const SearchField = ({ value, onChange }: SearchFieldProps) => {
+export const SearchField = ({ value, onChange, onBlur }: SearchFieldProps) => {
   return (
-    <label className="relative block w-full cursor-text sm:w-80">
+    <label className="relative block w-full shrink-0 cursor-text sm:w-80">
       <span className="sr-only">{t('catalog.searchLabel')}</span>
 
       <Icon
@@ -20,6 +21,7 @@ export const SearchField = ({ value, onChange }: SearchFieldProps) => {
         type="search"
         value={value}
         onChange={(event) => onChange(event.target.value)}
+        onBlur={onBlur}
         placeholder={t('catalog.searchPlaceholder')}
         autoComplete="off"
         spellCheck={false}

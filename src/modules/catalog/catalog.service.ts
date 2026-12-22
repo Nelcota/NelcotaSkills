@@ -1,4 +1,4 @@
-import type { SearchIndex, SkillsMenuData, SkillSummary } from './catalog.types'
+import type { CategoryCount, SearchIndex, SkillsMenuData, SkillSummary } from './catalog.types'
 
 /** The menu lists this many skills; the rest are a click away in the catalog. */
 const MAX_MENU_SKILLS = 4
@@ -6,9 +6,8 @@ const MAX_MENU_SKILLS = 4
 type SkillLike = {
   name: string
   description: string
-  files: readonly unknown[]
   showcases: readonly unknown[]
-  page: { headline: string; summary: string } | null
+  page: { headline: string; summary: string; category: string | null } | null
 }
 
 export const toSummary = (skill: SkillLike): SkillSummary => ({
@@ -16,7 +15,7 @@ export const toSummary = (skill: SkillLike): SkillSummary => ({
   description: skill.description,
   headline: skill.page?.headline ?? null,
   summary: skill.page?.summary ?? null,
-  fileCount: skill.files.length,
+  category: skill.page?.category ?? null,
   showcaseCount: skill.showcases.length,
 })
 
@@ -54,6 +53,7 @@ const searchableText = (skill: SkillSummary) => {
     skill.description,
     skill.headline ?? '',
     skill.summary ?? '',
+    skill.category ?? '',
   ]
 
   return normalize(words.join(' '))
@@ -81,6 +81,36 @@ export const filterSkills = (index: SearchIndex, query: string): readonly SkillS
 
     return words.every((word) => text.includes(word))
   })
+}
+
+/** Every category in use, in alphabetical order. A new one needs only a skill that names it. */
+export const listCategories = (skills: readonly SkillSummary[]): string[] => {
+  const categories = skills.flatMap((skill) =>
+    skill.category === null ? [] : [skill.category],
+  )
+
+  return [...new Set(categories)].toSorted((a, b) => a.localeCompare(b, 'pt-BR'))
+}
+
+/** How many of the matches are in each category, zero included, so the filters never jump around. */
+export const countByCategory = (
+  categories: readonly string[],
+  matches: readonly SkillSummary[],
+): CategoryCount[] => {
+  return categories.map((category) => ({
+    category,
+    count: matches.filter((skill) => skill.category === category).length,
+  }))
+}
+
+/** Keeps one category; null keeps them all. */
+export const filterByCategory = (
+  skills: readonly SkillSummary[],
+  category: string | null,
+): readonly SkillSummary[] => {
+  if (category === null) return skills
+
+  return skills.filter((skill) => skill.category === category)
 }
 
 const TAB_STEPS: Readonly<Record<string, number>> = {

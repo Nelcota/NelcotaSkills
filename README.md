@@ -117,7 +117,7 @@ skills/<name>/          ← everything here is installed
 └─ references/ …       ← whatever the skill uses
 
 showcase/<name>/        ← optional, only the site reads it
-├─ pagina.md           ← page headline and summary
+├─ pagina.md           ← page headline, summary and category
 └─ <example>/
    ├─ showcase.md      ← title and prompt
    ├─ antes.(md|png|jpg|webp|webm)    ← before
@@ -144,8 +144,11 @@ Copy the root [`LICENSE`](LICENSE) into the skill folder too: the install takes 
 ---
 headline: Ask for a sidebar. It comes out aligned.
 summary: This skill teaches your AI assistant to build an app sidebar.
+category: Visual
 ---
 ```
+
+`category` is optional and becomes a filter in the catalog. Reuse one that exists (`Casos extremos`, `Código`, `Interação`, `Visual`) when it fits.
 
 **3. (Optional) Add before-and-after examples** in `showcase/<name>/`, each in its own folder with a `showcase.md`:
 

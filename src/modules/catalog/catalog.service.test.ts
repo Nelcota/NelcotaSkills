@@ -1,8 +1,11 @@
 import { expect, test } from 'bun:test'
 
 import {
+  countByCategory,
+  filterByCategory,
   filterSkills,
   indexSkills,
+  listCategories,
   nextTabIndex,
   pickFeatured,
   toMenu,
@@ -12,38 +15,40 @@ import {
 const writer = toSummary({
   name: 'email-writer',
   description: 'Escreve e-mails de cobrança curtos.',
-  files: [1, 2, 3],
   showcases: [1],
-  page: { headline: 'Cobranças sem rodeio.', summary: 'Escreve a cobrança em três linhas.' },
+  page: {
+    headline: 'Cobranças sem rodeio.',
+    summary: 'Escreve a cobrança em três linhas.',
+    category: 'Textos',
+  },
 })
 const designer = toSummary({
   name: 'ui-designer',
   description: 'Refina telas de login.',
-  files: [1],
   showcases: [],
   page: null,
 })
 const reviewer = toSummary({
   name: 'code-reviewer',
   description: 'Revisa código.',
-  files: [1],
   showcases: [1, 2],
   page: null,
 })
 
-test('a summary counts files and showcases and keeps the plain words of the page', () => {
+test('a summary counts showcases and keeps the plain words of the page', () => {
   expect(writer).toEqual({
     name: 'email-writer',
     description: 'Escreve e-mails de cobrança curtos.',
     headline: 'Cobranças sem rodeio.',
     summary: 'Escreve a cobrança em três linhas.',
-    fileCount: 3,
+    category: 'Textos',
     showcaseCount: 1,
   })
 })
 
-test('a skill without showcase/pagina.md has no headline or summary', () => {
+test('a skill without showcase/pagina.md has no headline, summary or category', () => {
   expect(designer.headline).toBeNull()
+  expect(designer.category).toBeNull()
   expect(designer.summary).toBeNull()
 })
 
@@ -83,6 +88,34 @@ test('search ignores case and accents and matches name words or description', ()
 test('search also matches the headline and summary of the page', () => {
   expect(filterSkills(index, 'rodeio')).toEqual([writer])
   expect(filterSkills(index, 'tres linhas')).toEqual([writer])
+})
+
+test('search also matches the category', () => {
+  expect(filterSkills(index, 'textos')).toEqual([writer])
+})
+
+test('the categories in use are listed once each, in pt-BR order', () => {
+  const skills = ['Visual', 'Código', 'Textos', 'Código', null].map((category) => ({
+    ...designer,
+    category,
+  }))
+
+  expect(listCategories(skills)).toEqual(['Código', 'Textos', 'Visual'])
+  expect(listCategories([designer])).toEqual([])
+})
+
+test('each category counts its matches, down to zero', () => {
+  expect(countByCategory(['Código', 'Textos'], [writer, designer])).toEqual([
+    { category: 'Código', count: 0 },
+    { category: 'Textos', count: 1 },
+  ])
+})
+
+test('a category keeps its own skills and no category keeps the same list', () => {
+  const skills = [writer, designer]
+
+  expect(filterByCategory(skills, 'Textos')).toEqual([writer])
+  expect(filterByCategory(skills, null)).toBe(skills)
 })
 
 test('every word must match', () => {

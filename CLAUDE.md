@@ -70,7 +70,7 @@ kit/                          ← scripts shared by several skills (CDP client, 
 
 showcase/                     ← optional, read only by the site, never installed
   <skill-name>/
-    pagina.md                 ← optional: page headline and summary
+    pagina.md                 ← optional: page headline, summary and catalog category
     <example>/
       showcase.md             ← frontmatter: title, prompt
       antes.md | antes.png      (before)
@@ -435,11 +435,12 @@ Widths: `page` (72rem) is the site column; `wide` (90rem) is the skill page's, s
 - Skills install with the skills CLI: `npx skills add Nelcota/NelcotaSkills --skill <name>` (`installCommand` in `src/contract`). It clones the public repository and copies `skills/<name>/` whole, so the folder holds only what the user should get. There is no `.zip`.
 - Examples live in `showcase/<name>/`, outside the skill folder. A `showcase/` left inside a skill fails validation, and so does a `showcase/<name>/` with no skill. The Vite plugin `skillsPlugin` (`tools/build/skills-plugin.ts`) publishes them with the client build, never into `public/`: pictures become WebP at several widths with **sharp** (`publishedFiles` in `src/core/publish`), recordings are copied, and every name carries a hash of the original, so Caddy caches them for good and the page offers a `srcset`. In development the plugin makes each file when the browser asks for it, and an edit in `skills/` or `showcase/` reloads the page. The same plugin writes `sitemap.xml`, `robots.txt` and `llms.txt` (a Markdown map of the skills for AI assistants: page, install command and raw `SKILL.md` of each).
 - The `name` must match the folder name, with lowercase letters, numbers and hyphens.
-- `showcase/<name>/pagina.md` (optional) gives the skill page a plain-language title and sentence, in the frontmatter: `headline` and `summary`. Without it, the page uses a generic title and the `description`.
+- `showcase/<name>/pagina.md` (optional) gives the skill page a plain-language title and sentence, in the frontmatter: `headline` and `summary`. Without it, the page uses a generic title and the `description`. Its optional `category` files the skill under a filter of the catalog: the filters are the categories in use, so reuse one of them (`Casos extremos`, `Código`, `Interação`, `Visual`) before writing a new one. A skill without it appears only under "Todas".
 - Showcase is optional. A skill without a showcase works normally, just without the before-and-after section.
 - `antes` (before) and `depois` (after) can be markdown, an image (`.png`, `.jpg`, `.webp`) or a short silent recording (`.webm`) of the real result being used, with the same gestures on both sides.
 - Markdown is rendered **at build time**, never in the browser, and sanitized there (`src/core/render/sanitize.ts`). The browser writes it only through `TrustedHtml`, whose Trusted Types policy (`build-html`) is the only one the CSP allows (`require-trusted-types-for 'script'`).
 - Before-and-after examples must be **real**: the same prompt run without and with the skill. Never make up a result.
+- The catalog shows the first 12 matches and a button for the rest. The other cards stay in the HTML, hidden: the prerender finds every skill page by following the links of the home page.
 - With no skills, the site shows a well-designed empty state.
 - Code several skills share lives once in `kit/`. A skill that wants it creates `scripts/kit/` and runs `bun run sync:kit`, which copies the kit there with a header; `validate:skills` fails when a copy differs from `kit/` or `kit/` no longer has a file. Edit `kit/`, never the copies.
 - The skills run on the user's machine with Node's type stripping (Node 22.18 or later, as their `SKILL.md` says): their scripts use only erasable TypeScript and `node:*`, and are checked with `skills/tsconfig.json`. CI starts every command a `SKILL.md` runs on Node 22.18 (`tools/skills/smoke-node.ts`).

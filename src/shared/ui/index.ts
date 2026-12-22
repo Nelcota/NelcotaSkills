@@ -1,4 +1,3 @@
-export { FeatureCard } from './feature-card'
 export { GardenBackdrop } from './garden-backdrop'
 export { GlassWindow } from './glass-window'
 export { HeroBackdrop } from './hero-backdrop'
