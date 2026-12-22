@@ -1,0 +1,5 @@
+interface:
+  display_name: "Nelcota Lists"
+  short_description: "Lists and tables that stay fast with thousands of items"
+  brand_color: "#7CF5C8"
+  default_prompt: "Use $nelcota-lists to check how this screen behaves with thousands of items, and fix it."
