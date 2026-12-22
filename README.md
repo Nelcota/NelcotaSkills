@@ -32,7 +32,7 @@ A static catalog of the skills in this repository. They follow the `SKILL.md` fo
 
 - **One page per skill**, generated from the skill's own folder in `skills/`
 - **One command to install** with the [skills CLI](https://github.com/vercel-labs/skills), without the demo files
-- **Before and after** with a comparison slider, side-by-side videos or text being typed out
+- **Before and after** as screenshots that open large, side-by-side recordings or text being typed out
 - **No code to publish**: create the folder and the build does the rest
 - **Static end to end**: every route is prerendered and served by Caddy
 
@@ -40,26 +40,50 @@ The site itself is in Brazilian Portuguese.
 
 ## ✦ Skills
 
-| Skill                                                                    | What it does                                                                                                                                     |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [**nelcota-sidebar**](https://skills.nelcota.com/skills/nelcota-sidebar) | Builds an app sidebar with icons, labels and counters aligned on shared axes: expanded, collapsed, as a rail with a panel or as a mobile drawer. |
-| [**nelcota-inkline**](https://skills.nelcota.com/skills/nelcota-inkline) | Measures in the browser where icons and text actually sit, finds what drifted off the line by a few pixels and fixes the CSS rule behind it.     |
+| Skill                                                                      | What it does                                                                                                      |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| **Visual**                                                                 |                                                                                                                   |
+| [nelcota-sidebar](https://skills.nelcota.com/skills/nelcota-sidebar)       | Builds an app's side menu with icons, labels and counters on shared lines: open, collapsed or as a mobile drawer. |
+| [nelcota-inkline](https://skills.nelcota.com/skills/nelcota-inkline)       | Finds what sits a few pixels off the line and fixes the CSS rule behind it.                                       |
+| [nelcota-contrast](https://skills.nelcota.com/skills/nelcota-contrast)     | Measures contrast in the painted pixels, text over photos included, and fixes the color that fails.               |
+| **Interaction**                                                            |                                                                                                                   |
+| [nelcota-focus](https://skills.nelcota.com/skills/nelcota-focus)           | Goes through the page with real key presses and fixes lost, hidden or trapped focus.                              |
+| [nelcota-forms](https://skills.nelcota.com/skills/nelcota-forms)           | Fills and submits a form the way people do, then fixes autofill, masks, errors and lost data.                     |
+| [nelcota-back](https://skills.nelcota.com/skills/nelcota-back)             | Checks what a screen forgets after Back, reload or a shared link: search, filters, page, scroll.                  |
+| **Edge cases**                                                             |                                                                                                                   |
+| [nelcota-chaos](https://skills.nelcota.com/skills/nelcota-chaos)           | Runs a page with huge names, empty lists, slow or broken networks and small screens, and fixes what breaks.       |
+| [nelcota-lists](https://skills.nelcota.com/skills/nelcota-lists)           | Keeps a list fast with thousands of items without breaking search, totals or "select all".                        |
+| **Code**                                                                   |                                                                                                                   |
+| [nelcota-rigor](https://skills.nelcota.com/skills/nelcota-rigor)           | Reproduces a bug before fixing it, keeps the diff to the request and proves the result.                           |
+| [nelcota-docs-first](https://skills.nelcota.com/skills/nelcota-docs-first) | Looks for what the platform or an installed package already does before writing code by hand.                     |
+| [nelcota-types](https://skills.nelcota.com/skills/nelcota-types)           | Finds where TypeScript types claim what nothing checks, and fixes it at the source.                               |
 
-Install one in your project with the [skills CLI](https://github.com/vercel-labs/skills); it asks which assistants to install to (add `-g` for every project):
+### Install
+
+Run this in your project, with the name of the skill you want:
 
 ```sh
 npx skills add Nelcota/NelcotaSkills --skill nelcota-sidebar
 ```
 
+It asks which assistants to install to. Add `-g` to install for every project. After that, ask for what you need as usual: the assistant picks the skill up when the request matches it.
+
+**What the skills need:** `nelcota-rigor`, `nelcota-docs-first` and `nelcota-lists` are instructions only. The others also run scripts, with nothing else to install:
+
+- **Node 22.18 or later**. Bun works too, except for `nelcota-types`.
+- **Chrome, Edge or another Chromium**, except for `nelcota-types`, which opens no browser.
+
 <details>
 <summary><b>See a before and after</b> (nelcota-sidebar)</summary>
 <br />
 
-> Create the sidebar for a task management app, with a workspace, items with counters, a collapsible projects section and a button to show only the icons.
+The same request, without and with the skill: a sidebar for a task app, with a logo, items with counters, a collapsible projects section and a button to show only the icons ([full prompt](showcase/nelcota-sidebar/aberta-medida/showcase.md), in Portuguese).
 
-|                                             Without the skill                                             |                                             With the skill                                              |
-| :-------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------: |
-| <img src="showcase/nelcota-sidebar/sidebar-aberta/antes.png" alt="Sidebar generated without the skill" /> | <img src="showcase/nelcota-sidebar/sidebar-aberta/depois.png" alt="Sidebar generated with the skill" /> |
+The lines come from the `nelcota-inkline` audit: green is aligned, red is off the line. It found 4 misses without the skill and none with it, only a warning (orange) on a button outside the sidebar.
+
+|                                                                Without the skill                                                                |                                                        With the skill                                                         |
+| :---------------------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------: |
+| <img src="showcase/nelcota-sidebar/aberta-medida/antes.png" alt="Sidebar made without the skill, with 4 items marked in red as off the line" /> | <img src="showcase/nelcota-sidebar/aberta-medida/depois.png" alt="Sidebar made with the skill, with nothing marked in red" /> |
 
 </details>
 
@@ -72,7 +96,7 @@ bun install
 bun run dev        # http://localhost:3000
 ```
 
-With no skills in `skills/`, you can still see the site with the test skills:
+To see the site with the test skills instead of the ones in `skills/`:
 
 ```sh
 SKILLS_DIR=src/core/__fixtures__/valid/skills bun run dev
@@ -80,29 +104,29 @@ SKILLS_DIR=src/core/__fixtures__/valid/skills bun run dev
 
 ### Commands
 
-| Command                   | What it does                                                     |
-| ------------------------- | ---------------------------------------------------------------- |
-| `bun run dev`             | Copies the showcase images and starts the dev server             |
-| `bun run build`           | Copies the showcase images and builds the site in `dist/client`  |
-| `bun run preview`         | Serves the build the way Caddy would, at `http://localhost:4173` |
-| `bun run check`           | Everything CI runs, in the same order                            |
-| `bun run fmt`             | Formats, fixes lint and sorts Tailwind classes                   |
-| `bun run validate:skills` | Validates the `skills/` folder                                   |
+| Command                   | What it does                                                                |
+| ------------------------- | --------------------------------------------------------------------------- |
+| `bun run dev`             | Starts the dev server; an edit in `skills/` or `showcase/` reloads the page |
+| `bun run build`           | Builds the site in `dist/client`, showcase images included                  |
+| `bun run preview`         | Serves the build the way Caddy would, at `http://localhost:4173`            |
+| `bun run check`           | The same checks CI runs, in the same order                                  |
+| `bun run fmt`             | Formats, fixes lint and sorts Tailwind classes                              |
+| `bun run validate:skills` | Validates `skills/` and `showcase/`                                         |
+| `bun run sync:kit`        | Copies the shared scripts in `kit/` into the skills that use them           |
 
 <details>
 <summary>What <code>bun run check</code> covers</summary>
 <br />
 
-| Step                                       | Tool                        |
-| ------------------------------------------ | --------------------------- |
-| Folder structure and dead code             | `check:structure` + Knip    |
-| Formatting                                 | Oxfmt                       |
-| Type-aware lint, React, a11y and own rules | Oxlint + `tools/quality`    |
-| Component health                           | React Doctor                |
-| Tailwind classes                           | Oxlint + better-tailwindcss |
-| Types in all three profiles                | tsrs + tsc                  |
-| Tests and lint rule tests                  | Bun Test + Testing Library  |
-| Skill content                              | `validate:skills` + Intent  |
+| Step                                                         | Tool                                          |
+| ------------------------------------------------------------ | --------------------------------------------- |
+| Folder structure and dead code                               | `check:structure` + Knip                      |
+| Formatting                                                   | Oxfmt                                         |
+| Type-aware lint, React, a11y, Tailwind classes and own rules | Oxlint + better-tailwindcss + `tools/quality` |
+| Component health                                             | React Doctor                                  |
+| Types in all five profiles                                   | tsrs + tsc                                    |
+| Tests and lint rule tests                                    | Bun Test + Testing Library                    |
+| Skill content, kit copies and scripts starting on Node       | `validate:skills` + TanStack Intent           |
 
 </details>
 
@@ -114,7 +138,10 @@ No code changes. Content only.
 skills/<name>/          ← everything here is installed
 ├─ SKILL.md            ← required
 ├─ LICENSE             ← a copy of the root LICENSE
-└─ references/ …       ← whatever the skill uses
+├─ README.md           ← what it is, for people reading on GitHub
+├─ agents/openai.yaml  ← the name and text Codex shows
+├─ references/ …       ← whatever the skill uses
+└─ scripts/ …
 
 showcase/<name>/        ← optional, only the site reads it
 ├─ pagina.md           ← page headline, summary and category
@@ -131,12 +158,24 @@ The examples live outside the skill folder because the install copies that folde
 ```md
 ---
 name: nelcota-example
-description: What the skill does and when the agent should use it.
+description: Use when… Say when the agent should use it, then what it does.
 license: MIT
 ---
 ```
 
 Copy the root [`LICENSE`](LICENSE) into the skill folder too: the install takes only that folder, and the MIT license asks for its notice to travel with every copy.
+
+For Codex, add `agents/openai.yaml`. The `short_description` has at most 64 characters, and the `default_prompt` must call the skill as `$<name>`:
+
+```yaml
+interface:
+  display_name: 'Nelcota Example'
+  short_description: 'What the skill does, in one line'
+  brand_color: '#7CF5C8'
+  default_prompt: 'Use $nelcota-example to …'
+```
+
+To use the shared scripts in `kit/`, such as the browser launcher, create an empty `scripts/kit/` folder in it and run `bun run sync:kit` to copy them there. Edit them in `kit/`, never in the copies.
 
 **2. (Optional) Give the page a plain-language title** with `showcase/<name>/pagina.md`:
 
@@ -147,6 +186,8 @@ summary: This skill teaches your AI assistant to build an app sidebar.
 category: Visual
 ---
 ```
+
+The site is in Portuguese, so write these texts in Portuguese too.
 
 `category` is optional and becomes a filter in the catalog. Reuse one that exists (`Casos extremos`, `Código`, `Interação`, `Visual`) when it fits.
 
@@ -159,11 +200,13 @@ prompt: Create the sidebar for a task management app…
 ---
 ```
 
-| Files       | How it shows up                                     |
-| ----------- | --------------------------------------------------- |
-| Two images  | Comparison slider                                   |
-| Two `.webm` | Side-by-side videos, muted                          |
-| Two `.md`   | Two panels, with the skill's result being typed out |
+| Files       | How it shows up                                                 |
+| ----------- | --------------------------------------------------------------- |
+| Two images  | Side by side; a click opens them large, to flip between the two |
+| Two `.webm` | Side-by-side recordings, muted, started together                |
+| Two `.md`   | Two panels, with the skill's result being typed out             |
+
+Both files of an example must be of the same kind.
 
 **4. Validate:**
 
@@ -181,7 +224,7 @@ If something is missing, the message names the file and the field.
 ```mermaid
 flowchart LR
     A["skills/ + showcase/"] --> B["src/core<br/>reads and validates"]
-    B --> C["tools/skills<br/>showcase images"]
+    B --> C["tools/build<br/>showcase images"]
     B --> D["static<br/>server functions"]
     D --> E["prerender<br/>of every route"]
     C --> F["dist/client"]
@@ -191,25 +234,28 @@ flowchart LR
 
 - **`src/core`** is plain TypeScript: it knows nothing about React or the router, and is used by both the site and the build scripts.
 - **`src/modules`** is organized by feature: `catalog`, `skill`, `showcase` and `install`.
+- **`src/contract`** holds the few rules the core and the browser share, such as the skill name pattern and the install command.
 - **`src/routes`** only declares the `loader` and renders. Data is resolved at build time, and markdown is rendered at build time, never in the browser.
 
 ```
-routes → modules → core
-           ↓
-         shared
+routes → modules → core ─┐
+           ↓             ↓
+         shared  →   contract
 ```
 
-The dependency direction is enforced by Oxlint and `check:structure`. The full code, naming and design rules are in [`CLAUDE.md`](CLAUDE.md) (in Portuguese).
+The dependency direction is enforced by Oxlint and `check:structure`. The full code, naming and design rules are in [`CLAUDE.md`](CLAUDE.md).
 
 ## ✦ Design
 
 Dark theme, **Geist** and **Geist Mono** type, and every value taken from the tokens in [`src/styles/tokens.css`](src/styles/tokens.css). The "without the skill" side uses neutral tones; the "with the skill" side gets the mint highlight.
 
-Every animation respects `prefers-reduced-motion`, and the slider, tabs and menu work with mouse, touch and keyboard.
+Every animation respects `prefers-reduced-motion`, and the image viewer, tabs and menu work with mouse, touch and keyboard.
 
 ## ✦ Deploy
 
-The image in [`infra/Dockerfile`](infra/Dockerfile) is multi-stage: `oven/bun` builds the site and `caddy:alpine` serves `dist/client` on port 80, with long caching for hashed assets and no caching for HTML.
+The image in [`infra/Dockerfile`](infra/Dockerfile) is multi-stage: `oven/bun` builds the site and `caddy:alpine` serves `dist/client` on port 80, with long caching for hashed files, while HTML is checked for a new version on every visit.
+
+Every push to `main` goes live through [CI](.github/workflows/ci.yml): it runs the checks, builds and tests the image, and only then asks Dokploy to deploy. Dokploy's own autodeploy stays off.
 
 **On Dokploy**
 
