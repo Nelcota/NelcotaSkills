@@ -15,6 +15,9 @@ export type Flags = {
   openers: boolean
   opener: string[]
   activate: boolean
+  remove: string[]
+  setup: string[]
+  confirm: string[]
   failOn: FailOn | null
   format: 'json' | 'text'
   scope: string
@@ -39,6 +42,9 @@ Audit options:
   --opener <selector>    also open this control from the keyboard (repeatable)
   --no-openers           skip opening dialogs, menus and popovers
   --no-activate          skip pressing Enter and Space on hand-made controls
+  --remove <selector>    press this control and see where focus goes once its item is gone; deletes for real (repeatable)
+  --setup <selector>     with --remove: press this first, to bring an item to the page (repeatable, in order)
+  --confirm <selector>   with --remove: press this after it, when the page asks first (repeatable, in order)
   --scope <selector>     only look for unreachable controls inside this element (default: body)
   --max-stops <n>        Tab presses to follow at most (default: 200)
   --fail-on <none|issue|warn>  exit 1 when findings reach this level
@@ -47,7 +53,7 @@ Audit options:
 Exit codes: 0 pass, 1 findings over the limit, 2 usage error, 3 browser or page error,
 or a compare of audits that did not cover the same runs.`
 
-const VALUE_FLAGS = new Set(['viewport', 'cdp', 'tab', 'browser', 'out', 'opener', 'scope', 'max-stops', 'fail-on', 'format'])
+const VALUE_FLAGS = new Set(['viewport', 'cdp', 'tab', 'browser', 'out', 'opener', 'remove', 'setup', 'confirm', 'scope', 'max-stops', 'fail-on', 'format'])
 const COMMANDS: Command[] = ['audit', 'compare', 'help']
 const DEFAULT_MAX_STOPS = 200
 
@@ -61,6 +67,9 @@ const defaultFlags = (): Flags => ({
   openers: true,
   opener: [],
   activate: true,
+  remove: [],
+  setup: [],
+  confirm: [],
   failOn: null,
   format: 'json',
   scope: 'body',
@@ -87,12 +96,17 @@ const applyEnum = (flags: Flags, name: string, value: string): Result<Flags> => 
   return value === 'none' || value === 'issue' || value === 'warn' ? ok({ ...flags, failOn: value }) : fail(`--fail-on is none, issue or warn, got "${value}"`)
 }
 
+// Flags that can be given more than once, kept in order.
+type ListFlag = 'opener' | 'remove' | 'setup' | 'confirm'
+
+const isListFlag = (name: string): name is ListFlag => name === 'opener' || name === 'remove' || name === 'setup' || name === 'confirm'
+
 const applyValue = (flags: Flags, name: string, value: string): Result<Flags> => {
   if (name === 'format' || name === 'fail-on') return applyEnum(flags, name, value)
 
   if (name === 'viewport') return ok({ ...flags, viewports: [...flags.viewports, value] })
 
-  if (name === 'opener') return ok({ ...flags, opener: [...flags.opener, value] })
+  if (isListFlag(name)) return ok({ ...flags, [name]: [...flags[name], value] })
 
   if (name !== 'max-stops') return ok({ ...flags, [name]: value })
 

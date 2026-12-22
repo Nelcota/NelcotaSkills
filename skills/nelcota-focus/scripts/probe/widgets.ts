@@ -7,7 +7,7 @@ import type { Opened, OpenedKind } from './types.ts'
 
 const OPENED = 'dialog[open], [popover]:popover-open, [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [aria-modal="true"]'
 const TRIGGERS = '[aria-haspopup]:not([aria-haspopup="false"]), [aria-expanded], [commandfor], [popovertarget]'
-const ITEMS = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [role="menuitem"], [role="option"]'
+export const ITEMS = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [role="menuitem"], [role="option"]'
 // The audit presses keys on this many openers at most: each one costs a page load.
 const MAX_TRIGGERS = 12
 
@@ -17,7 +17,7 @@ export const isShownBox = (el: Element) => {
   return rect.width > 0 && rect.height > 0 && el.checkVisibility({ visibilityProperty: true })
 }
 
-const safeAll = (selector: string) => {
+export const safeAll = (selector: string) => {
   try {
     return [...document.querySelectorAll(selector)]
   } catch {

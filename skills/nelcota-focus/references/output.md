@@ -37,11 +37,13 @@ default, or text with `--format text`.
 
 | Field | |
 |---|---|
-| `asked` | the options that change what is measured; `compare` needs them equal |
+| `asked` | the options that change what is measured; `compare` needs them equal. `removal` holds `--remove`, `--setup` and `--confirm` when used |
 | `run` | the viewport name: `desktop`, `narrow`, or `WxH` for `--viewport` |
 | `stops` | how many tab stops the walk followed |
 | `ending` | `complete`, `trap`, `stuck`, `cap` (reached `--max-stops`) or `error` |
 | `untried` | hand-made controls past the limit, whose keys were not pressed; absent when none |
+| `removers` | controls that look like they remove an item, named and not pressed; absent when none, or with `--remove` |
+| `unproven` | removals asked for with `--remove` that could not be made, and why; absent when none |
 | `sum` | findings per severity in this run |
 | `findings[].id` | `F1`, `F2`… in order: issues first, then by rule, then by size |
 | `findings[].rule` | the check; see [checks.md](checks.md) |
@@ -69,4 +71,5 @@ audits with other options print which one differs.
 
 Exit codes: 0 pass, 1 findings over `--fail-on` (or, for `compare`, a finding
 the fix created or a warning that became an issue), 2 usage error or a report
-that is not whole, 3 browser or page error, or an inconclusive `compare`.
+that is not whole, 3 browser or page error, a removal that was not proven, or an
+inconclusive `compare`.

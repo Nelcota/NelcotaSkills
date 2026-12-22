@@ -21,6 +21,9 @@ export type Plan = {
   openers: boolean
   opener: string[]
   activate: boolean
+  remove: string[]
+  setup: string[]
+  confirm: string[]
   failOn: FailOn | null
   format: 'json' | 'text'
   scope: string
@@ -72,7 +75,12 @@ const resolveTarget = (positional: string[], flags: Flags, cwd: string): Result<
   return fail('audit needs a URL or a file, or --cdp to audit a tab already open')
 }
 
+const isRemovalPartial = ({ remove, setup, confirm }: Flags) => remove.length === 0 && setup.length + confirm.length > 0
+
 export const resolvePlan = (positional: string[], flags: Flags, cwd: string): Result<Plan> => {
+  if (isRemovalPartial(flags)) return fail('--setup and --confirm go with --remove')
+
+
   const target = resolveTarget(positional, flags, cwd)
 
   if (!target.ok) return fail(target.error)

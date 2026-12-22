@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Lists whose items can be removed</title>
+  </head>
+  <body>
+    <button
+      id="add"
+      type="button"
+    >
+      Add
+    </button>
+    <ul id="plain"></ul>
+    <ul id="redrawn"></ul>
+    <ul id="kept"></ul>
+    <ul id="asks"></ul>
+    <ul id="slow"></ul>
+    <ul id="added"></ul>
+    <ul id="stays">
+      <li><button type="button">Remove nothing</button></li>
+    </ul>
+    <h2
+      id="empty"
+      tabindex="-1"
+    >
+      Items
+    </h2>
+    <dialog id="confirm">
+      <button
+        id="yes"
+        type="button"
+      >
+        Yes
+      </button>
+    </dialog>
+    <script>
+      const at = (id) => document.getElementById(id)
+
+      const fill = (id, onRemove) => {
+        for (const name of ['one', 'two', 'three', 'four', 'five']) {
+          const item = document.createElement('li')
+          item.innerHTML = `<button type="button" aria-label="Remove ${name}">x</button>`
+          item.firstChild.addEventListener('click', () => onRemove(item))
+          at(id).append(item)
+        }
+      }
+
+      // Right: focus goes to the next item, else the previous one, else the heading.
+      const removeAndFocus = (item) => {
+        const near = item.nextElementSibling ?? item.previousElementSibling
+        item.remove()
+        ;(near?.querySelector('button') ?? at('empty')).focus()
+      }
+
+      // Only the item leaves: the browser keeps the place, focus is gone.
+      fill('plain', (item) => item.remove())
+      fill('kept', removeAndFocus)
+
+      // The whole list is drawn again: the place goes too.
+      const names = ['one', 'two', 'three', 'four', 'five']
+      const draw = () => {
+        at('redrawn').innerHTML = names
+          .map((name) => `<li><button type="button">Remove ${name}</button></li>`)
+          .join('')
+        for (const [index, button] of at('redrawn').querySelectorAll('button').entries()) {
+          button.addEventListener('click', () => {
+            names.splice(index, 1)
+            draw()
+          })
+        }
+      }
+      draw()
+
+      // Asks first, in a native dialog.
+      let asked = null
+      fill('asks', (item) => {
+        asked = item
+        at('confirm').showModal()
+      })
+      at('yes').addEventListener('click', () => {
+        at('confirm').close()
+        removeAndFocus(asked)
+      })
+
+      // A request comes first.
+      fill('slow', (item) => setTimeout(() => removeAndFocus(item), 600))
+
+      // Empty until something is added.
+      at('add').addEventListener('click', () => {
+        if (at('added').childElementCount === 0) fill('added', removeAndFocus)
+      })
+    </script>
+  </body>
+</html>

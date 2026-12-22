@@ -14,7 +14,8 @@ import { backwardPairs, walkObservations, type OrderJump } from './observe.ts'
 import { testOpeners } from './openers.ts'
 import { openPage, type Page } from './page.ts'
 import type { Plan, Viewport } from './plan.ts'
-import { buildReport, failedRun, toRunReport, type Report, type RunReport } from './report.ts'
+import { listRemovers, testRemovals } from './removal.ts'
+import { askedOf, buildReport, failedRun, toRunReport, type Report, type RunReport } from './report.ts'
 import { buildSnippet } from './snippet.ts'
 import type { Stop, Walk } from './walk.ts'
 import { walkBack, walkTabs } from './walk.ts'
@@ -171,7 +172,9 @@ const pressControls = async (page: Page, url: string, plan: Plan) => {
   const opened = plan.openers ? await testOpeners(page, reload, plan.opener) : []
   const activation = plan.activate ? await testActivation(page, reload, plan) : { observations: [], untried: 0 }
 
-  return { observations: [...opened, ...activation.observations], untried: activation.untried }
+  const removal = await testRemovals(page, reload, plan)
+
+  return { observations: [...opened, ...activation.observations, ...removal.observations], untried: activation.untried, unproven: removal.unproven }
 }
 
 const auditOne = async (session: Session, plan: Plan, viewport: Viewport): Promise<RunReport> => {
@@ -190,8 +193,15 @@ const auditOne = async (session: Session, plan: Plan, viewport: Viewport): Promi
 
     if (shot !== null) await drawShot(page, { walk, observations: seen, statics: statics.kept, path: shot, height: viewport.height })
 
+    const removers = await listRemovers(page, plan)
     const pressed = await pressControls(page, url, plan)
-    const counts = { stops: walk.stops.length, ending: walk.ending, ...(pressed.untried > 0 ? { untried: pressed.untried } : {}) }
+    const counts = {
+      stops: walk.stops.length,
+      ending: walk.ending,
+      ...(pressed.untried > 0 ? { untried: pressed.untried } : {}),
+      ...(removers === null ? {} : { removers }),
+      ...(pressed.unproven.length > 0 ? { unproven: pressed.unproven } : {}),
+    }
     const report = toRunReport(viewport.name, vp, counts, groupFindings([...seen, ...pressed.observations]))
 
     return shot === null ? report : { ...report, shot }
@@ -218,5 +228,5 @@ export const runAudit = async (plan: Plan): Promise<AuditResult> => {
     await session.value.close()
   }
 
-  return { ok: true, value: buildReport(plan.label, plan, runs) }
+  return { ok: true, value: buildReport(plan.label, askedOf(plan), runs) }
 }

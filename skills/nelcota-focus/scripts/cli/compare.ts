@@ -49,10 +49,13 @@ export const diffReports = (before: Report, after: Report): Diff[] => {
   })
 }
 
-const ASKED: Array<[keyof Asked, string]> = [['scope', '--scope'], ['maxStops', '--max-stops'], ['openers', 'opening controls'], ['opener', '--opener'], ['activate', 'pressing hand-made controls']]
+const ASKED: Array<[keyof Asked, string]> = [['scope', '--scope'], ['maxStops', '--max-stops'], ['openers', 'opening controls'], ['opener', '--opener'], ['activate', 'pressing hand-made controls'], ['removal', 'removing items']]
 
 const shown = (value: Asked[keyof Asked]) => {
-  const text = Array.isArray(value) ? value.join(' ') : String(value)
+  if (value === undefined) return 'none'
+
+
+  const text = typeof value === 'object' && !Array.isArray(value) ? [...value.setup, ...value.remove, ...value.confirm].join(' ') : [value].flat().join(' ')
 
   return text === '' ? 'none' : text
 }
@@ -75,14 +78,18 @@ const diffLines = (diff: Diff) => {
   const head = `${diff.run}: issue ${countOf(diff.before, 'issue')} → ${countOf(diff.after, 'issue')} · warn ${countOf(diff.before, 'warn')} → ${countOf(diff.after, 'warn')}`
   const errors = [diff.before, diff.after].flatMap((run) => (run?.error === undefined ? [] : [`  error: ${run.error}`]))
 
+  const unproven = [diff.before, diff.after].flatMap((run) => (run?.unproven ?? []).map((reason) => `  inconclusive: ${reason}`))
+
   const gap = diff.gap === null ? [] : [`  inconclusive: ${diff.gap}`]
 
-  return [head, ...errors, ...gap, ...diff.added.map((finding) => `  new ${finding.sev} ${finding.rule}: ${finding.els.join(', ')}`)]
+  return [head, ...errors, ...unproven, ...gap, ...diff.added.map((finding) => `  new ${finding.sev} ${finding.rule}: ${finding.els.join(', ')}`)]
 }
 
 export const diffText = (diffs: Diff[], gaps: string[] = []) => [...diffs.flatMap(diffLines), ...gaps.map((gap) => `inconclusive, the audits differ: ${gap}`)].join('\n')
 
-// A run that failed, or that one side did not measure: its zero is not a pass.
-export const hasFailedRun = (diffs: Diff[]) => diffs.some((diff) => diff.gap !== null || diff.before?.error !== undefined || diff.after?.error !== undefined)
+const isWhole = (run: RunReport | null) => run !== null && run.error === undefined && run.unproven === undefined
+
+// A run that failed, that one side did not measure, or that left a removal unproven: its zero is not a pass.
+export const hasFailedRun = (diffs: Diff[]) => diffs.some((diff) => !isWhole(diff.before) || !isWhole(diff.after))
 
 export const hasRegression = (diffs: Diff[]) => diffs.some((diff) => diff.added.length > 0)
