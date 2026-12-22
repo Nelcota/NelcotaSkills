@@ -162,6 +162,13 @@ const saysABlankPageIsBlank = () => {
   expect(report.runs[0]?.error).toContain('nothing to press')
 }
 
+const readsAPageMadeOfWebComponents = () => {
+  const { code, report } = audit(join(PAGES, 'shadow.html'), 'shadow', '--no-shots')
+
+  expect(report.runs.map((run) => run.error)).toEqual(report.runs.map(() => undefined))
+  expect(code).toBe(0)
+}
+
 // Two sizes, one wait of 45 s: a second one would tell nothing new.
 const stopsAtAFrozenPage = () => {
   const { code, report } = audit(
@@ -199,6 +206,12 @@ describe.skipIf(findBrowser(null) === null)('nelcota-focus in a real browser', (
   test(
     'fails on a blank page instead of calling it clean',
     saysABlankPageIsBlank,
+    BROWSER_TIMEOUT,
+  )
+
+  test(
+    'does not call a page made of web components blank',
+    readsAPageMadeOfWebComponents,
     BROWSER_TIMEOUT,
   )
 
