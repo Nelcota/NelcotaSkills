@@ -40,6 +40,7 @@ export const showcaseFrontmatterSchema = z.object({
 export const pageFrontmatterSchema = z.object({
   headline: requiredText('headline'),
   summary: requiredText('summary'),
+  category: requiredText('category').optional(),
 })
 
 /**

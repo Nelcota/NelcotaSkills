@@ -17,7 +17,7 @@ const skill = (name: string, showcaseCount: number, headline: string | null): Sk
   description: `Descrição de ${name}.`,
   headline,
   summary: null,
-  fileCount: 1,
+  category: null,
   showcaseCount,
 })
 

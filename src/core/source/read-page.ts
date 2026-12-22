@@ -20,5 +20,7 @@ export const readPage = async (showcase: Place): Promise<Result<SkillPage | null
 
   if (!header.ok) return header
 
-  return ok(header.value.data)
+  const { headline, summary, category } = header.value.data
+
+  return ok({ headline, summary, category: category ?? null })
 }

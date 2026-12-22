@@ -1,12 +1,22 @@
+import { useMemo } from 'react'
+
 import { t } from '#shared/i18n'
 import { SectionHeading } from '#shared/ui'
 
-import type { SkillSummary } from '../catalog.types'
-import { useSkillSearch } from '../hooks/use-skill-search'
+import {
+  countByCategory,
+  filterByCategory,
+  filterSkills,
+  indexSkills,
+  listCategories,
+} from '../catalog.service'
+import type { SkillFilters, SkillSummary } from '../catalog.types'
+import { useSkillFilters } from '../hooks/use-skill-filters'
+import { CategoryFilter } from './category-filter'
 import { EmptyCatalog } from './empty-catalog'
 import { NoResults } from './no-results'
 import { SearchField } from './search-field'
-import { SkillCard } from './skill-card'
+import { SkillGrid } from './skill-grid'
 
 type SkillBrowserProps = {
   skills: readonly SkillSummary[]
@@ -21,54 +31,72 @@ const countResults = (count: number) => {
   return t('catalog.resultsOther', { count })
 }
 
-const SkillGrid = ({ skills }: SkillBrowserProps) => {
-  const isSingle = skills.length === 1
+/** The search text is normalized once per catalog, so each keystroke only compares strings. */
+const useMatches = (skills: readonly SkillSummary[], filters: SkillFilters) => {
+  const index = useMemo(() => indexSkills(skills), [skills])
+  const categories = useMemo(() => listCategories(skills), [skills])
 
-  return (
-    <ul className={isSingle ? 'grid' : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3'}>
-      {skills.map((skill) => (
-        <li key={skill.name}>
-          <SkillCard
-            skill={skill}
-            isWide={isSingle}
-          />
-        </li>
-      ))}
-    </ul>
-  )
+  const matches = filterSkills(index, filters.query)
+  // An old link may name a category that is gone: it shows everything instead of nothing.
+  const category = categories.find((name) => name === filters.category) ?? null
+
+  return {
+    matches,
+    category,
+    counts: countByCategory(categories, matches),
+    results: filterByCategory(matches, category),
+  }
 }
 
 export const SkillBrowser = ({ skills }: SkillBrowserProps) => {
-  const { query, setQuery, results, isSearching } = useSkillSearch(skills)
+  const { filters, search, endSearch, pickCategory, expand, clear } = useSkillFilters()
+  const { matches, category, counts, results } = useMatches(skills, filters)
 
   if (skills.length === 0) return <EmptyCatalog />
 
-  const hasResults = results.length > 0
-
-  if (skills.length < MIN_SKILLS_TO_SEARCH) return <SkillGrid skills={skills} />
+  const isFiltering = filters.query.trim().length > 0 || category !== null
+  const hasSearch = skills.length >= MIN_SKILLS_TO_SEARCH
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <SearchField
-          value={query}
-          onChange={setQuery}
+      {hasSearch && (
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
+          <SearchField
+            value={filters.query}
+            onChange={search}
+            onBlur={endSearch}
+          />
+
+          <CategoryFilter
+            categories={counts}
+            total={matches.length}
+            selected={category}
+            onSelect={pickCategory}
+          />
+        </div>
+      )}
+
+      {/* The filters already show the count; this says it out loud. */}
+      <p
+        className="sr-only"
+        aria-live="polite"
+      >
+        {isFiltering && countResults(results.length)}
+      </p>
+
+      {results.length > 0 && (
+        <SkillGrid
+          skills={results}
+          isExpanded={filters.isExpanded}
+          onExpand={expand}
         />
+      )}
 
-        <p
-          className="text-note text-text-muted"
-          aria-live="polite"
-        >
-          {isSearching && countResults(results.length)}
-        </p>
-      </div>
-
-      {hasResults && <SkillGrid skills={results} />}
-
-      {!hasResults && (
+      {results.length === 0 && (
         <NoResults
-          query={query}
-          onClear={() => setQuery('')}
+          query={filters.query}
+          category={category}
+          onClear={clear}
         />
       )}
     </div>

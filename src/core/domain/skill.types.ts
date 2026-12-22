@@ -35,6 +35,8 @@ export type Showcase = {
 export type SkillPage = {
   headline: string
   summary: string
+  /** The group the catalog files the skill under, or null when it names none. */
+  category: string | null
 }
 
 export type Skill = {

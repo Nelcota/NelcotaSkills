@@ -27,7 +27,7 @@ test('reads every valid skill sorted by name, with files and showcases', async (
   expect(plain?.page).toBeNull()
 })
 
-test('showcase/<skill>/pagina.md gives the page its own headline and summary', async () => {
+test('showcase/<skill>/pagina.md gives the page its own headline, summary and category', async () => {
   const result = await readSkills(join(fixtures, 'valid', 'skills'))
 
   if (!result.ok) throw new Error(JSON.stringify(result.issues))
@@ -35,6 +35,7 @@ test('showcase/<skill>/pagina.md gives the page its own headline and summary', a
   expect(result.value[0]?.page).toEqual({
     headline: 'Peça um e-mail. Ele já sai curto.',
     summary: 'Uma skill que ensina o agente a escrever e-mails curtos e diretos.',
+    category: 'Textos',
   })
 })
 
