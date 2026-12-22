@@ -1,0 +1,5 @@
+interface:
+  display_name: "Nelcota Back"
+  short_description: "Screens that survive Back, reload and a shared link"
+  brand_color: "#7CF5C8"
+  default_prompt: "Use $nelcota-back to check what this screen forgets on Back, reload and a shared link, and fix it."
