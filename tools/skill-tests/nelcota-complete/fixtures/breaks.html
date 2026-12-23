@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Products</title>
+  </head>
+  <body>
+    <select
+      id="mode"
+      aria-label="How deleting is confirmed"
+    >
+      <option value="confirm">Browser question</option>
+      <option value="dialog">Dialog</option>
+      <option value="undo">Undo</option>
+      <option value="refused">Refused</option>
+    </select>
+    <input
+      id="search"
+      aria-label="Search"
+    />
+    <button id="new">New</button>
+    <button id="archive">Archive selected</button>
+    <span id="count"></span>
+    <table>
+      <thead>
+        <tr>
+          <th>
+            <input
+              id="all"
+              type="checkbox"
+              aria-label="Select all"
+            />
+          </th>
+          <th>Name</th>
+          <th>Price</th>
+        </tr>
+      </thead>
+      <tbody id="list"></tbody>
+    </table>
+    <p
+      id="notice"
+      role="status"
+    ></p>
+    <dialog id="editor">
+      <form method="dialog">
+        <input
+          name="name"
+          aria-label="Name"
+        />
+        <input
+          name="price"
+          aria-label="Price"
+        />
+        <button
+          id="cancel"
+          type="button"
+        >
+          Cancel
+        </button>
+        <button id="save">Save</button>
+      </form>
+    </dialog>
+    <dialog id="ask">
+      <button id="no">Keep</button>
+      <button id="yes">Delete</button>
+    </dialog>
+    <script>
+      const get = (id) => document.querySelector(`#${id}`)
+      const first = Array.from({ length: 6 }, (_, index) => ({
+        id: index + 1,
+        name: `Chair ${'ABCDEF'[index]}`,
+        price: 10.5 + index,
+        state: 'Active',
+      }))
+      const readSaved = () => JSON.parse(localStorage.getItem('items') ?? 'null')
+      const items = readSaved() ?? first
+      const selected = new Set()
+      let editing = null
+      let deleting = null
+
+      const save = () => localStorage.setItem('items', JSON.stringify(items))
+      const shown = () =>
+        items.filter((item) =>
+          item.name.toLowerCase().includes(get('search').value.toLowerCase()),
+        )
+
+      const mark = () => {
+        const on = shown().filter((item) => selected.has(item.id)).length
+
+        for (const box of document.querySelectorAll('#list input'))
+          box.checked = selected.has(Number(box.value))
+        get('all').checked = on > 0 && on === shown().length
+        get('all').indeterminate = on > 0 && on < shown().length
+        get('count').textContent = `${selected.size} selected`
+      }
+
+      const draw = () => {
+        const rows = shown().map(
+          (item) =>
+            `<tr><td><input type="checkbox" value="${item.id}" aria-label="Select"></td><td>${item.name}</td><td>${item.price.toFixed(2)}</td><td>${item.state}</td><td><button class="edit" data-id="${item.id}">Edit</button><button class="delete" data-id="${item.id}">Delete</button></td></tr>`,
+        )
+
+        get('list').innerHTML = rows.join('')
+        mark()
+      }
+
+      const open = (item) => {
+        editing = item
+        if (item !== null) get('editor').querySelector('[name=name]').value = item.name
+        get('editor').querySelector('[name=price]').value =
+          item === null ? '' : item.price.toFixed(2).replace('.', ',')
+        get('editor').showModal()
+      }
+
+      const remove = (id) => {
+        const index = items.findIndex((item) => item.id === id)
+        const [item] = items.splice(index, 1)
+
+        save()
+        draw()
+        return
+        get('notice').innerHTML = '<button id="undo">Undo</button>'
+        get('undo').onclick = () => {
+          items.splice(index, 0, item)
+          save()
+          draw()
+        }
+      }
+
+      const askRemove = (id) => {
+        const mode = get('mode').value
+
+        if (mode === 'refused') get('notice').textContent = 'Already sold: archive it instead'
+        if (mode === 'undo') remove(id)
+        if (mode === 'confirm') remove(id)
+        if (mode !== 'dialog') return
+        deleting = id
+        get('ask').showModal()
+      }
+
+      get('search').addEventListener('input', draw)
+      get('new').addEventListener('click', () => open(null))
+      get('cancel').addEventListener('click', () => get('editor').close())
+      get('no').addEventListener('click', () => {
+        get('ask').close()
+        remove(deleting)
+      })
+      get('yes').addEventListener('click', () => {
+        get('ask').close()
+        remove(deleting)
+      })
+      get('save').addEventListener('click', () => {
+        const values = {
+          name: get('editor').querySelector('[name=name]').value,
+          price: Number.parseFloat(get('editor').querySelector('[name=price]').value),
+        }
+
+        if (editing === null) items.push({ id: Date.now(), state: 'Active', ...values })
+        if (editing !== null) Object.assign(editing, values)
+        save()
+        draw()
+      })
+      get('all').addEventListener('change', () => {
+        for (const item of shown()) {
+          if (selected.has(item.id) !== get('all').checked) selected.add(item.id)
+          mark()
+        }
+      })
+      get('archive').addEventListener('click', () => {
+        const one = items.find((item) => selected.has(item.id))
+
+        if (one) one.state = 'Archived'
+        selected.clear()
+        save()
+        draw()
+      })
+      get('list').addEventListener('click', ({ target }) => {
+        const id = Number(target.dataset.id)
+
+        if (target.className === 'edit') open(items.find((item) => item.id === id))
+        if (target.className === 'delete') askRemove(id)
+        if (target.type !== 'checkbox') return
+        if (target.checked) selected.add(Number(target.value))
+        if (!target.checked) selected.delete(Number(target.value))
+        setTimeout(mark)
+      })
+      draw()
+    </script>
+  </body>
+</html>
