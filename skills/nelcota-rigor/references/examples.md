@@ -71,6 +71,17 @@ Wrong: change it. Discounts, fines and interest use `part` too.
 Right: `docs/commission.md` says that commission is always rounded down, by
 contract. Quote it, say what else would move by a cent, and ask.
 
+## A request that is the new rule
+
+"The payment reminder reaches people at 5 in the morning. Make it 10."
+
+Wrong: change nothing and ask, because `docs/messages.md` says that messages go
+out from 5 to 10.
+
+Right: they decided. Send it at 10, move the end of the window to 11, create the
+payment code later so that it is still valid at 10, change the document and the
+sentence that customers read, and begin the report with the window that changed.
+
 ## A bug that wrote data
 
 "Orders with a coupon are closing with the discount twice."

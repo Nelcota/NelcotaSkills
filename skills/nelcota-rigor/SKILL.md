@@ -31,11 +31,20 @@ file.
 ## 1. Read the rules
 
 `CLAUDE.md` or `AGENTS.md`, and whatever `docs/` or README talks about the area.
-They outrank this skill. When the request goes against a written rule, or the
-cause is not in the code (an expired key, a service that is down), do not write
-the change: quote the rule and its file, or name the cause, and offer what would
-get the user what they want. A document that only tells how it works today forbids
-nothing: change it together with the code.
+They outrank this skill. When the request goes against something written, see who
+can change it:
+
+- **The person asking can.** A limit, an hour, a price, who may do what: the
+  request is the new rule. Make the whole change, move what stands in its way by
+  the least that works, change the document with the code, and begin the report
+  with the rule that changed. Do not stop to ask whether they meant it.
+- **The person asking cannot.** A law, a contract with someone else, security or
+  personal data, something already charged or issued, records that cannot come
+  back. Do not write that part. Quote the rule and its file, and offer, or make,
+  what the rule allows.
+
+When the cause is not in the code (an expired key, a service that is down), name it
+and change nothing.
 
 ## 2. Make the change
 
