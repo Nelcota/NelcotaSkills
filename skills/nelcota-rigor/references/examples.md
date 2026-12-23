@@ -1,27 +1,74 @@
 # Examples
 
-One case per section of `SKILL.md`: what usually happens, what should, and why the difference matters.
+What usually happens, what should, and why the difference matters.
 
-## Look before writing
+## Follow the change to where it ends
+
+**A mistake.** "The orders spreadsheet breaks when the name has quotes."
+
+Wrong: fix `replace('"', '""')` in `export.ts`, which only escapes the first
+quote, and report "fixed".
+
+Right: search for the operation (`grep -rn 'replace(.*"' src`), not for the name
+`export`. The customers and the stock spreadsheets have their own copies, one of
+them written with a regular expression. Same change, same reason: fix the three
+and list them.
+
+**A name.** "Rename `createdAt` to `purchasedAt` on the order."
+
+Wrong: replace every `createdAt` that the search finds. The tests pass, and the
+order's timeline silently loses its first date.
+
+Right: search for the stem too. The timeline reads
+``order[`${step}At`]`` over `['created', 'paid', 'sent']`, which no search for
+`createdAt` finds. The carrier's API requires the field `createdAt` in the JSON it
+receives: that one keeps its name, filled from the new field.
+
+**A permission.** "Let sellers refund up to R$ 100."
+
+Wrong: allow it in `refund()`, test the function, report "sellers can refund now".
+The menu still hides Refunds from them.
+
+Right: walk the seller's path. The menu entry has to show, the refund has to pass
+up to the limit, and the full cancellation, which uses the same permission, has
+to stay closed. Then the limit: per refund or per order? Choose the safer one
+(per order, adding up what was already refunded) and say so.
+
+**Data to merge.** "Delete the repeated customers, keep one of each."
+
+Wrong: remove the repeated lines. Their orders and points now belong to nobody.
+
+Right: find what points to a customer id, move the orders and add up the points,
+then delete. Two customers with the same name and different tax ids are two
+people: keep both and say so. When the copies disagree (two e-mails), say which
+one stayed.
+
+**A shared function.** "Commission came out one cent short. Change `Math.floor` to
+`Math.round` in `part`."
+
+Wrong: change it. Discounts, fines and interest use `part` too, and all of them
+move by a cent.
+
+Right: read `docs/commission.md` first. It says commission is always rounded down,
+by contract. Quote it, say what else the change would move, and ask.
+
+**A bug that wrote data.** "Orders with a coupon are closing with the discount
+twice."
+
+Right: fix the code, then count the orders already saved with the wrong total and
+name them in the report, with a recommendation. Do not rewrite them unasked: some
+may have been paid.
+
+## Read first
 
 **Request:** "Format the price on the order page as currency."
 
 Wrong: write a new `formatPrice` with `toFixed(2)` and a hard-coded `R$`.
 
-Right: search first (`grep -rn "Intl.NumberFormat\|formatCurrency\|formatPrice" src`),
-find `src/shared/format/money.ts` already exporting `formatMoney(cents, locale)`,
-and use it. The page now matches every other price in the app, including the
-locale and the cents convention.
+Right: search first, find `src/shared/format/money.ts` already exporting
+`formatMoney(cents, locale)`, and use it.
 
-**Request:** "Use the router's `preload` option on these links."
-
-Wrong: add `preload="intent"` from memory.
-
-Right: check the installed version's types or docs first. If the option was
-renamed or its values changed in that version, use the current one and mention
-the difference.
-
-## Assume, ask or push back
+## Ask, assume or push back
 
 **Request:** "Export the users to a file."
 
@@ -45,7 +92,7 @@ Push back before writing it: retrying a charge can bill the customer twice. The
 fix that gets the user what they want is an idempotency key, then a retry. Say
 so in two sentences and let them choose.
 
-## Change only what the task needs
+## Change only what that takes
 
 **Request:** "Let the user sort the table by date."
 
@@ -87,7 +134,7 @@ note at the end:
 
 > `paginate.ts` also has an unused `legacyOffset` export. Left it alone.
 
-## Prove it works
+## Prove it
 
 **Request:** "Users with an apostrophe in their name can't sign up."
 
@@ -123,7 +170,7 @@ session request resolves, and fix that: render the loading state until the
 session exists. Remove the `?.` added on the way, because `user` is now never
 undefined at that point.
 
-## Reviewing a change
+## Reviewing someone else's change
 
 **Request:** "Review this PR that fixes the timeout on the reports page."
 
@@ -142,7 +189,7 @@ Right:
 >
 > No other defects found. I did not run the PR locally.
 
-## Report what is true
+## Report
 
 Wrong:
 

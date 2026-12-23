@@ -1,190 +1,146 @@
 ---
 name: nelcota-rigor
 description: >-
-  Use when code gives a wrong result or an error, before touching it: wrong
-  total, NaN, a failing test, a stack trace, "it worked yesterday" (não bate,
-  sai errado, quebrado, descobre por quê, conserta, deu erro), or when changing
-  data, auth, money or migrations. Reproduce first, keep the diff to the
-  request, prove the fix with a check that was run.
+  Use when fixing a bug or changing how something already works: a wrong total,
+  an error, a failing test, a new rate or rule, a renamed field, an added
+  option, data to delete or merge (não bate, deu erro, arruma, conserta, muda,
+  troca, renomeia, libera, tira). Follows the change to every place it reaches,
+  proves it with a check that was run, and says what is left.
 license: MIT
 ---
 
 # Nelcota Rigor
 
-The user judges your work by two things: **the diff** and **your last message**.
-This skill makes both trustworthy. Behind every section is one trade: checking
-is cheap (a search, a file, a command) and a wrong guess is expensive, because
-the user finds it later, without the context you have now.
+The line the user pointed at is usually the easy part. What they find later is
+the rest: the other screen with the same mistake, the saved record that still
+holds the old value, the button that never appeared. This skill makes you follow
+the change to where it ends, prove it, and say what you left.
 
-## Scale it to the task
+Scale it: for a typo or a value used in one place, run the searches below, make
+the edit and report in one line. For data, auth, money, migrations, deletes and
+deploys, do every step, and stop before what cannot be undone.
 
-| Task | How much of this applies |
+## 1. Read first
+
+- The repository's instructions (`CLAUDE.md`, `AGENTS.md`) and the documents
+  about the area you will change (`docs/`, a README beside the code). They hold
+  the rules the code does not explain, and they outrank this skill.
+- The code you will change, its callers and its tests.
+- The helper that may already exist, and the installed version of any API you
+  call.
+
+## 2. Follow the change to where it ends
+
+Do this **before editing**, with real searches over the whole repository: source,
+data, config, docs, scripts, tests. Start from what the change is, not from the
+file you happen to have open. Write down the forms it can take, then search for
+each one. For a fee of 2%: `2`, `0.02`, `1.02`, `2%`. For `createdAt`: `created`,
+`Created`, `created_at`, ``}At` ``. A search for the word alone finds the places
+that are named well, and those are rarely the ones that break.
+
+| The change | What to search for |
 |---|---|
-| Trivial: a typo, a value the user dictated | Make the change, run the cheapest check, report in one line. |
-| Normal: a feature, a bug, a few files | Every section, briefly. |
-| Risky: data, auth, money, migrations, public APIs, deletes, deploys | Every section in full, and stop before the irreversible step until the user approves it. |
+| **A mistake to fix** | The same mistake written by someone else. Search for the *operation* (the call, the comparison, the conversion), not for the function's name: a copy has another name and another shape. |
+| **A name** | The exact name, then its pieces, in other cases. A key can be built at run time (`${step}At`), matched by a pattern, or stored in JSON and config. |
+| **A value or a rule** | The same number written in another way or another unit, and in words: messages to the customer, documents, copies that never used the constant. |
+| **A new option or permission** | Every place that lists its siblings. Walk the path of the person who will use it, from the menu or button to the result and the report. It is done when that person can do it, not when the function accepts it. |
+| **Something to delete or merge** | Everything that points to it by id: records, lists, totals. Move or fix the pointers, and check that what is left still opens. |
+| **A shared function** | Its callers, and the limit or rule each one depends on. When only one caller has the problem, change that caller. |
+| **A bug that wrote data** | The records already saved wrong. Count them and name them; the fixed code does not repair them. |
 
-Unsure between two sizes? Take the larger.
+**Do what was asked.** A place that needs a decision holds up that place, not the
+request: make the change, keep everything around it working, and ask about the
+rest. Stop without changing anything only when the request itself cannot be
+undone or goes against a written rule.
 
-## Look before writing
+For each place found:
 
-- **The repository's instructions** (`CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING`,
-  lint and format configs). They outrank this skill and your taste.
-- **The code you will change and its callers.** Right in isolation can still
-  break the three places that call it.
-- **What already exists.** Search for a helper, type or pattern before writing
-  one; a second way to format money is a bug waiting to diverge.
-- **A sibling file** that does something similar: its shape, naming, error
-  handling and tests are the house style.
-- **The installed version of every API you use** (lockfile, `node_modules`,
-  `--help`). Memory blends versions; confirm a signature before calling it.
-- **How the repository proves a change works:** its test, type, lint and run
-  commands.
+- **Same change, same reason:** make it now. It is part of the request, not extra
+  scope.
+- **Needs a decision that is the user's** (another rule, saved data, a screen that
+  shows something new): leave it, and name it in the report with the file and
+  what happens until they decide.
+- **A name or format someone outside depends on** (a partner's API, a file others
+  read, a migration that already ran): keep it, and say so.
 
-## Assume, ask or push back
+Never leave a place you found out of both the diff and the report.
 
-- **Ask** when the readings lead to different work, when the choice is
-  irreversible or seen by others, or when it is the user's call (product
-  behavior, visible names, money, deleting data). Ask once, with the options
-  and your recommendation.
-- **Assume, and say so,** when a wrong guess is cheap to undo or the repository
-  already answers it. Write the assumption where the user will see it.
-- **Push back** when the literal request will not get the user what they want.
-  One or two sentences, then do what they choose.
+## 3. Ask, assume or push back
 
-With nobody to answer (a background run), take the safest reversible option and
-list it as an open question in the report.
+- **Ask** when the readings lead to different work and a wrong guess is hard to
+  undo. **Assume, and say so,** when it is cheap to undo.
+- **Push back** when the literal request breaks something else or goes against a
+  written rule. Quote the rule and its file, say what would break, and offer the
+  change that gets them what they want. The user's diagnosis is a clue, not the
+  specification; their example with numbers is.
+- **The cause may not be in the code** (an expired key, a service that is down, a
+  wrong record). Then say that and what they have to do, and leave the code
+  alone.
 
-A concrete example in the request ("R$ 100 with 10% off gives R$ 90") is the
-specification. It outranks a test or comment that disagrees: those may be where
-the bug lives.
+With nobody to answer, take the safest reversible option and list it as an open
+question.
 
-## Change only what the task needs
+## 4. Change only what that takes
 
-The goal is the smallest diff that **fully** solves the request: edge cases,
-callers, and the tests and docs that describe the changed behavior.
+- No tidying, renaming or reformatting of what the change does not reach; mention
+  it at the end.
+- Follow the style of the file. No new dependency, commit or push unless asked.
+- Fix the cause. An optional chain, a `try` or a `sleep` that makes the error
+  vanish hides it.
 
-- Add what was asked, not what might be wanted later. Extract on the second
-  real use.
-- Handle the failures that can happen at this boundary (input, network, files,
-  other services). Catching an error only to hide it turns a loud bug silent.
-- Follow the repository's style even where you would choose differently.
-- Leave untouched code as it is: no reformatting, renaming or tidying. Mention
-  unrelated bugs and dead code at the end instead.
-- Clean up what **your** change left unused or behind; older dead code gets a
-  mention, not a deletion.
-- Keep a refactor and a fix in separate changes.
-- No side effects nobody asked for: dependencies, config or CI changes,
-  commits, pushes.
+## 5. Prove it
 
-## Prove it works
+- **See it fail, change the code, see it pass**, with the user's own example.
+  Green tests before the fix only mean that they miss the bug.
+- Add a test for the bug.
+- **Run every place from step 2 once after the change**, the ones you left alone
+  too: call the function, open the screen, load the file. Reading it is not
+  enough. If it now throws, shows an empty space or a wrong value, your change
+  did that: fix it, and only then ask about what is left.
+- Search for the old forms again. Each one that is still there has a reason you
+  can say.
+- Run the repository's own checks at the end.
+- **A fake pass is worse than a failure**: loosening or skipping a test, copying
+  the new output into an expected value, mocking the thing under test, turning
+  off a rule. If that looks like the only way, stop and say why.
+- After two fixes that did not work, undo them and reread the path from the
+  start.
 
-A check proves something only if it could have failed: see it fail, change the
-code, see it pass. Which check fits which task:
-[references/verification.md](references/verification.md).
+Which check fits which task: [references/verification.md](references/verification.md).
 
-- **Reproduce first**: a failing test, a script, a screenshot. If you cannot,
-  say so before fixing anything.
-- **Green tests before the fix prove nothing about the bug.** They miss it or
-  assert the wrong value; your reproduction has to fail on the current code.
-- **After the change**, run the same check, then the repository's wider checks.
-  A one-off run that leaves the project untouched (`npx`, `bunx`) is fine if
-  the report says so.
-- **A new test has to be able to fail**, and cover something no other test
-  covers. For a reported bug, use the user's own example and numbers.
-- **When you correct a test that asserted the bug, that test is the regression
-  test.** Rename it to say what it guards. Do not add a second test with the
-  same inputs: the two always pass or fail together. Add adjacent boundary
-  cases when they exercise distinct behavior or a different failure mode.
-- **On multi-step work**, give each step its own check and finish it before the
-  next step.
+## 6. Report
 
-### A fake pass is worse than a failure
-
-These make a check green without making the code right, and the user ships it
-believing it was tested:
-
-- changing an expected value to the new output without confirming it is right;
-- deleting, skipping or loosening a failing test, or retrying a flaky one until
-  it passes;
-- mocking the thing under test, or catching the error the test looks for;
-- turning off a lint rule, type check or hook instead of fixing what it found;
-- hard-coding the value a test expects.
-
-If one of these looks like the only way forward, stop and tell the user why.
-
-## When a fix does not work
-
-- Read the whole error, and find the first stack line that is yours.
-- One hypothesis at a time, tested with the smallest experiment.
-- Fix the cause. An optional chain, a `try`, a `sleep` or a wider type that
-  makes the error vanish is a symptom fix unless you can say why the value is
-  legitimately missing, failing or late.
-- Undo what did not work, so the final diff holds only the fix.
-- After two wrong hypotheses, reread the code path from the start, or ask the
-  user for the missing piece.
-
-## Report what is true
-
-Open with the result. If you made a choice the user would notice (a threshold, a
-default, a reading of an ambiguous word), put it in the next sentence, with how
-to change it. Then, for anything beyond a one-line change, leaving out what is
-empty:
+Open with the result, in the user's language and in plain sentences. Then,
+leaving out what is empty:
 
 ```
-Changed: <what and where, linking the main files>
-Verified: <what you ran and what came out; quote any failure>
+Changed: <what and where>
+Also reached: <the other places from step 2: fixed, or left and why>
+Verified: <what you ran and what came out>
 Not verified: <what, and why>
-Left alone: <what you noticed outside the request>
+For you to decide: <saved data, limits, wording, with your recommendation>
 ```
 
-Write it in the user's language and in plain sentences. Use "done", "fixed" and
-"tested" only for what you ran; if part of it does not work, say that first.
+Use "done", "fixed" and "tested" only for what you ran. When another skill or the
+repository sets the shape of the final message, keep that shape and add what it
+lacks.
 
-When another skill or the repository sets the shape of the final message
-(screenshots only, one line from a compare), use that shape and add only what it
-lacks: what was not verified and what you assumed.
+Before sending, read the diff once and ask: **if the user opens every screen, file
+and report this touches, will any of them surprise them?** If so, go back to
+step 2.
 
-## Reviewing a change
+## Reviewing someone else's change
 
 Ask of someone else's diff what you would ask of yours:
 
-- **Look:** does it reuse what exists, and does every API it calls exist in the
-  installed version?
+- **Reach:** which place from step 2 did it miss?
 - **Scope:** does every changed line serve the stated goal?
-- **Proof:** was the bug reproduced, can the new tests fail, is any check green
-  for a reason listed under "A fake pass"?
+- **Proof:** was the bug reproduced, can the new tests fail, is any of them
+  a fake pass?
 - **Cause:** does the fix remove the cause or hide the symptom?
 
 Give each finding its file and line, what goes wrong and when, and how sure you
 are. Leave preferences out unless asked: they bury the bug that matters.
-
-## Before you send
-
-Read your diff once, as the user will:
-
-1. Does every changed line trace to the request?
-2. Did I see the check fail before and pass after, or does the report say why
-   not?
-3. Did I call anything from memory that I never confirmed?
-4. Did I leave scratch files, debug output or unused imports behind?
-5. Does the message say what I did not verify and what I assumed?
-
-Any "no" sends you back to the matching section.
-
-## Thoughts that mean slow down
-
-| If you catch yourself thinking | Go back to |
-|---|---|
-| "I know this library, no need to check." | Look before writing |
-| "There's probably no helper for this." (not searched) | Look before writing |
-| "They probably meant this." (not stated) | Assume, ask or push back |
-| "While I'm here I'll clean this up." | Change only what the task needs |
-| "The tests are green, so the bug is covered." | Prove it works |
-| "I'll add a test for it too." (one already guards it) | Prove it works |
-| "It compiles, so it works." | Prove it works |
-| "Let me try one more thing." (third guess) | When a fix does not work |
-| "Should be fixed now." | Report what is true |
 
 A wrong and a right version of each situation:
 [references/examples.md](references/examples.md).

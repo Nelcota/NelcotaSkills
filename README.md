@@ -54,7 +54,7 @@ The site itself is in Brazilian Portuguese.
 | [nelcota-chaos](https://skills.nelcota.com/skills/nelcota-chaos)           | Runs a page with huge names, empty lists, slow or broken networks and small screens, and fixes what breaks.       |
 | [nelcota-lists](https://skills.nelcota.com/skills/nelcota-lists)           | Keeps a list fast with thousands of items without breaking search, totals or "select all".                        |
 | **Code**                                                                   |                                                                                                                   |
-| [nelcota-rigor](https://skills.nelcota.com/skills/nelcota-rigor)           | Reproduces a bug before fixing it, keeps the diff to the request and proves the result.                           |
+| [nelcota-rigor](https://skills.nelcota.com/skills/nelcota-rigor)           | Follows a fix or a change to every place it reaches, proves it and says what is left.                             |
 | [nelcota-docs-first](https://skills.nelcota.com/skills/nelcota-docs-first) | Looks for what the platform or an installed package already does before writing code by hand.                     |
 | [nelcota-types](https://skills.nelcota.com/skills/nelcota-types)           | Finds where TypeScript types claim what nothing checks, and fixes it at the source.                               |
 

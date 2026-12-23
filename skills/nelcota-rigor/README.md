@@ -1,11 +1,10 @@
 # nelcota-rigor
 
-A working discipline for coding agents. It puts every coding task through the
-same order, **look, decide, change, prove, report**, scaled to the size and risk
-of the task, so the agent reads the codebase before writing, checks APIs instead
-of guessing, asks only when the answer changes the work, keeps the diff inside
-the request, proves the result with a check it actually ran, and reports what it
-did not verify.
+Makes a coding agent follow a change to where it ends. Fixing the line the user
+pointed at is the easy part; what gets missed is the other screen with the same
+mistake, the key built in pieces that a search does not find, the saved record
+with the old value, the button that never appeared. The skill turns that into
+searches to run before editing, then asks for proof and for an honest report.
 
 It is an [Agent Skill](https://agentskills.io): plain instructions, no scripts
 and nothing to install.
@@ -16,18 +15,16 @@ and nothing to install.
 npx skills add Nelcota/NelcotaSkills --skill nelcota-rigor
 ```
 
-Once installed, the agent loads it on its own for the tasks where it pays off:
-fixing a bug or a failing test, a pasted error, a change across several files,
-an unfamiliar codebase, a second attempt after a fix that did not work, risky
-areas such as data, auth or money, and reviews. It stays out of one-line edits
-and conversations with no code change. To call it on purpose, ask in plain words
-("fix this bug with rigor", "review this change for scope creep") or type
-`/nelcota-rigor` in Claude Code or `$nelcota-rigor` in Codex.
+Once installed, the agent loads it on its own when it fixes a bug or changes how
+something works: a wrong total, a new rate, a renamed field, a new option or
+permission, data to delete or merge. To call it on purpose, ask in plain words
+("fix this and check where else it happens") or type `/nelcota-rigor` in Claude
+Code or `$nelcota-rigor` in Codex.
 
 ## On every task
 
 To have it on every coding task anyway, add one line to the file your agent
-reads at the start of each session. It then loads its instructions (about 180
+reads at the start of each session. It then loads its instructions (about 130
 lines) on every task that changes code, trivial ones included.
 
 ```md
@@ -42,28 +39,21 @@ Before any task that changes code, read and follow the nelcota-rigor skill.
 
 ## What it covers
 
-- **Sizing**: trivial, normal and risky tasks get different amounts of process.
-- **Look**: repository rules, callers, existing helpers, the nearest sibling
-  file, and the installed version of every API used.
-- **Assume or ask**: one test for when to ask, when to assume and say so, and
-  when to push back.
-- **Smallest complete change**: no speculative options or abstractions, error
-  handling only at real boundaries, and a diff where every line traces to the
-  request.
-- **Proof**: reproduce first, checks that can fail, and a list of the ways a test
-  is made green without the code being right.
-- **Failed fixes**: one hypothesis at a time, root cause over symptom, undo dead
-  ends, step back after two misses.
-- **Report**: what changed, what was run, what was not verified, assumptions and
-  what was left alone.
-- **Review**: the same questions asked of someone else's diff, with findings by
-  file and line, kept apart from preferences.
-- **Before you send**: five questions to answer about your own diff.
-
-Every rule comes with its reason, so the agent can apply the idea to cases the
-skill never lists instead of following a checklist blindly.
+- **Read first**: the repository's rules, the documents of the area, callers and
+  existing helpers.
+- **Follow the change**: what to search for when the change is a mistake, a name,
+  a value, a new option, a deletion, a shared function or a bug that wrote data,
+  and what to do with each place found.
+- **Ask, assume or push back**: including when the user's own diagnosis would
+  break something else, or when the cause is not in the code.
+- **Only what that takes**: no tidying outside the change.
+- **Proof**: see it fail, then pass, and the ways a test is made green without the
+  code being right.
+- **Report**: what changed, what else it reached, what was run, what was not, and
+  what is for the user to decide.
+- **Review**: the same questions asked of someone else's diff.
 
 ## References
 
 - [references/verification.md](references/verification.md) — How strong each kind of check is, and which check fits which task
-- [references/examples.md](references/examples.md) — A wrong and a right case for every section
+- [references/examples.md](references/examples.md) — Wrong and right cases for each kind of change

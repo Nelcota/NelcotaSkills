@@ -1,5 +1,5 @@
 interface:
   display_name: "Nelcota Rigor"
-  short_description: "Read first, keep the diff small, prove the fix ran"
+  short_description: "Follow a change to every place it reaches, and prove it"
   brand_color: "#7CF5C8"
-  default_prompt: "Use $nelcota-rigor to fix this bug and prove the fix with a check you ran."
+  default_prompt: "Use $nelcota-rigor to make this change everywhere it reaches and prove it with a check you ran."
