@@ -1,0 +1,5 @@
+interface:
+  display_name: "Nelcota Complete"
+  short_description: "The edit, delete and select all that nobody asked for"
+  brand_color: "#7CF5C8"
+  default_prompt: "Use $nelcota-complete to find the actions this screen is missing, add them and try every button."

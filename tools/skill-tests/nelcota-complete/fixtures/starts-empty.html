@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Expenses</title>
+  </head>
+  <body>
+    <form id="form">
+      <input
+        id="name"
+        aria-label="Name"
+      />
+      <button id="add">Save</button>
+      <button
+        id="cancel"
+        type="button"
+      >
+        Cancel
+      </button>
+    </form>
+    <button
+      id="show"
+      onclick="list.className = 'shown'"
+    >
+      Show
+    </button>
+    <ul id="list"></ul>
+    <script>
+      const field = document.querySelector('#name')
+      const readSaved = () => JSON.parse(localStorage.getItem('items') ?? '[]')
+      const items = readSaved()
+      let editing = null
+
+      const draw = () => {
+        localStorage.setItem('items', JSON.stringify(items))
+        document.querySelector('#list').innerHTML = items
+          .map(
+            (name, index) =>
+              `<li>${name} <button class="edit" value="${index}">Edit</button><button class="delete" value="${index}">Delete</button></li>`,
+          )
+          .join('')
+      }
+
+      const reset = () => {
+        editing = null
+        field.value = ''
+      }
+
+      document.querySelector('#cancel').addEventListener('click', reset)
+      document.querySelector('#form').addEventListener('submit', (event) => {
+        event.preventDefault()
+        if (editing === null) items.push(field.value)
+        if (editing !== null) items[editing] = field.value
+        reset()
+        draw()
+      })
+      document.querySelector('#list').addEventListener('click', ({ target }) => {
+        const index = Number(target.value)
+
+        if (target.className === 'delete' && confirm('Delete it?')) items.splice(index, 1)
+        if (target.className === 'delete') draw()
+        if (target.className !== 'edit') return
+        editing = index
+        field.value = items[index]
+      })
+      draw()
+    </script>
+  </body>
+</html>
