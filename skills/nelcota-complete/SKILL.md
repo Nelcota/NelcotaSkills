@@ -98,15 +98,17 @@ for acting on many: [references/patterns.md](references/patterns.md).
   without the tag. What is history (a visit that happened, a dose that was given)
   keeps the name, which only leaves the list to pick from. Say how many use it
   before it goes.
-- **Deleting asks first, or can be undone.** Archiving and unticking need neither.
+- **Deleting asks first, or can be undone.** Archiving and unticking need neither. The
+  pressed button leaves with its row, so move the keyboard focus to the next row.
 - **Giving up is a button**, on every form and dialog, and leaves nothing behind.
 - **An action on many answers for many**: "12 archived, 2 were not: already sold".
   The ones that failed stay selected.
 - **A rule about one row holds for many.** If a closed record cannot be deleted, the
   button on the selection does not offer it either: it is disabled when no selected
   row can go, and says how many can when only some do ("Delete 3 of 5").
-- **Select all means the rows on the screen.** When there are other pages, say so
-  beside the count, or offer the whole result.
+- **Select all takes what the count says.** With other pages it takes the rows on the
+  screen and offers the whole result, or takes the whole result and says how many
+  ("Select all 8,000"). Never act on a row that is out of sight without saying so.
 - **What was not possible is said on the screen**, with the reason the server gave.
 
 Follow the look and the words of the screens that already exist.
