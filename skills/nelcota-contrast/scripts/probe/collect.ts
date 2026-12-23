@@ -1,8 +1,11 @@
 // Finds what has to be readable: every element that owns text, the text and placeholder of fields, the picture
-// of icon-only controls and the edge of each field. Each gets a key the CLI uses across screens.
+// of icon-only controls, the edge of each field and every other picture. Each gets a key the CLI uses across screens.
 
+import { backOf } from './back.ts'
 import { clearBoxes, edgeCover, inksOnScreen, isShared } from './owner.ts'
 import { hasPixelPaint, isSvgText, opacityUp, paintOf, parentAcross, svgPaint, svgScale, textPaint } from './paint.ts'
+import { isPrintable, printedText } from './paper.ts'
+import { pictureControl, pictureInfo, picturesIn } from './pictures.ts'
 import { selectorOf } from './selector.ts'
 import type { Border, Box, Fade, Kind, Paint, Seen, Side } from './types.ts'
 
@@ -22,9 +25,6 @@ const CONTROL = 'a[href], button, [role="button"], [role="link"], summary'
 const PRIVATE_USE = /^[\uE000-\uF8FF\s]+$/u
 const ICON_MAX = 64
 const MIN_AREA = 4
-
-// Pictures of icon-only controls over ICON_MAX: left out as artwork, and counted so the report can say so.
-const large: { count: number } = { count: 0 }
 
 const addEntry = (entry: Entry) => {
   const key = entries.size + 1
@@ -160,12 +160,17 @@ const collectIcons = (root: ParentNode) => {
 
     const pictures = [...control.querySelectorAll('svg, img')].filter((el) => el.parentElement?.closest('svg') === null && isSized(el))
 
-    large.count += pictures.filter((el) => !isIcon(el)).length
-
     for (const picture of pictures.filter(isIcon)) {
       picture.setAttribute(ICON_ATTR, '')
       addEntry({ kind: 'icon', el: picture, nodes: [] })
     }
+  }
+}
+
+// Whatever is not an icon: a larger image is judged only by whether it can be told from what is behind it.
+const collectPictures = (root: ParentNode) => {
+  for (const el of picturesIn(root)) {
+    if (!isInactive(el)) addEntry({ kind: 'picture', el, nodes: [] })
   }
 }
 
@@ -179,7 +184,6 @@ const markClippedText = () => {
 export const collect = (scope: string) => {
   entries.clear()
   owners.clear()
-  large.count = 0
 
   const root = document.querySelector(scope)
 
@@ -190,6 +194,7 @@ export const collect = (scope: string) => {
     collectTexts(part)
     collectFields(part)
     collectIcons(part)
+    collectPictures(part)
   }
 
   markClippedText()
@@ -282,7 +287,19 @@ const ownership = (entry: Entry, boxes: Box[], inks: Inks): Pick<Seen, 'boxes' |
 
   const clear = clearBoxes(entry.el, boxes)
 
+  // A picture is told apart by its own captures, whatever words are over it.
+  if (entry.kind === 'picture') return { ...clear, shared: false }
+
   return { ...clear, shared: clear.cover !== 'none' || isShared(entry.el, clear.boxes, inks) }
+}
+
+const infoOf = (entry: Entry) => {
+  if (entry.kind !== 'picture') return null
+
+
+  const control = pictureControl(entry.el)
+
+  return pictureInfo(entry.el, control !== null && !hasWords(control))
 }
 
 const seenOf = (key: number, entry: Entry, inks: Inks): Seen | null => {
@@ -305,6 +322,8 @@ const seenOf = (key: number, entry: Entry, inks: Inks): Seen | null => {
     weight: Number(style.fontWeight),
     borders: entry.kind === 'field' ? bordersOf(entry.el) : [],
     fade: fadeOf(entry.el),
+    picture: infoOf(entry),
+    back: entry.kind === 'picture' ? null : backOf(entry.el),
   }
 }
 
@@ -316,7 +335,8 @@ export const visible = (done: number[]) => {
   return [...entries].flatMap(([key, entry]) => (finished.has(key) ? [] : (seenOf(key, entry, inks) ?? [])))
 }
 
-export const largePictures = () => large.count
+// Every text as it reaches the paper; null when the page has nothing to do with printing.
+export const printed = () => (isPrintable() ? [...entries].flatMap(([key, entry]) => (entry.kind === 'text' ? (printedText(key, entry.el) ?? []) : [])) : null)
 
 export const keysNow = () => [...entries.keys()]
 

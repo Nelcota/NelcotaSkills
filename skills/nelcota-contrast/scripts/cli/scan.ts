@@ -4,12 +4,14 @@
 
 import { NON_TEXT_NEED, textNeed, type Level, type Rgb } from '../color/color.ts'
 import { readEdge, type EdgeReading } from '../color/edge.ts'
+import type { PictureReading } from '../color/picture.ts'
 import { inkOf, mergeSamples, readSamples, samplesForColor, samplesFromPixels, type Reading, type Samples } from '../color/measure.ts'
 import { decodePng, type Image } from '../color/png.ts'
-import type { Box, Fade, Kind, Paint, Seen } from '../probe/types.ts'
+import type { Back, Box, Fade, Kind, Paint, PictureInfo, Seen } from '../probe/types.ts'
 import { isRecord } from '../kit/result.ts'
 import { checkStillOpen } from './open.ts'
 import type { Page } from './page.ts'
+import { readPictures } from './pictures.ts'
 import type { Plan } from './plan.ts'
 
 export type Measured = {
@@ -24,6 +26,8 @@ export type Measured = {
   samples: Samples | null
   text: Reading | null
   edge: EdgeReading | null
+  picture?: PictureReading & { info: PictureInfo | null }
+  back?: Back | null
 }
 
 // missed: screens left out by --max-screens.
@@ -60,7 +64,7 @@ const samplesOf = (seen: Seen, drawn: Image, bare: Image): Samples | null => {
 type Pair = { drawn: Image; bare: Image }
 
 const measureOne = (seen: Seen, pair: Pair, level: Level): Measured | null => {
-  const base = { key: seen.key, kind: seen.kind, sel: seen.sel, paint: seen.paint, fade: seen.fade, shadow: seen.shadow, ...needsOf(seen, level) }
+  const base = { key: seen.key, kind: seen.kind, sel: seen.sel, paint: seen.paint, fade: seen.fade, shadow: seen.shadow, back: seen.back, ...needsOf(seen, level) }
   const [box] = seen.boxes
 
   // With a bar over it, the pixels around a field are the bar's: another screen may show it clear.
@@ -92,6 +96,9 @@ const capturePair = async (page: Page) => {
 const touches = (first: Box, second: Box) => first.x < second.x + second.w + 1 && second.x < first.x + first.w + 1 && first.y < second.y + second.h + 1 && second.y < first.y + first.h + 1
 
 const sharesArea = (first: Seen, second: Seen) => first.boxes.some((box) => second.boxes.some((other) => touches(box, other)))
+
+// More layers of pictures than this on one screen are left as not read, rather than captured one by one.
+const MAX_PICTURE_BATCHES = 6
 
 // Elements that share no area can be hidden together: a screen needs a capture or two, not one per element.
 export const batchesOf = (seen: Seen[]): Seen[][] => {
@@ -158,10 +165,36 @@ type Asked = Pick<Plan, 'level' | 'maxScreens' | 'expect' | 'scope'>
 
 type State = { found: Map<number, Measured>; done: Set<number>; unseen: Set<number>; first: Buffer | null }
 
-const scanScreen = async (page: Page, state: State, level: Level) => {
-  const seen = await visibleNow(page, [...state.done])
+const keep = (state: State, measured: Measured) => {
+  state.found.set(measured.key, merge(state.found.get(measured.key), measured))
+  state.done.add(measured.key)
+  state.unseen.delete(measured.key)
+}
 
-  if (seen.length === 0 && state.first !== null) return
+// An empty canvas or an image that did not load has nothing to judge: it is done, and not counted.
+const scanPictures = async (page: Page, state: State, pictures: Seen[], real: Image) => {
+  const batches = batchesOf(pictures.filter((entry) => entry.cover === 'none'))
+  const read = await readPictures(page, batches.slice(0, MAX_PICTURE_BATCHES), real)
+
+  // Decoration under something else is no loss.
+  for (const entry of pictures) {
+    if (entry.picture?.says === true) state.unseen.add(entry.key)
+  }
+
+  for (const key of read.blank) {
+    state.done.add(key)
+    state.unseen.delete(key)
+  }
+
+  for (const measured of read.measured) keep(state, measured)
+}
+
+const scanScreen = async (page: Page, state: State, level: Level) => {
+  const all = await visibleNow(page, [...state.done])
+
+  if (all.length === 0 && state.first !== null) return
+
+  const seen = all.filter((entry) => entry.kind !== 'picture')
 
   const { drawnPng, pair } = await capturePair(page)
   const bareOf = await captureOwn(page, seen)
@@ -177,10 +210,10 @@ const scanScreen = async (page: Page, state: State, level: Level) => {
       continue
     }
 
-    state.found.set(entry.key, merge(state.found.get(entry.key), measured))
-    state.done.add(entry.key)
-    state.unseen.delete(entry.key)
+    keep(state, measured)
   }
+
+  await scanPictures(page, state, all.filter((entry) => entry.kind === 'picture'), pair.bare)
 }
 
 // The samples of every screen are read together, against the element's own need.

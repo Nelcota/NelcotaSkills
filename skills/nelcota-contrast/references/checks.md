@@ -9,6 +9,8 @@
 - [Placeholders and field values](#placeholders-and-field-values)
 - [Icons](#icons)
 - [Field edges](#field-edges)
+- [Pictures](#pictures)
+- [Print](#print)
 - [What is skipped](#what-is-skipped)
 - [Where the cause comes from](#where-the-cause-comes-from)
 - [Limits](#limits)
@@ -102,8 +104,7 @@ with the color of `::placeholder`. Both need what text of that size needs. A
 
 Only the pictures of controls with no words: links, buttons, `role="button"`
 and `summary` whose only content is an `<svg>` or a small `<img>` (64px at
-most, since a larger one is usually artwork: the report counts what it left out
-as `large`), and buttons whose text is an icon font (private use area). Their ink is
+most: a larger one is read as a [picture](#pictures)), and buttons whose text is an icon font (private use area). Their ink is
 read from pixels and needs 3:1 (WCAG 1.4.11). Icons next to a visible label
 add nothing a reader needs, so they are not judged.
 
@@ -114,6 +115,38 @@ color and file inputs). Each border side with a width is judged as its CSS
 color over the median of a 3px band just outside that side. The fill is judged
 as the median of a band just inside the border against the median of the band
 around the field. The best of these needs 3:1: one visible edge is enough.
+
+## Pictures
+
+Every other `<img>`, inline `<svg>` and `<canvas>` of 12px and up. A black logo
+on a black page leaves no trace in the two captures, so three more are taken:
+without the picture, with it painted all black, and all white. The last two
+differ exactly where the picture is. Each piece of it (a letter, a wheel) shows
+when three quarters of its outline, or its own insides, reach 3:1: a code on a
+white plate shows by its insides. The finding is there when a quarter of the
+picture or more does not.
+
+- A picture that fills its frame and has something in it is a photo, and passes.
+- `issue`: it says something (an `alt`, no `alt` at all, a label) and is under
+  1.5:1, or it is the only thing in a link or button and is under 3:1.
+- `warn`: it says something and is between 1.5:1 and 3:1 (a brand color may be
+  pale by choice), or it is a chart, whose parts may be faint on purpose.
+- Decoration (`alt=""`, `aria-hidden`, no name) is a `warn` only under 1.2:1,
+  when nothing is left to see.
+- One that moves between the captures is not judged, and counts as `covered`.
+
+## Print
+
+Only on pages that have print styles or a button with `print()`. The page is
+read once per scheme with `media: print`, after a `beforeprint` event. Browsers
+print in the light scheme whatever the system asks for, so a theme that follows
+`prefers-color-scheme` comes out right. One set by a class, an attribute or
+script goes to the paper with its light text and without its background.
+
+Each text is judged on white paper, or on the background of an ancestor with
+`print-color-adjust: exact`, in the color Chrome gives it: light text is
+darkened, so `#ececf0` comes out `#99999c`, 2.8:1. The finding is there when half
+of the text or more fails. Text in buttons and menus is left out.
 
 ## What is skipped
 
@@ -144,6 +177,12 @@ Findings group by token when there is one, so every rule that reads
 `--text-muted` is one finding with one value that passes on all of their
 backgrounds.
 
+A token is not always the place. When the value that mends the failing elements
+would make elements that pass today fail, or lose a quarter of their contrast,
+the audit asks where those get their color. If it is the same declaration, the
+fix names what sets the background of the failing ones instead (often a color
+from data in a `style` attribute) and says to leave the token alone.
+
 ## Limits
 
 - Only states a click opens can be reached, with `--open` and `--expect`; hover,
@@ -152,8 +191,12 @@ backgrounds.
 - Dark means `prefers-color-scheme: dark`. A theme set by a class or an
   attribute may ignore it: open it with `--open '#theme-toggle' --expect
   'html.dark'`. "Looks the same as light" is decided on the first screen.
-- Images in `<img>` over 64px are counted for visual review. Inline SVGs are measured at any size.
+- Pictures set in CSS (`background-image`, `mask`) are not judged, nor those
+  larger than the screen (`notes` counts them).
 - Text inside images and canvas is not text to the browser: check it by eye.
+- A QR code in light colors on dark shows to the eye and still may not scan.
+- On paper, a label or two that lose their fill are not reported, nor are
+  pictures.
 - Color alone to convey meaning (WCAG 1.4.1) and APCA are not checked.
 - Only the first `--max-screens` screens (8 by default) are read, the areas with
   a scroll of their own (a side menu, a table, a dialog) counted in. `notes` in

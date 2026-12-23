@@ -8,7 +8,6 @@ import type { Plan } from './plan.ts'
 import { isRule } from './rules.ts'
 
 // checked: elements read. unseen: elements in view that left no ink, covered by something on top of them.
-// large: pictures of icon-only controls too large to be judged as icons.
 // notes: what was left out, so a zero is never read as a pass it was not.
 // same: a dark run skipped because the page did not change in dark.
 export type RunReport = {
@@ -18,7 +17,6 @@ export type RunReport = {
   checked: number
   unseen: number
   screens: number
-  large?: number
   notes?: string[]
   sum: Summary
   findings: Finding[]
@@ -91,7 +89,7 @@ export const isReport = (value: unknown): value is Report =>
   value['runs'].length > 0 &&
   value['runs'].every(isRun)
 
-type Counts = { checked: number; unseen: number; screens: number; large?: number; notes?: string[] }
+type Counts = { checked: number; unseen: number; screens: number; notes?: string[] }
 
 export const toRunReport = (name: { run: string; vp: string; scheme: Scheme }, counts: Counts, findings: Finding[]): RunReport => ({ ...name, ...counts, sum: summarize(findings), findings })
 
@@ -137,12 +135,11 @@ const runLines = (run: RunReport) => {
 
 
   const head = `${label}: ${String(run.sum.issue)} issue · ${String(run.sum.warn)} warn · ${String(run.checked)} checked · ${String(run.unseen)} covered · ${String(run.screens)} screens`
-  const large = run.large === undefined ? [] : [`  not judged: ${String(run.large)} icon-only control img element(s) over 64px, check by eye`]
   const shot = run.shot === undefined ? [] : [`  shot: ${run.shot}`]
 
   const notes = (run.notes ?? []).map((note) => `  note: ${note}`)
 
-  return [head, ...run.findings.flatMap(findingLines), ...large, ...notes, ...shot]
+  return [head, ...run.findings.flatMap(findingLines), ...notes, ...shot]
 }
 
 const openedText = (report: Report) => (report.asked === undefined || report.asked.open.length === 0 ? '' : ` · opened ${report.asked.open.join(', ')}`)

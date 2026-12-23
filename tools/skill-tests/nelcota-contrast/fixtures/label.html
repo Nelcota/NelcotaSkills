@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture</title>
+    <style>
+      :root {
+        --text: #ececf0;
+        --muted: #74747d;
+      }
+      body {
+        margin: 20px;
+        font: 16px sans-serif;
+        background: #141416;
+        color: var(--text);
+      }
+      .label {
+        padding: 2px 8px;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      .panel {
+        padding: 8px;
+        background: #000;
+      }
+    </style>
+  </head>
+  <body>
+    <p>One line that reads well</p>
+    <p>Another line that reads well</p>
+    <p>
+      <span
+        class="label"
+        id="open"
+        style="background: #ffe08a"
+        >Open</span
+      >
+      <span
+        class="label"
+        id="done"
+        style="background: #bfe3ff"
+        >Done</span
+      >
+    </p>
+    <!-- A token a step too dark is still mended at the token. -->
+    <p
+      class="muted"
+      id="muted"
+    >
+      Muted words
+    </p>
+    <div class="panel">
+      <p
+        class="muted"
+        id="muted-panel"
+      >
+        Muted words on black
+      </p>
+    </div>
+  </body>
+</html>

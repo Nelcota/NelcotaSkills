@@ -15,6 +15,7 @@ export type Page = {
   navigate: (url: string) => Promise<void>
   setViewport: (width: number, height: number) => Promise<void>
   setScheme: (scheme: Scheme) => Promise<void>
+  setPrint: () => Promise<void>
   frame: () => Promise<void>
   capture: () => Promise<Buffer>
   screenshot: (path: string, maxHeight: number) => Promise<void>
@@ -165,7 +166,11 @@ export const openPage = async (cdp: Cdp): Promise<Page> => {
       await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
     },
     setScheme: async (scheme) => {
-      await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] })
+      await cdp.send('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'prefers-color-scheme', value: scheme }] })
+    },
+    // Browsers print with the light scheme, whatever the system asks for.
+    setPrint: async () => {
+      await cdp.send('Emulation.setEmulatedMedia', { media: 'print', features: [{ name: 'prefers-color-scheme', value: 'light' }] })
     },
     frame: async () => {
       await evaluate(NEXT_FRAME)
@@ -175,7 +180,7 @@ export const openPage = async (cdp: Cdp): Promise<Page> => {
     reset: async () => {
       await evaluate(`document.getElementById('${FREEZE_ID}')?.remove(); globalThis.__contrast?.unbare(); globalThis.__contrast?.unsolo(); globalThis.__contrast?.clear()`)
       await cdp.send('Emulation.clearDeviceMetricsOverride')
-      await cdp.send('Emulation.setEmulatedMedia', { features: [] })
+      await cdp.send('Emulation.setEmulatedMedia', { media: '', features: [] })
       await cdp.send('Page.setBypassCSP', { enabled: false })
     },
   }

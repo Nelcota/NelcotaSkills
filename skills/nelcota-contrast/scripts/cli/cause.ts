@@ -26,7 +26,7 @@ const borderFamily = (side: Side): Family => [`border-${side}-color`, 'border-co
 const PAINTED: Family[] = [['background-image', 'background'], ['mix-blend-mode'], ...TEXT]
 
 export const propsFor = (kind: Kind, side: Side | null, pixel: boolean): Family[] => {
-  if (kind === 'icon') return ICON
+  if (kind === 'icon' || kind === 'picture') return ICON
 
   if (kind === 'svg-text') return [['fill'], ['color']]
 

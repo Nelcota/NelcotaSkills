@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture</title>
+    <style>
+      :root {
+        --text: #141416;
+        --page: #ffffff;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --text: #ededf2;
+          --page: #141416;
+        }
+      }
+      [data-theme='dark'] {
+        --text: #ededf2;
+        --page: #141416;
+      }
+      @media print {
+        .dressed {
+          --text: #141416;
+        }
+        button {
+          display: none;
+        }
+      }
+      body {
+        font: 16px sans-serif;
+        background: var(--page);
+        color: var(--text);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Receipt</h1>
+    <p id="total">Total 120.00</p>
+    <button
+      id="theme"
+      type="button"
+      onclick="document.documentElement.dataset.theme = 'dark'"
+    >
+      Dark</button
+    ><button
+      id="dress"
+      type="button"
+      onclick="document.documentElement.className = 'dressed'"
+    >
+      Dress</button
+    ><button
+      type="button"
+      onclick="window.print()"
+    >
+      Print
+    </button>
+  </body>
+</html>
