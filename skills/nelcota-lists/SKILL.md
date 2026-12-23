@@ -49,6 +49,9 @@ The slice is only about drawing. Everything else speaks of the whole result:
 | "Select all" and actions on the selection | takes only the visible rows, or takes hidden ones without saying so |
 | Export and print | leaves with one page |
 
+The page is new state that people lose: keep it in the URL with the search, or Back
+from an item opens page 1.
+
 A new search, filter or sort goes back to the first page. Keep the keyboard
 focus on the button that changed the page, and disable it at the ends.
 

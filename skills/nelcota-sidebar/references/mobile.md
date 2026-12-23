@@ -145,29 +145,52 @@ if (!(drawer instanceof HTMLDialogElement) || !(menu instanceof HTMLButtonElemen
   throw new Error('Missing drawer or menu button')
 }
 
+// The history entry says whether the drawer is open, so Back closes it instead of leaving the page.
+const phone = matchMedia('(width < 48rem)')
+const hasEntry = () => history.state?.overlay === 'menu'
+const sync = () => {
+  const isOpen = hasEntry() && phone.matches
+  if (isOpen && !drawer.open) drawer.showModal()
+  if (!isOpen && drawer.open) drawer.close()
+  menu.setAttribute('aria-expanded', String(isOpen))
+}
+
 menu.addEventListener('click', () => {
-  drawer.showModal()
-  menu.setAttribute('aria-expanded', 'true')
+  history.pushState({ ...history.state, overlay: 'menu' }, '')
+  sync()
 })
-drawer.addEventListener('close', () => menu.setAttribute('aria-expanded', 'false'))
+drawer.addEventListener('close', () => {
+  menu.setAttribute('aria-expanded', 'false')
+  // Closed by Esc, the button or a tap outside: drop the entry that is left.
+  if (hasEntry()) history.back()
+})
 drawer.addEventListener('click', (event) => {
   // A tap on the backdrop targets the dialog itself, outside its box.
   const box = drawer.getBoundingClientRect()
   const outside = event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom
   if (event.target === drawer && outside) drawer.close()
-  // Choosing a destination closes it.
-  if (event.target instanceof Element && event.target.closest('a[href]')) drawer.close()
+
+  const link = event.target instanceof Element ? event.target.closest('a[href]') : null
+  const opensElsewhere = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+  if (!(link instanceof HTMLAnchorElement) || link.target === '_blank' || opensElsewhere) return
+  // The destination takes the place of the drawer's entry. Going back here would cancel the navigation.
+  event.preventDefault()
+  history.replaceState({ ...history.state, overlay: null }, '')
+  location.replace(link.href)
+  drawer.close()
 })
+addEventListener('popstate', sync)
 // Close the drawer if the viewport widens to desktop while it is open.
-matchMedia('(width < 48rem)').addEventListener('change', (event) => {
-  if (!event.matches && drawer.open) drawer.close()
-})
+phone.addEventListener('change', sync)
+sync()
 ```
 
-- It closes with Esc (native), a tap on the backdrop, the close button, a
-  resize back to desktop, and on every navigation. In a single-page app that
-  does not reload, close it from the router as well, for links that live
-  outside the drawer.
+- It closes with Esc (native), a tap on the backdrop, the close button, Back, a
+  resize back to desktop, and on every navigation. In a single-page app, replace
+  `location.replace` by the router's own navigation with `replace: true`, and close
+  the drawer from the router as well, for links that live outside it.
+- Chrome on Android closes an open `<dialog>` on Back by itself. Other browsers
+  leave the page, which is why the drawer has a history entry.
 - `showModal()` focuses the first focusable element inside. Put `autofocus` on
   the current page's row, so a keyboard user starts from where they are.
 - The `closedby="any"` attribute does the backdrop tap without script, where

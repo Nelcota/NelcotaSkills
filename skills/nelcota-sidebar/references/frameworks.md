@@ -116,8 +116,10 @@ match before hydration and the sidebar will flash open on reload.
   the shell's data attribute, the toggle and the top bar all read it.
 - **inert.** React 19 takes `inert={closed}` as a boolean. (React 18 needed
   `inert=""` and `undefined`.)
-- **Drawer.** Keep a ref to the `<dialog>` and call `showModal()` in the menu
-  button's click handler and `close()` in the router's navigation callback.
+- **Drawer.** Keep a ref to the `<dialog>`. The menu button pushes a history entry
+  with the router, and an effect on that entry calls `showModal()` or `close()`, so
+  Back closes it (mobile.md, "Opening and closing"). Its links navigate with
+  `replace`, and take the place of that entry.
   Do not render `<dialog open={…}>`: the `open` attribute shows it as a plain,
   non-modal box, with no inert page, no Esc and no top layer.
 - **Ids.** The inline sidebar and the drawer render the same component; build

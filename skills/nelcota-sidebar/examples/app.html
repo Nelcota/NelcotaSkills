@@ -466,21 +466,45 @@
         })
       }
 
+      // The history entry says whether the drawer is open, so Back closes it instead of leaving the page.
+      const phone = matchMedia('(width < 48rem)')
+      const hasEntry = () => history.state?.overlay === 'menu'
+      const sync = () => {
+        const isOpen = hasEntry() && phone.matches
+        if (isOpen && !drawer.open) drawer.showModal()
+        if (!isOpen && drawer.open) drawer.close()
+        menu.setAttribute('aria-expanded', String(isOpen))
+      }
+
       menu.addEventListener('click', () => {
-        drawer.showModal()
-        menu.setAttribute('aria-expanded', 'true')
+        history.pushState({ ...history.state, overlay: 'menu' }, '')
+        sync()
       })
-      drawerClose.addEventListener('click', () => drawer.close())
-      drawer.addEventListener('close', () => menu.setAttribute('aria-expanded', 'false'))
+      drawer.addEventListener('close', () => {
+        menu.setAttribute('aria-expanded', 'false')
+        // Closed by Esc, the button or a tap outside: drop the entry that is left.
+        if (hasEntry()) history.back()
+      })
       drawer.addEventListener('click', (event) => {
+        // A tap on the backdrop targets the dialog itself, outside its box.
         const box = drawer.getBoundingClientRect()
         const outside = event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom
         if (event.target === drawer && outside) drawer.close()
-        if (event.target instanceof Element && event.target.closest('a[href]')) drawer.close()
+
+        const link = event.target instanceof Element ? event.target.closest('a[href]') : null
+        const opensElsewhere = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+        if (!(link instanceof HTMLAnchorElement) || link.target === '_blank' || opensElsewhere) return
+        // The destination takes the place of the drawer's entry. Going back here would cancel the navigation.
+        event.preventDefault()
+        history.replaceState({ ...history.state, overlay: null }, '')
+        location.replace(link.href)
+        drawer.close()
       })
-      matchMedia('(width < 48rem)').addEventListener('change', (event) => {
-        if (!event.matches && drawer.open) drawer.close()
-      })
+      addEventListener('popstate', sync)
+      // Close the drawer if the viewport widens to desktop while it is open.
+      phone.addEventListener('change', sync)
+      sync()
+      drawerClose.addEventListener('click', () => drawer.close())
     </script>
   </body>
 </html>

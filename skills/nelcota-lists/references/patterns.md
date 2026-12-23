@@ -12,7 +12,7 @@ Plain browser APIs, to adapt to the project's own names and framework.
 ## Table with pages
 
 `prepare` runs once, when the data arrives. `matches` runs once per change.
-`draw` only touches one page.
+`draw` only touches one page. `start` runs once, after `prepare`.
 
 ```js
 const PAGE = 100
@@ -53,7 +53,25 @@ const drawRow = (item) => {
 
 const drawCount = () => {
   const sum = result.reduce((total, item) => total + item.total, 0)
-  count.textContent = `${result.length} orders · ${money.format(sum)} · ${selected.size} selected`
+  const on = result.filter((item) => selected.has(item.id)).length
+  const away = selected.size - on // ticked before this search, which does not show them
+
+  selectAll.checked = on > 0 && on === result.length
+  selectAll.indeterminate = on > 0 && on < result.length
+  count.textContent = `${result.length} orders · ${money.format(sum)} · ${selected.size} selected${away > 0 ? `, ${away} not in this search` : ''}`
+}
+
+// Back from an order, a reload and a link open the same search on the same page
+const remember = () => {
+  const url = new URL(location.href)
+  const values = { q: searchInput.value.trim(), page: page > 0 ? String(page + 1) : '' }
+
+  for (const [name, value] of Object.entries(values)) {
+    if (value) url.searchParams.set(name, value)
+    if (!value) url.searchParams.delete(name)
+  }
+
+  history.replaceState(history.state, '', url)
 }
 
 const draw = () => {
@@ -65,12 +83,25 @@ const draw = () => {
   previous.disabled = page === 0
   next.disabled = page === last
   drawCount()
+  remember()
+}
+
+const find = () => {
+  const term = plain(searchInput.value.trim())
+  result = items.filter((item) => item.text.includes(term))
 }
 
 const search = () => {
-  const term = plain(searchInput.value.trim())
-  result = items.filter((item) => item.text.includes(term))
+  find()
   page = 0
+  draw()
+}
+
+const start = () => {
+  const params = new URLSearchParams(location.search)
+  searchInput.value = params.get('q') ?? ''
+  page = Math.max(0, Math.trunc(Number(params.get('page')) || 1) - 1)
+  find()
   draw()
 }
 
@@ -114,7 +145,9 @@ does not remove it.
 ## Show more
 
 For cards and feeds. The next items are added at the end; the ones already on
-screen are not created again. `drawCard` returns one element.
+screen are not created again. `drawCard` returns one element, with `tabindex="-1"`:
+the button disappears with the last items, and the focus moves to the first new
+card instead of falling to the page.
 
 ```js
 const STEP = 48
@@ -122,9 +155,13 @@ let found = []
 let shown = 0
 
 const showMore = () => {
+  const first = shown
+  const hadFocus = document.activeElement === more
+
   cards.append(...found.slice(shown, shown + STEP).map(drawCard))
   shown = Math.min(shown + STEP, found.length)
   more.hidden = shown === found.length
+  if (hadFocus && more.hidden) cards.children[first]?.focus()
   countCards.textContent = `${shown} of ${found.length} products`
 }
 
@@ -137,9 +174,6 @@ const showResult = (products) => {
 
 more.addEventListener('click', showMore)
 ```
-
-The button disappears when the last items arrive, and the focus would go with
-it. Move it to the first new card (`tabindex="-1"` and `focus()`) in that case.
 
 A `display` in the button's CSS wins over `hidden`, and the button stays on screen
 after the last item. Look at it with a search that finds one item; if it is
@@ -210,6 +244,9 @@ export const Orders = ({ orders }: { orders: Order[] }) => {
 }
 ```
 
+With a router, keep `search` and `page` in its search params instead of `useState`,
+or Back from an order opens page 1.
+
 `useDeferredValue` alone does not save a list of thousands: React can pause
 between components, but the browser still lays out every row at the end.
 
@@ -239,8 +276,8 @@ setInterval(refresh, 5000)
 document.addEventListener('visibilitychange', refresh)
 ```
 
-`update` prepares the items, runs the current search again and keeps `page` and
-`selected` as they are. If the server sends an `ETag` or accepts "changed since",
+`update` calls `prepare`, `find` and `draw`: the current search runs again, and `page`
+and `selected` stay as they are. If the server sends an `ETag` or accepts "changed since",
 use it: this version still downloads everything each time.
 
 ## Paging on the server

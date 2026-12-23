@@ -46,8 +46,9 @@ The bug this avoids: a handler that clicks each row's checkbox and compares it w
 `event.target.checked`. The first row redraws the header, the header turns itself
 off, and the other nineteen compare with the new value.
 
-Drop from the set the ids that a filter, a page or a deletion took off the screen,
-or the count promises rows nobody can see:
+A deleted row always leaves the set. One that a filter or another page hides either
+leaves it too, as below, or stays and the count says so ("12 selected, 3 not in this
+search"):
 
 ```js
 for (const id of selected) {
@@ -135,21 +136,32 @@ next to the tag filter. A new page in the menu is rarely needed.
 ## Undo instead of a question
 
 Better than a question for what is done often and can be put back. Keep the record
-until the notice is gone, and put it back where it was:
+until the notice is gone, and put it back where it was. Drawing again takes the pressed
+button away, and the keyboard focus with it, so give the focus to the row that took its
+place, or to the title (`tabindex="-1"`) when the list is empty:
 
 ```js
+const focusRow = (at) => {
+  const row = list.rows[at] ?? list.rows[at - 1]
+  const target = row?.querySelector('.delete') ?? title
+  target.focus()
+}
+
 const remove = (id) => {
+  const at = [...list.rows].findIndex((row) => row.dataset.id === id)
   const index = items.findIndex((item) => item.id === id)
   const [item] = items.splice(index, 1)
 
   save()
   draw()
+  focusRow(at)
   notify(`${item.name} deleted`, {
     label: 'Undo',
     run: () => {
       items.splice(index, 0, item)
       save()
       draw()
+      focusRow(at)
     },
   })
 }

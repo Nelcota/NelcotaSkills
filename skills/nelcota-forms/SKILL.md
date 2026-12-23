@@ -203,6 +203,7 @@ one, sign in there yourself, then attach:
 
 ```sh
 # macOS: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --remote-debugging-port=9222 --user-data-dir="$HOME/.nelcota-chrome"
+# Linux: google-chrome --remote-debugging-port=9222 --user-data-dir="$HOME/.nelcota-chrome"
 node <skill>/scripts/forms.ts audit --cdp http://127.0.0.1:9222 --tab checkout --format text
 ```
 
