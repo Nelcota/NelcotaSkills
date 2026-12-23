@@ -54,7 +54,7 @@ The site itself is in Brazilian Portuguese.
 | [nelcota-chaos](https://skills.nelcota.com/skills/nelcota-chaos)           | Runs a page with huge names, empty lists, slow or broken networks and small screens, and fixes what breaks.       |
 | [nelcota-lists](https://skills.nelcota.com/skills/nelcota-lists)           | Keeps a list fast with thousands of items without breaking search, totals or "select all".                        |
 | **Code**                                                                   |                                                                                                                   |
-| [nelcota-rigor](https://skills.nelcota.com/skills/nelcota-rigor)           | Follows a fix or a change to every place it reaches, proves it and says what is left.                             |
+| [nelcota-rigor](https://skills.nelcota.com/skills/nelcota-rigor)           | Reads your diff and lists every place the same value, name or mistake still is.                                   |
 | [nelcota-docs-first](https://skills.nelcota.com/skills/nelcota-docs-first) | Looks for what the platform or an installed package already does before writing code by hand.                     |
 | [nelcota-types](https://skills.nelcota.com/skills/nelcota-types)           | Finds where TypeScript types claim what nothing checks, and fixes it at the source.                               |
 
@@ -68,7 +68,7 @@ npx skills add Nelcota/NelcotaSkills --skill nelcota-sidebar
 
 It asks which assistants to install to. Add `-g` to install for every project. After that, ask for what you need as usual: the assistant picks the skill up when the request matches it.
 
-**What the skills need:** `nelcota-rigor`, `nelcota-docs-first` and `nelcota-lists` are instructions only. The others also run scripts, with nothing else to install:
+**What the skills need:** `nelcota-docs-first` and `nelcota-lists` are instructions only. The others also run scripts, with nothing else to install:
 
 - **Node 22.18 or later**. Bun works too, except for `nelcota-types`.
 - **Chrome, Edge or another Chromium**, except for `nelcota-types`, which opens no browser.

@@ -1,5 +1,5 @@
 interface:
   display_name: "Nelcota Rigor"
-  short_description: "Follow a change to every place it reaches, and prove it"
+  short_description: "Read your diff and find every place it did not reach"
   brand_color: "#7CF5C8"
   default_prompt: "Use $nelcota-rigor to make this change everywhere it reaches and prove it with a check you ran."

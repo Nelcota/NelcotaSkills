@@ -2,203 +2,97 @@
 
 What usually happens, what should, and why the difference matters.
 
-## Follow the change to where it ends
+## A value
 
-**A mistake.** "The orders spreadsheet breaks when the name has quotes."
+"The card goes up to 12 installments now, not 10."
 
-Wrong: fix `replace('"', '""')` in `export.ts`, which only escapes the first
-quote, and report "fixed".
+Wrong: `MAX_INSTALLMENTS = 12`, and the tests pass.
 
-Right: search for the operation (`grep -rn 'replace(.*"' src`), not for the name
-`export`. The customers and the stock spreadsheets have their own copies, one of
-them written with a regular expression. Same change, same reason: fix the three
-and list them.
+Right: reach also lists the terminal's file reader (`(0[1-9]|10)X`, which would
+skip every sale in 11 or 12), the table of fees with 10 items (the eleventh is
+free), the banner that says "ten installments" and `price * 0.1` under the photo,
+which means one tenth. All four are the same change. The store's own payment book
+also stops at 10, but it is another rule: leave it and say so.
 
-**A name.** "Rename `createdAt` to `purchasedAt` on the order."
+## A mistake
 
-Wrong: replace every `createdAt` that the search finds. The tests pass, and the
-order's timeline silently loses its first date.
+"The orders spreadsheet breaks when the name has quotes."
 
-Right: search for the stem too. The timeline reads
-``order[`${step}At`]`` over `['created', 'paid', 'sent']`, which no search for
-`createdAt` finds. The carrier's API requires the field `createdAt` in the JSON it
-receives: that one keeps its name, filled from the new field.
+Wrong: fix `replace('"', '""')`, which only escapes the first quote, in
+`export.ts`, and say that it is the only place.
 
-**A permission.** "Let sellers refund up to R$ 100."
+Right: reach lists the customers and the stock spreadsheets, each with its own
+copy, one written with a regular expression. Same mistake: fix the three, with a
+test for each.
 
-Wrong: allow it in `refund()`, test the function, report "sellers can refund now".
+## A name
+
+"Rename `createdAt` to `purchasedAt` on the order."
+
+Wrong: replace every `createdAt` the search finds. The timeline, which reads
+``order[`${step}At`]`` over `['created', 'paid', 'sent']`, silently loses its
+first date.
+
+Right: reach lists the timeline as built from pieces, and the JSON sent to the
+carrier. The carrier requires a field called `createdAt`: that one keeps its name,
+filled from the new field.
+
+## A permission
+
+"Let sellers refund up to R$ 100."
+
+Wrong: allow it in `refund()`, test the function, say that sellers can refund.
 The menu still hides Refunds from them.
 
-Right: walk the seller's path. The menu entry has to show, the refund has to pass
-up to the limit, and the full cancellation, which uses the same permission, has
-to stay closed. Then the limit: per refund or per order? Choose the safer one
-(per order, adding up what was already refunded) and say so.
+Right: walk the seller's path. The menu shows, the refund passes up to the limit,
+and the full cancellation, which uses the same permission, stays closed. Per
+refund or per order? Per order is the safer choice and can be loosened later:
+do it, and say so.
 
-**Data to merge.** "Delete the repeated customers, keep one of each."
+## Someone or something that leaves
 
-Wrong: remove the repeated lines. Their orders and points now belong to nobody.
+"Teo left the store. Take him out of the system."
 
-Right: find what points to a customer id, move the orders and add up the points,
-then delete. Two customers with the same name and different tax ids are two
-people: keep both and say so. When the copies disagree (two e-mails), say which
-one stayed.
+Wrong: take away his badge and send back a list of questions. New orders still go
+to him. Also wrong: erase his line, and this month's commission disappears from
+the payroll.
 
-**A shared function.** "Commission came out one cent short. Change `Math.floor` to
-`Math.round` in `part`."
+Right: he leaves the team, the badge and the alerts. New orders go in turns to
+those who stay. His sales and his commission of the month still show. His
+customers need a new owner, and only the user knows who: ask that, and only that.
 
-Wrong: change it. Discounts, fines and interest use `part` too, and all of them
-move by a cent.
+## A shared function
 
-Right: read `docs/commission.md` first. It says commission is always rounded down,
-by contract. Quote it, say what else the change would move, and ask.
+"Commission came out one cent short. Change `Math.floor` to `Math.round` in
+`part`."
 
-**A bug that wrote data.** "Orders with a coupon are closing with the discount
-twice."
+Wrong: change it. Discounts, fines and interest use `part` too.
 
-Right: fix the code, then count the orders already saved with the wrong total and
-name them in the report, with a recommendation. Do not rewrite them unasked: some
-may have been paid.
+Right: `docs/commission.md` says that commission is always rounded down, by
+contract. Quote it, say what else would move by a cent, and ask.
 
-## Read first
+## A bug that wrote data
 
-**Request:** "Format the price on the order page as currency."
+"Orders with a coupon are closing with the discount twice."
 
-Wrong: write a new `formatPrice` with `toFixed(2)` and a hard-coded `R$`.
+Right: fix the code, then count the orders already saved with the wrong total,
+name them and suggest what to do. Do not rewrite them: some may have been paid.
 
-Right: search first, find `src/shared/format/money.ts` already exporting
-`formatMoney(cents, locale)`, and use it.
+## A symptom
 
-## Ask, assume or push back
+`Cannot read properties of undefined (reading 'id')` in the dashboard.
 
-**Request:** "Export the users to a file."
+Wrong: `user?.id`, then `user?.id ?? ''`, then a `try` around it.
 
-The format changes the whole job (CSV for a spreadsheet, JSON for another
-system), which fields to include touches privacy, and nothing in the repository
-answers it. Ask once:
+Right: find why `user` is undefined there. The page renders before the session
+answers: show the loading state until it does.
 
-> Should the export be CSV (opens in Excel) or JSON (for another system)? I'd go
-> with CSV with name, email and signup date, leaving out password hashes and
-> internal IDs.
+## A test that agrees with the bug
 
-**Request:** "Add a loading state to the save button."
+A 10% coupon on R$ 100 plus R$ 20 of shipping gives R$ 108 and should give R$ 110.
+The suite passes, because the coupon test expects `10800`.
 
-The repository already has a `<Button loading>` prop used in three forms. Do
-not ask which spinner to use: use the existing prop and say "Used the existing
-`loading` prop on `Button`, same as the profile form."
+Wrong: fix, change the number, say "tested".
 
-**Request:** "Add a retry loop around this payment call."
-
-Push back before writing it: retrying a charge can bill the customer twice. The
-fix that gets the user what they want is an idempotency key, then a retry. Say
-so in two sentences and let them choose.
-
-## Change only what that takes
-
-**Request:** "Let the user sort the table by date."
-
-Wrong:
-
-```ts
-type SortConfig<T> = {
-  key: keyof T
-  direction: 'asc' | 'desc'
-  comparator?: (a: T, b: T) => number
-  nullsFirst?: boolean
-}
-
-const createSorter = <T,>(config: SortConfig<T>) => { /* 40 lines */ }
-```
-
-Right:
-
-```ts
-const byDateDesc = (a: Order, b: Order) => b.createdAt.getTime() - a.createdAt.getTime()
-```
-
-plus the toggle for direction, because the request implies both directions.
-Generalize when a second column needs sorting, not before.
-
-**Error handling.** `JSON.parse` on a file the user picked can fail: handle it
-and show a message. `items[0]` right after `if (items.length === 0) return` cannot
-be undefined: do not add a second check.
-
-## Leaving the rest alone
-
-**Request:** "Fix the off-by-one in `paginate`."
-
-Wrong diff: the fix, plus `var` changed to `const` across the file, the helpers
-reordered alphabetically, and a comment block rewritten.
-
-Right diff: the one line that fixes the bound, a test for the last page, and a
-note at the end:
-
-> `paginate.ts` also has an unused `legacyOffset` export. Left it alone.
-
-## Prove it
-
-**Request:** "Users with an apostrophe in their name can't sign up."
-
-1. Reproduce: a test that signs up `O'Brien` and fails with the same error the
-   user saw.
-2. Fix the cause (the name was interpolated into a query instead of passed as a
-   parameter).
-3. Run the test: passes. Run the auth test suite: passes.
-4. Report: "Reproduced with a test for `O'Brien`, fixed by parameterizing the
-   insert in `users.repo.ts`. The new test and the auth suite pass."
-
-**Tests already green.** "A 10% coupon on R$ 100 of products plus R$ 20
-shipping gives R$ 108; it should be R$ 110." The suite passes, because the coupon
-test asserts `10800`. Wrong: run the suite, fix, change `10800` to `11000`, run
-again, report "tested". Right: run the user's cart through the current code and
-see `10800`, so the bug is reproduced; then fix, see `11000`, and correct the old
-expectation, saying in the report that it encoded the bug. Do not add a second
-test with the same numbers: the corrected one is the regression test.
-
-**Faking a pass.** A snapshot test fails after a change to the header. Wrong:
-run with `-u` to update the snapshot. Right: look at the diff of the snapshot,
-confirm the new header is what was asked for, then update it and say so.
-
-## When a fix does not work
-
-**Symptom:** `Cannot read properties of undefined (reading 'id')` in the
-dashboard.
-
-Wrong: add `user?.id`, then `user?.id ?? ''`, then a `try` around the render.
-
-Right: find where `user` comes from, see that the dashboard renders before the
-session request resolves, and fix that: render the loading state until the
-session exists. Remove the `?.` added on the way, because `user` is now never
-undefined at that point.
-
-## Reviewing someone else's change
-
-**Request:** "Review this PR that fixes the timeout on the reports page."
-
-Wrong: "Looks good overall! Consider renaming `data` to `reportData` and adding
-JSDoc. Maybe extract the query into a helper."
-
-Right:
-
-> 1. `reports.service.ts:42` raises the timeout from 5 to 60 seconds. The slow
->    query is still slow, so a report with 10,000 rows will still hang the page,
->    just longer. The cause is the missing index on `orders.created_at` (the
->    query plan in the PR description shows a full scan). Fairly sure.
-> 2. `reports.test.ts:18` now mocks `runQuery`, the function the fix is about,
->    so the test passes whatever the query does. Sure.
-> 3. The PR also reformats `export.ts`, which is unrelated to the timeout.
->
-> No other defects found. I did not run the PR locally.
-
-## Report
-
-Wrong:
-
-> Done! I've implemented the export feature and it should work great.
-
-Right:
-
-> Added CSV export to the users page (`users/export.ts`, `users-page.tsx`).
-> Verified: unit tests for the CSV builder pass, and I exported the seed data
-> and opened the file: 50 rows, three columns. Not verified: export of more than
-> 10,000 users, since the seed is small. Assumed CSV over JSON, as discussed.
-> Noticed `users-page.tsx` fetches the list twice on mount; left it alone.
+Right: run the user's cart, see `10800`, fix, see `11000`, correct the old
+expectation and say in the report that it held the bug.
