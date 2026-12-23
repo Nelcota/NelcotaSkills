@@ -48,16 +48,15 @@ default, or text with `--format text`.
 | `asked` | the options that change what is measured; `compare` needs them equal |
 | `run` | the viewport name (`desktop`, `narrow`, or `WxH`), with `-dark` for the dark scheme |
 | `scheme` | `light` or `dark` |
-| `checked` | elements read: texts, field texts, icons, field edges |
+| `checked` | elements read: texts, field texts, icons, field edges, pictures |
 | `unseen` | elements in view that something is painted over on every screen, or that left no ink |
-| `large` | pictures over 64px in controls with no words: not judged; absent when there are none |
 | `screens` | screens scrolled through, areas with a scroll of their own included |
-| `notes` | what was not read: iframes, and screens past `--max-screens`; absent when nothing was left out |
+| `notes` | what was not read: iframes, screens past `--max-screens`, words in a canvas, pictures larger than the screen; absent when nothing was left out |
 | `same` | `true` when the dark run looked like light and was skipped |
 | `sum` | findings per severity in this run |
 | `findings[].id` | `F1`, `F2`… in order: issues first, then by rule, then by ratio |
 | `findings[].rule` | the check; see [checks.md](checks.md) |
-| `findings[].sev` | `issue` fails WCAG; `warn` fails only AAA, or a few letters over an image |
+| `findings[].sev` | `issue` fails WCAG; `warn` fails only AAA, a few letters over an image, or a pale picture |
 | `findings[].ratio` | the worst ratio in the group, cut to two decimals; over an image, its hardest tenth |
 | `findings[].need` | the ratio it needs |
 | `findings[].fg` | the color the text or icon is seen in |

@@ -37,12 +37,14 @@ screen that uses it.
 | `placeholder` | `::placeholder`, read from the field's own shadow node | same | 1.4.3 |
 | `icon` | the picture of a control with no words (icon buttons, icon fonts) | 3:1 | 1.4.11 |
 | `field-edge` | a field's border or fill against what surrounds it, the better of the two | 3:1 | 1.4.11 |
+| `picture` | any other image, logo, drawing or QR code that is lost in what is behind it | 3:1 | 1.4.11 |
+| `print` | light text of a dark theme on white paper, on pages made to be printed | as `text` | 1.4.3 |
 
 Disabled controls and `inert` content are exempt, as WCAG says. What something
 else is painted over (a sticky bar, the backdrop of a modal) is counted as
 `covered`, not judged, and two elements that share an area are each judged by
-their own letters. Inline SVG icons are measured at any size. Review raster
-images over 64px manually. The report counts those as large artwork.
+their own letters. A photo that fills its frame is never a `picture` finding. A
+logo pale by choice is a `warn`; one nobody can make out is an `issue`.
 `--level aaa` asks 7:1 and 4.5:1; failing AAA while passing AA is a `warn`.
 
 How each one is measured, and its limits:
@@ -115,7 +117,7 @@ Field reference: [references/output.md](references/output.md).
 
 ### 3. Fix at the cause
 
-Every fix changes a value where it is defined, never on one element:
+Every fix changes a value where it is defined, and only there:
 
 | Cause | Fix |
 |---|---|
@@ -125,6 +127,9 @@ Every fix changes a value where it is defined, never on one element:
 | `text-on-image` | the scrim in `fix` (a gradient layer under the text), or a solid panel behind it |
 | `the browser default style` | the page never styled it: style it (`::placeholder`, field borders) |
 | `field-edge` | a border at 3:1, or a fill at 3:1; one is enough |
+| `Set the text color where their background is set` | leave the token: it passes elsewhere. Fix the rule, or the code, that sets that background |
+| `picture` | `currentColor`, a file for the dark theme, or a light plate; a QR code always gets the plate |
+| `print` | the dark theme inside `@media screen`, or the light colors back in `@media print` |
 
 Rules that keep a fix right, in full in
 [references/fixes.md](references/fixes.md):
@@ -161,7 +166,7 @@ and show it to the user rather than stacking overrides.
 A short message: the line from `compare`, one sentence per finding on what
 changed and where (the token and its old and new value), and the before and
 after screenshots. One line on what was not checked (states you did not open,
-pages behind a login, text inside images). Then delete `.contrast/` or add it
+pages behind a login, text inside images, and whatever `notes` lists). Then delete `.contrast/` or add it
 to `.gitignore`.
 
 This audit answers for color alone. In a wide accessibility request, keys,

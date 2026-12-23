@@ -3,10 +3,13 @@
 ## Contents
 
 - [Change the token, in every theme](#change-the-token-in-every-theme)
+- [When the token is not the place](#when-the-token-is-not-the-place)
 - [Faded text](#faded-text)
 - [Text over an image](#text-over-an-image)
 - [Placeholders](#placeholders)
 - [Icons and field edges](#icons-and-field-edges)
+- [Logos, drawings and QR codes](#logos-drawings-and-qr-codes)
+- [Print](#print)
 - [When the brand color must stay](#when-the-brand-color-must-stay)
 - [What not to do](#what-not-to-do)
 
@@ -34,6 +37,19 @@ fix: --text-muted #a1a1aa → #707078 (4.58:1)
 - Tailwind v3: the palette is in `tailwind.config`; the same rule applies.
 - The suggested value keeps the hue and chroma (OKLCH) and moves only
   lightness, the smallest change that passes, with a 0.05 margin over the line.
+
+## When the token is not the place
+
+`Set the text color where their background is set … Leave --text alone` means
+the token is right almost everywhere and wrong on one kind of background: a
+status label whose color comes from the database, a card left light in the dark
+theme. Changing the token would ruin the rest of the page.
+
+- A background from data: set the text beside it. A fixed dark ink when every
+  color is light; otherwise `color: contrast-color(var(--label))` where it is
+  supported, or dark or light chosen from the color's luminance in the code that
+  writes the `style`.
+- A card or panel that did not follow the theme: give it a surface token.
 
 ## Faded text
 
@@ -77,6 +93,33 @@ soon as the user types.
 - A field needs one edge at 3:1: a darker border, or a fill that differs from
   the page by 3:1. A 1px hairline at `--line` is a divider, not a field edge:
   give fields their own token (`--field-edge`).
+
+## Logos, drawings and QR codes
+
+A file drawn in black disappears in a dark theme.
+
+- An inline `<svg>`: `fill="currentColor"`, and the color comes from the text.
+- An `<img>`: a second file. `<picture>` with `media="(prefers-color-scheme:
+  dark)"` only follows the system; with a theme class, show one of two images
+  or set the file from CSS. For a drawing in one color, `filter: invert(1)` in
+  the dark theme does it.
+- A brand mark that may not change: a light plate behind it.
+- A QR code or barcode: always a white plate, in every theme, with a margin of
+  four modules. Never invert it: many scanners do not read it.
+
+## Print
+
+Paper is white, and browsers leave backgrounds out. Keep the dark tokens off it:
+
+```css
+@media screen {
+  [data-theme="dark"] { --text: #ededf2; --page: #141416; }
+}
+```
+
+Without touching the theme, set the light tokens again in `@media print`, with a
+selector as strong as the theme's. A header or badge that needs its fill keeps
+it with `print-color-adjust: exact`.
 
 ## When the brand color must stay
 

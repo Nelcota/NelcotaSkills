@@ -11,9 +11,10 @@ import { fail, firstLine, isRecord, ok, type Result } from '../kit/result.ts'
 import { servePage } from '../kit/serve.ts'
 import type { Box } from '../probe/types.ts'
 import { causeFinder } from './cause.ts'
-import { buildFindings } from './findings.ts'
+import { buildFindings, type Finding } from './findings.ts'
 import { checkWasRead, openState } from './open.ts'
 import { openPage, type Page, type Scheme } from './page.ts'
+import { auditPaper } from './paper.ts'
 import type { Plan, Viewport } from './plan.ts'
 import { buildReport, failedRun, sameRun, toRunReport, type Report, type RunReport } from './report.ts'
 import { scanPage, type Measured } from './scan.ts'
@@ -126,23 +127,41 @@ const isSameAsLight = async (job: Job, light: Light) => {
   return light.first.equals(await job.session.page.capture())
 }
 
-const findingsOf = async (page: Page, measured: Measured[]) => {
+// The paper is one size, whatever the screen: it is read once for each theme.
+const paperOf = async ({ session, plan, viewport, scheme }: Job) => (viewport === plan.viewports[0] ? auditPaper(session.page, scheme, plan.level) : [])
+
+const findingsOf = async (page: Page, measured: Measured[], paper: Finding[]) => {
   const finder = await causeFinder(page)
 
   try {
-    return await buildFindings(measured, finder.find)
+    return await buildFindings(measured, finder.find, paper)
   } finally {
     await finder.dispose()
   }
 }
 
 // A blank page, a login wall or a loading veil over everything leaves nothing to read: a failed run, not a clean one.
-const checkSomethingWasRead = (read: number, large: unknown, scope: string, frames: string[]) => {
-  if (read === 0 && large === 0) throw new Error([`nothing to read in ${scope}: the page may be empty, still loading, covered, or behind a login`, ...frames].join('; '))
+const checkSomethingWasRead = (read: number, scope: string, frames: string[]) => {
+  if (read === 0) throw new Error([`nothing to read in ${scope}: the page may be empty, still loading, covered, or behind a login`, ...frames].join('; '))
 }
 
 // What the limit left out is said, or a long page would read as clean past its first screens.
 const missedNotes = (missed: number) => (missed > 0 ? [`${String(missed)} more screen${missed === 1 ? '' : 's'} not read: raise --max-screens`] : [])
+
+const plural = (count: number, one: string, many: string) => `${String(count)} ${count === 1 ? one : many}`
+
+// What these pictures say was not checked: said here, so a zero is not read as a pass for them.
+const pictureNotes = (unread: unknown) => {
+  const count = (name: string) => (isRecord(unread) && typeof unread[name] === 'number' ? unread[name] : 0)
+
+  const canvas = count('canvas')
+  const larger = count('larger')
+
+  return [
+    ...(canvas > 0 ? [`${plural(canvas, 'canvas', 'canvases')}: words drawn inside are not read, check by eye`] : []),
+    ...(larger > 0 ? [`${plural(larger, 'picture', 'pictures')} larger than the screen not judged, check by eye`] : []),
+  ]
+}
 
 const measureRun = async (job: Job, light: Light, name: RunName): Promise<RunReport> => {
   const { page } = job.session
@@ -150,22 +169,20 @@ const measureRun = async (job: Job, light: Light, name: RunName): Promise<RunRep
 
   await checkWasRead(page, job.plan.expect, new Set(scan.measured.map((entry) => entry.key)))
 
-  const large = await page.evaluate('globalThis.__contrast.largePictures()')
-
   const frames = frameNotes(await page.evaluate(SHOWN_FRAMES))
 
-  checkSomethingWasRead(scan.measured.length, large, job.plan.scope, frames)
+  checkSomethingWasRead(scan.measured.length, job.plan.scope, frames)
 
-  const notes = [...frames, ...missedNotes(scan.missed)]
+  const notes = [...frames, ...missedNotes(scan.missed), ...pictureNotes(await page.evaluate('globalThis.__contrast.unreadPictures()'))]
 
-  const { findings, marks } = await findingsOf(page, scan.measured)
+  const { findings, marks } = await findingsOf(page, scan.measured, await paperOf(job))
   const shot = job.plan.shots ? join(job.plan.out, `${name.run}.png`) : null
 
   if (job.scheme === 'light') light.first = scan.first
 
   if (shot !== null) await drawShot(page, marks, shot, job.viewport.height)
 
-  const report = toRunReport(name, { checked: scan.measured.length, unseen: scan.unseen, screens: scan.screens, ...(typeof large === 'number' && large > 0 ? { large } : {}), ...(notes.length > 0 ? { notes } : {}) }, findings)
+  const report = toRunReport(name, { checked: scan.measured.length, unseen: scan.unseen, screens: scan.screens, ...(notes.length > 0 ? { notes } : {}) }, findings)
 
   return shot === null ? report : { ...report, shot }
 }

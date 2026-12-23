@@ -4,9 +4,9 @@ A contrast audit for web pages that reads the pixels on screen. It captures
 each screen twice in a real Chromium, with and without the glyphs, so the
 background under every letter is what the page really paints: a photo, a
 gradient, a blurred panel, a translucent layer, a sticky bar on top. Then it
-checks text, placeholders, field values, icon-only buttons and field borders
-against WCAG, in light and dark, and finds the CSS token behind each failing
-color.
+checks text, placeholders, field values, icon-only buttons, field borders, logos
+and QR codes against WCAG, in light, dark and print, and finds the CSS token
+behind each failing color.
 
 It is an [Agent Skill](https://agentskills.io): an agent reads `SKILL.md`,
 runs the audit, sets each failing token to the value it suggests (the nearest
