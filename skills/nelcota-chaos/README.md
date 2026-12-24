@@ -46,7 +46,7 @@ node scripts/chaos.ts probe
 
 | Option | |
 |---|---|
-| `--scenarios <names>` | Groups (`content`, `network`, `a11y`, `viewport`) or scenarios, comma separated |
+| `--scenarios <names>` | Groups (`content`, `network`, `a11y`, `interaction`, `viewport`) or scenarios, comma separated |
 | `--viewports <widths>` | Such as `1280,768,375,320` (the default) or `1280x720` |
 | `--routes <paths>` | Pages to audit, as paths resolved against the URL like links (`/billing` starts at the site root), such as `/,/billing` |
 | `--config <file>` | Config file (default `.chaosrc.json` when present) |
@@ -74,6 +74,7 @@ or config error, `3` the browser or the page failed.
 | `content` | `strings`, `i18n`, `media`, `density` |
 | `network` | `empty`, `empty-fields`, `slow`, `error`, `offline`, `double-click` |
 | `a11y` | `zoom`, `overlays` |
+| `interaction` | `jumps` |
 
 Each runs at every viewport. Details: [references/scenarios.md](references/scenarios.md).
 
@@ -94,8 +95,8 @@ The fix for each cause: [references/anti-patterns.md](references/anti-patterns.m
   GraphQL mutation is answered by the audit with `200 {}`. Whatever the page
   sends over a WebSocket is dropped.
 - Not covered: a GET with a side effect (`/logout`, an unsubscribe link), a
-  socket opened inside a worker, WebRTC and WebTransport. The `overlays` and
-  `double-click` runs click real buttons, so audit with a test account.
+  socket opened inside a worker, WebRTC and WebTransport. The `overlays`,
+  `double-click` and `jumps` runs click real buttons, so audit with a test account.
 - With `--cdp`, the audit opens its own tab and closes it; the tab you are
   using is never changed. Credentials are never typed or stored.
 - The DOM changes happen in the page only; the source is never touched.

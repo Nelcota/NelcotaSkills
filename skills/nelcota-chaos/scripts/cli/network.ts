@@ -23,7 +23,11 @@ const WRITE_DELAY = 300
 // fonts, images and media are only ever read, so they no longer pause when the mode leaves them alone.
 const WRITE_TYPES = ['Document', 'XHR', 'Fetch', 'Ping', 'CSPViolationReport', 'Other']
 const DATA_TYPES = ['XHR', 'Fetch']
-const DATA_MODES: ReadonlySet<NetMode> = new Set(['slow', 'error', 'offline'])
+const DATA_MODES: ReadonlySet<NetMode> = new Set(['slow', 'error', 'offline', 'late', 'late-data'])
+const IMAGE_MODES: ReadonlySet<NetMode> = new Set(['media', 'late'])
+// Late, not slow: data and then pictures land on a page already painted, as on any connection but this one.
+const LATE_DATA = 300
+const LATE_IMAGE = 900
 const REWRITE_MODES: ReadonlySet<NetMode> = new Set(['empty', 'empty-fields'])
 
 export type Pattern = { urlPattern: '*'; resourceType: string; requestStage: 'Request' | 'Response' }
@@ -33,7 +37,7 @@ const pattern = (resourceType: string, requestStage: Pattern['requestStage']): P
 // What pauses in a mode: the guard's request types, data requests when the mode changes them, images when they
 // must fail, and the responses of data requests only when their bodies are rewritten.
 export const patternsFor = (mode: NetMode, allowWrites: boolean): Pattern[] => {
-  const requests = new Set([...(allowWrites ? [] : WRITE_TYPES), ...(DATA_MODES.has(mode) ? DATA_TYPES : []), ...(mode === 'media' ? ['Image'] : [])])
+  const requests = new Set([...(allowWrites ? [] : WRITE_TYPES), ...(DATA_MODES.has(mode) ? DATA_TYPES : []), ...(IMAGE_MODES.has(mode) ? ['Image'] : [])])
   const responses = REWRITE_MODES.has(mode) ? DATA_TYPES : []
 
   return [...[...requests].map((type) => pattern(type, 'Request')), ...responses.map((type) => pattern(type, 'Response'))]
@@ -175,6 +179,9 @@ const onRequest = async (cdp: Cdp, paused: Paused, snap: RunSnapshot) => {
     return cdp.send('Fetch.failRequest', { requestId, errorReason: 'Failed' })
   }
 
+  if (snap.mode === 'late' && paused.resourceType === 'Image') await sleep(LATE_IMAGE)
+
+
   return cdp.send('Fetch.continueRequest', { requestId })
 }
 
@@ -189,6 +196,8 @@ const onDataRequest = async (cdp: Cdp, paused: Paused, snap: RunSnapshot) => {
 
     return cdp.send('Fetch.continueRequest', { requestId })
   }
+
+  if (snap.mode === 'late' || snap.mode === 'late-data') await sleep(LATE_DATA)
 
   if (snap.mode === 'error') {
     snap.counts.failed += 1

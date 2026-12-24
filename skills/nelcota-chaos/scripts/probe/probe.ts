@@ -4,6 +4,7 @@
 import { densify, zoomText } from '../mutate/layout.ts'
 import { mutateI18n, mutateStrings } from '../mutate/content.ts'
 import { takePopupFindings } from '../mutate/popups.ts'
+import { takeJumpFindings } from '../jumps/jumps.ts'
 import { findClipping } from './clip.ts'
 import { findCollisions } from './collide.ts'
 import { findLowContrast } from './contrast.ts'
@@ -49,6 +50,15 @@ export const measureProbe = async (options: ProbeOptions): Promise<ProbeResult> 
   probeState.causes = causes
 
   return { v: 1, groups, elements: model.elements.length, texts: model.texts.length, ...(model.capped ? { capped: true as const } : {}), ...(snapshot === null ? {} : { snapshot }) }
+}
+
+// What the last interaction made move, grouped like any measurement: the CLI asks after each one, before a reload.
+export const groupJumps = (): RawGroup[] => {
+  const { groups, causes } = groupFindings(takeJumpFindings())
+
+  probeState.causes = causes
+
+  return groups
 }
 
 const extraMarkOf = (extra: ExtraMark): Mark | null => {

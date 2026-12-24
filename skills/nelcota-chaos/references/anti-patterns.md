@@ -12,6 +12,7 @@ owns the declaration, so every screen that uses it gets the fix.
 - [Popups](#popups)
 - [Controls](#controls)
 - [Data states](#data-states)
+- [Jumps](#jumps)
 - [Accessibility](#accessibility)
 - [Runtime](#runtime)
 
@@ -74,6 +75,21 @@ or an element whose class contains `error`, `alert`, `price`, `amount`,
 | `raw-value` | Format missing values: a dash, "Not set", or hide the field. Never print `null`, `undefined`, `NaN`, `[object Object]` or `Invalid Date` | |
 | `no-image-fallback` | On `error`, show initials or a placeholder and hide the broken image | an `alt` text that overflows the frame |
 | `unreserved-space` | Reserve the space before the data arrives: a skeleton of the same size, `min-height`, or `aspect-ratio` / `width` and `height` on images | loading everything before the first paint |
+
+## Jumps
+
+| Cause | Fix | Not this |
+|---|---|---|
+| `unsized-media` | `width` and `height` attributes with `height: auto` in CSS, or `aspect-ratio` (`aspect-square`) | a fixed height on the card |
+| `font-swap` | A fallback `@font-face` with `size-adjust` and `ascent-override` that match the web font, `font-display: optional`, a `preload` for the font | hiding the text until the font loads |
+| `late-message` | One line kept under the field for its message (`min-height`), or the message where it pushes nothing | validating only on submit |
+| `label-size` | The width of the longest label: both labels in one grid cell, the other with `visibility: hidden`, or `min-width` | a shorter label that says less |
+| `state-size` | The same size in every state: `border: 2px solid transparent` that only changes color, `outline` or `box-shadow`; for a bold label, a hidden bold copy that holds the width | a transition on the size |
+| `digit-size` | `font-variant-numeric: tabular-nums` (`tabular-nums`), plus `min-width` in `ch` when the number of digits changes | a monospaced font |
+| `content-collapse` | Keep the old content while the new one loads (`aria-busy="true"`), then replace it | a spinner in place of the list |
+| `scroll-lock` | `scrollbar-gutter: stable` on `html`, or padding of the scrollbar's width while locked | `overflow-y: scroll` on every page |
+
+Content that arrives late is `unreserved-space`, under Data states.
 
 ## Accessibility
 

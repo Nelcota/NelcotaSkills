@@ -51,6 +51,8 @@
 
       .pay[disabled] { opacity: 0.7; cursor: progress; }
       .pay { margin-top: 16px; height: 40px; padding: 0 18px; border: 0; border-radius: 8px; background: #5b5bd6; color: #fff; font-weight: 600; }
+      /* FIX label-size: as wide as its longest label, so it does not shrink back under the pointer. */
+      .pay { min-width: 124px; }
       .pay-status:not(:empty) { margin-top: 12px; }
 
       /* Control: a minmax(0, 1fr) track, so a long name ends in an ellipsis instead of widening the card. */
@@ -69,8 +71,11 @@
 
       /* Control: the table scrolls inside its own wrapper on a narrow screen. */
       .table-wrap { overflow-x: auto; }
-      table { width: 100%; min-width: 560px; border-collapse: collapse; }
-      th, td { text-align: left; padding: 10px 8px; border-top: 1px solid #f0f0f3; }
+      /* FIX jumps: the rows keep their space while they load, and the columns do not wait for them. */
+      .payments-area { min-height: 260px; }
+      .team { min-height: 206px; }
+      table { width: 100%; min-width: 560px; border-collapse: collapse; table-layout: fixed; }
+      th, td { overflow-wrap: anywhere; text-align: left; padding: 10px 8px; border-top: 1px solid #f0f0f3; }
       th { font-size: 13px; color: #55555f; font-weight: 500; }
       .amount { text-align: right; font-variant-numeric: tabular-nums; }
       .spinner, .empty { padding: 24px; color: #55555f; }
@@ -149,14 +154,16 @@
       <section class="card wide invoices" aria-labelledby="payments-title">
         <h2 id="payments-title">Payments</h2>
         <!-- FIX silent-error + stuck-loading + blank-empty: an empty state, an error with retry, and the spinner always ends. -->
-        <p class="spinner" id="payments-loading" aria-busy="true">Loading payments…</p>
+        <div class="payments-area">
         <div class="table-wrap">
           <table>
             <thead><tr><th>Customer</th><th>Date</th><th>Status</th><th class="amount">Amount</th></tr></thead>
             <tbody id="payments"></tbody>
           </table>
         </div>
+        <p class="spinner" id="payments-loading" aria-busy="true">Loading payments…</p>
         <div id="payments-status"></div>
+        </div>
         <div class="menu-wrap">
           <button class="menu-btn" id="export-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="export-menu">Export</button>
           <ul class="menu" id="export-menu" role="menu" hidden>

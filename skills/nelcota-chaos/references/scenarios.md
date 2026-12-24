@@ -4,11 +4,11 @@ Each scenario changes one thing and measures. The baseline loads the page
 cold, with no HTTP cache, as a first visit does. `strings`, `i18n`, `density`
 and `zoom` then change that same page and undo every change after measuring,
 so they need no load of their own; `overlays` and `double-click` start from
-it too. Each network scenario loads the page again, cold, and so does any
+it too. `jumps` and each network scenario load the page again, cold, and so does any
 scenario after one that left the page changed. Runs execute in that order
 and the report lists them in catalog order. Pick
-them with `--scenarios`, by group (`content`, `network`, `a11y`, `viewport`)
-or by name, comma separated. `baseline` always runs first: the `empty` and
+them with `--scenarios`, by group (`content`, `network`, `a11y`,
+`interaction`, `viewport`) or by name, comma separated. `baseline` always runs first: the `empty` and
 `error` checks compare with what it saw, and a group found only under chaos
 is marked `new`.
 
@@ -21,6 +21,7 @@ the same places, so a re-audit with `--against` is comparable.
 - [content](#content): strings, i18n, media, density
 - [network](#network): empty, empty-fields, slow, error, offline, double-click
 - [a11y](#a11y): zoom, overlays
+- [interaction](#interaction): jumps
 - [When a scenario is skipped](#when-a-scenario-is-skipped)
 
 ## baseline
@@ -81,6 +82,26 @@ not reported; uncaught exceptions still are.
 A trigger that navigates to another page stops the `overlays` run: it is a
 link, not a popup.
 
+## interaction
+
+`jumps` uses the page as a person does and follows every element frame by
+frame. Something that moves is reported only when the audit finds what pushed
+it, and only when nobody asked for it: a panel that opens under its button is
+fine, the button beside it stepping aside is not.
+
+| Step | What happens | What may not move |
+|---|---|---|
+| load | Data answers 300ms late and pictures 900ms late, watched from the first paint | what is already on the screen, by 8px or more |
+| numbers | Text that changed on its own in a second (a countdown) gets other digits of the same count; an amount between two buttons gets `9`, `10` and `11` | what stands beside the number |
+| hover | The real pointer rests on up to 6 elements that have a `:hover` rule which changes size, border, spacing or weight (768px wide or more) | anything |
+| fields | Up to 4 fields get `1` and lose the focus | the controls below, by 8px or more |
+| press | The form is filled with plausible values, then up to 8 kinds of button are clicked, submit buttons last | the neighbours of the button, content that goes away and comes back, the page behind a dialog |
+
+Links are not pressed, nor a button that says it signs out. A press that
+leaves the page, or a layer that Escape does not close, reloads it (4 times
+at most). Writes get the guard's answer, so the scenario is skipped under
+`--allow-writes`; the errors that empty answer causes are not reported.
+
 ## When a scenario is skipped
 
 A scenario that had nothing to break is listed as `skipped` with the reason,
@@ -93,4 +114,5 @@ never as a pass:
 - `strings`, `i18n`, `density`, `zoom`: nothing on the page to change.
 - `overlays`: no trigger found. Name them in `overlays` in the config.
 - `double-click`: no `clicks` in the config.
+- `jumps`: `--allow-writes`, since it presses buttons.
 - `empty`, `error` and `offline` when the baseline of that page and viewport failed.

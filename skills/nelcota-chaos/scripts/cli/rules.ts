@@ -37,6 +37,10 @@ const SHORTHANDS: Record<string, string[]> = {
   'text-overflow': [],
   '-webkit-line-clamp': ['line-clamp'],
   color: [],
+  'font-weight': ['font'],
+  'font-family': ['font'],
+  'font-variant-numeric': ['font-variant', 'font'],
+  'border-width': ['border', 'border-block', 'border-inline', 'border-top', 'border-bottom', 'border-left', 'border-right'],
 }
 
 const textOf = (value: unknown) => (typeof value === 'string' ? value : '')

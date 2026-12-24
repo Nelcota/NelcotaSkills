@@ -3,8 +3,8 @@
 import type { Check } from '../probe/types.ts'
 import { fail, ok, type Result } from '../kit/result.ts'
 
-export type NetMode = 'none' | 'empty' | 'empty-fields' | 'slow' | 'error' | 'offline' | 'media'
-export type Action = 'overlays' | 'double-click' | null
+export type NetMode = 'none' | 'empty' | 'empty-fields' | 'slow' | 'error' | 'offline' | 'media' | 'late' | 'late-data'
+export type Action = 'overlays' | 'double-click' | 'jumps' | null
 
 export type Scenario = {
   name: string
@@ -36,6 +36,7 @@ export const SCENARIOS: readonly Scenario[] = [
   scenario('zoom', ['layout'], { mutate: 'zoom' }),
   scenario('overlays', ['layout'], { action: 'overlays' }),
   scenario('double-click', [], { action: 'double-click' }),
+  scenario('jumps', [], { net: 'late', action: 'jumps' }),
 ]
 
 // double-click needs the selectors to click ("clicks" in the config), so a group adds it only when they exist.
@@ -44,6 +45,7 @@ const GROUPS: Record<string, readonly string[]> = {
   content: ['strings', 'i18n', 'media', 'density'],
   network: ['empty', 'empty-fields', 'slow', 'error', 'offline', 'double-click'],
   a11y: ['zoom', 'overlays'],
+  interaction: ['jumps'],
 }
 
 const ALL_GROUPS = Object.keys(GROUPS)

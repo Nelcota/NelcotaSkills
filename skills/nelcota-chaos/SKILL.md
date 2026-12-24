@@ -3,9 +3,10 @@ name: nelcota-chaos
 description: >-
   Use when a screen meets real people, data and networks, or is about to go
   live: very long names, missing fields, no results, slow or broken internet,
-  API down, translation, small phones, zoom, double clicks (dados de verdade,
-  internet ruim, tela branca, nome gigante, o que pode quebrar). Runs the page
-  under each one in a real browser and names what breaks.
+  API down, translation, small phones, zoom, double clicks, or things that
+  jump on load, hover or click (dados de verdade, internet ruim, tela branca,
+  nome gigante, tela que pula). Runs the page under each one in a real browser
+  and names what breaks.
 license: MIT
 ---
 
@@ -43,6 +44,7 @@ after a `baseline` run that every other one is compared with.
 | `content` | `strings` worst-case names, emails, money, URLs · `i18n` pseudo-localization, 40% longer · `media` every image fails · `density` lists grown to 40 items |
 | `network` | `empty` empty lists · `empty-fields` blank strings and nulls · `slow` 2.5s per request · `error` HTTP 500 · `offline` · `double-click` on the configured buttons |
 | `a11y` | `zoom` text at 200% (WCAG 1.4.4) · `overlays` every menu, popover and disclosure opened |
+| `interaction` | `jumps` late data and pictures, a changing number, hover, a wrong value in each field, a press on each kind of button: what moves without being asked to |
 | `viewport` | `baseline` alone: contrast, target size, broken images, layout shift |
 
 What each one changes, and what it skips, is in
@@ -57,7 +59,7 @@ for a local backend with throwaway data.
 
 It does not cover everything a server can treat as a write: a GET with a side
 effect (`/logout`, an unsubscribe link), a socket opened inside a worker,
-WebRTC or WebTransport. The `overlays` and `double-click` runs click real
+WebRTC or WebTransport. The `overlays`, `double-click` and `jumps` runs click real
 buttons. On a signed-in app, audit with a test account, and tell the user
 this before attaching to a production session.
 
@@ -207,6 +209,10 @@ listed as `skipped` with the reason.
   from the browser: those runs show `skipped`.
 - `double-click` needs `clicks` in the config, the selectors of buttons that
   submit something.
+- `jumps` presses up to 8 kinds of button per viewport, never links or a
+  sign-out, and fills the form with made-up values first. What only shows
+  after another step (page 2 of a wizard) needs `steps` to get there. A move
+  it cannot explain is not reported.
 - On a phone width a page wider than the screen widens the layout viewport,
   so the screenshot shows the overflow itself.
 - Text over an image gets `contrast-review` (warning): use `nelcota-contrast`

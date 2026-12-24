@@ -1,0 +1,295 @@
+<!doctype html>
+<!-- One cart with every jump the "jumps" scenario looks for. The test runs it as it is, then with class "fixed". -->
+<html
+  lang="en"
+  class="planted"
+>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <title>Cart</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          16px/1.5 Arial,
+          sans-serif;
+        color: #1d2a23;
+        background: #fff;
+      }
+      body.locked {
+        overflow: hidden;
+      }
+      button,
+      input {
+        font: inherit;
+      }
+      button {
+        min-height: 32px;
+        padding: 4px 12px;
+        border: 1px solid #1f6b45;
+        border-radius: 6px;
+        background: #fff;
+        color: #1f6b45;
+      }
+      main {
+        max-width: 560px;
+        margin: 0 auto;
+        padding: 16px;
+      }
+      .bar {
+        padding: 8px;
+        background: #1f6b45;
+        color: #fff;
+      }
+      .item {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+        padding: 8px 0;
+      }
+      .item:hover {
+        border: 3px solid #1f6b45;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .tab {
+        border: 0;
+      }
+      .tab[aria-selected='true'] {
+        font-weight: 700;
+      }
+      .error {
+        margin: 0;
+        color: #b3261e;
+      }
+      .tall {
+        height: 900px;
+      }
+      .layer {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: rgb(0 0 0 / 50%);
+      }
+      .layer[hidden] {
+        display: none;
+      }
+      [role='dialog'] {
+        padding: 24px;
+        background: #fff;
+      }
+
+      .fixed {
+        scrollbar-gutter: stable;
+      }
+      .fixed #notice {
+        height: 40px;
+      }
+      .fixed #items {
+        min-height: 348px;
+      }
+      .fixed .item {
+        border: 3px solid transparent;
+      }
+      .fixed .item:hover {
+        border-color: #1f6b45;
+      }
+      .fixed .item img {
+        width: 96px;
+        height: 96px;
+      }
+      .fixed .qty,
+      .fixed #time {
+        display: inline-block;
+        min-width: 3ch;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+      }
+      .fixed #time {
+        min-width: 6ch;
+      }
+      .fixed .tab[aria-selected='true'] {
+        font-weight: 400;
+        text-decoration: underline;
+      }
+      .fixed #zip-error {
+        min-height: 24px;
+      }
+      .fixed #send {
+        min-width: 160px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="notice"></div>
+    <main>
+      <h1>Your cart</h1>
+      <section
+        id="items"
+        aria-label="Items"
+      ></section>
+      <p>
+        Held for <span id="time">--:--</span>
+        <button
+          id="renew"
+          type="button"
+        >
+          Renew
+        </button>
+      </p>
+      <div
+        class="row"
+        role="tablist"
+      >
+        <button
+          class="tab"
+          role="tab"
+          type="button"
+          aria-selected="true"
+        >
+          Delivery
+        </button>
+        <button
+          class="tab"
+          role="tab"
+          type="button"
+          aria-selected="false"
+        >
+          Pick up in store
+        </button>
+        <button
+          class="tab"
+          role="tab"
+          type="button"
+          aria-selected="false"
+        >
+          Gift
+        </button>
+      </div>
+      <label for="zip">ZIP code</label> <input id="zip" />
+      <div id="zip-error"></div>
+      <div class="row">
+        <button
+          id="send"
+          type="button"
+        >
+          Place order
+        </button>
+        <button
+          id="back"
+          type="button"
+        >
+          Back to the store
+        </button>
+      </div>
+      <p>
+        <button
+          id="terms"
+          type="button"
+        >
+          Read the terms
+        </button>
+      </p>
+      <div class="tall"></div>
+    </main>
+    <div
+      class="layer"
+      id="layer"
+      hidden
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Terms"
+      >
+        <button
+          id="close"
+          type="button"
+        >
+          Close
+        </button>
+      </div>
+    </div>
+    <script type="module">
+      const $ = (id) => document.getElementById(id)
+      const isFixed = document.documentElement.classList.contains('fixed')
+      const read = async (path) => {
+        const response = await fetch(path)
+        if (!response.ok) throw new Error(`${path} answered ${response.status}`)
+        return response.json()
+      }
+
+      const itemHtml = (
+        item,
+      ) => `<article class="item"><img src="plant.svg" alt=""><span>${item.name}</span>
+        <button type="button" data-step="-1" aria-label="Fewer ${item.name}">−</button><span class="qty">${item.qty}</span><button type="button" data-step="1" aria-label="More ${item.name}">+</button></article>`
+      const loadItems = async () => {
+        if (!isFixed) $('items').replaceChildren()
+        const items = await read('api/cart.json')
+        $('items').innerHTML = items.map(itemHtml).join('')
+      }
+      $('items').addEventListener('click', async (event) => {
+        if (!event.target.dataset.step) return
+        await fetch('api/cart.json', { method: 'PATCH', body: '{}' })
+        loadItems()
+      })
+      loadItems()
+
+      read('api/notice.json').then((notice) => {
+        $('notice').innerHTML = `<div class="bar">${notice.text}</div>`
+      })
+
+      const { seconds } = await read('api/hold.json')
+      let left = seconds
+      const showTime = () => {
+        $('time').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
+      }
+      showTime()
+      setInterval(() => {
+        left -= 1
+        showTime()
+      }, 1000)
+
+      const tabs = [...document.querySelectorAll('[role="tab"]')]
+      for (const tab of tabs)
+        tab.addEventListener('click', () => {
+          for (const other of tabs) other.setAttribute('aria-selected', String(other === tab))
+        })
+
+      $('zip').addEventListener('blur', () => {
+        $('zip-error').innerHTML = /^\d{5}$/.test($('zip').value)
+          ? ''
+          : '<p class="error">Type the 5 digits.</p>'
+      })
+      $('send').addEventListener('click', async () => {
+        $('send').textContent = 'Sending…'
+        await fetch('api/order', { method: 'POST', body: '{}' })
+        $('send').textContent = 'Place order'
+      })
+      const setTerms = (isOpen) => {
+        $('layer').hidden = !isOpen
+        document.body.classList.toggle('locked', isOpen)
+      }
+      $('terms').addEventListener('click', () => {
+        setTerms(true)
+        $('close').focus()
+      })
+      $('close').addEventListener('click', () => setTerms(false))
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') setTerms(false)
+      })
+    </script>
+  </body>
+</html>
