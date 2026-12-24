@@ -21,7 +21,8 @@ const baselineKeys = (results: readonly RunResult[]) => {
 
 // Without a baseline for its place, nothing says chaos made the group: it is not marked new.
 const isNewUnderChaos = (baselines: ReadonlyMap<string, ReadonlySet<string>>, result: RunResult, key: string) => {
-  if (result.scenario === 'baseline') return false
+  // What moves in "jumps" moves with the demo data too: no chaos made it.
+  if (result.scenario === 'baseline' || result.scenario === 'jumps') return false
 
 
   const known = baselines.get(result.place)

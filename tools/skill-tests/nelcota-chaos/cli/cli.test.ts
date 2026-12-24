@@ -102,6 +102,7 @@ const plansScenarios = () => {
       'offline',
       'zoom',
       'overlays',
+      'jumps',
     ],
   })
   expect(expandScenarios(['network'], true)).toEqual({
@@ -175,6 +176,7 @@ const runsReusablePagesFirst = () => {
     'slow',
     'error',
     'offline',
+    'jumps',
   ])
   expect(executionOrder(['baseline', 'media', 'zoom'])).toEqual(['baseline', 'zoom', 'media'])
 }

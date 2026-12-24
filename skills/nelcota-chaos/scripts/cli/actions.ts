@@ -6,6 +6,7 @@ import type { RawGroup } from '../probe/types.ts'
 import { pointOf, sleep, type Point } from './page.ts'
 import type { Plan } from './plan.ts'
 import { isRecord } from '../kit/result.ts'
+import { findJumps } from './jumps.ts'
 import type { Scenario } from './scenarios.ts'
 import type { Session } from './session.ts'
 
@@ -67,7 +68,7 @@ export const reopenPopup = async (session: Session, index: number) => {
   await openAt(session, index)
 }
 
-const restorePage = async (session: Session, plan: Plan, url: string) => {
+export const restorePage = async (session: Session, plan: Plan, url: string) => {
   await session.page.navigate(url)
 
   for (const step of plan.steps) await session.page.act(step)
@@ -177,6 +178,8 @@ export const prepare = async (session: Session, plan: Plan, scenario: Scenario, 
   if (scenario.action === 'overlays') return openPopups(session, plan)
 
   if (scenario.action === 'double-click') return doubleClicks(session, plan, url)
+
+  if (scenario.action === 'jumps') return plan.allowWrites ? done('needs the write guard: run without --allow-writes') : done(null, await findJumps(session, plan, () => restorePage(session, plan, url)))
 
 
   return done()

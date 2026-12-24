@@ -11,6 +11,7 @@ import type { DrawOptions, ExtraMark, ProbeOptions, ProbeResult, RawGroup, Snaps
 import { prepare, reopenPopup } from './actions.ts'
 import type { NetCounts } from './network.ts'
 import { sleep, TOUCH_WIDTH } from './page.ts'
+import { watchedLoad } from './jumps.ts'
 import { recordOf, viewportName, type Plan, type Viewport } from './plan.ts'
 import { buildReport, createRegistry } from './merge.ts'
 import { fileStem } from './names.ts'
@@ -99,7 +100,7 @@ const load = async (session: Session, plan: Plan, context: Context) => {
   await session.network.setMode(context.scenario.net)
   await session.page.setCold(isCold(context.scenario))
   session.runtime.reset()
-  await session.page.navigate(context.url)
+  await (context.scenario.action === 'jumps' ? watchedLoad(session, context.url) : session.page.navigate(context.url))
 
   for (const step of plan.steps) await session.page.act(step)
 
@@ -175,7 +176,8 @@ const measureRun = async (session: Session, plan: Plan, context: Context, runtim
 
 
   const measured = await measure(session, plan, context)
-  const entries = [...runtime.loadEntries, ...session.runtime.entries()]
+  // A press in "jumps" gets the guard's empty answer, and the errors that causes are the audit's own.
+  const entries = context.scenario.action === 'jumps' ? [] : [...runtime.loadEntries, ...session.runtime.entries()]
   const groups: RawGroup[] = [...measured.groups, ...prepared.extra, ...runtimeGroups(entries, FAILING.has(context.scenario.net))]
   const labels = runtime.registry.assign(groups)
   const options: DrawOptions = { counts: sumOf(groups), extra: extraMarksOf(prepared.extra) }

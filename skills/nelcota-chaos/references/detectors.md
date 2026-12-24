@@ -18,6 +18,7 @@ elements; beyond that the report says `capped`.
 - [Contrast](#contrast)
 - [Data states](#data-states)
 - [Layout shift](#layout-shift)
+- [Jumps](#jumps)
 - [Runtime errors](#runtime-errors)
 - [From finding to cause](#from-finding-to-cause)
 
@@ -104,6 +105,26 @@ elements; beyond that the report says `capped`.
   `slow`): the worst session window of `layout-shift` entries (gaps under
   1s, 5s at most), without shifts after user input, as Core Web Vitals
   computes CLS. The element named is the one that moved most.
+
+## Jumps
+
+- **jump** (`jumps`): an element whose two edges went the same way between two
+  frames. One that grew in place did not move; one that moved by a transform,
+  or that is fixed to the screen, is skipped.
+- What pushed it: from the element up to the highest box that moved with it,
+  then across to the sibling that appeared, left or changed size there, then
+  down to the innermost box that explains it. No such sibling, and no change
+  in the container's own border or padding: nothing is reported.
+- **major** when a click aimed at the middle of a control would miss it, a
+  message pushes a control, a label pushes its neighbour, a list empties and
+  fills again, or the page steps sideways behind a dialog. The rest is a
+  **warning**.
+- The audit's browser has no scrollbar. For `scroll-lock` the page is told
+  there is one of 15px while the button is pressed: a page that stops
+  scrolling with neither `scrollbar-gutter: stable` nor padding that makes up
+  for it is reported.
+
+This is not CLS, which leaves out what moves within half a second of a click.
 
 ## Runtime errors
 

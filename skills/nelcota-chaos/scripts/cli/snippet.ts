@@ -32,6 +32,15 @@ const PAGE_FILES = [
   'mutate/content',
   'mutate/layout',
   'mutate/popups',
+  'jumps/track',
+  'jumps/culprit',
+  'jumps/digits',
+  'jumps/hover-rules',
+  'jumps/aim',
+  'jumps/fill',
+  'jumps/scroll-lock',
+  'jumps/judge',
+  'jumps/jumps',
   'probe/probe',
 ]
 
@@ -80,6 +89,7 @@ const API = `globalThis.__chaos = {
   openTrigger,
   checkPopup,
   isTriggerOpen,
+  jumps: { ...jumpActions, take: groupJumps },
 };
 globalThis.__chaosProbe = runProbe;`
 
