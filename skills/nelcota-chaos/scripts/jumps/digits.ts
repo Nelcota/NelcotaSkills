@@ -61,14 +61,14 @@ const around = (number: Element): Placed[] => {
 
 const variantsOf = (text: string, isStepper: boolean) => (isStepper ? ['9', '10', '11'] : [text.replace(/\d/g, '1'), text.replace(/\d/g, '0')])
 
-// A number centred in a box of its own width moves inside it and pushes nobody: between two buttons only they count.
-const farthest = (states: readonly Placed[][], ignored: Element | null) => {
+// A number centred in a box of its own width moves inside it and pushes nobody: only what stands beside it counts.
+const farthest = (states: readonly Placed[][], number: Element) => {
   const [base, ...others] = states
   const shifts = (base ?? []).flatMap((item, index) =>
     others.map((state) => {
       const other = state[index]
 
-      return { moved: item.el, by: other === undefined || item.el === ignored || widthOf(item.box) === 0 ? 0 : Math.abs(other.box.l - item.box.l) }
+      return { moved: item.el, by: other === undefined || item.el === number || widthOf(item.box) === 0 ? 0 : Math.abs(other.box.l - item.box.l) }
     }),
   )
 
@@ -90,7 +90,7 @@ const tryDigits = (el: Element, isStepper: boolean): DigitJump[] => {
 
   node.data = text
 
-  const worst = farthest(states, isStepper ? el : null)
+  const worst = farthest(states, el)
 
   return worst === null || worst.by < STILL_DIGITS ? [] : [{ el, moved: worst.moved, by: worst.by, isStepper }]
 }

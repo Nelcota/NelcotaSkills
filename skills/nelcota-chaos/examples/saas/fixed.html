@@ -51,8 +51,8 @@
 
       .pay[disabled] { opacity: 0.7; cursor: progress; }
       .pay { margin-top: 16px; height: 40px; padding: 0 18px; border: 0; border-radius: 8px; background: #5b5bd6; color: #fff; font-weight: 600; }
-      /* FIX label-size: as wide as its longest label, so it does not shrink back under the pointer. */
-      .pay { min-width: 124px; }
+      /* FIX label-size: a hidden copy of the longest label holds the width, in any font. */
+      .pay::after { content: "Processing…"; display: block; height: 0; overflow: hidden; visibility: hidden; }
       .pay-status:not(:empty) { margin-top: 12px; }
 
       /* Control: a minmax(0, 1fr) track, so a long name ends in an ellipsis instead of widening the card. */
