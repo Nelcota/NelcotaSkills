@@ -21,7 +21,7 @@ const writer = toSummary({
     headline: 'Cobranças sem rodeio.',
     summary: 'Escreve a cobrança em três linhas.',
     category: 'Textos',
-    tagline: 'E-mails curtos',
+    tagline: 'Pede sem rodear',
     icon: 'document',
     isFeatured: false,
   },
@@ -49,7 +49,7 @@ test('a summary counts showcases and keeps the plain words of the page', () => {
     headline: 'Cobranças sem rodeio.',
     summary: 'Escreve a cobrança em três linhas.',
     category: 'Textos',
-    tagline: 'E-mails curtos',
+    tagline: 'Pede sem rodear',
     icon: 'document',
     isFeatured: false,
     showcaseCount: 1,
@@ -84,7 +84,7 @@ test('the menu groups the skills by category, the ones without a category last',
   expect(groupSkills([designer, writer, reviewer])).toEqual([
     {
       category: 'Textos',
-      skills: [{ name: 'email-writer', icon: 'document', tagline: 'E-mails curtos' }],
+      skills: [{ name: 'email-writer', icon: 'document', tagline: 'Pede sem rodear' }],
     },
     {
       category: null,
@@ -126,8 +126,9 @@ test('search also matches the headline and summary of the page', () => {
   expect(filterSkills(index, 'tres linhas')).toEqual([writer])
 })
 
-test('search also matches the category', () => {
+test('search also matches the category and the words of the menu', () => {
   expect(filterSkills(index, 'textos')).toEqual([writer])
+  expect(filterSkills(index, 'rodear')).toEqual([writer])
 })
 
 test('the categories in use are listed once each, in pt-BR order', () => {

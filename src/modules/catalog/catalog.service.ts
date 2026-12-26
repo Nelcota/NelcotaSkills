@@ -103,6 +103,7 @@ const searchableText = (skill: SkillSummary) => {
     skill.description,
     skill.headline ?? '',
     skill.summary ?? '',
+    skill.tagline ?? '',
     skill.category ?? '',
   ]
 
