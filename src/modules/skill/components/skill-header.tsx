@@ -1,16 +1,19 @@
+import { Link } from '@tanstack/react-router'
 import type { RefCallback } from 'react'
 
 import { installCommand } from '#contract'
-import { InstallCommand } from '#modules/install'
+import { CopyButton } from '#modules/install'
 import { t } from '#shared/i18n'
+import { sectionLink } from '#shared/router'
+import { Icon } from '#shared/ui'
 
-import { skillTotals } from '../skill.service'
 import type { SkillDetail } from '../skill.types'
 import { SkillDescription } from './skill-description'
+import { SkillProof } from './skill-proof'
 
 type SkillHeaderProps = {
   skill: SkillDetail
-  /** Watches the install command, so a bar can take over once it scrolls away. */
+  /** Watches the install button, so a bar can take over once it scrolls away. */
   actionsRef: RefCallback<HTMLDivElement>
 }
 
@@ -22,48 +25,76 @@ type SummaryProps = {
 const Summary = ({ skill }: SummaryProps) => {
   if (skill.summary === null) return <SkillDescription text={skill.description} />
 
-  return <p className="max-w-2xl text-body text-text-soft sm:text-subtitle">{skill.summary}</p>
+  return (
+    <p className="text-headline font-normal text-pretty text-text-muted">{skill.summary}</p>
+  )
 }
 
-/**
- * What the skill does in plain words, over the photo, with the install command right under it. The
- * conversation that proves it sits just below, still on the photo.
- */
-export const SkillHeader = ({ skill, actionsRef }: SkillHeaderProps) => {
+/** The way back to the catalog, on the tag that hangs from the bar. */
+const BackFlag = ({ skill }: SummaryProps) => {
   return (
-    <header className="mx-auto flex max-w-4xl flex-col items-center gap-5 pt-30 pb-14 text-center sm:pt-36">
-      {/* The skill card's title morphs into this pill, so the pill stays out of the rise below. */}
-      <p
-        className="max-w-full rounded-pill border border-line bg-scrim px-3 py-1.5 font-mono text-note wrap-break-word text-text"
+    <Link
+      {...sectionLink('skills')}
+      className="flag text-label font-medium"
+    >
+      <Icon
+        name="previous"
+        className="size-4 shrink-0"
+      />
+
+      <span className="max-sm:sr-only">{t('skill.allSkills')}</span>
+
+      <span
+        aria-hidden="true"
+        className="size-1 rounded-pill bg-current max-sm:hidden"
+      />
+
+      {/* The name in the catalog's list morphs into this one, so it stays out of the rise below. */}
+      <span
         style={{ viewTransitionName: `skill-${skill.name}` }}
+        className="truncate"
       >
         {skill.name}
-      </p>
+      </span>
+    </Link>
+  )
+}
 
-      <div className="flex animate-rise flex-col items-center gap-5">
-        <h1 className="text-title text-balance text-text">
-          {skill.headline ?? t('skill.headline')}
-        </h1>
+/** What the skill does in plain words, its command one click away, and beside them the proof. */
+export const SkillHeader = ({ skill, actionsRef }: SkillHeaderProps) => {
+  return (
+    <header className="border-b border-border">
+      <div className="relative mx-auto grid max-w-page grid-cols-1 items-center px-gutter pt-28 pb-14 lg:pt-32 lg:pb-20 xl:min-h-176 xl:grid-cols-[minmax(0,1fr)_minmax(0,33.25rem)]">
+        <BackFlag skill={skill} />
 
-        <Summary skill={skill} />
+        <div className="flex animate-rise flex-col gap-6 lg:max-w-180 xl:max-w-120">
+          <h1 className="text-title text-balance wrap-break-word text-text">
+            {skill.headline ?? t('skill.headline')}
+          </h1>
 
-        <div
-          ref={actionsRef}
-          className="mt-2 flex w-full max-w-2xl flex-col items-center gap-3"
-        >
-          <InstallCommand command={installCommand(skill.name)} />
+          <Summary skill={skill} />
 
-          <p className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-note text-text-soft">
-            {skillTotals(skill)}
+          <div
+            ref={actionsRef}
+            className="mt-3 flex flex-wrap gap-x-4.5 gap-y-3"
+          >
+            <CopyButton command={installCommand(skill.name)} />
 
             <a
               href="#instalar"
-              className="text-mint underline underline-offset-4 transition-colors hover:text-text"
+              className="button press button-quiet"
             >
               {t('skill.installLink')}
+
+              <Icon
+                name="external"
+                className="size-4"
+              />
             </a>
-          </p>
+          </div>
         </div>
+
+        <SkillProof skill={skill} />
       </div>
     </header>
   )

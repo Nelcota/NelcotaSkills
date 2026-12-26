@@ -1,62 +1,41 @@
 import { t, type TranslationKey } from '#shared/i18n'
+import { BrandLogo } from '#shared/ui'
 
 type Brand = {
   name: TranslationKey
   logo: string
-  /** Single-color marks take the text color through a mask; the rest keep their official colors. */
-  isMono: boolean
 }
 
 const BRANDS: readonly Brand[] = [
-  { name: 'catalog.brandClaude', logo: '/brands/claude.svg', isMono: false },
-  { name: 'catalog.brandCodex', logo: '/brands/codex.svg', isMono: false },
-  { name: 'catalog.brandGemini', logo: '/brands/gemini.svg', isMono: false },
-  { name: 'catalog.brandCursor', logo: '/brands/cursor.svg', isMono: true },
-  { name: 'catalog.brandCopilot', logo: '/brands/github-copilot.svg', isMono: true },
+  { name: 'catalog.brandClaude', logo: '/brands/claude.svg' },
+  { name: 'catalog.brandCodex', logo: '/brands/codex.svg' },
+  { name: 'catalog.brandGemini', logo: '/brands/gemini.svg' },
+  { name: 'catalog.brandCursor', logo: '/brands/cursor.svg' },
+  { name: 'catalog.brandCopilot', logo: '/brands/github-copilot.svg' },
 ]
 
-const BrandLogo = ({ brand }: { brand: Brand }) => {
-  if (brand.isMono) {
-    return (
-      <span
-        aria-hidden="true"
-        className="size-5 shrink-0 bg-current mask-contain mask-center mask-no-repeat"
-        style={{ maskImage: `url(${brand.logo})` }}
-      />
-    )
-  }
-
-  return (
-    <img
-      src={brand.logo}
-      alt=""
-      width={20}
-      height={20}
-      className="size-5 shrink-0"
-    />
-  )
-}
-
-/** The agents that read SKILL.md folders, shown with their official logos. */
+/** The assistants that read SKILL.md folders, in one row. */
 export const WorksWith = () => {
   return (
-    <div className="mt-12 flex animate-rise flex-col items-center gap-4 [animation-delay:120ms]">
-      <p className="flex items-center gap-3 text-note text-text-soft before:h-px before:w-8 before:bg-line after:h-px after:w-8 after:bg-line">
-        {t('catalog.worksWith')}
-      </p>
-
-      <ul className="flex flex-wrap justify-center gap-x-7 gap-y-3">
-        {BRANDS.map((brand) => (
+    <section
+      aria-label={t('catalog.worksWith')}
+      className="border-t border-border"
+    >
+      <ul className="mx-auto flex max-w-page flex-wrap justify-between gap-x-7 gap-y-5 px-gutter py-8 max-sm:justify-start lg:gap-x-10 lg:py-12">
+        {BRANDS.map(({ name, logo }) => (
           <li
-            key={brand.name}
-            className="flex items-center gap-2 text-label text-text-soft"
+            key={name}
+            className="flex items-center gap-3 text-headline text-text-soft lg:text-subtitle lg:font-medium"
           >
-            <BrandLogo brand={brand} />
+            <BrandLogo
+              logo={logo}
+              className="size-6 lg:size-7"
+            />
 
-            <span className="text-trim">{t(brand.name)}</span>
+            {t(name)}
           </li>
         ))}
       </ul>
-    </div>
+    </section>
   )
 }

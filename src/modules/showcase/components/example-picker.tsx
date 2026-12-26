@@ -34,7 +34,7 @@ const Progress = ({ isPlaying, onDone }: ProgressProps) => {
   )
 }
 
-/** The examples as pills above the conversation. One example needs no picker, only its title. */
+/** The examples as pills above the request. One example needs no picker, only its title. */
 export const ExamplePicker = ({
   showcases,
   value,
@@ -43,7 +43,7 @@ export const ExamplePicker = ({
   onDone,
 }: ExamplePickerProps) => {
   if (showcases.length === 1) {
-    return <h3 className="flex h-9 items-center text-label text-text">{showcases[0]?.title}</h3>
+    return <h3 className="text-label text-text-muted">{showcases[0]?.title}</h3>
   }
 
   return (
@@ -56,7 +56,7 @@ export const ExamplePicker = ({
           type="button"
           aria-pressed={showcase.slug === value}
           onClick={() => onChange(showcase.slug)}
-          className="relative h-9 shrink-0 press overflow-hidden rounded-pill border border-edge bg-scrim px-3.5 text-label whitespace-nowrap text-text-soft hover:text-text aria-pressed:border-mint-edge aria-pressed:bg-mint-tint aria-pressed:text-text"
+          className="relative h-11 shrink-0 press overflow-hidden rounded-pill border border-border-strong bg-card px-4 text-label whitespace-nowrap text-text-muted hover:text-text aria-pressed:border-mint-edge aria-pressed:bg-mint-tint aria-pressed:text-text"
         >
           {showcase.title}
 

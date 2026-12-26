@@ -28,19 +28,19 @@ export const ServerError = ({ onRetry = reloadPage }: ServerErrorProps) => {
       <button
         type="button"
         onClick={onRetry}
-        className="inline-flex h-button cursor-pointer items-center rounded-button button-primary px-3.5 text-button transition-opacity hover:opacity-90"
+        className="button press button-primary"
       >
         {t('errors.retry')}
       </button>
 
       <Link
         {...sectionLink('skills')}
-        className="inline-flex h-button items-center gap-1.5 rounded-button px-3.5 text-button text-text transition-colors hover:text-mint"
+        className="button press button-quiet"
       >
         {t('errors.backHome')}
 
         <Icon
-          name="arrow"
+          name="external"
           className="size-4"
         />
       </Link>

@@ -1,4 +1,4 @@
-import { type MediaSize, publicUrl, type PublishedFile } from '#contract'
+import { type AuditRow, type MediaSize, publicUrl, type PublishedFile } from '#contract'
 
 import type { ShowcaseView, SideView } from './showcase.types'
 
@@ -10,6 +10,7 @@ type SourceShowcase = {
   slug: string
   title: string
   prompt: string
+  caption: string | null
   before: SourceSide
   after: SourceSide
 }
@@ -67,6 +68,7 @@ export const toShowcaseView = (showcase: SourceShowcase, tools: ViewTools): Show
   slug: showcase.slug,
   title: showcase.title,
   prompt: showcase.prompt,
+  caption: showcase.caption,
   before: toSide(showcase.before, 'before', tools),
   after: toSide(showcase.after, 'after', tools),
 })
@@ -110,3 +112,21 @@ export const hasMotion = (showcases: readonly ShowcaseView[]) => {
     (showcase) => showcase.before.kind === 'video' || showcase.after.kind === 'video',
   )
 }
+
+/** A picture taller than it is wide, such as a phone screen: two fit side by side. */
+export const isTall = (size: MediaSize | null) => size !== null && size.height > size.width
+
+/** How an audit row looks: fine all along, still open, or closed by the skill. */
+export const auditState = (row: AuditRow, isFixed: boolean) => {
+  if (row.before === row.after) return 'fine'
+
+  return isFixed ? 'fixed' : 'open'
+}
+
+/** How many rows are still open once the first `fixed` ones are closed. */
+export const countOpen = (rows: readonly AuditRow[], fixed: number) => {
+  return rows.filter((row, index) => auditState(row, index < fixed) === 'open').length
+}
+
+/** The tab of a skill on the home page, which names the panel under it. */
+export const featuredTabId = (name: string) => `featured-${name}`

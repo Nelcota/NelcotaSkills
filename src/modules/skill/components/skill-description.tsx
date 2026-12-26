@@ -17,10 +17,10 @@ export const SkillDescription = ({ text }: SkillDescriptionProps) => {
   const clamp = isLong && !isOpen ? 'line-clamp-2' : ''
 
   return (
-    <div className="mt-3">
+    <div>
       <p
         id="skill-description"
-        className={`text-body text-text-soft ${clamp}`}
+        className={`text-body text-pretty text-text-muted ${clamp}`}
       >
         {text}
       </p>
@@ -31,7 +31,7 @@ export const SkillDescription = ({ text }: SkillDescriptionProps) => {
           aria-expanded={isOpen}
           aria-controls="skill-description"
           onClick={() => setIsOpen(!isOpen)}
-          className="mt-2 text-note text-text-muted underline-offset-4 transition-colors hover:text-text hover:underline"
+          className="min-h-11 text-label text-mint underline-offset-4 hover:underline"
         >
           {t(isOpen ? 'skill.descriptionLess' : 'skill.descriptionMore')}
         </button>

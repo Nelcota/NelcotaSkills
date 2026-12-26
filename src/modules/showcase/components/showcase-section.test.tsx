@@ -10,6 +10,7 @@ const TEXT: ShowcaseView = {
   slug: 'cobranca',
   title: 'E-mail de cobrança',
   prompt: 'Escreva um e-mail cobrando a fatura.',
+  caption: null,
   before: { kind: 'markdown', html: '<p>Prezado cliente</p>', text: null },
   after: { kind: 'markdown', html: '<p>Oi, Ana.</p>', text: 'Oi, Ana.' },
 }
@@ -18,6 +19,7 @@ const IMAGES: ShowcaseView = {
   slug: 'tela',
   title: 'Tela de login',
   prompt: 'Refaça a tela.',
+  caption: 'Os campos ficaram na mesma linha.',
   before: {
     kind: 'image',
     src: '/showcase/a/tela/antes.1280.webp',
@@ -32,7 +34,7 @@ afterEach(cleanup)
 test('the request and both answers are shown, the one with the skill marked', () => {
   render(<ShowcaseSection showcases={[TEXT]} />)
 
-  expect(screen.getByText('Você pediu').closest('figure')?.textContent).toContain(
+  expect(screen.getByText('O pedido').closest('figure')?.textContent).toContain(
     'Escreva um e-mail cobrando a fatura.',
   )
   expect(screen.getByRole('figure', { name: 'Sem a skill' }).textContent).toContain(
@@ -80,6 +82,31 @@ test('a picture opens large on the page and flips between both results', async (
   expect(viewer.hasAttribute('open')).toBe(false)
 })
 
+const SIZED: ShowcaseView = {
+  ...IMAGES,
+  after: {
+    kind: 'image',
+    src: '/showcase/a/tela/depois.png',
+    srcSet: null,
+    size: { width: 2560, height: 1600 },
+  },
+}
+
+test('two wide pictures of known size share one slider, moved by the line between them', () => {
+  render(<ShowcaseSection showcases={[SIZED]} />)
+
+  const before = screen.getByAltText('Resultado sem a skill: Tela de login')
+  const slider = screen.getByRole('slider', { name: 'Quanto mostrar do resultado sem a skill' })
+
+  expect(before.style.clipPath).toBe('inset(0 50% 0 0)')
+
+  fireEvent.change(slider, { target: { value: '80' } })
+
+  expect(before.style.clipPath).toBe('inset(0 20% 0 0)')
+  expect(screen.getByText('Os campos ficaram na mesma linha.')).toBeDefined()
+  expect(screen.getByRole('button', { name: 'Ampliar' })).toBeDefined()
+})
+
 test('without showcases the section renders nothing', () => {
   const { container } = render(<ShowcaseSection showcases={[]} />)
 
@@ -103,7 +130,7 @@ test('examples take turns on their own and loop back to the first', () => {
     screen.getByRole('button', { name: 'Tela de login' }).getAttribute('aria-pressed'),
   ).toBe('true')
 
-  expect(screen.getAllByText('Você pediu')).toHaveLength(1)
+  expect(screen.getAllByText('O pedido')).toHaveLength(1)
 
   fireEvent.animationEnd(progressOf('Tela de login'))
 
@@ -139,6 +166,7 @@ const VIDEOS: ShowcaseView = {
   slug: 'gravado',
   title: 'Recolhendo a sidebar',
   prompt: 'Faça a sidebar recolher.',
+  caption: null,
   before: {
     kind: 'video',
     src: '/showcase/a/gravado/antes.webm',
@@ -206,6 +234,6 @@ test('screenshots offer their widths, and the next example loads ahead, hidden',
   const tile = screen.getByAltText('Resultado sem a skill: Tela de login')
 
   expect(tile.getAttribute('srcset')).toContain('antes.1280.webp 1280w')
-  expect(tile.getAttribute('sizes')).toBe('(min-width: 80rem) min(50vw, 60rem), 100vw')
+  expect(tile.getAttribute('sizes')).toBe('(min-width: 80rem) 40rem, 100vw')
   expect(container.querySelector('img[hidden]')).toBeNull()
 })

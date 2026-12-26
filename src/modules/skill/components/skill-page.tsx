@@ -1,17 +1,17 @@
 import type { ReactNode } from 'react'
 import { useInView } from 'react-intersection-observer'
 
+import { FaqSection, InviteSection } from '#modules/install'
 import { formatSize } from '#shared/format'
-import { HeroBackdrop } from '#shared/ui'
+import { t } from '#shared/i18n'
 
 import { hasReached, skillTotals } from '../skill.service'
 import type { SkillDetail } from '../skill.types'
 import { InstallBar } from './install-bar'
 import { InstallSteps } from './install-steps'
-import { SkillDetails } from './skill-details'
-import { SkillFaq } from './skill-faq'
+import { RelatedSkills } from './related-skills'
+import { Instructions, SkillDetails } from './skill-details'
 import { SkillHeader } from './skill-header'
-import { SkillInvite } from './skill-invite'
 
 type SkillPageProps = {
   skill: SkillDetail
@@ -20,8 +20,8 @@ type SkillPageProps = {
 }
 
 /**
- * Ordered by what a newcomer asks: what does it do, does it really work, how do I install it,
- * what if I still have doubts. The promise and its proof share the photo at the top.
+ * Ordered by what a newcomer asks: what does it do, does it really work, how do I install it and
+ * what do I get, what if I still have doubts, what else is there.
  */
 export const SkillPage = ({ skill, showcase }: SkillPageProps) => {
   // Counted as on screen until the first report says otherwise, so the bar never flashes in.
@@ -31,43 +31,45 @@ export const SkillPage = ({ skill, showcase }: SkillPageProps) => {
   // The end of the content: past it the footer shows, and the bar would cover its text.
   const end = useInView()
 
-  const totals = skillTotals(skill)
   const isBarVisible = !top.inView && !install.inView && !invite.inView && !hasReached(end)
 
   return (
-    <article className="flex flex-col px-6">
-      <div className="relative isolate -mx-6 flex flex-col px-6 pb-8">
-        <HeroBackdrop fit="section" />
+    <article>
+      <SkillHeader
+        skill={skill}
+        actionsRef={top.ref}
+      />
 
-        <SkillHeader
-          skill={skill}
-          actionsRef={top.ref}
-        />
+      {showcase}
 
-        {showcase}
-      </div>
-
-      <div className="mx-auto flex w-full max-w-[calc(var(--container-wide)-3rem)] flex-col gap-32 pt-24">
-        <div ref={install.ref}>
+      <div
+        ref={install.ref}
+        className="pt-section"
+      >
+        <div className="tray mt-12 grid grid-cols-1 gap-x-6 lg:mt-section lg:grid-cols-2 lg:gap-y-6">
           <InstallSteps
             name={skill.name}
             size={formatSize(skill.totalSize)}
           />
+
+          <SkillDetails
+            skill={skill}
+            hasShowcase={Boolean(showcase)}
+          />
+
+          <Instructions html={skill.html} />
         </div>
-
-        <SkillFaq />
-
-        <SkillInvite
-          name={skill.name}
-          totals={totals}
-          bandRef={invite.ref}
-        />
-
-        <SkillDetails
-          skill={skill}
-          hasShowcase={Boolean(showcase)}
-        />
       </div>
+
+      <FaqSection />
+
+      <RelatedSkills skills={skill.related} />
+
+      <InviteSection
+        title={t('skill.inviteTitle')}
+        name={skill.name}
+        inviteRef={invite.ref}
+      />
 
       <div
         ref={end.ref}
@@ -76,7 +78,7 @@ export const SkillPage = ({ skill, showcase }: SkillPageProps) => {
 
       <InstallBar
         name={skill.name}
-        totals={totals}
+        totals={skillTotals(skill)}
         isVisible={isBarVisible}
       />
     </article>

@@ -122,7 +122,7 @@ jobs:
           has "$missing" '^content-encoding: br'
           has "$missing" '^cache-control: no-cache'
           has "$(curl -s --compressed "$site/nao-existe")" 'id="not-found-title"'
-          has "$(curl -fsSI "$site/stars.svg")" '^cache-control: public, max-age=86400, stale-while-revalidate=604800'
+          has "$(curl -fsSI "$site/grain.svg")" '^cache-control: public, max-age=86400, stale-while-revalidate=604800'
           [[ "$(curl -fsS "$site/")" =~ /assets/[^\"]+\.js ]]
           has "$(curl -fsSI "$site${BASH_REMATCH[0]}")" '^cache-control: public, max-age=31536000, immutable'
 

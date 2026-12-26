@@ -1,10 +1,10 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 
-import { nextTabIndex } from '../catalog.service'
+import { nextTabIndex } from './next-tab-index'
 
 /** Selection and keyboard moves for a row of tabs: arrows, Home and End, focus follows. */
-export const useTabs = (count: number) => {
-  const [selected, setSelected] = useState(0)
+export const useTabs = (count: number, initial = 0) => {
+  const [selected, setSelected] = useState(initial)
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {

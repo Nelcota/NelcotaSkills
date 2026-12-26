@@ -32,7 +32,7 @@ test('names the failure and offers a way back to the catalog', async () => {
   const heading = await renderServerError()
 
   expect(heading.textContent).toBe(t('errors.serverError'))
-  expect(screen.getByText(t('errors.serverErrorCode'))).toBeDefined()
+  expect(screen.getByText('500')).toBeDefined()
   expect(screen.getByRole('link', { name: t('errors.backHome') }).getAttribute('href')).toBe(
     '/#skills',
   )

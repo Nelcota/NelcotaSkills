@@ -3,7 +3,8 @@ import { createRootRoute, HeadContent, Outlet, Scripts } from '@tanstack/react-r
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import type { ReactNode } from 'react'
 
-import { getSkillsMenu, SkillsMenu } from '#modules/catalog'
+import { FooterSkills, getSkillsMenu, SkillsMenu } from '#modules/catalog'
+import { InstallChip } from '#modules/install'
 import { t } from '#shared/i18n'
 import { CRITICAL_ASSET_LINKS, SiteFooter, SiteHeader } from '#shared/layout'
 import { useRouteFocus } from '#shared/router'
@@ -46,21 +47,31 @@ const Layout = () => {
     <>
       <a
         href="#content"
-        className="sr-only rounded-button button-primary px-3.5 py-2.5 text-button focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50"
+        className="sr-only rounded-pill button-primary px-5 py-3 text-button focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50"
       >
         {t('app.skipToContent')}
       </a>
 
       <SiteHeader menu={<SkillsMenu menu={menu} />} />
 
-      <main
-        id="content"
-        className="isolate min-h-dvh"
-      >
-        <Outlet />
-      </main>
+      <div className="relative isolate overflow-x-clip">
+        <main
+          id="content"
+          className="min-h-[calc(100dvh-4rem)]"
+        >
+          <Outlet />
+        </main>
 
-      <SiteFooter />
+        <SiteFooter
+          skills={<FooterSkills menu={menu} />}
+          install={menu.featured !== null && <InstallChip name={menu.featured.name} />}
+        />
+
+        <div
+          aria-hidden="true"
+          className="glow absolute inset-x-0 bottom-0 -z-10 h-[min(100%,82rem)]"
+        />
+      </div>
     </>
   )
 }
@@ -71,7 +82,7 @@ export const Route = createRootRoute({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { name: 'theme-color', content: '#141416' },
+      { name: 'theme-color', content: '#080808' },
       { name: 'color-scheme', content: 'dark' },
       ...buildDocumentTitle(matches),
       { name: 'description', content: t('app.description') },

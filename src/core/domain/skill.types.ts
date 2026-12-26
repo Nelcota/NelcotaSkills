@@ -1,4 +1,4 @@
-import type { MediaSize } from '#contract'
+import type { MediaSize, SkillAudit, SkillHighlight, SkillIcon, SkillNews } from '#contract'
 
 export type SkillFile = {
   /** Path inside the skill folder, with forward slashes. */
@@ -27,6 +27,8 @@ export type Showcase = {
   slug: string
   title: string
   prompt: string
+  /** One line that says what to look at, or null. */
+  caption: string | null
   before: ShowcaseSide
   after: ShowcaseSide
 }
@@ -35,8 +37,16 @@ export type Showcase = {
 export type SkillPage = {
   headline: string
   summary: string
+  /** What the skill cares about in a few words, for the menu, or null. */
+  tagline: string | null
   /** The group the catalog files the skill under, or null when it names none. */
   category: string | null
+  icon: SkillIcon | null
+  /** The skill the site offers when it needs just one, such as in the footer. */
+  isFeatured: boolean
+  audit: SkillAudit | null
+  highlight: SkillHighlight | null
+  news: SkillNews | null
 }
 
 export type Skill = {

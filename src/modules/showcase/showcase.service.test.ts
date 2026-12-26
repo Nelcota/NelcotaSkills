@@ -1,7 +1,10 @@
 import { expect, test } from 'bun:test'
 
 import {
+  auditState,
+  countOpen,
   hasMotion,
+  isTall,
   nextShowcase,
   toShowcaseView,
   typedLength,
@@ -23,6 +26,7 @@ const view = toShowcaseView(
     slug: 'print',
     title: 'Tela',
     prompt: 'Refaça',
+    caption: null,
     before: {
       kind: 'image',
       file: 'antes.png',
@@ -52,6 +56,7 @@ test('only the after side, which types itself in, carries the Markdown source', 
       slug: 'texto',
       title: 'Texto',
       prompt: 'Escreva',
+      caption: null,
       before: { kind: 'markdown', file: 'antes.md', text: 'Antes' },
       after: { kind: 'markdown', file: 'depois.md', text: 'Depois' },
     },
@@ -68,6 +73,7 @@ test('only the after side, which types itself in, carries the Markdown source', 
       slug: 'texto',
       title: 'Texto',
       prompt: 'Escreva',
+      caption: null,
       before: { kind: 'markdown', file: 'antes.md', text: 'Antes' },
       after: { kind: 'markdown', file: 'depois.md', text: 'Depois' },
     },
@@ -100,6 +106,7 @@ test('a .webm side becomes a video at its public path', () => {
       slug: 'gravado',
       title: 'Recolhendo',
       prompt: 'Refaça',
+      caption: null,
       before: {
         kind: 'image',
         file: 'antes.webm',
@@ -134,6 +141,7 @@ test('the panel needs a pause with several examples or with a recording that loo
       slug: 'gravacao',
       title: 'Gravação',
       prompt: 'Anime',
+      caption: null,
       before: { kind: 'image', file: 'antes.webm', size: null, files: copied('a.webm') },
       after: { kind: 'image', file: 'depois.webm', size: null, files: copied('b.webm') },
     },
@@ -152,6 +160,7 @@ test('a picture with one file, or of unknown size, has no srcset', () => {
       slug: 'celular',
       title: 'Celular',
       prompt: 'Refaça',
+      caption: null,
       before: {
         kind: 'image',
         file: 'antes.png',
@@ -182,4 +191,21 @@ test('the next example follows the current one and wraps to the first', () => {
   expect(nextShowcase([view, recordingView], 1)).toBe(view)
   expect(nextShowcase([view], 0)).toBeNull()
   expect(nextShowcase([], 0)).toBeNull()
+})
+
+test('only a picture taller than wide counts as a phone screen', () => {
+  expect(isTall({ width: 390, height: 844 })).toBe(true)
+  expect(isTall({ width: 1280, height: 800 })).toBe(false)
+  expect(isTall(null)).toBe(false)
+})
+
+test('an audit row that never changed is fine, and only the others count as open', () => {
+  const wrong = { item: 'label-x', place: 'Título', before: '-4 px', after: '0 px' }
+  const fine = { item: 'icon-x', place: 'Ícone', before: '0 px', after: '0 px' }
+
+  expect(auditState(wrong, false)).toBe('open')
+  expect(auditState(wrong, true)).toBe('fixed')
+  expect(auditState(fine, false)).toBe('fine')
+  expect(countOpen([wrong, fine, wrong], 0)).toBe(2)
+  expect(countOpen([wrong, fine, wrong], 1)).toBe(1)
 })

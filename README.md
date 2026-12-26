@@ -145,9 +145,9 @@ skills/<name>/          ← everything here is installed
 └─ scripts/ …
 
 showcase/<name>/        ← optional, only the site reads it
-├─ pagina.md           ← page headline, summary and category
+├─ pagina.md           ← page headline, summary, category, icon and home page data
 └─ <example>/
-   ├─ showcase.md      ← title and prompt
+   ├─ showcase.md      ← title, prompt and caption
    ├─ antes.(md|png|jpg|webp|webm)    ← before
    └─ depois.(md|png|jpg|webp|webm)   ← after
 ```
@@ -184,13 +184,17 @@ To use the shared scripts in `kit/`, such as the browser launcher, create an emp
 ---
 headline: Ask for a sidebar. It comes out aligned.
 summary: This skill teaches your AI assistant to build an app sidebar.
+tagline: Aligned sidebar
 category: Visual
+icon: sidebar
 ---
 ```
 
 The site is in Portuguese, so write these texts in Portuguese too.
 
-`category` is optional and becomes a filter in the catalog. Reuse one that exists (`Casos extremos`, `Código`, `Interação`, `Visual`) when it fits.
+`category` is optional and becomes a filter in the catalog. Reuse one that exists (`Casos extremos`, `Código`, `Interação`, `Visual`) when it fits. `icon` is one of the names in `SKILL_ICONS` ([`src/contract/page.ts`](src/contract/page.ts)).
+
+For the home page, a skill may also have `featured`, `audit`, `highlight` and `news`: see [`nelcota-contrast`](showcase/nelcota-contrast/pagina.md). Their numbers must come from a real run.
 
 **3. (Optional) Add before-and-after examples** in `showcase/<name>/`, each in its own folder with a `showcase.md`:
 
@@ -198,14 +202,15 @@ The site is in Portuguese, so write these texts in Portuguese too.
 ---
 title: Expanded sidebar
 prompt: Create the sidebar for a task management app…
+caption: The red marks are the items off the line.
 ---
 ```
 
-| Files       | How it shows up                                                 |
-| ----------- | --------------------------------------------------------------- |
-| Two images  | Side by side; a click opens them large, to flip between the two |
-| Two `.webm` | Side-by-side recordings, muted, started together                |
-| Two `.md`   | Two panels, with the skill's result being typed out             |
+| Files       | How it shows up                                                                              |
+| ----------- | -------------------------------------------------------------------------------------------- |
+| Two images  | One slider over both, or side by side when they are phone screens; a button opens them large |
+| Two `.webm` | Side-by-side recordings, muted, started together                                             |
+| Two `.md`   | Two panels, with the skill's result being typed out                                          |
 
 Both files of an example must be of the same kind.
 

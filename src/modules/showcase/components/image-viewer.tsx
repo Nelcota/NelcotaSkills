@@ -1,17 +1,10 @@
-import type { MediaSize } from '#contract'
 import { t } from '#shared/i18n'
 import { dialogCommand, Icon } from '#shared/ui'
 
 import { useViewerKeys } from '../hooks/use-viewer-keys'
-import type { ViewerSide } from '../showcase.types'
+import type { ViewerImage, ViewerSide } from '../showcase.types'
 import { VIEWER_SIZES } from './media-sizes'
-
-type ViewerImage = {
-  src: string
-  srcSet: string | null
-  alt: string
-  size: MediaSize | null
-}
+import { SideSwitch } from './side-switch'
 
 type ImageViewerProps = {
   /** The dialog's id, which the image tiles open it by. */
@@ -23,36 +16,13 @@ type ImageViewerProps = {
   onSide: (side: ViewerSide) => void
 }
 
-const SIDES: readonly ViewerSide[] = ['before', 'after']
-
-const SideSwitch = ({ side, onSide }: Pick<ImageViewerProps, 'side' | 'onSide'>) => {
-  return (
-    <fieldset className="flex gap-1 rounded-pill border border-border bg-card p-1">
-      <legend className="sr-only">{t('showcase.viewerSides')}</legend>
-
-      {SIDES.map((option) => (
-        <button
-          key={option}
-          type="button"
-          aria-pressed={option === side}
-          onClick={() => onSide(option)}
-          className="h-8 press rounded-pill px-3.5 text-note text-text-muted hover:text-text aria-pressed:bg-tint aria-pressed:text-text data-[after=true]:aria-pressed:text-mint"
-          data-after={option === 'after'}
-        >
-          {t(option === 'after' ? 'showcase.with' : 'showcase.without')}
-        </button>
-      ))}
-    </fieldset>
-  )
-}
-
 const CloseButton = ({ id }: Pick<ImageViewerProps, 'id'>) => {
   return (
     <button
       type="button"
       {...dialogCommand(id, 'close')}
       aria-label={t('showcase.close')}
-      className="grid size-10 press place-items-center rounded-full border border-border bg-card text-text hover:border-border-strong"
+      className="grid size-11 press place-items-center rounded-pill border border-border-strong bg-raised text-text hover:bg-border-strong"
     >
       <Icon
         name="close"
@@ -78,11 +48,12 @@ export const ImageViewer = ({ id, title, side, before, after, onSide }: ImageVie
       id={id}
       aria-label={title}
       closedby="any"
-      className="m-auto max-h-none max-w-none dialog-pop bg-transparent p-0 text-text backdrop:bg-bg/85 backdrop:backdrop-blur-sm"
+      className="m-auto max-h-none max-w-none dialog-pop bg-transparent p-0 text-text backdrop:bg-scrim backdrop:backdrop-blur-sm"
     >
       <div className="flex w-[min(94vw,80rem)] flex-col gap-3 p-1">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <SideSwitch
+            label={t('showcase.viewerSides')}
             side={side}
             onSide={onSide}
           />

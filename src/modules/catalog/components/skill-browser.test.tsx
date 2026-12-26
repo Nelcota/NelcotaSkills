@@ -7,7 +7,7 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 
 import { catalogSearchSchema } from '../catalog.schema'
@@ -19,8 +19,13 @@ const WRITER: SkillSummary = {
   description: 'Escreve cobranças.',
   headline: null,
   summary: null,
+  tagline: null,
   category: 'Textos',
+  icon: 'document',
+  isFeatured: false,
   showcaseCount: 1,
+  fileCount: 3,
+  size: 2048,
 }
 
 const DESIGNER: SkillSummary = {
@@ -28,8 +33,13 @@ const DESIGNER: SkillSummary = {
   description: 'Refina telas.',
   headline: null,
   summary: null,
+  tagline: null,
   category: 'Visual',
+  icon: null,
+  isFeatured: false,
   showcaseCount: 0,
+  fileCount: 1,
+  size: 100,
 }
 
 const SKILLS = [WRITER, DESIGNER]
@@ -65,20 +75,26 @@ const renderBrowser = async (skills: SkillSummary[], address = '/') => {
   return router
 }
 
+/** The rows of the list; the panel beside it has a link of its own. */
+const rows = (hidden = false) =>
+  within(screen.getByRole('list', { name: 'Skills' })).getAllByRole('link', { hidden })
+
+const panel = () => within(screen.getByRole('complementary', { name: 'Skill em destaque' }))
+
 const searchBox = () => screen.getByRole<HTMLInputElement>('searchbox')
 
 afterEach(cleanup)
 
-test('every skill gets a card that links to its page', async () => {
+test('every skill gets a row that links to its page', async () => {
   await renderBrowser(SKILLS)
 
   const link = screen.getByRole('link', { name: 'Abrir email-writer' })
 
   expect(link.getAttribute('href')).toBe('/skills/email-writer')
-  expect(screen.getAllByText('Antes e depois')).toHaveLength(1)
+  expect(rows()).toHaveLength(2)
 })
 
-test('typing filters the cards, announces the count and goes to the address', async () => {
+test('typing filters the rows, announces the count and goes to the address', async () => {
   const user = userEvent.setup()
   const router = await renderBrowser(SKILLS)
 
@@ -91,13 +107,13 @@ test('typing filters the cards, announces the count and goes to the address', as
   await waitFor(() => expect(router.state.location.search).toEqual({ busca: 'telas' }))
 })
 
-test('a card shows the plain headline of the page, and search finds its words', async () => {
+test('a row shows the plain headline of the page, and search finds its words', async () => {
   const user = userEvent.setup()
 
   await renderBrowser([{ ...WRITER, headline: 'Cobranças sem rodeio.' }, DESIGNER])
 
-  expect(screen.getByText('Cobranças sem rodeio.')).toBeDefined()
-  expect(screen.queryByText('Escreve cobranças.')).toBeNull()
+  expect(rows()[0]?.textContent).toContain('Cobranças sem rodeio.')
+  expect(rows()[0]?.textContent).not.toContain('Escreve cobranças.')
 
   await user.type(searchBox(), 'rodeio')
 
@@ -112,12 +128,12 @@ test('a category keeps its skills, and pressing "Todas" brings the others back',
   await user.click(screen.getByRole('button', { name: 'Visual 1' }))
 
   expect(await screen.findByRole('button', { name: 'Visual 1', pressed: true })).toBeDefined()
-  expect(screen.getAllByRole('link')).toHaveLength(1)
+  expect(rows()).toHaveLength(1)
   expect(router.state.location.search).toEqual({ tema: 'Visual' })
 
   await user.click(screen.getByRole('button', { name: 'Todas 2' }))
 
-  await waitFor(() => expect(screen.getAllByRole('link')).toHaveLength(2))
+  await waitFor(() => expect(rows()).toHaveLength(2))
 })
 
 test('the filters survive opening a skill and coming back', async () => {
@@ -133,13 +149,13 @@ test('the filters survive opening a skill and coming back', async () => {
 
   expect(await screen.findByRole('button', { name: 'Visual 1', pressed: true })).toBeDefined()
   expect(searchBox().value).toBe('telas')
-  expect(screen.getAllByRole('link')).toHaveLength(1)
+  expect(rows()).toHaveLength(1)
 })
 
 test('a link to a category that is gone shows every skill', async () => {
   await renderBrowser(SKILLS, '/?tema=Antiga')
 
-  expect(screen.getAllByRole('link')).toHaveLength(2)
+  expect(rows()).toHaveLength(2)
   expect(screen.getByRole('button', { name: 'Todas 2', pressed: true })).toBeDefined()
 })
 
@@ -148,12 +164,12 @@ test('a long catalog shows twelve skills and keeps the links of the others in th
 
   await renderBrowser(makeMany(14))
 
-  expect(screen.getAllByRole('link')).toHaveLength(12)
-  expect(screen.getAllByRole('link', { hidden: true })).toHaveLength(14)
+  expect(rows()).toHaveLength(12)
+  expect(rows(true)).toHaveLength(14)
 
   await user.click(screen.getByRole('button', { name: 'Mostrar todas as 14' }))
 
-  await waitFor(() => expect(screen.getAllByRole('link')).toHaveLength(14))
+  await waitFor(() => expect(rows()).toHaveLength(14))
   expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Abrir skill-13' }))
   expect(screen.queryByRole('button', { name: 'Mostrar todas as 14' })).toBeNull()
 })
@@ -169,15 +185,35 @@ test('a search without matches names the category and can be cleared from the ke
   screen.getByRole('button', { name: 'Limpar busca' }).focus()
   await user.keyboard('{Enter}')
 
-  await waitFor(() => expect(screen.getAllByRole('link')).toHaveLength(2))
+  await waitFor(() => expect(rows()).toHaveLength(2))
   expect(searchBox().value).toBe('')
+})
+
+test('the panel shows the first skill, then the one under the pointer or the focus', async () => {
+  const user = userEvent.setup()
+
+  await renderBrowser(SKILLS)
+
+  expect(panel().getByText('Textos · 3 arquivos · 2 kB')).toBeDefined()
+
+  await user.hover(screen.getByRole('link', { name: 'Abrir ui-designer' }))
+
+  expect(panel().getByText('Visual · 1 arquivo · 100 bytes')).toBeDefined()
+  expect(panel().getByRole('link', { name: 'Abrir a página' }).getAttribute('href')).toBe(
+    '/skills/ui-designer',
+  )
+
+  act(() => screen.getByRole('link', { name: 'Abrir email-writer' }).focus())
+
+  expect(panel().getByText('Textos · 3 arquivos · 2 kB')).toBeDefined()
 })
 
 test('without categories there are no filters', async () => {
   await renderBrowser(SKILLS.map((skill) => ({ ...skill, category: null })))
 
   expect(screen.getByRole('searchbox')).toBeDefined()
-  expect(screen.queryByRole('button')).toBeNull()
+  expect(screen.queryByRole('group', { name: 'Filtrar por categoria' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Todas/ })).toBeNull()
 })
 
 test('an empty catalog explains how to add the first skill', async () => {

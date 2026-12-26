@@ -33,7 +33,7 @@ const SideContent = ({ side, isAfter }: SidePanelProps) => {
 export const SidePanel = ({ side, isAfter }: SidePanelProps) => {
   return (
     <AnswerCard isAfter={isAfter}>
-      <div className="rounded-field bg-card p-4 sm:p-5">
+      <div className="grow rounded-field bg-bg p-4 sm:p-5">
         <SideContent
           side={side}
           isAfter={isAfter}

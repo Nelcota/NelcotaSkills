@@ -37,7 +37,7 @@
 
 	# Pictures and icons keep their names between builds and rarely change: a day fresh, then a
 	# week served from cache while the browser checks for a new one.
-	@pictures path /brands/* /stars.svg /favicon.png /favicon.ico /favicon.svg /apple-touch-icon.png /og.jpg
+	@pictures path /brands/* /grain.svg /favicon.png /favicon.ico /favicon.svg /apple-touch-icon.png /og.jpg
 	header @pictures Cache-Control "public, max-age=86400, stale-while-revalidate=604800"
 
 	# Everything else (pages, prerendered page data under /__tsr/) keeps its name between builds

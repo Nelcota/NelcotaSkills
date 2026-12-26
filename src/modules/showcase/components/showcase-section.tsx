@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useInView } from 'react-intersection-observer'
 
 import { t } from '#shared/i18n'
+import { SectionHeading } from '#shared/ui'
 
 import { hasMotion, nextShowcase } from '../showcase.service'
 import type { ShowcaseView } from '../showcase.types'
@@ -14,6 +15,16 @@ type ShowcaseSectionProps = {
   showcases: readonly ShowcaseView[]
 }
 
+const Title = () => {
+  return (
+    <SectionHeading
+      id="showcase-title"
+      title={t('showcase.title')}
+      hint={t('showcase.pageHint')}
+    />
+  )
+}
+
 type RequestProps = {
   text: string
 }
@@ -21,7 +32,7 @@ type RequestProps = {
 /** What was asked, as the visitor's own message in a chat. */
 const Request = ({ text }: RequestProps) => {
   return (
-    <figure className="mx-1 mt-1 flex flex-col gap-1.5 self-end rounded-card rounded-br-button bg-tint px-5 py-3.5 sm:max-w-3xl sm:py-4">
+    <figure className="flex flex-col gap-1.5 self-end rounded-window rounded-br-row bg-raised px-5 py-4 sm:max-w-160">
       <figcaption className="text-note text-text-muted">{t('showcase.youAsked')}</figcaption>
 
       <blockquote className="text-body text-text">{text}</blockquote>
@@ -29,24 +40,17 @@ const Request = ({ text }: RequestProps) => {
   )
 }
 
-/** First in the section, so a screen reader meets its name before the controls. */
-const SectionTitle = () => {
-  return (
-    <h2
-      id="showcase-title"
-      className="sr-only"
-    >
-      {t('showcase.title')}
-    </h2>
-  )
+type CaptionProps = {
+  text: string | null
 }
 
-const WindowBar = () => {
+/** What to look at, and the promise that both results are as they came. */
+const Caption = ({ text }: CaptionProps) => {
   return (
-    <div className="flex items-center justify-between gap-6 border-b border-line px-4 py-3.5 text-label text-text-muted sm:px-6">
-      <span>{t('showcase.window')}</span>
+    <div className="flex flex-col gap-1 px-3 pb-2 text-center text-balance">
+      {text !== null && <p className="text-body text-text-soft">{text}</p>}
 
-      <span className="max-sm:hidden">{t('showcase.samePrompt')}</span>
+      <p className="text-label text-text-muted">{t('showcase.unedited')}</p>
     </div>
   )
 }
@@ -62,7 +66,7 @@ type PickerRowProps = {
   onDone: () => void
 }
 
-/** The examples as pills above the conversation, with the pause at the end. */
+/** The examples as pills above the request, with the pause at the end. */
 const PickerRow = (props: PickerRowProps) => {
   const { showcases, index, isPlaying, isRunning, onChange, onToggle, onDone } = props
 
@@ -87,9 +91,9 @@ const PickerRow = (props: PickerRowProps) => {
 }
 
 /**
- * Before and after told as the chat people already know: the request as their message, then
- * the assistant's two answers, without and with the skill. With more than one example they
- * take turns on their own while the conversation is on screen, until paused.
+ * The proof on the skill's page: the request as the visitor's own message, then both results,
+ * without and with the skill. With more than one example they take turns on their own while the
+ * section is on screen, until paused.
  */
 export const ShowcaseSection = ({ showcases }: ShowcaseSectionProps) => {
   // Only the visitor's choices are state; the first example is the default derived below.
@@ -114,41 +118,38 @@ export const ShowcaseSection = ({ showcases }: ShowcaseSectionProps) => {
 
   return (
     <section
+      id="antes-e-depois"
       aria-labelledby="showcase-title"
-      className="group/showcase mx-auto flex w-full max-w-[120rem] flex-col gap-5"
+      className="group/showcase pt-section"
     >
-      <SectionTitle />
+      <Title />
 
-      <PickerRow
-        showcases={showcases}
-        index={index}
-        isPlaying={isPlaying}
-        isRunning={isRunning}
-        onChange={setSlug}
-        onToggle={() => setIsPlaying(!isPlaying)}
-        onDone={showNext}
-      />
-
-      <div
-        ref={panel.ref}
-        className="overflow-hidden rounded-window glass-still"
-      >
-        <WindowBar />
-
+      <div className="tray mt-16 lg:mt-section">
         <div
-          key={current.slug}
-          className="flex flex-col gap-4 p-2 sm:p-3"
+          ref={panel.ref}
+          className="flex flex-col gap-6 rounded-card border border-border bg-card px-2.5 py-4 lg:px-9 lg:py-8"
         >
+          <PickerRow
+            showcases={showcases}
+            index={index}
+            isPlaying={isPlaying}
+            isRunning={isRunning}
+            onChange={setSlug}
+            onToggle={() => setIsPlaying(!isPlaying)}
+            onDone={showNext}
+          />
+
           <Request text={current.prompt} />
 
           <SideBySide
+            key={current.slug}
             showcase={current}
             isPlaying={isRunning}
           />
+
+          <Caption text={current.caption} />
         </div>
       </div>
-
-      <p className="text-center text-note text-text-muted">{t('showcase.unedited')}</p>
 
       <NextMedia showcase={upcoming} />
     </section>

@@ -1,7 +1,5 @@
 import { type ReactNode, useId } from 'react'
 
-import { Icon } from '#shared/ui'
-
 import { useHoverMenu } from './use-hover-menu'
 
 type NavMenuProps = {
@@ -12,9 +10,8 @@ type NavMenuProps = {
 }
 
 /**
- * A navbar item that drops a native popover under the bar, lined up with the content column
- * (`nav-panel` in global.css). It opens on hover and by click or keyboard. The panel's top edge
- * reaches up to the bar, so the mouse can cross the gap.
+ * A navbar item that drops a native popover hanging from the bar (`nav-panel` in
+ * global.css). It opens on hover and by click or keyboard.
  */
 export const NavMenu = ({ label, isActive, children }: NavMenuProps) => {
   const menu = useHoverMenu()
@@ -33,21 +30,16 @@ export const NavMenu = ({ label, isActive, children }: NavMenuProps) => {
         aria-controls={panelId}
         data-active={isActive || undefined}
         onClick={menu.onTriggerClick}
-        className="group relative flex h-full items-center gap-1.5 px-3.5 text-body font-normal text-text-soft transition-colors after:absolute after:inset-x-3.5 after:-bottom-px after:h-px after:bg-transparent after:transition-colors hover:text-text aria-expanded:text-text data-active:text-text data-active:after:bg-text"
+        className="flex h-full items-center gap-2.5 px-4 font-medium text-text-muted transition-colors before:size-1.5 before:rounded-pill before:bg-field-edge before:transition-colors hover:text-text aria-expanded:text-text aria-expanded:before:bg-mint data-active:text-text data-active:before:bg-mint"
       >
         {label}
-
-        <Icon
-          name="chevron"
-          className="size-4 transition-transform duration-200 group-aria-expanded:rotate-180 motion-reduce:transition-none"
-        />
       </button>
 
       <div
         ref={menu.panelRef}
         id={panelId}
         popover="auto"
-        className="nav-panel popover-drop rounded-window border border-line bg-panel p-3 text-text shadow-window before:absolute before:inset-x-0 before:-top-2 before:h-2"
+        className="nav-panel popover-drop rounded-b-card border border-t-0 border-border bg-tray p-0 text-text shadow-window"
         {...menu.panelProps}
       >
         {children}
