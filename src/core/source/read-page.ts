@@ -9,7 +9,7 @@ import { readRegularTextFile } from './read-regular-file.ts'
 
 const PAGE_FILE = 'pagina.md'
 
-/** Reads showcase/<skill>/pagina.md, the optional plain-language headline of the skill page. */
+/** Reads showcase/<skill>/pagina.md, the optional plain words and real numbers the site shows about a skill. */
 export const readPage = async (showcase: Place): Promise<Result<SkillPage | null>> => {
   const path = `${showcase.label}/${PAGE_FILE}`
   const text = await readRegularTextFile(join(showcase.directory, PAGE_FILE))
@@ -20,7 +20,7 @@ export const readPage = async (showcase: Place): Promise<Result<SkillPage | null
 
   if (!header.ok) return header
 
-  const { headline, summary, category } = header.value.data
+  const { featured, ...page } = header.value.data
 
-  return ok({ headline, summary, category: category ?? null })
+  return ok({ ...page, isFeatured: featured })
 }

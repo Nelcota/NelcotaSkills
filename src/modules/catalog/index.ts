@@ -1,4 +1,5 @@
 export { catalogSearchSchema } from './catalog.schema'
-export { getCatalog, getSkillsMenu } from './catalog.operations'
+export { getHome, getSkillsMenu } from './catalog.operations'
 export { CatalogPage } from './components/catalog-page'
+export { FooterSkills } from './components/footer-skills'
 export { SkillsMenu } from './components/skills-menu'

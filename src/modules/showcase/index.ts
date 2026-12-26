@@ -1,2 +1,6 @@
+export { AuditTable } from './components/audit-table'
+export { FeaturedShowcases } from './components/featured-showcases'
+export { PanelControls } from './components/panel-controls'
 export { ShowcaseSection } from './components/showcase-section'
-export { getShowcases } from './showcase.operations'
+export { getFeaturedShowcases, getShowcases } from './showcase.operations'
+export type { FeaturedShowcase } from './showcase.types'

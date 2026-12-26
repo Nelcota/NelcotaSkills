@@ -77,7 +77,7 @@ showcase/                     ← optional, read only by the site, never install
       depois.md | depois.png    (after)
 
 src/
-  contract/                   ← rules the core and the browser share: skill name, media types, paths
+  contract/                   ← rules the core and the browser share: skill name, page data, media types, paths
   core/                       ← read, validate and render skills; no UI
     domain/                   ← Skill and Showcase types, frontmatter schemas, Result
     source/                   ← reads skills/ and showcase/ from disk
@@ -88,18 +88,18 @@ src/
     __fixtures__/             ← test skills and showcases (never in skills/)
     index.ts
   modules/                    ← site features
-    catalog/                  ← listing, cards, search
+    catalog/                  ← home page: listing, search, highlights, how to install
     skill/                    ← skill page
-    showcase/                 ← before/after, slider, toggle, typing
-    install/                  ← install command, copy button, assistants
+    showcase/                 ← before/after, slider, tabs, audit table, typing
+    install/                  ← install command, copy button, assistants, questions, last call
   shared/
-    ui/                       ← base components (icon, logo, cards, backdrops)
+    ui/                       ← base components (icon, logo, headings, tabs)
     layout/                   ← site header, footer, page width, preloaded assets
     router/                   ← error pages, URL rewrites, route focus, section links
     html/                     ← TrustedHtml and its Trusted Types policy
     seo/                      ← page head, sitemap, robots.txt and llms.txt
     format/                   ← sizes and other display formatting
-    illustration/             ← hero and garden pictures
+    illustration/             ← pictures of the highlight cards
     motion/                   ← animation utilities + reduced motion
     i18n/                     ← pt-BR.json + t()
   routes/                     ← TanStack Router routes, thin
@@ -376,43 +376,53 @@ Geist for the interface and Geist Mono for code, hex values, file names and tech
 
 | Token | Size | Weight | Use |
 |---|---|---|---|
-| `title` | 64px | 300 | page titles (fluid with `clamp` on mobile) |
-| `heading` | 38px | 400 | section titles (fluid on mobile) |
-| `headline` | 20px | 400 | card titles |
-| `subtitle` | 24px | 400 | subtitles |
-| `body` | 15–16px | 300 | running text, line-height 1.5 |
-| `label` | 14px | 400 | labels, metadata, badges |
-| `button` | 13.5px | 500 | buttons: 40px tall, 7px corner (`rounded-button`), primary with `button-primary` |
-| `note` | 13px | 300 | notes; nothing on the site goes below 13px |
+| `code` | up to 320px | 500 | the number of the error pages |
+| `title` | up to 54px | 500 | page titles and the last call to install (fluid) |
+| `count` | 76px | 500 | the before and after count at the top of a skill page |
+| `heading` | up to 40px | 500 | section titles (fluid) |
+| `stat` | 30px | 500 | the number of a highlight card |
+| `subtitle` | 22px | 400 | leads, questions, titles inside panels |
+| `headline` | 17px | 500 | card titles |
+| `body` | 17px | 400 | running text |
+| `label` | 15px | 400 | labels, metadata, tables |
+| `button` | 17px | 500 | buttons: the `button` utility, a tall pill, with `button-primary` or `button-quiet`, and `button-small` |
+| `note` | 14px | 400 | notes; nothing on the site goes below 14px |
 
-Widths: `page` (72rem) is the site column; `wide` (90rem) is the skill page's, so the before and after has room. The navbar and footer follow the width of the open page.
+Widths: `page` (90rem) is the only site column, with `px-gutter` on its sides: the bar, the hero and the logos share that line. `pt-section` is the room above a section.
+
+### Shapes
+
+The utilities live in `global.css` and only mix tokens:
+
+- `tray`: the black, rounded tray that holds the cards of a section. Cards inside it are `rounded-card border border-border bg-card`.
+- A section starts with `SectionHeading` (a white sentence and a gray one, centered) or with `NotchHeading` (`notch`), a small title that grows out of the tray.
+- `tab-row`, `tab-notch` and `stage`: a row of tabs whose chosen one flows into the stage under it. On narrow screens they are pills that scroll sideways.
+- `flag`: the mint tag that hangs from the bar at the top of a page.
+- `grain` (mask of `public/grain.svg`), `halo` and `glow`: light in grain, for the spheres and the foot of the page.
+- `PanelBackdrop`: the panel behind the right half of the top of a page.
 
 ### Colors
 
 | Token | Hex | Use |
 |---|---|---|
-| `bg` | `#0E0E10` | primary button text and darkest details over images |
-| `card` | `#141416` | page background and code blocks inside cards |
-| `surface` | `#18181B` | cards, fields, windows and notices |
-| `panel` | `#131315` | panel and menu background |
-| `border` | `#2A2A2F` | dividers |
-| `border-strong` | `#35353B` | secondary buttons, windows |
+| `bg` | `#080808` | the page, and code inside cards |
+| `tray` | `#000000` | trays that hold the cards |
+| `card` | `#0F0F10` | cards, stages, the bar |
+| `surface` | `#141415` | windows and rows inside a card |
+| `raised` | `#1C1C1E` | chosen row, prompt bubble, quiet buttons |
+| `border` / `border-strong` | `#232325` / `#2F2F32` | edge of cards / of windows and quiet buttons |
 | `field-edge` | `#6A6A72` | edge of text fields (3:1 on the page) |
-| `line` | white at 16% | thin dividers: lists, tabs, section labels, before and after, footer |
-| `edge` | white at 10% | outline of cards, windows and pills |
-| `tint` | white at 7% | subtle fill: prompt bubble, neutral badges |
-| `scrim` | `bg` at 45% | veil under text or buttons on top of a photo |
-| `text-soft` | `text` at 85% | supporting text on top of a photo |
-| `mint-tint` / `mint-edge` | mint at 10% / 40% | fill and outline of the "with the skill" side and of the selection |
+| `line` / `tint` | white at 11% / 6% | thin dividers / subtle fill |
+| `scrim` | `bg` at 88% | veil behind a dialog |
+| `mint-tint` / `mint-edge` | mint at 12% / 40% | fill and outline of the "with the skill" side and of the selection |
+| `alert` | `#4A1B27` | audit row that is still wrong |
 | `added-tint` / `removed-tint` | `success` / `error` at 12% | added and removed lines of a diff |
-| `text` | `#EDEDF2` | titles and body |
-| `text-muted` | `#9C9CA5` | supporting text |
-| `primary` | `#FFFFFF` | primary button (text in `#0E0E10`) |
-| `error` | `#FF9BB5` | error messages |
-| `success` | `#3FCF8E` | confirmations |
-| `mint` | `#7CF5C8` | main accent: focus, links, "with the skill" side |
-| `pink` | `#FFB3D1` | secondary accent |
-| `warning` | `#FFC457` | warnings and attention |
+| `text` / `text-soft` / `text-muted` | `#F0F0F0` / `#D4D4D4` / `#969699` | titles and body / text on pictures and in tables / supporting text |
+| `button` / `primary` / `on-primary` | `#D6D6D8` / `#FFFFFF` / `#080808` | primary button at rest / under the pointer / its text |
+| `mint` / `on-mint` | `#7CF5C8` / `#06130E` | main accent: focus, links, "with the skill" side / text on it |
+| `pink` | `#FFB3D1` | secondary accent: the skill's name in a command |
+| `error` / `success` / `warning` | `#FF9BB5` / `#3FCF8E` / `#FFC457` | errors and what a check found / confirmations / attention |
+| `paper` / `ink` / `ink-strong` / `ink-mint` | light tones | the sheet of paper that shows a `SKILL.md` |
 
 ### Color rules
 
@@ -422,7 +432,7 @@ Widths: `page` (72rem) is the site column; `wide` (90rem) is the skill page's, s
 - Minimum AA contrast for all text.
 - In the before and after: the "without the skill" side uses neutral tones (`text-muted`, `border`); the "with the skill" side gets the `mint` accent.
 - The focus ring uses `mint` and is always visible.
-- Starry frames (`art`) and dark windows (`glass`) live in `global.css` and only mix tokens, in the style of the visual reference hyzecloud.com. The top of the pages uses the illustration `src/shared/illustration/hero.webp` through the `HeroBackdrop` component, and the lower sections of the home page have the garden with the reading sage mirrored and heavily faded in the background (`GardenBackdrop`, with the smaller, half-desaturated `garden-faint.webp`; the full `garden.webp`, loaded lazily, is for bands where it shows clearly). The illustrations are imported from `#shared/illustration`, never put in `public/`, so Vite hashes their names and they cache for good; the hero is preloaded in the root `head`.
+- The pictures in `src/shared/illustration` (the statue and the reading sage, in gray) belong to the highlight cards. They are imported from `#shared/illustration`, never put in `public/`, so Vite hashes their names and they cache for good.
 
 ---
 
@@ -436,12 +446,14 @@ Widths: `page` (72rem) is the site column; `wide` (90rem) is the skill page's, s
 - Skills install with the skills CLI: `npx skills add Nelcota/NelcotaSkills --skill <name>` (`installCommand` in `src/contract`). It clones the public repository and copies `skills/<name>/` whole, so the folder holds only what the user should get. There is no `.zip`.
 - Examples live in `showcase/<name>/`, outside the skill folder. A `showcase/` left inside a skill fails validation, and so does a `showcase/<name>/` with no skill. The Vite plugin `skillsPlugin` (`tools/build/skills-plugin.ts`) publishes them with the client build, never into `public/`: pictures become WebP at several widths with **sharp** (`publishedFiles` in `src/core/publish`), recordings are copied, and every name carries a hash of the original, so Caddy caches them for good and the page offers a `srcset`. In development the plugin makes each file when the browser asks for it, and an edit in `skills/` or `showcase/` reloads the page. The same plugin writes `sitemap.xml`, `robots.txt` and `llms.txt` (a Markdown map of the skills for AI assistants: page, install command and raw `SKILL.md` of each).
 - The `name` must match the folder name, with lowercase letters, numbers and hyphens.
-- `showcase/<name>/pagina.md` (optional) gives the skill page a plain-language title and sentence, in the frontmatter: `headline` and `summary`. Without it, the page uses a generic title and the `description`. Its optional `category` files the skill under a filter of the catalog: the filters are the categories in use, so reuse one of them (`Casos extremos`, `Código`, `Interação`, `Visual`) before writing a new one. A skill without it appears only under "Todas".
+- `showcase/<name>/pagina.md` (optional) gives the skill page a plain-language title and sentence, in the frontmatter: `headline` and `summary`. Without it, the page uses a generic title and the `description`. Its optional `category` files the skill under a filter of the catalog: the filters are the categories in use, so reuse one of them (`Casos extremos`, `Código`, `Interação`, `Visual`) before writing a new one. A skill without it appears only under "Todas". The other optional fields feed the home page and the top of the skill page: `icon` (one of `SKILL_ICONS` in `src/contract/page.ts`), `featured` (the skill the home page tells its steps with), `audit` (rows a real run measured, before and after), `highlight` (a card with one number of a real example) and `news` (the latest change, with its date). Their numbers follow the rule of the examples: real, never made up. Update `news` when a skill changes in a way a visitor would notice.
+- A `showcase.md` may have a `caption`, the line that says what to look at in the pictures.
+- Two wide pictures of known size share one slider; phone screens and texts go side by side.
 - Showcase is optional. A skill without a showcase works normally, just without the before-and-after section.
 - `antes` (before) and `depois` (after) can be markdown, an image (`.png`, `.jpg`, `.webp`) or a short silent recording (`.webm`) of the real result being used, with the same gestures on both sides.
 - Markdown is rendered **at build time**, never in the browser, and sanitized there (`src/core/render/sanitize.ts`). The browser writes it only through `TrustedHtml`, whose Trusted Types policy (`build-html`) is the only one the CSP allows (`require-trusted-types-for 'script'`).
 - Before-and-after examples must be **real**: the same prompt run without and with the skill. Never make up a result.
-- The catalog shows the first 12 matches and a button for the rest. The other cards stay in the HTML, hidden: the prerender finds every skill page by following the links of the home page.
+- The catalog shows the first 12 matches and a button for the rest. The other rows stay in the HTML, hidden: the prerender finds every skill page by following the links of the home page.
 - With no skills, the site shows a well-designed empty state.
 - Code several skills share lives once in `kit/`. A skill that wants it creates `scripts/kit/` and runs `bun run sync:kit`, which copies the kit there with a header; `validate:skills` fails when a copy differs from `kit/` or `kit/` no longer has a file. Edit `kit/`, never the copies.
 - The skills run on the user's machine with Node's type stripping (Node 22.18 or later, as their `SKILL.md` says): their scripts use only erasable TypeScript and `node:*`, and are checked with `skills/tsconfig.json`. CI starts every command a `SKILL.md` runs on Node 22.18 (`tools/skills/smoke-node.ts`).
@@ -451,7 +463,7 @@ Widths: `page` (72rem) is the site column; `wide` (90rem) is the skill page's, s
 ## Animations
 
 - Order of preference: **CSS** (including view transitions) → our own TypeScript hook. An animation library only if neither works, and ask first.
-- Card → skill page transition through TanStack Router's view transition (`viewTransition` on the card's `Link`) and the same `view-transition-name` on the card title and the header pill. React's `<ViewTransition>` does not fire here: the router updates state outside a transition React can animate.
+- List → skill page transition through TanStack Router's view transition (`viewTransition` on the row's `Link`) and the same `view-transition-name` on the name in the list and on the flag of the skill page. React's `<ViewTransition>` does not fire here: the router updates state outside a transition React can animate.
 - Sections do not animate when entering the screen: content appears ready. The only entrance is at the top of the page (hero and skill header), with a stagger of at most 30ms per item.
 - **Always** respect `prefers-reduced-motion`: show the final state, with no effect.
 - Interactions (slider, toggle) work with mouse, touch and keyboard.

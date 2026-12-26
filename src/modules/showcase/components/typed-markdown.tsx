@@ -30,7 +30,7 @@ export const TypedMarkdown = ({ html, text }: TypedMarkdownProps) => {
       {!isDone && (
         <p
           aria-hidden="true"
-          className="col-start-1 row-start-1 font-mono text-label whitespace-pre-wrap text-text"
+          className="col-start-1 row-start-1 font-mono text-label wrap-anywhere whitespace-pre-wrap text-text"
         >
           {visibleText}
 
@@ -42,11 +42,11 @@ export const TypedMarkdown = ({ html, text }: TypedMarkdownProps) => {
         <button
           type="button"
           onClick={replay}
-          className="mt-6 inline-flex w-fit press items-center gap-2 rounded-button border border-border-strong px-3 py-1.5 text-note text-text-muted hover:text-text"
+          className="mt-6 button button-small w-fit press button-quiet"
         >
           <Icon
             name="replay"
-            className="size-3.5"
+            className="size-4"
           />
 
           {t('showcase.replay')}

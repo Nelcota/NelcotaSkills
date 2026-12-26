@@ -21,7 +21,7 @@ export const InstallBar = ({ name, totals, isVisible }: InstallBarProps) => {
       inert={!isVisible}
       className={`fixed inset-x-0 bottom-4 z-30 flex justify-center px-4 transition-[opacity,translate] duration-250 ease-out ${state}`}
     >
-      <div className="flex max-w-full items-center gap-4 rounded-pill border border-line bg-panel/90 py-1.5 pr-1.5 pl-5 shadow-float backdrop-blur-xl">
+      <div className="flex max-w-full items-center gap-4 rounded-pill border border-border-strong bg-surface py-1.5 pr-1.5 pl-5 shadow-float">
         <div className="min-w-0">
           <p className="truncate font-mono text-label text-text">{name}</p>
 

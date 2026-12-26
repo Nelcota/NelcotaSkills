@@ -9,12 +9,12 @@ type SearchFieldProps = {
 
 export const SearchField = ({ value, onChange, onBlur }: SearchFieldProps) => {
   return (
-    <label className="relative block w-full shrink-0 cursor-text sm:w-80">
+    <label className="relative block cursor-text">
       <span className="sr-only">{t('catalog.searchLabel')}</span>
 
       <Icon
         name="search"
-        className="pointer-events-none absolute top-1/2 left-4 size-4.5 -translate-y-1/2 text-text-muted"
+        className="pointer-events-none absolute top-1/2 left-4.5 size-5 -translate-y-1/2 text-text-muted"
       />
 
       <input
@@ -25,7 +25,7 @@ export const SearchField = ({ value, onChange, onBlur }: SearchFieldProps) => {
         placeholder={t('catalog.searchPlaceholder')}
         autoComplete="off"
         spellCheck={false}
-        className="h-button w-full rounded-field border border-field-edge bg-surface pr-4 pl-11 text-label text-text transition-colors placeholder:text-text-muted hover:border-text-muted focus-visible:border-mint focus-visible:outline-none"
+        className="h-12 w-full rounded-pill border border-field-edge bg-card pr-5 pl-13 text-body text-text transition-colors placeholder:text-text-muted hover:border-text-muted focus-visible:border-mint focus-visible:outline-none"
       />
     </label>
   )

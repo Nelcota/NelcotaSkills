@@ -10,6 +10,9 @@ type CategoryFilterProps = {
   onSelect: (category: string | null) => void
 }
 
+/** With a single category every filter would show the same skills. */
+const MIN_CATEGORIES = 2
+
 type CategoryButtonProps = {
   label: string
   count: number
@@ -17,28 +20,22 @@ type CategoryButtonProps = {
   onClick: () => void
 }
 
-/** With a single category every filter would show the same skills. */
-const MIN_CATEGORIES = 2
-
 const CategoryButton = ({ label, count, isSelected, onClick }: CategoryButtonProps) => {
-  const tone = isSelected
-    ? 'border-mint-edge bg-mint-tint text-mint'
-    : 'border-border-strong text-text-muted hover:bg-surface hover:text-text'
-
   return (
     <button
       type="button"
       aria-pressed={isSelected}
       onClick={onClick}
-      className={`inline-flex h-button press items-center gap-2 rounded-pill border px-3.5 text-label ${tone}`}
+      className="tab-notch"
     >
       {label}
 
-      <span className="text-note tabular-nums">{count}</span>
+      <span className="text-text-muted tabular-nums">{count}</span>
     </button>
   )
 }
 
+/** The categories as tabs over the catalog. The chosen one flows into the list under it. */
 export const CategoryFilter = ({
   categories,
   total,
@@ -50,7 +47,7 @@ export const CategoryFilter = ({
   return (
     <fieldset
       aria-label={t('catalog.categoriesLabel')}
-      className="flex min-w-0 flex-wrap gap-2"
+      className="tab-row min-w-0"
     >
       <CategoryButton
         label={t('catalog.allCategories')}

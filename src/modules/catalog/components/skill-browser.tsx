@@ -1,7 +1,6 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 
 import { t } from '#shared/i18n'
-import { SectionHeading } from '#shared/ui'
 
 import {
   countByCategory,
@@ -16,7 +15,8 @@ import { CategoryFilter } from './category-filter'
 import { EmptyCatalog } from './empty-catalog'
 import { NoResults } from './no-results'
 import { SearchField } from './search-field'
-import { SkillGrid } from './skill-grid'
+import { SkillList } from './skill-list'
+import { SkillPanel } from './skill-panel'
 
 type SkillBrowserProps = {
   skills: readonly SkillSummary[]
@@ -48,6 +48,52 @@ const useMatches = (skills: readonly SkillSummary[], filters: SkillFilters) => {
   }
 }
 
+/** The skill the pointer or the focus last came to, or the first one of the list. */
+const useShownSkill = (results: readonly SkillSummary[]) => {
+  const [name, setName] = useState<string | null>(null)
+
+  return {
+    shown: results.find((skill) => skill.name === name) ?? results[0] ?? null,
+    see: setName,
+  }
+}
+
+type ResultsProps = SkillBrowserProps & {
+  filters: SkillFilters
+  category: string | null
+  onExpand: () => void
+  onClear: () => void
+}
+
+/** The matches, with the one under the pointer or the focus in the panel beside them. */
+const Results = ({ skills, filters, category, onExpand, onClear }: ResultsProps) => {
+  const { shown, see } = useShownSkill(skills)
+
+  if (shown === null) {
+    return (
+      <NoResults
+        query={filters.query}
+        category={category}
+        onClear={onClear}
+      />
+    )
+  }
+
+  return (
+    <>
+      <SkillList
+        skills={skills}
+        shown={shown.name}
+        onSee={see}
+        isExpanded={filters.isExpanded}
+        onExpand={onExpand}
+      />
+
+      <SkillPanel skill={shown} />
+    </>
+  )
+}
+
 export const SkillBrowser = ({ skills }: SkillBrowserProps) => {
   const { filters, search, endSearch, pickCategory, expand, clear } = useSkillFilters()
   const { matches, category, counts, results } = useMatches(skills, filters)
@@ -55,72 +101,41 @@ export const SkillBrowser = ({ skills }: SkillBrowserProps) => {
   if (skills.length === 0) return <EmptyCatalog />
 
   const isFiltering = filters.query.trim().length > 0 || category !== null
-  const hasSearch = skills.length >= MIN_SKILLS_TO_SEARCH
 
   return (
-    <div className="flex flex-col gap-6">
-      {hasSearch && (
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
+    <>
+      <CategoryFilter
+        categories={counts}
+        total={matches.length}
+        selected={category}
+        onSelect={pickCategory}
+      />
+
+      <div className="stage p-3.5 xl:min-h-160 xl:p-9 xl:pr-114">
+        {skills.length >= MIN_SKILLS_TO_SEARCH && (
           <SearchField
             value={filters.query}
             onChange={search}
             onBlur={endSearch}
           />
+        )}
 
-          <CategoryFilter
-            categories={counts}
-            total={matches.length}
-            selected={category}
-            onSelect={pickCategory}
-          />
-        </div>
-      )}
+        {/* The filters already show the count; this says it out loud. */}
+        <p
+          className="sr-only"
+          aria-live="polite"
+        >
+          {isFiltering && countResults(results.length)}
+        </p>
 
-      {/* The filters already show the count; this says it out loud. */}
-      <p
-        className="sr-only"
-        aria-live="polite"
-      >
-        {isFiltering && countResults(results.length)}
-      </p>
-
-      {results.length > 0 && (
-        <SkillGrid
+        <Results
           skills={results}
-          isExpanded={filters.isExpanded}
-          onExpand={expand}
-        />
-      )}
-
-      {results.length === 0 && (
-        <NoResults
-          query={filters.query}
+          filters={filters}
           category={category}
+          onExpand={expand}
           onClear={clear}
         />
-      )}
-    </div>
-  )
-}
-
-type CatalogSectionProps = SkillBrowserProps
-
-export const CatalogSection = ({ skills }: CatalogSectionProps) => {
-  return (
-    <section
-      id="skills"
-      aria-labelledby="skills-title"
-      className="mx-auto max-w-page scroll-mt-6 px-6 pt-32"
-    >
-      <SectionHeading
-        id="skills-title"
-        title={t('catalog.sectionTitle')}
-        hint={t('catalog.sectionHint')}
-      />
-
-      <div className="mt-12">
-        <SkillBrowser skills={skills} />
       </div>
-    </section>
+    </>
   )
 }

@@ -1,6 +1,11 @@
 import { z } from 'zod'
 
-import { MAX_SKILL_NAME_LENGTH, SKILL_NAME_PATTERN } from '#contract'
+import {
+  HIGHLIGHT_ARTS,
+  MAX_SKILL_NAME_LENGTH,
+  SKILL_ICONS,
+  SKILL_NAME_PATTERN,
+} from '#contract'
 
 const MAX_DESCRIPTION_LENGTH = 1024
 
@@ -35,12 +40,82 @@ export const skillFrontmatterSchema = z.object({
 export const showcaseFrontmatterSchema = z.object({
   title: requiredText('title'),
   prompt: requiredText('prompt'),
+  caption: requiredText('caption').nullable().default(null),
+})
+
+/** `columns: [Eixo, O que saiu da linha, Desvio]` */
+const auditColumnsSchema = z
+  .tuple(
+    [
+      requiredText('audit.columns item'),
+      requiredText('audit.columns place'),
+      requiredText('audit.columns result'),
+    ],
+    { error: 'audit.columns needs three texts' },
+  )
+  .transform(([item, place, result]) => ({ item, place, result }))
+
+/** `- [label-x, Título da tabela, −4 px, 0 px]` */
+const auditRowSchema = z
+  .tuple(
+    [
+      requiredText('audit.rows item'),
+      requiredText('audit.rows place'),
+      requiredText('audit.rows before'),
+      requiredText('audit.rows after'),
+    ],
+    { error: 'audit.rows needs four texts in each row' },
+  )
+  .transform(([item, place, before, after]) => ({ item, place, before, after }))
+
+const wholeNumber = (field: string) =>
+  z.int({ error: `${field} must be a whole number` }).min(0)
+
+const auditSchema = z.object({
+  columns: auditColumnsSchema,
+  rows: z.array(auditRowSchema, { error: 'audit.rows is required' }).min(1),
+  count: z
+    .object({
+      before: wholeNumber('audit.count.before'),
+      after: wholeNumber('audit.count.after'),
+      label: requiredText('audit.count.label'),
+    })
+    .nullable()
+    .default(null),
+})
+
+const highlightSchema = z
+  .object({
+    text: requiredText('highlight.text'),
+    value: requiredText('highlight.value'),
+    art: z.enum(HIGHLIGHT_ARTS, {
+      error: `highlight.art must be one of ${HIGHLIGHT_ARTS.join(', ')}`,
+    }),
+    sticker: requiredText('highlight.sticker').nullable().default(null),
+  })
+  .refine(
+    ({ art, sticker }) => art !== 'sticker' || sticker !== null,
+    'highlight.sticker is required by the sticker art',
+  )
+
+const newsSchema = z.object({
+  date: z.iso.date({ error: 'news.date must be a day such as 2026-12-24' }),
+  title: requiredText('news.title'),
+  text: requiredText('news.text'),
 })
 
 export const pageFrontmatterSchema = z.object({
   headline: requiredText('headline'),
   summary: requiredText('summary'),
-  category: requiredText('category').optional(),
+  category: requiredText('category').nullable().default(null),
+  icon: z
+    .enum(SKILL_ICONS, { error: `icon must be one of ${SKILL_ICONS.join(', ')}` })
+    .nullable()
+    .default(null),
+  featured: z.boolean({ error: 'featured must be true or false' }).default(false),
+  audit: auditSchema.nullable().default(null),
+  highlight: highlightSchema.nullable().default(null),
+  news: newsSchema.nullable().default(null),
 })
 
 /**

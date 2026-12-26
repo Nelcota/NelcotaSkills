@@ -1,98 +1,110 @@
 import { Link } from '@tanstack/react-router'
 
+import { formatDay } from '#shared/format'
 import { t } from '#shared/i18n'
 import { sectionLink } from '#shared/router'
-import { HeroBackdrop, Icon } from '#shared/ui'
+import { Icon } from '#shared/ui'
 
-import { HeroPreview } from './hero-preview'
-import { WorksWith } from './works-with'
+import type { AuditScene, NewsItem } from '../catalog.types'
+import { HeroAudits } from './hero-audits'
 
 type CatalogHeroProps = {
-  count: number
-  /** Whether any skill has a before and after example. */
-  hasShowcase: boolean
+  scenes: readonly AuditScene[]
+  /** The latest change, on the tag that hangs from the bar. */
+  latest: NewsItem | null
 }
 
-const countLabel = (count: number) => {
-  if (count === 0) return t('catalog.countZero')
-
-  if (count === 1) return t('catalog.countOne')
-
-  return t('catalog.countOther', { count })
+type NewsFlagProps = {
+  item: NewsItem | null
 }
 
-const Badge = ({ count, hasShowcase }: CatalogHeroProps) => {
+const NewsFlag = ({ item }: NewsFlagProps) => {
+  if (item === null) return null
+
   return (
-    <p className="mx-auto inline-flex animate-rise items-center gap-3 rounded-pill border border-edge bg-scrim px-4 py-1.5 text-note text-text backdrop-blur-sm">
-      <span>{countLabel(count)}</span>
+    <Link
+      to="/skills/$name"
+      params={{ name: item.name }}
+      className="flag text-label font-medium transition-colors"
+    >
+      <time
+        dateTime={item.date}
+        className="max-sm:hidden"
+      >
+        {formatDay(item.date)}
+      </time>
 
-      {hasShowcase && <span className="hidden h-3 w-px bg-line sm:block" />}
+      <span
+        aria-hidden="true"
+        className="size-1 rounded-pill bg-current max-sm:hidden"
+      />
 
-      {hasShowcase && (
-        <span className="hidden text-text-soft sm:inline">{t('catalog.badge')}</span>
-      )}
-    </p>
+      <span className="truncate">{item.title}</span>
+
+      <Icon
+        name="arrow"
+        className="size-4 shrink-0"
+      />
+    </Link>
   )
 }
 
-const HeroActions = () => {
+const HeroText = () => {
   return (
-    <div className="mt-9 flex animate-rise flex-wrap items-center justify-center gap-2 [animation-delay:90ms]">
-      <Link
-        {...sectionLink('skills')}
-        className="inline-flex h-button press items-center gap-2 rounded-button button-primary px-3.5 text-button hover:opacity-90"
+    <div className="lg:max-xl:w-[46%] xl:w-117.5 xl:pt-51.5">
+      <h1
+        id="hero-title"
+        className="animate-rise text-title text-balance text-text"
       >
-        {t('catalog.browse')}
-      </Link>
+        {t('catalog.title')}
+      </h1>
 
-      <Link
-        {...sectionLink('como-usar')}
-        className="inline-flex h-button press items-center gap-1.5 rounded-button px-3.5 text-button text-text hover:text-mint"
-      >
-        {t('catalog.howTo')}
+      <p className="mt-6 animate-rise text-subtitle text-pretty text-text-muted [animation-delay:30ms]">
+        {t('catalog.leadStart')}
+        <span className="text-mint">{t('catalog.leadMeasure')}</span>
+        {t('catalog.leadComma')}
+        <span className="text-mint">{t('catalog.leadFix')}</span>
+        {t('catalog.leadAnd')}
+        <span className="text-mint">{t('catalog.leadProve')}</span>
+        {t('catalog.leadEnd')}
+      </p>
 
-        <Icon
-          name="arrow"
-          className="size-4"
-        />
-      </Link>
+      <div className="mt-9 flex animate-rise flex-wrap gap-3 [animation-delay:60ms] sm:gap-x-4.5">
+        <Link
+          {...sectionLink('skills')}
+          className="button press button-primary"
+        >
+          {t('catalog.browse')}
+        </Link>
+
+        <Link
+          {...sectionLink('como-usar')}
+          className="button press button-quiet"
+        >
+          {t('catalog.howTo')}
+
+          <Icon
+            name="external"
+            className="size-4"
+          />
+        </Link>
+      </div>
     </div>
   )
 }
 
-export const CatalogHero = ({ count, hasShowcase }: CatalogHeroProps) => {
+/** The promise on the left, and on the right real audits closing one row after the other. */
+export const CatalogHero = ({ scenes, latest }: CatalogHeroProps) => {
   return (
     <section
       aria-labelledby="hero-title"
-      className="relative isolate px-6 pt-36 sm:pt-44"
+      className="relative mx-auto max-w-page px-gutter pt-28 pb-14 lg:pt-37.5 lg:pb-22.5 xl:h-176 xl:py-0"
     >
-      <HeroBackdrop />
+      <NewsFlag item={latest} />
 
-      <div className="text-center">
-        <Badge
-          count={count}
-          hasShowcase={hasShowcase}
-        />
+      <HeroText />
 
-        <h1
-          id="hero-title"
-          className="mx-auto mt-7 max-w-3xl animate-rise text-title text-balance text-text [animation-delay:30ms]"
-        >
-          {t('catalog.title')}
-        </h1>
-
-        <p className="mx-auto mt-6 max-w-xl animate-rise text-body text-text-soft [animation-delay:60ms]">
-          {t('catalog.subtitle')}
-        </p>
-
-        <HeroActions />
-
-        <WorksWith />
-      </div>
-
-      <div className="mt-16 sm:mt-20">
-        <HeroPreview />
-      </div>
+      <HeroAudits scenes={scenes} />
     </section>
   )
 }

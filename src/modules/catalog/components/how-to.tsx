@@ -1,98 +1,74 @@
-import { t, type TranslationKey } from '#shared/i18n'
+import { Link } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
+
+import { installCommand } from '#contract'
+import { CopyButton } from '#modules/install'
+import { t } from '#shared/i18n'
+import { sectionLink } from '#shared/router'
 import { SectionHeading } from '#shared/ui'
 
-import { useTabs } from '../hooks/use-tabs'
-import { InstallWindow, STEP_COUNT } from './install-window'
+import type { InstallStory, SkillSummary } from '../catalog.types'
+import { AskArt, CommandArt, PickArt } from './how-to-arts'
 
-type Step = {
-  title: TranslationKey
-  body: TranslationKey
+type HowToProps = {
+  skills: readonly SkillSummary[]
+  /** The skill the steps are told with, or null with an empty catalog. */
+  story: InstallStory | null
 }
 
-const STEPS: readonly Step[] = [
-  { title: 'howTo.step1Title', body: 'howTo.step1Body' },
-  { title: 'howTo.step2Title', body: 'howTo.step2Body' },
-  { title: 'howTo.step3Title', body: 'howTo.step3Body' },
-]
-
-const stepTabId = (index: number) => `install-step-${index + 1}`
-
-type StepMarkerProps = {
-  number: number
-  isDone: boolean
+type StepProps = {
+  title: string
+  body: string
+  children: ReactNode
 }
 
-/** The step number: filled when active, outlined in mint once the visitor has moved past it. */
-const StepMarker = ({ number, isDone }: StepMarkerProps) => {
-  if (isDone) {
-    return (
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-mint-edge font-mono text-note text-mint">
-        {number}
-      </span>
-    )
-  }
-
+/** One step: the words on top, and under them what it looks like, for the eyes only. */
+const Step = ({ title, body, children }: StepProps) => {
   return (
-    <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border-strong font-mono text-note text-text-muted transition-colors group-aria-selected:border-mint group-aria-selected:bg-mint group-aria-selected:text-bg">
-      {number}
-    </span>
+    <li className="flex min-h-120 flex-col overflow-hidden rounded-card border border-border bg-card lg:min-h-140">
+      <div className="px-6.5 pt-7 lg:px-10 lg:pt-11">
+        <h3 className="text-headline text-text">{title}</h3>
+
+        <p className="text-body text-text-muted">{body}</p>
+      </div>
+
+      <div
+        aria-hidden="true"
+        className="relative mt-8 grow"
+      >
+        {children}
+      </div>
+    </li>
   )
 }
 
-type StepListProps = {
-  tabs: ReturnType<typeof useTabs>
-}
-
-/** The steps as vertical tabs: picking one plays its scene in the window. */
-const StepList = ({ tabs }: StepListProps) => {
+const Actions = ({ name }: { name: string }) => {
   return (
-    <div
-      role="tablist"
-      aria-label={t('howTo.stepsLabel')}
-      aria-orientation="vertical"
-      className="flex flex-col gap-1"
-    >
-      {STEPS.map((step, index) => (
-        <button
-          key={step.title}
-          ref={tabs.register(index)}
-          id={stepTabId(index)}
-          type="button"
-          role="tab"
-          aria-selected={index === tabs.selected}
-          aria-controls="install-stage"
-          tabIndex={index === tabs.selected ? 0 : -1}
-          onClick={() => tabs.setSelected(index)}
-          onKeyDown={tabs.onKeyDown}
-          className="group flex w-full gap-4 rounded-card p-4 text-left transition-colors hover:bg-tint aria-selected:bg-tint"
-        >
-          <StepMarker
-            number={index + 1}
-            isDone={index < tabs.selected}
-          />
+    <div className="mt-8.5 flex flex-wrap justify-center gap-x-4.5 gap-y-3 px-5">
+      <CopyButton
+        command={installCommand(name)}
+        hasBrands
+      />
 
-          <span className="flex flex-col pt-1">
-            <span className="text-headline text-text">{t(step.title)}</span>
-
-            {/* Below lg only the chosen step shows its text, opening from zero height instead of jumping. */}
-            <span className="invisible mt-0 grid grid-rows-[0fr] text-body text-text-muted opacity-0 transition-[grid-template-rows,margin-top,opacity,visibility,color] duration-200 ease-out group-aria-selected:visible group-aria-selected:mt-1.5 group-aria-selected:grid-rows-[1fr] group-aria-selected:text-text-soft group-aria-selected:opacity-100 lg:visible lg:mt-1.5 lg:grid-rows-[1fr] lg:opacity-100">
-              <span className="overflow-hidden">{t(step.body)}</span>
-            </span>
-          </span>
-        </button>
-      ))}
+      <Link
+        {...sectionLink('skills')}
+        className="button press button-quiet"
+      >
+        {t('howTo.pickSkill')}
+      </Link>
     </div>
   )
 }
 
-export const HowTo = () => {
-  const tabs = useTabs(STEP_COUNT)
+/** The three steps, all told with the same skill: picked, installed and answering a request. */
+export const HowTo = ({ skills, story }: HowToProps) => {
+  if (story === null) return null
 
   return (
     <section
       id="como-usar"
       aria-labelledby="how-to-title"
-      className="mx-auto max-w-page scroll-mt-6 px-6 pt-32"
+      className="pt-section"
     >
       <SectionHeading
         id="how-to-title"
@@ -100,23 +76,33 @@ export const HowTo = () => {
         hint={t('howTo.hint')}
       />
 
-      <div className="mt-12 rounded-frame border border-edge bg-tint p-2 shadow-window backdrop-blur-md">
-        <div className="grid gap-6 rounded-window border border-border bg-card p-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-8">
-          <StepList tabs={tabs} />
+      <Actions name={story.name} />
 
-          <div
-            id="install-stage"
-            role="tabpanel"
-            aria-labelledby={stepTabId(tabs.selected)}
-            className="min-w-0"
-          >
-            <InstallWindow
-              step={tabs.selected}
-              onStepChange={tabs.setSelected}
-            />
-          </div>
-        </div>
-      </div>
+      <ol className="tray mt-18 grid gap-2.5 lg:mt-32 lg:grid-cols-3 lg:gap-6">
+        <Step
+          title={t('howTo.step1Title')}
+          body={t('howTo.step1Body')}
+        >
+          <PickArt
+            skills={skills}
+            picked={story.name}
+          />
+        </Step>
+
+        <Step
+          title={t('howTo.step2Title')}
+          body={t('howTo.step2Body')}
+        >
+          <CommandArt name={story.name} />
+        </Step>
+
+        <Step
+          title={t('howTo.step3Title')}
+          body={t('howTo.step3Body')}
+        >
+          <AskArt story={story} />
+        </Step>
+      </ol>
     </section>
   )
 }

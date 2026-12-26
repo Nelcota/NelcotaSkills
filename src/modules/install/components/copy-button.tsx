@@ -1,29 +1,65 @@
 import { t } from '#shared/i18n'
-import { Icon } from '#shared/ui'
+import { BrandMark, Icon } from '#shared/ui'
 
 import { useCopy } from '../hooks/use-copy'
+import { AGENTS } from '../install.service'
 
 type CopyButtonProps = {
   command: string
+  /** Ends the button with the marks of the assistants the command works for. */
+  hasBrands?: boolean
 }
 
-/** The install command behind one primary button, for places too narrow to show the whole line. */
-export const CopyButton = ({ command }: CopyButtonProps) => {
+type LabelProps = {
+  isCopied: boolean
+}
+
+/** Both labels share one cell, so the button keeps its width when the text changes. */
+const Label = ({ isCopied }: LabelProps) => {
+  return (
+    <span className="grid">
+      <span
+        aria-hidden={isCopied}
+        className={`col-start-1 row-start-1 ${isCopied ? 'invisible' : ''}`}
+      >
+        {t('install.copy')}
+      </span>
+
+      <span
+        aria-hidden={!isCopied}
+        className={`col-start-1 row-start-1 flex items-center justify-center gap-2 ${isCopied ? 'animate-pop' : 'invisible'}`}
+      >
+        <Icon
+          name="done"
+          className="size-5"
+        />
+
+        {t('install.copied')}
+      </span>
+    </span>
+  )
+}
+
+/** The install command behind one main button, for places that do not show the whole line. */
+export const CopyButton = ({ command, hasBrands = false }: CopyButtonProps) => {
   const { isCopied, copy } = useCopy()
 
   return (
     <button
       type="button"
       onClick={() => void copy(command)}
-      className="inline-flex h-button shrink-0 press items-center justify-center gap-2 rounded-button button-primary px-3.5 text-button hover:opacity-90"
+      className="button press button-primary"
     >
-      <Icon
-        key={isCopied ? 'check' : 'copy'}
-        name={isCopied ? 'check' : 'copy'}
-        className={isCopied ? 'size-4.5 animate-pop' : 'size-4.5'}
-      />
+      <Label isCopied={isCopied} />
 
-      {t(isCopied ? 'install.copied' : 'install.copy')}
+      {hasBrands &&
+        AGENTS.map((agent) => (
+          <BrandMark
+            key={agent.id}
+            logo={agent.logo}
+            className="size-5"
+          />
+        ))}
     </button>
   )
 }

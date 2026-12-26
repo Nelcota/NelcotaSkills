@@ -1,4 +1,4 @@
-import type { MediaSize } from '#contract'
+import type { MediaSize, SkillIcon } from '#contract'
 
 export type SideView =
   | {
@@ -21,9 +21,28 @@ export type ShowcaseView = {
   slug: string
   title: string
   prompt: string
+  /** One line that says what to look at, or null. */
+  caption: string | null
   before: SideView
   after: SideView
 }
 
+/** An example on the home page, with the skill it belongs to. */
+export type FeaturedShowcase = {
+  name: string
+  icon: SkillIcon | null
+  showcase: ShowcaseView
+}
+
 /** Which result the image viewer shows. */
 export type ViewerSide = 'before' | 'after'
+
+/** One picture as the slider, the tiles and the viewer show it. */
+export type ViewerImage = {
+  src: string
+  /** The picture at several widths; null when it was published at only one. */
+  srcSet: string | null
+  alt: string
+  /** Keeps the picture's box ready while it loads, so nothing under it jumps. */
+  size: MediaSize | null
+}

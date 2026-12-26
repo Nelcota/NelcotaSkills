@@ -27,7 +27,7 @@ test('reads every valid skill sorted by name, with files and showcases', async (
   expect(plain?.page).toBeNull()
 })
 
-test('showcase/<skill>/pagina.md gives the page its own headline, summary and category', async () => {
+test('showcase/<skill>/pagina.md gives the page its own words, category and real numbers', async () => {
   const result = await readSkills(join(fixtures, 'valid', 'skills'))
 
   if (!result.ok) throw new Error(JSON.stringify(result.issues))
@@ -36,6 +36,15 @@ test('showcase/<skill>/pagina.md gives the page its own headline, summary and ca
     headline: 'Peça um e-mail. Ele já sai curto.',
     summary: 'Uma skill que ensina o agente a escrever e-mails curtos e diretos.',
     category: 'Textos',
+    icon: 'document',
+    isFeatured: false,
+    audit: {
+      columns: { item: 'Trecho', place: 'Onde', result: 'Tamanho' },
+      rows: [{ item: 'Abertura', place: 'Linha 1', before: '40', after: '6' }],
+      count: null,
+    },
+    highlight: { text: 'Curto.', value: '6 palavras', art: 'halo', sticker: null },
+    news: { date: '2026-12-01', title: 'Mais curta', text: 'Corta a abertura.' },
   })
 })
 

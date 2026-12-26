@@ -1,4 +1,7 @@
 export { CopyButton } from './components/copy-button'
+export { FaqSection } from './components/faq-section'
+export { InstallChip } from './components/install-chip'
 export { InstallCommand } from './components/install-command'
+export { InviteSection } from './components/invite-section'
 export { AGENTS } from './install.service'
 export type { Agent } from './install.types'

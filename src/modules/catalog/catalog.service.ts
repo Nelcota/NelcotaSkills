@@ -1,26 +1,54 @@
-import type { CategoryCount, SearchIndex, SkillsMenuData, SkillSummary } from './catalog.types'
+import type {
+  CategoryCount,
+  SearchIndex,
+  SkillGroup,
+  SkillsMenuData,
+  SkillSummary,
+} from './catalog.types'
 
-/** The menu lists this many skills; the rest are a click away in the catalog. */
-const MAX_MENU_SKILLS = 4
+/** The menu and the footer name this many skills of each category; the catalog has the rest. */
+const MAX_GROUP_SKILLS = 6
 
 type SkillLike = {
   name: string
   description: string
+  files: readonly { size: number }[]
   showcases: readonly unknown[]
-  page: { headline: string; summary: string; category: string | null } | null
+  page: Pick<SkillSummary, 'category' | 'icon' | 'isFeatured' | 'headline' | 'summary'> | null
 }
 
-export const toSummary = (skill: SkillLike): SkillSummary => ({
-  name: skill.name,
-  description: skill.description,
-  headline: skill.page?.headline ?? null,
-  summary: skill.page?.summary ?? null,
-  category: skill.page?.category ?? null,
-  showcaseCount: skill.showcases.length,
-})
+/** What a skill without showcase/pagina.md says about itself. */
+const NO_PAGE = {
+  headline: null,
+  summary: null,
+  category: null,
+  icon: null,
+  isFeatured: false,
+} as const
 
-/** The skill the navbar menu shows off: the one with the most before and after examples. */
+export const toSummary = (skill: SkillLike): SkillSummary => {
+  const { headline, summary, category, icon, isFeatured } = skill.page ?? NO_PAGE
+
+  return {
+    name: skill.name,
+    description: skill.description,
+    headline,
+    summary,
+    category,
+    icon,
+    isFeatured,
+    showcaseCount: skill.showcases.length,
+    fileCount: skill.files.length,
+    size: skill.files.reduce((total, file) => total + file.size, 0),
+  }
+}
+
+/** The skill to offer where there is room for one: the one marked so, else the best shown. */
 export const pickFeatured = (skills: readonly SkillSummary[]): SkillSummary | null => {
+  const marked = skills.find((skill) => skill.isFeatured)
+
+  if (marked !== undefined) return marked
+
   const [first, ...rest] = skills
 
   if (first === undefined) return null
@@ -31,10 +59,23 @@ export const pickFeatured = (skills: readonly SkillSummary[]): SkillSummary | nu
   )
 }
 
-/** The few skills the navbar menu lists and the featured one, picked from the whole catalog. */
+/** The categories with their skills' names, those without a category in a last group. */
+export const groupSkills = (skills: readonly SkillSummary[]): SkillGroup[] => {
+  const groups = [...listCategories(skills), null].map((category) => ({
+    category,
+    names: skills
+      .filter((skill) => skill.category === category)
+      .map((skill) => skill.name)
+      .slice(0, MAX_GROUP_SKILLS),
+  }))
+
+  return groups.filter((group) => group.names.length > 0)
+}
+
+/** Only names, so every page does not carry the whole catalog. */
 export const toMenu = (skills: readonly SkillSummary[]): SkillsMenuData => ({
-  skills: skills.slice(0, MAX_MENU_SKILLS),
-  featured: pickFeatured(skills),
+  groups: groupSkills(skills),
+  featured: pickFeatured(skills)?.name ?? null,
 })
 
 /** Lowercases and strips accents, so "cobranca" finds "Cobrança". */
@@ -113,24 +154,20 @@ export const filterByCategory = (
   return skills.filter((skill) => skill.category === category)
 }
 
-const TAB_STEPS: Readonly<Record<string, number>> = {
-  ArrowRight: 1,
-  ArrowDown: 1,
-  ArrowLeft: -1,
-  ArrowUp: -1,
+/** Where the audits at the top of the page are: which one, and how many rows it has closed. */
+export type AuditFrame = {
+  scene: number
+  fixed: number
 }
 
-/** Where the arrow, Home and End keys move the focus in a row of tabs, or null for other keys. */
-export const nextTabIndex = (current: number, key: string, count: number): number | null => {
-  if (count <= 0) return null
+/** A finished audit stays this many steps on screen, and a new one waits one before it starts. */
+const HOLD_STEPS = 3
 
-  if (key === 'Home') return 0
+/** The next step: one more row closed, a moment on the finished audit, then the next audit. */
+export const nextFrame = (frame: AuditFrame, rowCounts: readonly number[]): AuditFrame => {
+  const rows = rowCounts[frame.scene] ?? 0
 
-  if (key === 'End') return count - 1
+  if (frame.fixed < rows + HOLD_STEPS) return { ...frame, fixed: frame.fixed + 1 }
 
-  const step = TAB_STEPS[key]
-
-  if (step === undefined) return null
-
-  return (current + step + count) % count
+  return { scene: (frame.scene + 1) % Math.max(rowCounts.length, 1), fixed: -1 }
 }

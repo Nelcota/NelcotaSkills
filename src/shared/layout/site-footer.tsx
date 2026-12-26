@@ -1,10 +1,10 @@
 import { Link } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
 
+import { REPOSITORY_URL } from '#contract'
 import { t } from '#shared/i18n'
-import { sectionLink } from '#shared/router'
+import { type HomeSection, sectionLink } from '#shared/router'
 import { Logo } from '#shared/ui'
-
-import { usePageWidth } from './use-page-width'
 
 /**
  * The year the site was built, set by Vite. Reading the clock here would give the visitor's year,
@@ -21,72 +21,115 @@ const readBuildYear = () => {
 
 const CURRENT_YEAR = readBuildYear()
 
-const LINK = 'text-label text-text-muted transition-colors hover:text-text'
+const SITE_LINKS = [
+  { id: 'skills', label: 'app.catalogLink' },
+  { id: 'como-usar', label: 'app.howToLink' },
+  { id: 'duvidas', label: 'app.questionsLink' },
+] as const satisfies readonly { id: HomeSection; label: string }[]
 
-const FooterLinks = () => {
+const LINK = 'flex min-h-11 items-center transition-colors hover:text-text lg:min-h-8.5'
+
+const COLUMN_TITLE = 'mb-3 text-headline text-text'
+
+const SiteColumn = () => {
   return (
-    <nav aria-label={t('app.footerNavigation')}>
-      <ul className="flex flex-wrap gap-x-6 gap-y-3">
-        <li>
-          <Link
-            {...sectionLink('skills')}
-            className={LINK}
-          >
-            {t('app.catalogLink')}
-          </Link>
-        </li>
+    <div>
+      <p className={COLUMN_TITLE}>{t('app.siteColumn')}</p>
 
+      <ul>
+        {SITE_LINKS.map((link) => (
+          <li key={link.id}>
+            <Link
+              {...sectionLink(link.id)}
+              className={LINK}
+            >
+              {t(link.label)}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+const ProjectColumn = () => {
+  return (
+    <div>
+      <p className={COLUMN_TITLE}>{t('app.projectColumn')}</p>
+
+      <ul>
         <li>
-          <Link
-            {...sectionLink('como-usar')}
+          <a
+            href={REPOSITORY_URL}
             className={LINK}
           >
-            {t('app.howToLink')}
-          </Link>
+            {t('app.github')}
+          </a>
         </li>
 
         <li>
           <a
-            href="#content"
+            href="/llms.txt"
             className={LINK}
           >
-            {t('app.backToTop')}
+            {t('app.llmsLink')}
           </a>
         </li>
       </ul>
-    </nav>
+    </div>
   )
 }
 
-export const SiteFooter = () => {
-  const width = usePageWidth()
-
+const AgentsColumn = () => {
   return (
-    <footer className="mt-32 border-t border-line">
-      <div
-        className={`mx-auto flex flex-col gap-8 px-6 py-12 md:flex-row md:items-start md:justify-between ${width}`}
-      >
-        <div className="max-w-sm">
-          <p className="flex items-center gap-2 text-body font-semibold tracking-tight text-text">
-            <Logo className="size-5" />
+    <div>
+      <p className={COLUMN_TITLE}>{t('app.agentsColumn')}</p>
 
-            {t('app.name')}
-          </p>
+      <p className="leading-8.5">{t('app.agentsList')}</p>
+    </div>
+  )
+}
 
-          <p className="mt-3 text-note text-text-muted">{t('app.footerNote')}</p>
-        </div>
+type SiteFooterProps = {
+  /** The skills by category, one column each. */
+  skills?: ReactNode
+  /** The install command of one skill to start with. */
+  install?: ReactNode
+}
 
-        <FooterLinks />
-      </div>
-
-      <div className="border-t border-line">
-        <div
-          className={`mx-auto flex flex-col gap-2 px-6 py-5 text-note text-text-muted sm:flex-row sm:justify-between ${width}`}
+/** The map of the site in a tray that runs off the bottom of the page, over the glow. */
+export const SiteFooter = ({ skills, install }: SiteFooterProps) => {
+  return (
+    <footer className="tray mt-section rounded-b-none pb-10 lg:pb-10">
+      <div className="rounded-card border border-border bg-card px-6 py-11 text-label text-text-muted lg:px-10 lg:pt-24 lg:pb-15">
+        <nav
+          aria-label={t('app.footerNavigation')}
+          className="grid grid-cols-2 gap-x-8 gap-y-9 lg:grid-cols-4 lg:gap-y-14 xl:grid-cols-[21.375rem_repeat(4,minmax(0,1fr))]"
         >
-          <p>{t('app.copyright', { year: CURRENT_YEAR })}</p>
+          <div className="flex flex-col gap-8 max-lg:col-span-2 lg:max-xl:col-span-4 xl:row-span-2 xl:justify-between">
+            <div>
+              <Logo className="size-9 text-text" />
 
-          <p>{t('app.footerAgents')}</p>
-        </div>
+              <p className="mt-5 max-w-72">{t('app.footerNote')}</p>
+            </div>
+
+            {install}
+          </div>
+
+          {skills}
+
+          <SiteColumn />
+
+          <ProjectColumn />
+
+          <AgentsColumn />
+
+          <p className="self-end leading-relaxed">
+            <span className="block">{t('app.license')}</span>
+
+            {t('app.copyright', { year: CURRENT_YEAR })}
+          </p>
+        </nav>
       </div>
     </footer>
   )

@@ -4,9 +4,10 @@ import {
   countByCategory,
   filterByCategory,
   filterSkills,
+  groupSkills,
   indexSkills,
   listCategories,
-  nextTabIndex,
+  nextFrame,
   pickFeatured,
   toMenu,
   toSummary,
@@ -20,19 +21,24 @@ const writer = toSummary({
     headline: 'Cobranças sem rodeio.',
     summary: 'Escreve a cobrança em três linhas.',
     category: 'Textos',
+    icon: 'document',
+    isFeatured: false,
   },
+  files: [{ size: 10 }, { size: 5 }],
 })
 const designer = toSummary({
   name: 'ui-designer',
   description: 'Refina telas de login.',
   showcases: [],
   page: null,
+  files: [],
 })
 const reviewer = toSummary({
   name: 'code-reviewer',
   description: 'Revisa código.',
   showcases: [1, 2],
   page: null,
+  files: [],
 })
 
 test('a summary counts showcases and keeps the plain words of the page', () => {
@@ -42,7 +48,11 @@ test('a summary counts showcases and keeps the plain words of the page', () => {
     headline: 'Cobranças sem rodeio.',
     summary: 'Escreve a cobrança em três linhas.',
     category: 'Textos',
+    icon: 'document',
+    isFeatured: false,
     showcaseCount: 1,
+    fileCount: 2,
+    size: 15,
   })
 })
 
@@ -58,17 +68,32 @@ test('the featured skill is the one with the most examples, the first one on a t
   expect(pickFeatured([designer])).toBe(designer)
 })
 
+test('a skill whose page asks to be featured comes before any number of examples', () => {
+  const chosen = { ...designer, isFeatured: true }
+
+  expect(pickFeatured([reviewer, chosen])).toBe(chosen)
+})
+
 test('no skills, no featured skill', () => {
   expect(pickFeatured([])).toBeNull()
 })
 
-test('the menu carries four skills at most and the featured one from the whole catalog', () => {
-  const many = ['a', 'b', 'c', 'd'].map((name) => ({ ...designer, name }))
-  const menu = toMenu([...many, reviewer])
+test('the menu groups the names by category, the ones without a category last', () => {
+  expect(groupSkills([designer, writer, reviewer])).toEqual([
+    { category: 'Textos', names: ['email-writer'] },
+    { category: null, names: ['ui-designer', 'code-reviewer'] },
+  ])
+  expect(toMenu([designer, writer]).featured).toBe('email-writer')
+  expect(toMenu([])).toEqual({ groups: [], featured: null })
+})
 
-  expect(menu.skills.map((skill) => skill.name)).toEqual(['a', 'b', 'c', 'd'])
-  expect(menu.featured).toBe(reviewer)
-  expect(toMenu([])).toEqual({ skills: [], featured: null })
+test('the audits close one row a step, rest on the finished one and go on to the next', () => {
+  const rows = [2, 1]
+
+  expect(nextFrame({ scene: 0, fixed: -1 }, rows)).toEqual({ scene: 0, fixed: 0 })
+  expect(nextFrame({ scene: 0, fixed: 4 }, rows)).toEqual({ scene: 0, fixed: 5 })
+  expect(nextFrame({ scene: 0, fixed: 5 }, rows)).toEqual({ scene: 1, fixed: -1 })
+  expect(nextFrame({ scene: 1, fixed: 4 }, rows)).toEqual({ scene: 0, fixed: -1 })
 })
 
 const index = indexSkills([writer, designer])
@@ -120,22 +145,4 @@ test('a category keeps its own skills and no category keeps the same list', () =
 
 test('every word must match', () => {
   expect(filterSkills(index, 'email telas')).toEqual([])
-})
-
-test('arrow keys move between tabs and wrap around the ends', () => {
-  expect(nextTabIndex(0, 'ArrowRight', 4)).toBe(1)
-  expect(nextTabIndex(3, 'ArrowRight', 4)).toBe(0)
-  expect(nextTabIndex(0, 'ArrowLeft', 4)).toBe(3)
-  expect(nextTabIndex(1, 'ArrowDown', 3)).toBe(2)
-  expect(nextTabIndex(0, 'ArrowUp', 3)).toBe(2)
-})
-
-test('Home and End jump to the first and last tab', () => {
-  expect(nextTabIndex(2, 'Home', 4)).toBe(0)
-  expect(nextTabIndex(1, 'End', 4)).toBe(3)
-})
-
-test('other keys and an empty row of tabs move nothing', () => {
-  expect(nextTabIndex(1, 'Enter', 4)).toBeNull()
-  expect(nextTabIndex(0, 'ArrowRight', 0)).toBeNull()
 })

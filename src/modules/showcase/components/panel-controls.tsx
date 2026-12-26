@@ -6,13 +6,13 @@ type PanelControlsProps = {
   onToggle: () => void
 }
 
-/** Pauses or resumes the examples taking turns on their own. */
+/** Pauses or resumes what moves on its own. */
 export const PanelControls = ({ isPlaying, onToggle }: PanelControlsProps) => {
   return (
     <button
       type="button"
       onClick={onToggle}
-      className="inline-flex h-9 press items-center gap-1.5 rounded-pill px-3 text-note text-text-soft hover:text-text motion-reduce:hidden"
+      className="inline-flex min-h-11 press items-center gap-1.5 rounded-pill px-3 text-note text-text-muted hover:text-text motion-reduce:hidden"
     >
       <Icon
         key={isPlaying ? 'pause' : 'play'}

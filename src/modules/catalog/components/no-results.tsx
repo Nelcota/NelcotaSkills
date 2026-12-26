@@ -14,7 +14,7 @@ const describeSearch = (query: string, category: string | null) => {
 
 export const NoResults = ({ query, category, onClear }: NoResultsProps) => {
   return (
-    <div className="flex flex-col items-center rounded-card border border-dashed border-border-strong px-6 py-16 text-center">
+    <div className="flex flex-col items-center px-6 py-16 text-center">
       <p className="max-w-full text-subtitle wrap-anywhere text-text">
         {describeSearch(query, category)}
       </p>
@@ -24,7 +24,7 @@ export const NoResults = ({ query, category, onClear }: NoResultsProps) => {
       <button
         type="button"
         onClick={onClear}
-        className="mt-8 inline-flex h-button press items-center rounded-button border border-border-strong px-3.5 text-button text-text hover:bg-surface"
+        className="mt-8 button press button-quiet"
       >
         {t('catalog.clearSearch')}
       </button>

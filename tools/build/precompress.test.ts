@@ -23,7 +23,7 @@ test('selects only text formats', () => {
   expect(isCompressible('assets/main-abc123.js')).toBe(true)
   expect(isCompressible('assets/main-abc123.CSS')).toBe(true)
   expect(isCompressible('__tsr/staticServerFnCache/data.json')).toBe(true)
-  expect(isCompressible('stars.svg')).toBe(true)
+  expect(isCompressible('grain.svg')).toBe(true)
   expect(isCompressible('hero/hero.webp')).toBe(false)
   expect(isCompressible('og.jpg')).toBe(false)
   expect(isCompressible('index.html.br')).toBe(false)
