@@ -125,7 +125,8 @@ test('a diff tints its added and removed lines and colors the code in the langua
 test('a diff keeps its text as written, also for a file in an unknown language', () => {
   const diff = 'notes.xyz\n-const old\n+const next\n\n same'
   const html = renderMarkdown(`\`\`\`diff\n${diff}\n\`\`\``)
+  const page = new DOMParser().parseFromString(html, 'text/html')
 
-  expect(html.replaceAll(/<[^>]+>/g, '').trim()).toBe(diff)
+  expect(page.querySelector('pre')?.textContent.trim()).toBe(diff)
   expect(html).not.toContain('th-keyword')
 })
