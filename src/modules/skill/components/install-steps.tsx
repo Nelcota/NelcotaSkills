@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { installCommand } from '#contract'
 import { AGENTS, type Agent, InstallCommand } from '#modules/install'
 import { t } from '#shared/i18n'
-import { BrandMark, NotchHeading } from '#shared/ui'
+import { BrandLogo, NotchHeading } from '#shared/ui'
 
 type StepProps = {
   title: string
@@ -32,7 +32,7 @@ const Place = ({ agent }: PlaceProps) => {
   return (
     <li className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 rounded-row bg-surface px-3.5 py-2 text-label">
       <span className="flex items-center gap-2.5 text-text">
-        <BrandMark
+        <BrandLogo
           logo={agent.logo}
           className="size-4.5"
         />

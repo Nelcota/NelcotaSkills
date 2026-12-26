@@ -236,15 +236,17 @@
 }
 
 /*
- * The navbar menu's panel: a popover, so it sits in the top layer, right under the bar, which is
- * always at the top of the screen. It runs from edge to edge.
+ * The navbar menu's panel: a popover, so it sits in the top layer. It hangs from the bar, which is
+ * always at the top of the screen, as wide as the trays.
  */
 @utility nav-panel {
   position: fixed;
   inset: calc(var(--spacing) * 16) 0 auto;
-  width: 100%;
-  max-width: none;
-  margin: 0;
+  width: calc(100% - 3.375rem);
+  max-width: 86.5rem;
+  max-height: calc(100dvh - var(--spacing) * 20);
+  margin-inline: auto;
+  overflow-y: auto;
 }
 
 /* Rendered SKILL.md and showcase Markdown. Only design tokens, like the rest of the site. */

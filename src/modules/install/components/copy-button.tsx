@@ -1,5 +1,5 @@
 import { t } from '#shared/i18n'
-import { BrandMark, Icon } from '#shared/ui'
+import { BrandLogo, Icon } from '#shared/ui'
 
 import { useCopy } from '../hooks/use-copy'
 import { AGENTS } from '../install.service'
@@ -54,7 +54,7 @@ export const CopyButton = ({ command, hasBrands = false }: CopyButtonProps) => {
 
       {hasBrands &&
         AGENTS.map((agent) => (
-          <BrandMark
+          <BrandLogo
             key={agent.id}
             logo={agent.logo}
             className="size-5"

@@ -17,6 +17,7 @@ const WRITER: SkillSummary = {
   description: 'Escreve cobranças.',
   headline: null,
   summary: null,
+  tagline: null,
   category: 'Textos',
   icon: 'document',
   isFeatured: true,

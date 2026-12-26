@@ -10,12 +10,12 @@ type FooterSkillsProps = {
 
 /** The skills in the footer, a column for each category. */
 export const FooterSkills = ({ menu }: FooterSkillsProps) => {
-  return menu.groups.map(({ category, names }) => (
+  return menu.groups.map(({ category, skills }) => (
     <div key={category}>
       <p className="mb-3 text-headline text-text">{category ?? t('catalog.otherCategory')}</p>
 
       <ul>
-        {names.map((name) => (
+        {skills.map(({ name }) => (
           <li key={name}>
             <Link
               to="/skills/$name"

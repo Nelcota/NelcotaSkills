@@ -21,6 +21,7 @@ const writer = toSummary({
     headline: 'Cobranças sem rodeio.',
     summary: 'Escreve a cobrança em três linhas.',
     category: 'Textos',
+    tagline: 'E-mails curtos',
     icon: 'document',
     isFeatured: false,
   },
@@ -48,6 +49,7 @@ test('a summary counts showcases and keeps the plain words of the page', () => {
     headline: 'Cobranças sem rodeio.',
     summary: 'Escreve a cobrança em três linhas.',
     category: 'Textos',
+    tagline: 'E-mails curtos',
     icon: 'document',
     isFeatured: false,
     showcaseCount: 1,
@@ -78,12 +80,21 @@ test('no skills, no featured skill', () => {
   expect(pickFeatured([])).toBeNull()
 })
 
-test('the menu groups the names by category, the ones without a category last', () => {
+test('the menu groups the skills by category, the ones without a category last', () => {
   expect(groupSkills([designer, writer, reviewer])).toEqual([
-    { category: 'Textos', names: ['email-writer'] },
-    { category: null, names: ['ui-designer', 'code-reviewer'] },
+    {
+      category: 'Textos',
+      skills: [{ name: 'email-writer', icon: 'document', tagline: 'E-mails curtos' }],
+    },
+    {
+      category: null,
+      skills: [
+        { name: 'ui-designer', icon: null, tagline: null },
+        { name: 'code-reviewer', icon: null, tagline: null },
+      ],
+    },
   ])
-  expect(toMenu([designer, writer]).featured).toBe('email-writer')
+  expect(toMenu([designer, writer]).featured?.name).toBe('email-writer')
   expect(toMenu([])).toEqual({ groups: [], featured: null })
 })
 

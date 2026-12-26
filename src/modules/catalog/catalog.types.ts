@@ -8,6 +8,8 @@ export type SkillSummary = {
   headline: string | null
   /** The plain sentence from showcase/pagina.md, or null. */
   summary: string | null
+  /** The few words from showcase/pagina.md, or null. */
+  tagline: string | null
   /** The group from showcase/pagina.md, or null. */
   category: string | null
   icon: SkillIcon | null
@@ -33,17 +35,20 @@ export type SkillFilters = {
   isExpanded: boolean
 }
 
-/** The skills of one category, by name. Those without one come under null. */
+/** A skill as the menu names it. */
+export type MenuSkill = Pick<SkillSummary, 'name' | 'icon' | 'tagline'>
+
+/** The skills of one category. Those without one come under null. */
 export type SkillGroup = {
   category: string | null
-  names: string[]
+  skills: MenuSkill[]
 }
 
 /** What the navbar menu and the footer need on every page. */
 export type SkillsMenuData = {
   groups: SkillGroup[]
   /** The one skill to offer first, or null with an empty catalog. */
-  featured: string | null
+  featured: Pick<SkillSummary, 'name' | 'headline'> | null
 }
 
 /** The skills with their search text, normalized once instead of on every keystroke. */

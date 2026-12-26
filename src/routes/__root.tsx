@@ -64,7 +64,7 @@ const Layout = () => {
 
         <SiteFooter
           skills={<FooterSkills menu={menu} />}
-          install={menu.featured !== null && <InstallChip name={menu.featured} />}
+          install={menu.featured !== null && <InstallChip name={menu.featured.name} />}
         />
 
         <div

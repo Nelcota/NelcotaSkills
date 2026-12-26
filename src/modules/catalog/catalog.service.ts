@@ -14,26 +14,31 @@ type SkillLike = {
   description: string
   files: readonly { size: number }[]
   showcases: readonly unknown[]
-  page: Pick<SkillSummary, 'category' | 'icon' | 'isFeatured' | 'headline' | 'summary'> | null
+  page: Pick<
+    SkillSummary,
+    'category' | 'icon' | 'isFeatured' | 'headline' | 'summary' | 'tagline'
+  > | null
 }
 
 /** What a skill without showcase/pagina.md says about itself. */
 const NO_PAGE = {
   headline: null,
   summary: null,
+  tagline: null,
   category: null,
   icon: null,
   isFeatured: false,
 } as const
 
 export const toSummary = (skill: SkillLike): SkillSummary => {
-  const { headline, summary, category, icon, isFeatured } = skill.page ?? NO_PAGE
+  const { headline, summary, tagline, category, icon, isFeatured } = skill.page ?? NO_PAGE
 
   return {
     name: skill.name,
     description: skill.description,
     headline,
     summary,
+    tagline,
     category,
     icon,
     isFeatured,
@@ -59,24 +64,28 @@ export const pickFeatured = (skills: readonly SkillSummary[]): SkillSummary | nu
   )
 }
 
-/** The categories with their skills' names, those without a category in a last group. */
+/** The categories with their skills, those without a category in a last group. */
 export const groupSkills = (skills: readonly SkillSummary[]): SkillGroup[] => {
   const groups = [...listCategories(skills), null].map((category) => ({
     category,
-    names: skills
+    skills: skills
       .filter((skill) => skill.category === category)
-      .map((skill) => skill.name)
+      .map(({ name, icon, tagline }) => ({ name, icon, tagline }))
       .slice(0, MAX_GROUP_SKILLS),
   }))
 
-  return groups.filter((group) => group.names.length > 0)
+  return groups.filter((group) => group.skills.length > 0)
 }
 
-/** Only names, so every page does not carry the whole catalog. */
-export const toMenu = (skills: readonly SkillSummary[]): SkillsMenuData => ({
-  groups: groupSkills(skills),
-  featured: pickFeatured(skills)?.name ?? null,
-})
+/** Only what the menu shows, so every page does not carry the whole catalog. */
+export const toMenu = (skills: readonly SkillSummary[]): SkillsMenuData => {
+  const featured = pickFeatured(skills)
+
+  return {
+    groups: groupSkills(skills),
+    featured: featured === null ? null : { name: featured.name, headline: featured.headline },
+  }
+}
 
 /** Lowercases and strips accents, so "cobranca" finds "Cobrança". */
 const normalize = (text: string) => {

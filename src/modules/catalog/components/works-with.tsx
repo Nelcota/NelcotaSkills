@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '#shared/i18n'
-import { BrandMark } from '#shared/ui'
+import { BrandLogo } from '#shared/ui'
 
 type Brand = {
   name: TranslationKey
@@ -14,7 +14,7 @@ const BRANDS: readonly Brand[] = [
   { name: 'catalog.brandCopilot', logo: '/brands/github-copilot.svg' },
 ]
 
-/** The assistants that read SKILL.md folders, in one row and one color. */
+/** The assistants that read SKILL.md folders, in one row. */
 export const WorksWith = () => {
   return (
     <section
@@ -27,7 +27,7 @@ export const WorksWith = () => {
             key={name}
             className="flex items-center gap-3 text-headline text-text-soft lg:text-subtitle lg:font-medium"
           >
-            <BrandMark
+            <BrandLogo
               logo={logo}
               className="size-6 lg:size-7"
             />

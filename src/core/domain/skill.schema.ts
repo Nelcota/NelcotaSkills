@@ -12,6 +12,9 @@ const MAX_DESCRIPTION_LENGTH = 1024
 /** Codex shows the short description in its skill list, where longer text is cut. */
 const MAX_SHORT_DESCRIPTION_LENGTH = 64
 
+/** The menu shows the tagline beside the name, on one line. */
+const MAX_TAGLINE_LENGTH = 32
+
 const HEX_COLOR = /^#[\dA-Fa-f]{6}$/
 
 const requiredText = (field: string) => {
@@ -107,6 +110,10 @@ const newsSchema = z.object({
 export const pageFrontmatterSchema = z.object({
   headline: requiredText('headline'),
   summary: requiredText('summary'),
+  tagline: requiredText('tagline')
+    .max(MAX_TAGLINE_LENGTH, `tagline must have at most ${MAX_TAGLINE_LENGTH} characters`)
+    .nullable()
+    .default(null),
   category: requiredText('category').nullable().default(null),
   icon: z
     .enum(SKILL_ICONS, { error: `icon must be one of ${SKILL_ICONS.join(', ')}` })

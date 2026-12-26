@@ -184,6 +184,7 @@ To use the shared scripts in `kit/`, such as the browser launcher, create an emp
 ---
 headline: Ask for a sidebar. It comes out aligned.
 summary: This skill teaches your AI assistant to build an app sidebar.
+tagline: Aligned sidebar
 category: Visual
 icon: sidebar
 ---

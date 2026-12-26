@@ -13,10 +13,16 @@ import { SkillsMenu } from './skills-menu'
 
 const MENU: SkillsMenuData = {
   groups: [
-    { category: 'Textos', names: ['email-writer', 'post-writer'] },
-    { category: null, names: ['ui-designer'] },
+    {
+      category: 'Textos',
+      skills: [
+        { name: 'nelcota-email', icon: 'document', tagline: 'E-mails curtos' },
+        { name: 'post-writer', icon: null, tagline: null },
+      ],
+    },
+    { category: null, skills: [{ name: 'ui-designer', icon: null, tagline: null }] },
   ],
-  featured: 'email-writer',
+  featured: { name: 'nelcota-email', headline: 'Peça um e-mail. Ele já sai curto.' },
 }
 
 const renderMenu = async (menu: SkillsMenuData) => {
@@ -38,10 +44,25 @@ test('each category is a list of its skills, and the ones without a category com
   const others = within(screen.getByRole('list', { name: 'Outras' }))
 
   expect(texts.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
-    '/skills/email-writer',
+    '/skills/nelcota-email',
     '/skills/post-writer',
   ])
   expect(others.getByRole('link', { name: 'ui-designer' })).toBeDefined()
+})
+
+test('a skill is named without the shared prefix, beside what it cares about', async () => {
+  await renderMenu(MENU)
+
+  expect(screen.getByRole('link', { name: 'email E-mails curtos' })).toBeDefined()
+})
+
+test('one skill is offered to start with', async () => {
+  await renderMenu(MENU)
+
+  const start = screen.getByRole('link', { name: /^Comece por esta/ })
+
+  expect(start.getAttribute('href')).toBe('/skills/nelcota-email')
+  expect(start.textContent).toContain('Peça um e-mail. Ele já sai curto.')
 })
 
 test('the last link leads to the whole catalog', async () => {

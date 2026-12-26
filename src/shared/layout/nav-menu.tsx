@@ -10,7 +10,7 @@ type NavMenuProps = {
 }
 
 /**
- * A navbar item that drops a native popover under the bar, from edge to edge (`nav-panel` in
+ * A navbar item that drops a native popover hanging from the bar (`nav-panel` in
  * global.css). It opens on hover and by click or keyboard.
  */
 export const NavMenu = ({ label, isActive, children }: NavMenuProps) => {
@@ -39,7 +39,7 @@ export const NavMenu = ({ label, isActive, children }: NavMenuProps) => {
         ref={menu.panelRef}
         id={panelId}
         popover="auto"
-        className="nav-panel popover-drop border-y border-border bg-card p-0 text-text shadow-window"
+        className="nav-panel popover-drop rounded-b-card border border-t-0 border-border bg-tray p-0 text-text shadow-window"
         {...menu.panelProps}
       >
         {children}

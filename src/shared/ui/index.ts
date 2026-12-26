@@ -1,3 +1,4 @@
+export { BrandLogo } from './brand-logo'
 export { BrandMark } from './brand-mark'
 export { Icon } from './icon'
 export { Logo } from './logo'

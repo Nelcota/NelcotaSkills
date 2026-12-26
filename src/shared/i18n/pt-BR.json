@@ -72,6 +72,7 @@
     "showAll": "Mostrar todas as {count}",
     "noResultsInCategory": "Nada encontrado para “{query}” em {category}",
     "menuAll": "Ver todas as skills",
+    "menuStart": "Comece por esta",
     "emptyPath": "skills/minha-skill/SKILL.md",
     "leadStart": "Elas ",
     "leadMeasure": "medem",

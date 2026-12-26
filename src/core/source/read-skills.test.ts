@@ -35,6 +35,7 @@ test('showcase/<skill>/pagina.md gives the page its own words, category and real
   expect(result.value[0]?.page).toEqual({
     headline: 'Peça um e-mail. Ele já sai curto.',
     summary: 'Uma skill que ensina o agente a escrever e-mails curtos e diretos.',
+    tagline: 'E-mails curtos',
     category: 'Textos',
     icon: 'document',
     isFeatured: false,
