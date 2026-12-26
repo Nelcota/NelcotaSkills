@@ -164,7 +164,7 @@ routes → modules → core ─┐
 - A module only imports another through its `index.ts`.
 - `.server.ts` code is never imported by a component directly, only through a server function.
 - Browser code does not import `node:*`, `bun` or values from `#core` (types only).
-- Markdown becomes HTML at build time with **TanStack Markdown** (`src/core/render/markdown.ts`), and code blocks are colored with **TanStack Highlight** (`src/core/render/highlight.ts`): `th-*` classes, colored with the tokens in `global.css`. Frontmatter uses `Bun.YAML`, read from the runtime in `src/core/runtime/bun-parsers.ts`: importing from `'bun'` inside `src/` brings types that clash with Vite's.
+- Markdown becomes HTML at build time with **TanStack Markdown** (`src/core/render/markdown.ts`), and code blocks are colored with **TanStack Highlight** (`src/core/render/highlight.ts`): `th-*` classes, colored with the tokens in `global.css`. A `diff` fence names each file on a line of its own and colors the code in that file's language (`src/core/render/diff-language.ts`). Frontmatter uses `Bun.YAML`, read from the runtime in `src/core/runtime/bun-parsers.ts`: importing from `'bun'` inside `src/` brings types that clash with Vite's.
 
 These rules are enforced in `oxlint.config.ts` with `no-restricted-imports` (only `.operations.ts` imports a module from `server/`) and, at build time, by Start's import protection (`importProtection` in `vite.config.ts`), which fails if a `*.server.*` or `server/` file reaches the browser. `bun run check:structure` checks where each file may live.
 
@@ -404,6 +404,7 @@ Widths: `page` (72rem) is the site column; `wide` (90rem) is the skill page's, s
 | `scrim` | `bg` at 45% | veil under text or buttons on top of a photo |
 | `text-soft` | `text` at 85% | supporting text on top of a photo |
 | `mint-tint` / `mint-edge` | mint at 10% / 40% | fill and outline of the "with the skill" side and of the selection |
+| `added-tint` / `removed-tint` | `success` / `error` at 12% | added and removed lines of a diff |
 | `text` | `#EDEDF2` | titles and body |
 | `text-muted` | `#9C9CA5` | supporting text |
 | `primary` | `#FFFFFF` | primary button (text in `#0E0E10`) |

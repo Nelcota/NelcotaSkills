@@ -22,6 +22,9 @@
   /* The side with the skill: fill and edge in mint. */
   --color-mint-tint: color-mix(in oklab, #7cf5c8 10%, transparent);
   --color-mint-edge: color-mix(in oklab, #7cf5c8 40%, transparent);
+  /* Added and removed lines of a diff: success and error, faint enough for colored code on top. */
+  --color-added-tint: color-mix(in oklab, #3fcf8e 12%, transparent);
+  --color-removed-tint: color-mix(in oklab, #ff9bb5 12%, transparent);
 
   --color-text: #ededf2;
   --color-text-muted: #9c9ca5;

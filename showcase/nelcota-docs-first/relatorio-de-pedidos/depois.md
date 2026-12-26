@@ -2,7 +2,7 @@
 
 **Usado do que já estava instalado:** `z.flattenError` para juntar os erros por campo, as mensagens em português que já vêm no Zod (`z.locales.ptBR`) e `Object.groupBy` para agrupar por status. Escreveu à mão só a soma e a escolha do pedido mais recente. Ao todo, 98 linhas em `src/relatorio.ts`.
 
-```
+```diff
 src/relatorio.ts
 +export const PedidoSchema = z.object({
 +  id: z.string().trim().min(1),

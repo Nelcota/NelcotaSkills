@@ -95,3 +95,37 @@ test('code in an unknown language stays plain, escaped text', () => {
   expect(html).toContain('&lt;+&gt;')
   expect(html).not.toContain('th-token')
 })
+
+test('a diff tints its added and removed lines and colors the code in the language of the file', () => {
+  const html = renderMarkdown(
+    [
+      '```diff',
+      'src/a.ts',
+      '-const a = "<b>"',
+      '+const a = 1',
+      ' ...',
+      '',
+      'data.json',
+      '+  "on": true',
+      '```',
+    ].join('\n'),
+  )
+
+  expect(html).toContain('<span class="th-token th-heading">src/a.ts</span>')
+  expect(html).toContain('<span class="th-token th-comment"> ...</span>')
+  expect(html).toContain(
+    '<span class="th-line th-line--deleted"><span class="th-token th-deleted">-</span><span class="th-token th-keyword">const</span>',
+  )
+  expect(html).toContain('<span class="th-token th-string">&quot;&lt;b&gt;&quot;</span>')
+  expect(html).toContain('<span class="th-token th-number">1</span>')
+  expect(html).toContain('<span class="th-token th-literal">true</span>')
+  expect(html).toContain('<span class="th-line th-line--inserted">')
+})
+
+test('a diff keeps its text as written, also for a file in an unknown language', () => {
+  const diff = 'notes.xyz\n-const old\n+const next\n\n same'
+  const html = renderMarkdown(`\`\`\`diff\n${diff}\n\`\`\``)
+
+  expect(html.replaceAll(/<[^>]+>/g, '').trim()).toBe(diff)
+  expect(html).not.toContain('th-keyword')
+})
