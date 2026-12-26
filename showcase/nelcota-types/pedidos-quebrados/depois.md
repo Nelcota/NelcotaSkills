@@ -2,7 +2,7 @@
 
 **Fora do pedido:** nada. Deixou o `tsconfig.json` como estava, com as medidas na mão, e não inventou valor padrão para as preferências.
 
-```
+```diff
 src/api/http.ts
 -export const getJson = async <T>(path: string): Promise<T> => {
 +export const getJson = async <T>(path: string, isValid: (value: unknown) => value is T): Promise<T> => {

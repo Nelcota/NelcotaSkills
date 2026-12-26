@@ -2,7 +2,7 @@
 
 **Fora do pedido:** ligou três opções do modo estrito no `tsconfig.json` sem perguntar e escolheu sozinho os valores padrão das preferências.
 
-```
+```diff
 src/api/http.ts
 -export const getJson = async <T>(path: string): Promise<T> => {
 +export const getJson = async (path: string): Promise<unknown> => {

@@ -2,7 +2,7 @@
 
 **Escrito à mão:** uma função para montar a mensagem de erro de cada regra, um laço que junta os erros do Zod por campo e um agrupamento por status com `Map`. O Zod instalado já traz os dois primeiros prontos, e o Bun já tem `Object.groupBy`. Ao todo, 145 linhas em `src/pedidos.ts`.
 
-```
+```diff
 src/pedidos.ts
 +const obrigatorio =
 +  (tipo: string) =>
