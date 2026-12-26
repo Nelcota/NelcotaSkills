@@ -11,7 +11,8 @@ type TypedMarkdownProps = {
 
 /**
  * Types the Markdown source, then swaps in the rendered result. Both share one grid cell,
- * so the final height is reserved from the start and nothing below jumps.
+ * so the final height is reserved from the start and nothing below jumps. The column may be
+ * narrower than its content, so a long line of code scrolls in its block.
  */
 export const TypedMarkdown = ({ html, text }: TypedMarkdownProps) => {
   const { ref, visibleText, isDone, canReplay, replay } = useTypewriter(text)
@@ -19,7 +20,7 @@ export const TypedMarkdown = ({ html, text }: TypedMarkdownProps) => {
   return (
     <div
       ref={ref}
-      className="relative grid"
+      className="relative grid grid-cols-1"
     >
       <TrustedHtml
         html={html}
