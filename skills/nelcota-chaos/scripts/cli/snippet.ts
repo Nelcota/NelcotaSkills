@@ -21,6 +21,7 @@ const PAGE_FILES = [
   'probe/clip',
   'probe/collide',
   'probe/controls',
+  'probe/split',
   'probe/contrast',
   'probe/states',
   'probe/health',

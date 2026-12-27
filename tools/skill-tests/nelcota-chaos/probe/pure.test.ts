@@ -15,6 +15,7 @@ import {
   worstWindow,
   type Shift,
 } from '#skills/nelcota-chaos/scripts/probe/shift.ts'
+import { splitWords, unbrokenParts } from '#skills/nelcota-chaos/scripts/probe/split.ts'
 import {
   isLoadingText,
   knownTexts,
@@ -148,3 +149,24 @@ const longTextsAreKnown = () => {
 }
 
 test('long texts are remembered by a key, so they never look new', longTextsAreKnown)
+
+// A line may end at a hyphen, a slash or between two Chinese characters: only a break inside a part is a cut word.
+const knowsWhereAWordMayBreak = () => {
+  const partsOf = (text: string) =>
+    splitWords(text).flatMap((word) =>
+      unbrokenParts(word).map((part) => [part.text, part.start]),
+    )
+
+  expect(partsOf('Preço R$ 1.200,00')).toEqual([
+    ['Preço', 0],
+    ['R$', 6],
+    ['1.200,00', 9],
+  ])
+  expect(partsOf('guarda-chuva')).toEqual([
+    ['guarda', 0],
+    ['chuva', 7],
+  ])
+  expect(partsOf('東京都')).toEqual([])
+}
+
+test('a word is only cut where no line may end', knowsWhereAWordMayBreak)

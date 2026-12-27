@@ -146,10 +146,14 @@ These shortcuts hide a break instead of fixing it, and they are forbidden:
   audit reports this as `masked-overflow`, critical.
 - **Never** truncate critical information blindly (money, error messages,
   alerts) with `truncate` or `text-overflow: ellipsis`. Let it wrap cleanly
-  (`break-words`, `overflow-wrap: anywhere`) or, only if it truly must stay
+  (`overflow-wrap: break-word`, `break-words`) or, only if it truly must stay
   on one line, give it an accessible tooltip (`title` or `aria-describedby`,
   or `data-chaos-ignore` for custom JS tooltips). Reported as
   `truncated-critical`.
+- **Never** put `overflow-wrap: anywhere` or `word-break: break-all` on the
+  page, a form or a row to make long text fit: a short text beside a field
+  ("R$", "kg") then shrinks to one letter per line. Put `break-word` on the
+  text that is long. Reported as `split-word`.
 - **Never** keep a fixed height (`h-[...]`, `height`) on a box of text that
   overflows at 200% zoom or under pseudo-localization. Use `min-height`.
 - **Never** swallow an API error silently or leave a button stuck in loading

@@ -31,6 +31,7 @@ const SHORTHANDS: Record<string, string[]> = {
   'flex-wrap': ['flex-flow'],
   'flex-shrink': ['flex'],
   'white-space': ['text-wrap', 'white-space-collapse', 'text-wrap-mode'],
+  'overflow-wrap': ['word-wrap'],
   'overflow-x': ['overflow'],
   overflow: ['overflow-x', 'overflow-y'],
   'grid-template-columns': ['grid-template', 'grid'],

@@ -57,6 +57,14 @@ elements; beyond that the report says `capped`.
 - **wrapped-control** (major): a button, link, tab or badge whose label takes
   two lines or more. Card-like controls with several blocks inside are
   skipped.
+- **split-word** (major): a word cut in half, such as "R$" drawn as "R" over
+  "$". Reported when CSS allows a break inside words (`overflow-wrap`,
+  `word-break`) and the word has 4 characters or fewer, fits the width of its
+  own box, or fits an even share of the flex row that squeezed it. Also when a
+  prefix or suffix of up to 6 characters beside a field takes two lines. Not
+  reported: emails, URLs and tokens (20 characters or more), a word wider
+  than its box, breaks at a hyphen or slash, Chinese, Japanese and Thai, code,
+  and part of a word marked by another element.
 - **small-target** (major, widths under 768px): a control smaller than
   24×24px whose 24px circle reaches another target (WCAG 2.5.8, AA). Inline
   links in a sentence and checkboxes or radios with a `<label>` are exempt.

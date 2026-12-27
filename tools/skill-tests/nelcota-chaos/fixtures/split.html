@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <title>Split words</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 24px;
+        font: 16px/1.4 sans-serif;
+        color: #111;
+        background: #fff;
+      }
+      main > * {
+        margin: 0 0 16px;
+      }
+      .box {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 280px;
+        min-height: 48px;
+        padding: 0 16px;
+        border: 1px solid #767676;
+      }
+      .box input {
+        width: 100%;
+        min-width: 0;
+        border: 0;
+        font: inherit;
+      }
+      .anywhere {
+        overflow-wrap: anywhere;
+      }
+      .break-word {
+        overflow-wrap: break-word;
+      }
+      .break-all {
+        word-break: break-all;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        width: 280px;
+      }
+      .row .wide {
+        flex: 0 0 220px;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        width: 240px;
+      }
+      .cards.flex {
+        display: flex;
+      }
+      .cards.flex > * {
+        flex: 1;
+        min-width: 0;
+      }
+      .narrow {
+        width: 90px;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Produto</h1>
+
+      <!-- Broken: each of these must be reported. -->
+      <div class="box anywhere">
+        <span id="bad-prefix">R$</span><input aria-label="Preço" />
+      </div>
+      <div class="box anywhere"><input aria-label="Peso" /><span id="bad-suffix">kg</span></div>
+      <label class="box"><span id="bad-space">R $</span><input aria-label="Frete" /></label>
+      <p
+        id="bad-break-all"
+        class="break-all"
+        style="width: 200px"
+      >
+        Entrega combinada diretamente com vendedores cadastrados
+      </p>
+      <div class="row anywhere">
+        <span id="bad-squeezed">Desconto</span
+        ><span
+          class="wide"
+          style="flex: 1 0 215px"
+          >Valor aplicado no fechamento</span
+        >
+      </div>
+
+      <!-- Right: none of these may be reported. -->
+      <div class="box"><span id="ok-prefix">R$</span><input aria-label="Preço certo" /></div>
+      <div class="box break-word">
+        <span id="ok-break-word">R$</span><input aria-label="Preço com break-word" />
+      </div>
+      <div class="box anywhere">
+        <span
+          id="ok-nowrap"
+          style="white-space: nowrap"
+          >R$</span
+        ><input aria-label="Preço com nowrap" />
+      </div>
+      <p
+        id="ok-email"
+        class="anywhere narrow"
+      >
+        maria.fernanda.albuquerque@example.com.br
+      </p>
+      <p
+        id="ok-no-room"
+        class="anywhere narrow"
+      >
+        Responsabilidade
+      </p>
+      <p
+        id="ok-wraps"
+        class="anywhere narrow"
+      >
+        Pagamento em R$ ou US$ no cartão
+      </p>
+      <p
+        id="ok-hyphen"
+        class="anywhere narrow"
+      >
+        Segunda-feira guarda-chuva
+      </p>
+      <p
+        id="ok-cjk"
+        class="anywhere narrow"
+      >
+        東京都千代田区丸の内一丁目
+      </p>
+      <p
+        id="ok-code"
+        class="narrow break-all"
+      >
+        <code>bun run build --watch</code>
+      </p>
+      <p
+        id="ok-mark"
+        class="anywhere narrow"
+      >
+        maria.fernanda.albuquer<mark>que</mark>@example.com.br
+      </p>
+      <div class="cards anywhere">
+        <p id="ok-card">Configurações</p>
+        <p>Conta</p>
+        <p>Sair</p>
+      </div>
+      <div class="cards anywhere flex">
+        <p id="ok-flex-card">Configurações</p>
+        <p>Conta</p>
+        <p>Sair</p>
+      </div>
+      <div
+        class="box"
+        style="border: 0; padding: 0"
+      >
+        <label
+          id="ok-label"
+          for="zip"
+          style="width: 40px"
+          >Nº do</label
+        ><input
+          id="zip"
+          style="border: 1px solid"
+        />
+      </div>
+      <span class="anywhere sr-only">Total</span>
+    </main>
+  </body>
+</html>
