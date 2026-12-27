@@ -84,7 +84,7 @@ const attach = async (http: string, plan: Plan, attached: boolean, stop: () => P
 
   const cdp = await connectCdp(target.webSocketDebuggerUrl)
   const sheets = watchSheets(cdp)
-  const page = await openPage(cdp).catch((error: unknown) => {
+  const page = await openPage(cdp, attached ? 'user' : 'audit').catch((error: unknown) => {
     cdp.close()
 
     throw error

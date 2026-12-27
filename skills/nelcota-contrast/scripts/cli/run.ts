@@ -37,7 +37,7 @@ const noTabMessage = (http: string, tab: string | null) => (tab === null ? `no t
 // The user's own tab is brought to the front, and given back at the end with its viewport and scheme restored.
 const drive = async (target: Target, attached: boolean, stop: () => Promise<void>) => {
   const cdp = await connectCdp(target.webSocketDebuggerUrl)
-  const page = await openPage(cdp)
+  const page = await openPage(cdp, attached ? 'user' : 'audit')
 
   if (attached) await cdp.send('Page.bringToFront')
 

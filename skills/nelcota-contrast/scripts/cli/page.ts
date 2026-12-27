@@ -3,6 +3,7 @@
 import { writeFileSync } from 'node:fs'
 
 import type { Cdp } from '../kit/cdp.ts'
+import { answerDialogs, type TabOwner } from '../kit/dialogs.ts'
 import { createLoader, FONTS_READY } from '../kit/load.ts'
 import { isRecord } from '../kit/result.ts'
 
@@ -114,7 +115,9 @@ const load = async (cdp: Cdp, url: string) => {
   return true
 }
 
-const navigateWith = (cdp: Cdp, evaluate: Page['evaluate']) => {
+type Dialogs = ReturnType<typeof answerDialogs>
+
+const navigateWith = (cdp: Cdp, evaluate: Page['evaluate'], dialogs: Dialogs) => {
   const status: { last: number | null } = { last: null }
   const loader = createLoader(cdp)
 
@@ -129,7 +132,7 @@ const navigateWith = (cdp: Cdp, evaluate: Page['evaluate']) => {
   return async (url: string) => {
     status.last = null
 
-    await loader.open(url, () => load(cdp, url))
+    await loader.open(url, () => dialogs.leave(() => load(cdp, url)))
 
     const code = readStatus()
 
@@ -141,16 +144,11 @@ const navigateWith = (cdp: Cdp, evaluate: Page['evaluate']) => {
   }
 }
 
-// alert(), confirm() and "Leave site?" prompts would block every later call: accept them.
-const acceptDialogs = (cdp: Cdp) =>
-  cdp.on('Page.javascriptDialogOpening', () => {
-    cdp.send('Page.handleJavaScriptDialog', { accept: true }).catch(() => undefined)
-  })
-
-export const openPage = async (cdp: Cdp): Promise<Page> => {
+export const openPage = async (cdp: Cdp, owner: TabOwner): Promise<Page> => {
   await Promise.all(['Page.enable', 'Runtime.enable', 'DOM.enable', 'Network.enable'].map((method) => cdp.send(method)))
 
-  acceptDialogs(cdp)
+  const dialogs = answerDialogs(cdp, owner)
+
   // The bare capture and the freeze are <style> elements: a strict style-src would block them, and every text would
   // read as covered. The bypass holds for this tab only, for the length of the audit.
   await cdp.send('Page.setBypassCSP', { enabled: true })
@@ -161,7 +159,7 @@ export const openPage = async (cdp: Cdp): Promise<Page> => {
     cdp,
     evaluate,
     objectOf: objectWith(cdp),
-    navigate: navigateWith(cdp, evaluate),
+    navigate: navigateWith(cdp, evaluate, dialogs),
     setViewport: async (width, height) => {
       await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
     },

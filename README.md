@@ -176,7 +176,7 @@ interface:
   default_prompt: 'Use $nelcota-example to …'
 ```
 
-To use the shared scripts in `kit/`, such as the browser launcher, create an empty `scripts/kit/` folder in it and run `bun run sync:kit` to copy them there. Edit them in `kit/`, never in the copies.
+To use the shared scripts in `kit/`, such as the browser launcher, create an empty `scripts/kit/` folder in it, import from it (`./kit/browser.ts`) and run `bun run sync:kit`: it copies the files the skill imports and removes the ones it no longer uses. Edit them in `kit/`, never in the copies.
 
 **2. (Optional) Give the page a plain-language title** with `showcase/<name>/pagina.md`:
 

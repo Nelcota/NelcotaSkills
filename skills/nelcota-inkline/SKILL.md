@@ -210,6 +210,9 @@ URL, Inkline audits the live tab in place (reloading the base URL only between
 scenarios that navigated or ran interactive steps). Breakpoints and scenarios
 still apply; add `--overlay` to leave the lines drawn in the tab for the user
 to see, measured again at the tab's own size once its viewport is restored.
+The audit answers no dialog of that tab for the user: a `confirm()` gets
+Cancel, and if the tab asks before leaving, the audit stops and says it may
+hold unsaved changes.
 Never type the user's password: ask them to sign in.
 
 ## In the browser console

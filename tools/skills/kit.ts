@@ -46,44 +46,111 @@ const kitSkills = async (skillsRoot: string) => {
   return uses.flat().sort()
 }
 
-/** Every copy of every kit file the skills must hold, with the exact text it must have. */
+const SKILL_IMPORT = /from\s+'(?:\.{1,2}\/)+kit\/([\w-]+\.ts)'/g
+const KIT_IMPORT = /from\s+'\.\/([\w-]+\.ts)'/g
+
+const importsIn = (source: string, pattern: RegExp) =>
+  [...source.matchAll(pattern)].map((match) => match[1] ?? '')
+
+/** The kit files the skill's own scripts import. */
+const importedBySkill = async (skillsRoot: string, skill: string) => {
+  const scripts = join(skillsRoot, skill, 'scripts')
+  const entries = await readdir(scripts, { recursive: true, withFileTypes: true })
+  const own = entries.filter(
+    (entry) =>
+      entry.isFile() &&
+      entry.name.endsWith('.ts') &&
+      entry.parentPath !== join(skillsRoot, skill, KIT_FOLDER),
+  )
+  const sources = await Promise.all(
+    own.map((entry) => readFile(join(entry.parentPath, entry.name), 'utf8')),
+  )
+
+  return sources.flatMap((source) => importsIn(source, SKILL_IMPORT))
+}
+
+/** Those files and the ones they import, in turn: what the skill needs to run. */
+const withDependencies = (kit: ReadonlyMap<string, string>, roots: readonly string[]) => {
+  const needed = new Set<string>()
+  const queue = [...roots]
+
+  for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
+    const source = kit.get(file)
+
+    if (source === undefined || needed.has(file)) continue
+
+    needed.add(file)
+    queue.push(...importsIn(source, KIT_IMPORT))
+  }
+
+  return [...needed].sort()
+}
+
+/** Every copy the skills must hold, with its exact text: only the kit files each one uses. */
 export const planKitCopies = async (
   kitRoot: string,
   skillsRoot: string,
 ): Promise<KitCopy[]> => {
   const files = await listFiles(kitRoot)
   const sources = await Promise.all(files.map((file) => readFile(join(kitRoot, file), 'utf8')))
+  const kit = new Map(files.map((file, index) => [file, sources[index] ?? '']))
   const skills = await kitSkills(skillsRoot)
+  const copies = await Promise.all(
+    skills.map(async (skill) => {
+      const needed = withDependencies(kit, await importedBySkill(skillsRoot, skill))
 
-  return skills.flatMap((skill) =>
-    files.map((file, index) => ({
-      skill,
-      file,
-      target: join(skillsRoot, skill, KIT_FOLDER, file),
-      expected: header(file) + (sources[index] ?? ''),
-    })),
+      return needed.map((file) => ({
+        skill,
+        file,
+        target: join(skillsRoot, skill, KIT_FOLDER, file),
+        expected: header(file) + (kit.get(file) ?? ''),
+      }))
+    }),
   )
+
+  return copies.flat()
 }
 
-const staleCopies = async (kitRoot: string, skillsRoot: string, skills: readonly string[]) => {
-  const known = new Set(await listFiles(kitRoot))
+type ExtraFile = { skill: string; file: string; target: string; isCopy: boolean }
+
+/** Files in a scripts/kit/ folder that the skill does not use, or that the kit never had. */
+const extraFiles = async (skillsRoot: string, copies: readonly KitCopy[]) => {
+  const planned = new Set(copies.map((copy) => copy.target))
+  const skills = await kitSkills(skillsRoot)
   const found = await Promise.all(
     skills.map(async (skill) => {
-      const copies = await listFiles(join(skillsRoot, skill, KIT_FOLDER))
+      const folder = join(skillsRoot, skill, KIT_FOLDER)
+      const files = (await listFiles(folder)).filter((file) => !planned.has(join(folder, file)))
 
-      return copies
-        .filter((file) => !known.has(file))
-        .map((file): SkillIssue => ({
-          path: `skills/${skill}/scripts/kit/${file}`,
-          message: 'is not in kit/: remove it, or move it out of scripts/kit/',
-        }))
+      return Promise.all(
+        files.map(async (file): Promise<ExtraFile> => {
+          const target = join(folder, file)
+          const isCopy = (await readFile(target, 'utf8')).startsWith(header(file))
+
+          return { skill, file, target, isCopy }
+        }),
+      )
     }),
   )
 
   return found.flat()
 }
 
-/** A copy that differs from the kit, or one the kit no longer has: run sync:kit to fix it. */
+/** Copies no script of the skill needs any more. Only files with the kit's header: the rest is someone's work. */
+export const unusedKitCopies = async (skillsRoot: string, copies: readonly KitCopy[]) => {
+  const extra = await extraFiles(skillsRoot, copies)
+
+  return extra.filter((file) => file.isCopy).map((file) => file.target)
+}
+
+const extraIssue = ({ skill, file, isCopy }: ExtraFile): SkillIssue => ({
+  path: `skills/${skill}/scripts/kit/${file}`,
+  message: isCopy
+    ? 'is not used by the skill: run bun run sync:kit'
+    : 'is not a copy of kit/: remove it, or move it out of scripts/kit/',
+})
+
+/** A copy that differs from the kit, or a file the skill does not use: run sync:kit to fix it. */
 export const findKitDrift = async (
   kitRoot: string,
   skillsRoot: string,
@@ -102,7 +169,6 @@ export const findKitDrift = async (
       },
     ]
   })
-  const skills = [...new Set(copies.map((copy) => copy.skill))]
 
-  return [...drifted, ...(await staleCopies(kitRoot, skillsRoot, skills))]
+  return [...drifted, ...(await extraFiles(skillsRoot, copies)).map(extraIssue)]
 }

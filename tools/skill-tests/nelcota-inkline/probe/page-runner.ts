@@ -98,7 +98,7 @@ const main = async (casesFile: string) => {
     if (target === null) throw new Error('the browser opened no tab')
 
     const cdp = await connectCdp(target.webSocketDebuggerUrl)
-    const page = await openPage(cdp)
+    const page = await openPage(cdp, 'audit')
 
     for (const entry of cases) {
       results[entry.name] = await runCase(page, join(casesFile, '..'), entry)
