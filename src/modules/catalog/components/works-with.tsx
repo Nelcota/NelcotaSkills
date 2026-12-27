@@ -17,11 +17,8 @@ const BRANDS: readonly Brand[] = [
 /** The assistants that read SKILL.md folders, in one row. */
 export const WorksWith = () => {
   return (
-    <section
-      aria-label={t('catalog.worksWith')}
-      className="border-t border-border"
-    >
-      <ul className="mx-auto flex max-w-page flex-wrap justify-between gap-x-7 gap-y-5 px-gutter py-8 max-sm:justify-start lg:gap-x-10 lg:py-12">
+    <section aria-label={t('catalog.worksWith')}>
+      <ul className="mx-auto flex max-w-page flex-wrap justify-between gap-x-7 gap-y-5 px-gutter pt-10 max-sm:justify-start lg:gap-x-10 lg:pt-15">
         {BRANDS.map(({ name, logo }) => (
           <li
             key={name}

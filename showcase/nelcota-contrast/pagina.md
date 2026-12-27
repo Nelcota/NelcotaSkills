@@ -16,7 +16,7 @@ audit:
 highlight:
   text: O título sobre a foto do jardim quase sumia
   value: '2,9:1'
-  art: statue
+  art: photo
 news:
   date: 2026-12-23
   title: Contraste sem pontos cegos

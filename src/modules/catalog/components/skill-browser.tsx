@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 
+import type { SkillPreview } from '#modules/showcase'
 import { t } from '#shared/i18n'
 
 import {
@@ -8,6 +9,7 @@ import {
   filterSkills,
   indexSkills,
   listCategories,
+  pickFeatured,
 } from '../catalog.service'
 import type { SkillFilters, SkillSummary } from '../catalog.types'
 import { useSkillFilters } from '../hooks/use-skill-filters'
@@ -15,11 +17,13 @@ import { CategoryFilter } from './category-filter'
 import { EmptyCatalog } from './empty-catalog'
 import { NoResults } from './no-results'
 import { SearchField } from './search-field'
-import { SkillList } from './skill-list'
-import { SkillPanel } from './skill-panel'
+import { SkillCard } from './skill-card'
+import { SkillKeys } from './skill-keys'
+import { SkillLinks } from './skill-links'
 
 type SkillBrowserProps = {
   skills: readonly SkillSummary[]
+  previews: readonly SkillPreview[]
 }
 
 /** Below this many skills a search box only adds noise. */
@@ -48,13 +52,13 @@ const useMatches = (skills: readonly SkillSummary[], filters: SkillFilters) => {
   }
 }
 
-/** The skill the pointer or the focus last came to, or the first one of the list. */
+/** The skill last picked while it is among the results, else the one to offer first. */
 const useShownSkill = (results: readonly SkillSummary[]) => {
   const [name, setName] = useState<string | null>(null)
 
   return {
-    shown: results.find((skill) => skill.name === name) ?? results[0] ?? null,
-    see: setName,
+    shown: results.find((skill) => skill.name === name) ?? pickFeatured(results),
+    pick: setName,
   }
 }
 
@@ -65,9 +69,12 @@ type ResultsProps = SkillBrowserProps & {
   onClear: () => void
 }
 
-/** The matches, with the one under the pointer or the focus in the panel beside them. */
-const Results = ({ skills, filters, category, onExpand, onClear }: ResultsProps) => {
-  const { shown, see } = useShownSkill(skills)
+/** The matches as keys, with the picked one in the card under them. */
+const Results = (props: ResultsProps) => {
+  const { skills, previews, filters, category, onExpand, onClear } = props
+
+  const { shown, pick } = useShownSkill(skills)
+  const cardRef = useRef<HTMLElement>(null)
 
   if (shown === null) {
     return (
@@ -79,22 +86,32 @@ const Results = ({ skills, filters, category, onExpand, onClear }: ResultsProps)
     )
   }
 
+  const show = (name: string) => {
+    pick(name)
+    // On a phone the card may still be below the screen, and the key would seem to do nothing.
+    cardRef.current?.scrollIntoView({ block: 'nearest' })
+  }
+
   return (
     <>
-      <SkillList
+      <SkillKeys
         skills={skills}
         shown={shown.name}
-        onSee={see}
+        onPick={show}
         isExpanded={filters.isExpanded}
         onExpand={onExpand}
       />
 
-      <SkillPanel skill={shown} />
+      <SkillCard
+        ref={cardRef}
+        skill={shown}
+        preview={previews.find((preview) => preview.name === shown.name) ?? null}
+      />
     </>
   )
 }
 
-export const SkillBrowser = ({ skills }: SkillBrowserProps) => {
+export const SkillBrowser = ({ skills, previews }: SkillBrowserProps) => {
   const { filters, search, endSearch, pickCategory, expand, clear } = useSkillFilters()
   const { matches, category, counts, results } = useMatches(skills, filters)
 
@@ -104,14 +121,14 @@ export const SkillBrowser = ({ skills }: SkillBrowserProps) => {
 
   return (
     <>
-      <CategoryFilter
-        categories={counts}
-        total={matches.length}
-        selected={category}
-        onSelect={pickCategory}
-      />
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 md:mb-5 md:gap-2.5">
+        <CategoryFilter
+          categories={counts}
+          total={matches.length}
+          selected={category}
+          onSelect={pickCategory}
+        />
 
-      <div className="stage p-3.5 xl:min-h-160 xl:p-9 xl:pr-114">
         {skills.length >= MIN_SKILLS_TO_SEARCH && (
           <SearchField
             value={filters.query}
@@ -119,23 +136,26 @@ export const SkillBrowser = ({ skills }: SkillBrowserProps) => {
             onBlur={endSearch}
           />
         )}
-
-        {/* The filters already show the count; this says it out loud. */}
-        <p
-          className="sr-only"
-          aria-live="polite"
-        >
-          {isFiltering && countResults(results.length)}
-        </p>
-
-        <Results
-          skills={results}
-          filters={filters}
-          category={category}
-          onExpand={expand}
-          onClear={clear}
-        />
       </div>
+
+      {/* The filters already show the count; this says it out loud. */}
+      <p
+        className="sr-only"
+        aria-live="polite"
+      >
+        {isFiltering && countResults(results.length)}
+      </p>
+
+      <Results
+        skills={results}
+        previews={previews}
+        filters={filters}
+        category={category}
+        onExpand={expand}
+        onClear={clear}
+      />
+
+      <SkillLinks skills={skills} />
     </>
   )
 }

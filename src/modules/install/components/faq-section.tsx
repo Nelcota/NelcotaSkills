@@ -1,52 +1,92 @@
 import { t, type TranslationKey } from '#shared/i18n'
-import { Icon, NotchHeading } from '#shared/ui'
+import { NotchHeading, useTabs } from '#shared/ui'
 
-const QUESTIONS: readonly (readonly [TranslationKey, TranslationKey])[] = [
-  ['faq.whatQuestion', 'faq.whatAnswer'],
-  ['faq.codeQuestion', 'faq.codeAnswer'],
-  ['faq.nameQuestion', 'faq.nameAnswer'],
-  ['faq.editedQuestion', 'faq.editedAnswer'],
-  ['faq.needQuestion', 'faq.needAnswer'],
+type Question = {
+  id: string
+  question: TranslationKey
+  answer: TranslationKey
+}
+
+const QUESTIONS: readonly Question[] = [
+  { id: 'faq-what', question: 'faq.whatQuestion', answer: 'faq.whatAnswer' },
+  { id: 'faq-code', question: 'faq.codeQuestion', answer: 'faq.codeAnswer' },
+  { id: 'faq-name', question: 'faq.nameQuestion', answer: 'faq.nameAnswer' },
+  { id: 'faq-edited', question: 'faq.editedQuestion', answer: 'faq.editedAnswer' },
+  { id: 'faq-need', question: 'faq.needQuestion', answer: 'faq.needAnswer' },
 ]
 
-/**
- * The questions someone who never used a skill asks. Native disclosures sharing a name, so the
- * browser keeps one open at a time and find-in-page reaches the folded answers.
- */
+type PickerProps = {
+  tabs: ReturnType<typeof useTabs>
+}
+
+const Questions = ({ tabs }: PickerProps) => {
+  return (
+    <div
+      role="tablist"
+      aria-labelledby="faq-title"
+      aria-orientation="vertical"
+      className="grid auto-rows-fr gap-2"
+    >
+      {QUESTIONS.map(({ id, question }, index) => (
+        <button
+          key={id}
+          ref={tabs.register(index)}
+          id={id}
+          type="button"
+          role="tab"
+          aria-selected={index === tabs.selected}
+          aria-controls={`${id}-answer`}
+          tabIndex={index === tabs.selected ? 0 : -1}
+          onClick={() => tabs.setSelected(index)}
+          onKeyDown={tabs.onKeyDown}
+          className="rounded-window border border-transparent px-5 py-3.5 text-left text-body text-text-muted transition-colors hover:text-text aria-selected:border-border aria-selected:bg-card aria-selected:text-text lg:px-7 lg:text-subtitle"
+        >
+          {t(question)}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Every answer is in the page, and only the chosen one shows. */
+const Answers = ({ tabs }: PickerProps) => {
+  return (
+    <div className="flex min-h-75 flex-col justify-end rounded-card border border-border bg-card px-6 py-7 lg:min-h-100 lg:px-12 lg:py-11.5">
+      {QUESTIONS.map(({ id, answer }, index) => (
+        <p
+          key={id}
+          id={`${id}-answer`}
+          role="tabpanel"
+          aria-labelledby={id}
+          hidden={index !== tabs.selected}
+          className="animate-swap text-answer text-pretty text-text"
+        >
+          {t(answer)}
+        </p>
+      ))}
+    </div>
+  )
+}
+
+/** The questions someone who never used a skill asks: pick one, and its answer shows in large. */
 export const FaqSection = () => {
+  const tabs = useTabs(QUESTIONS.length)
+
   return (
     <section
       id="duvidas"
       aria-labelledby="faq-title"
       className="pt-section"
     >
-      <div className="tray mt-12 lg:mt-section">
+      <div className="tray mt-12 grid gap-2.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] lg:gap-4.5">
         <NotchHeading
           id="faq-title"
           title={t('faq.title')}
         />
 
-        <div className="rounded-card border border-border bg-card px-5 py-2 lg:px-10 lg:py-3.5">
-          {QUESTIONS.map(([question, answer], index) => (
-            <details
-              key={question}
-              name="duvidas"
-              open={index === 0}
-              className="group border-t border-line first:border-t-0"
-            >
-              <summary className="flex min-h-17 list-none items-center justify-between gap-5 py-3 text-subtitle text-text transition-colors group-open:text-mint hover:text-mint [&::-webkit-details-marker]:hidden">
-                {t(question)}
+        <Questions tabs={tabs} />
 
-                <Icon
-                  name="chevron"
-                  className="size-5 shrink-0 text-text-muted transition-transform duration-200 group-open:rotate-90"
-                />
-              </summary>
-
-              <p className="max-w-4xl pb-7 text-body text-pretty text-text-soft">{t(answer)}</p>
-            </details>
-          ))}
-        </div>
+        <Answers tabs={tabs} />
       </div>
     </section>
   )

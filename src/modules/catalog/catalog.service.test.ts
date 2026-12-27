@@ -7,7 +7,6 @@ import {
   groupSkills,
   indexSkills,
   listCategories,
-  nextFrame,
   pickFeatured,
   toMenu,
   toSummary,
@@ -25,21 +24,18 @@ const writer = toSummary({
     icon: 'document',
     isFeatured: false,
   },
-  files: [{ size: 10 }, { size: 5 }],
 })
 const designer = toSummary({
   name: 'ui-designer',
   description: 'Refina telas de login.',
   showcases: [],
   page: null,
-  files: [],
 })
 const reviewer = toSummary({
   name: 'code-reviewer',
   description: 'Revisa código.',
   showcases: [1, 2],
   page: null,
-  files: [],
 })
 
 test('a summary counts showcases and keeps the plain words of the page', () => {
@@ -53,8 +49,6 @@ test('a summary counts showcases and keeps the plain words of the page', () => {
     icon: 'document',
     isFeatured: false,
     showcaseCount: 1,
-    fileCount: 2,
-    size: 15,
   })
 })
 
@@ -96,15 +90,6 @@ test('the menu groups the skills by category, the ones without a category last',
   ])
   expect(toMenu([designer, writer]).featured?.name).toBe('email-writer')
   expect(toMenu([])).toEqual({ groups: [], featured: null })
-})
-
-test('the audits close one row a step, rest on the finished one and go on to the next', () => {
-  const rows = [2, 1]
-
-  expect(nextFrame({ scene: 0, fixed: -1 }, rows)).toEqual({ scene: 0, fixed: 0 })
-  expect(nextFrame({ scene: 0, fixed: 4 }, rows)).toEqual({ scene: 0, fixed: 5 })
-  expect(nextFrame({ scene: 0, fixed: 5 }, rows)).toEqual({ scene: 1, fixed: -1 })
-  expect(nextFrame({ scene: 1, fixed: 4 }, rows)).toEqual({ scene: 0, fixed: -1 })
 })
 
 const index = indexSkills([writer, designer])

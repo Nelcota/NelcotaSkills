@@ -12,7 +12,6 @@ const MAX_GROUP_SKILLS = 6
 type SkillLike = {
   name: string
   description: string
-  files: readonly { size: number }[]
   showcases: readonly unknown[]
   page: Pick<
     SkillSummary,
@@ -43,8 +42,6 @@ export const toSummary = (skill: SkillLike): SkillSummary => {
     icon,
     isFeatured,
     showcaseCount: skill.showcases.length,
-    fileCount: skill.files.length,
-    size: skill.files.reduce((total, file) => total + file.size, 0),
   }
 }
 
@@ -162,22 +159,4 @@ export const filterByCategory = (
   if (category === null) return skills
 
   return skills.filter((skill) => skill.category === category)
-}
-
-/** Where the audits at the top of the page are: which one, and how many rows it has closed. */
-export type AuditFrame = {
-  scene: number
-  fixed: number
-}
-
-/** A finished audit stays this many steps on screen, and a new one waits one before it starts. */
-const HOLD_STEPS = 3
-
-/** The next step: one more row closed, a moment on the finished audit, then the next audit. */
-export const nextFrame = (frame: AuditFrame, rowCounts: readonly number[]): AuditFrame => {
-  const rows = rowCounts[frame.scene] ?? 0
-
-  if (frame.fixed < rows + HOLD_STEPS) return { ...frame, fixed: frame.fixed + 1 }
-
-  return { scene: (frame.scene + 1) % Math.max(rowCounts.length, 1), fixed: -1 }
 }

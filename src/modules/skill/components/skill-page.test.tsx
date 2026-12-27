@@ -117,13 +117,11 @@ test('install lists the folder of every agent at once and what the command needs
   expect(ways.map((link) => link.getAttribute('href'))).toEqual(['#instalar', '/#como-usar'])
 })
 
-test('common questions start with the first one open, then comes a last call to install', async () => {
+test('common questions start with the first one answered, then comes a last call to install', async () => {
   await renderPage(SKILL)
 
-  const isOpen = (question: string) => screen.getByText(question).closest('details')?.open
-
-  expect(isOpen('O que é uma skill?')).toBe(true)
-  expect(isOpen('Preciso saber programar?')).toBe(false)
+  expect(screen.getByRole('tab', { name: 'O que é uma skill?', selected: true })).toBeDefined()
+  expect(screen.getAllByRole('tabpanel')).toHaveLength(1)
   expect(
     screen.getByRole('heading', { name: 'Leve a skill para o seu assistente' }),
   ).toBeDefined()

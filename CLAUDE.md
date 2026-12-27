@@ -99,7 +99,7 @@ src/
     html/                     ← TrustedHtml and its Trusted Types policy
     seo/                      ← page head, sitemap, robots.txt and llms.txt
     format/                   ← sizes and other display formatting
-    illustration/             ← pictures of the highlight cards
+    illustration/             ← picture of a highlight tile
     motion/                   ← animation utilities + reduced motion
     i18n/                     ← pt-BR.json + t()
   routes/                     ← TanStack Router routes, thin
@@ -377,10 +377,13 @@ Geist for the interface and Geist Mono for code, hex values, file names and tech
 | Token | Size | Weight | Use |
 |---|---|---|---|
 | `code` | up to 320px | 500 | the number of the error pages |
-| `title` | up to 54px | 500 | page titles and the last call to install (fluid) |
+| `display` | up to 86px | 500 | the top of the home page and the last call to install (fluid) |
+| `figure` | up to 120px | 500 | the number of the large highlight tile (fluid) |
+| `title` | up to 54px | 500 | page titles (fluid) |
 | `count` | 76px | 500 | the before and after count at the top of a skill page |
 | `heading` | up to 40px | 500 | section titles (fluid) |
-| `stat` | 30px | 500 | the number of a highlight card |
+| `answer` | up to 38px | 400 | the chosen answer of the questions (fluid) |
+| `stat` | 30px | 500 | the number of a small highlight tile |
 | `subtitle` | 22px | 400 | leads, questions, titles inside panels |
 | `headline` | 17px | 500 | card titles |
 | `body` | 17px | 400 | running text |
@@ -397,8 +400,10 @@ The utilities live in `global.css` and only mix tokens:
 - `tray`: the black, rounded tray that holds the cards of a section. Cards inside it are `rounded-card border border-border bg-card`.
 - A section starts with `SectionHeading` (a white sentence and a gray one, centered) or with `NotchHeading` (`notch`), a small title that grows out of the tray.
 - `tab-row`, `tab-notch` and `stage`: a row of tabs whose chosen one flows into the stage under it. On narrow screens they are pills that scroll sideways.
-- `flag`: the mint tag that hangs from the bar at the top of a page.
-- `grain` (mask of `public/grain.svg`), `halo` and `glow`: light in grain, for the spheres and the foot of the page.
+- `flag`: the mint tag that hangs from the bar at the top of a skill page. The home page has none.
+- `grain` (mask of `public/grain.svg`), `halo`, `horizon` and `glow`: light in grain, for the rings, the top of the home page and the foot of every page.
+- The catalog is a grid of keys: a key brings its skill to the card under them. `SkillLinks` keeps a hidden link to every skill page beside them.
+- The mosaic (`MosaicSection`) is one tray of tiles: rows of 21rem, four columns on a wide screen, two on a tablet and one on a phone.
 - `BrandLogo` shows an assistant's logo from `public/brands` in its official colors (Cursor and GitHub Copilot are white: their marks have no color); `BrandMark` paints one in the text color, for GitHub in the bar.
 - `PanelBackdrop`: the panel behind the right half of the top of a page.
 
@@ -416,7 +421,6 @@ The utilities live in `global.css` and only mix tokens:
 | `line` / `tint` | white at 11% / 6% | thin dividers / subtle fill |
 | `scrim` | `bg` at 88% | veil behind a dialog |
 | `mint-tint` / `mint-edge` | mint at 12% / 40% | fill and outline of the "with the skill" side and of the selection |
-| `alert` | `#4A1B27` | audit row that is still wrong |
 | `added-tint` / `removed-tint` | `success` / `error` at 12% | added and removed lines of a diff |
 | `text` / `text-soft` / `text-muted` | `#F0F0F0` / `#D4D4D4` / `#969699` | titles and body / text on pictures and in tables / supporting text |
 | `button` / `primary` / `on-primary` | `#D6D6D8` / `#FFFFFF` / `#080808` | primary button at rest / under the pointer / its text |
@@ -433,7 +437,7 @@ The utilities live in `global.css` and only mix tokens:
 - Minimum AA contrast for all text.
 - In the before and after: the "without the skill" side uses neutral tones (`text-muted`, `border`); the "with the skill" side gets the `mint` accent.
 - The focus ring uses `mint` and is always visible.
-- The pictures in `src/shared/illustration` (the statue and the reading sage, in gray) belong to the highlight cards. They are imported from `#shared/illustration`, never put in `public/`, so Vite hashes their names and they cache for good.
+- The picture in `src/shared/illustration` (the reading sage, in gray) belongs to a highlight tile. It is imported from `#shared/illustration`, never put in `public/`, so Vite hashes its name and it caches for good.
 
 ---
 
@@ -447,14 +451,14 @@ The utilities live in `global.css` and only mix tokens:
 - Skills install with the skills CLI: `npx skills add Nelcota/NelcotaSkills --skill <name>` (`installCommand` in `src/contract`). It clones the public repository and copies `skills/<name>/` whole, so the folder holds only what the user should get. There is no `.zip`.
 - Examples live in `showcase/<name>/`, outside the skill folder. A `showcase/` left inside a skill fails validation, and so does a `showcase/<name>/` with no skill. The Vite plugin `skillsPlugin` (`tools/build/skills-plugin.ts`) publishes them with the client build, never into `public/`: pictures become WebP at several widths with **sharp** (`publishedFiles` in `src/core/publish`), recordings are copied, and every name carries a hash of the original, so Caddy caches them for good and the page offers a `srcset`. In development the plugin makes each file when the browser asks for it, and an edit in `skills/` or `showcase/` reloads the page. The same plugin writes `sitemap.xml`, `robots.txt` and `llms.txt` (a Markdown map of the skills for AI assistants: page, install command and raw `SKILL.md` of each).
 - The `name` must match the folder name, with lowercase letters, numbers and hyphens.
-- `showcase/<name>/pagina.md` (optional) gives the skill page a plain-language title and sentence, in the frontmatter: `headline` and `summary`. Without it, the page uses a generic title and the `description`. Its optional `category` files the skill under a filter of the catalog: the filters are the categories in use, so reuse one of them (`Casos extremos`, `Código`, `Interação`, `Visual`) before writing a new one. A skill without it appears only under "Todas". The other optional fields feed the menu, the home page and the top of the skill page: `tagline` (at most 32 characters, what the skill cares about, shown beside its name in the menu), `icon` (one of `SKILL_ICONS` in `src/contract/page.ts`), `featured` (the skill the home page tells its steps with), `audit` (rows a real run measured, before and after), `highlight` (a card with one number of a real example) and `news` (the latest change, with its date). Their numbers follow the rule of the examples: real, never made up. Update `news` when a skill changes in a way a visitor would notice.
+- `showcase/<name>/pagina.md` (optional) gives the skill page a plain-language title and sentence, in the frontmatter: `headline` and `summary`. Without it, the page uses a generic title and the `description`. Its optional `category` files the skill under a filter of the catalog: the filters are the categories in use, so reuse one of them (`Casos extremos`, `Código`, `Interação`, `Visual`) before writing a new one. A skill without it appears only under "Todas". The other optional fields feed the menu, the home page and the top of the skill page: `tagline` (at most 32 characters, what the skill cares about, shown beside its name in the menu), `icon` (one of `SKILL_ICONS` in `src/contract/page.ts`), `featured` (the skill the home page tells its steps with), `audit` (rows a real run measured, before and after), `highlight` (a tile with one number of a real example; its `photo` art is the large one, and shows the example without the skill) and `news` (the latest change, with its date). Their numbers follow the rule of the examples: real, never made up. Update `news` when a skill changes in a way a visitor would notice.
 - A `showcase.md` may have a `caption`, the line that says what to look at in the pictures.
 - Two wide pictures of known size share one slider; phone screens and texts go side by side.
 - Showcase is optional. A skill without a showcase works normally, just without the before-and-after section.
 - `antes` (before) and `depois` (after) can be markdown, an image (`.png`, `.jpg`, `.webp`) or a short silent recording (`.webm`) of the real result being used, with the same gestures on both sides.
 - Markdown is rendered **at build time**, never in the browser, and sanitized there (`src/core/render/sanitize.ts`). The browser writes it only through `TrustedHtml`, whose Trusted Types policy (`build-html`) is the only one the CSP allows (`require-trusted-types-for 'script'`).
 - Before-and-after examples must be **real**: the same prompt run without and with the skill. Never make up a result.
-- The catalog shows the first 12 matches and a button for the rest. The other rows stay in the HTML, hidden: the prerender finds every skill page by following the links of the home page.
+- The catalog shows the first 12 matches and a button for the rest. The home page has a link to every skill in its HTML, hidden: the prerender finds every skill page by following them.
 - With no skills, the site shows a well-designed empty state.
 - Code several skills share lives once in `kit/`. A skill that wants it creates `scripts/kit/` and runs `bun run sync:kit`, which copies the kit there with a header; `validate:skills` fails when a copy differs from `kit/` or `kit/` no longer has a file. Edit `kit/`, never the copies.
 - The skills run on the user's machine with Node's type stripping (Node 22.18 or later, as their `SKILL.md` says): their scripts use only erasable TypeScript and `node:*`, and are checked with `skills/tsconfig.json`. CI starts every command a `SKILL.md` runs on Node 22.18 (`tools/skills/smoke-node.ts`).
@@ -464,7 +468,7 @@ The utilities live in `global.css` and only mix tokens:
 ## Animations
 
 - Order of preference: **CSS** (including view transitions) → our own TypeScript hook. An animation library only if neither works, and ask first.
-- List → skill page transition through TanStack Router's view transition (`viewTransition` on the row's `Link`) and the same `view-transition-name` on the name in the list and on the flag of the skill page. React's `<ViewTransition>` does not fire here: the router updates state outside a transition React can animate.
+- List → skill page transition through TanStack Router's view transition (`viewTransition` on the card's `Link`) and the same `view-transition-name` on the name on its key and on the flag of the skill page. React's `<ViewTransition>` does not fire here: the router updates state outside a transition React can animate.
 - Sections do not animate when entering the screen: content appears ready. The only entrance is at the top of the page (hero and skill header), with a stagger of at most 30ms per item.
 - **Always** respect `prefers-reduced-motion`: show the final state, with no effect.
 - Interactions (slider, toggle) work with mouse, touch and keyboard.

@@ -17,8 +17,11 @@ export const SKILL_ICONS = [
 
 export type SkillIcon = (typeof SKILL_ICONS)[number]
 
-/** The pictures a highlight card of the home page may ask for, in the order the cards come. */
-export const HIGHLIGHT_ARTS = ['statue', 'halo', 'reader', 'sticker', 'horizon'] as const
+/**
+ * The pictures a highlight card of the home page may ask for, in the order the cards come. `photo`
+ * is the large one, and shows the skill's own example as it was without the skill.
+ */
+export const HIGHLIGHT_ARTS = ['photo', 'halo', 'reader', 'sticker', 'horizon'] as const
 
 type HighlightArt = (typeof HIGHLIGHT_ARTS)[number]
 

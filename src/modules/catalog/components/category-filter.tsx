@@ -26,7 +26,7 @@ const CategoryButton = ({ label, count, isSelected, onClick }: CategoryButtonPro
       type="button"
       aria-pressed={isSelected}
       onClick={onClick}
-      className="tab-notch"
+      className="flex h-11.5 press items-center gap-2 rounded-pill border border-transparent bg-card px-3.5 text-label whitespace-nowrap text-text-muted hover:text-text aria-pressed:border-border-strong aria-pressed:bg-raised aria-pressed:text-text md:px-4.5"
     >
       {label}
 
@@ -35,7 +35,7 @@ const CategoryButton = ({ label, count, isSelected, onClick }: CategoryButtonPro
   )
 }
 
-/** The categories as tabs over the catalog. The chosen one flows into the list under it. */
+/** The categories as pills over the catalog, each with how many of the matches it has. */
 export const CategoryFilter = ({
   categories,
   total,
@@ -47,7 +47,7 @@ export const CategoryFilter = ({
   return (
     <fieldset
       aria-label={t('catalog.categoriesLabel')}
-      className="tab-row min-w-0"
+      className="flex min-w-0 flex-wrap gap-2"
     >
       <CategoryButton
         label={t('catalog.allCategories')}

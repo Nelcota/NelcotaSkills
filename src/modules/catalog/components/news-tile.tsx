@@ -2,11 +2,10 @@ import { Link } from '@tanstack/react-router'
 
 import { formatDay } from '#shared/format'
 import { t } from '#shared/i18n'
-import { NotchHeading } from '#shared/ui'
 
 import type { NewsItem } from '../catalog.types'
 
-type NewsColumnProps = {
+type NewsTileProps = {
   items: readonly NewsItem[]
 }
 
@@ -16,23 +15,24 @@ type ItemProps = {
 
 const Item = ({ item }: ItemProps) => {
   return (
-    <li className="h-full">
+    <li className="border-t border-line">
       <Link
         to="/skills/$name"
         params={{ name: item.name }}
-        className="group flex h-full justify-between gap-x-5 gap-y-1 rounded-card border border-border bg-card px-6 py-6.5 transition-colors hover:border-border-strong max-sm:flex-col-reverse max-sm:justify-end lg:px-10 lg:py-9"
+        className="group flex h-full items-center justify-between gap-x-5 gap-y-1 py-2 max-md:py-4 max-sm:flex-col-reverse max-sm:items-start"
       >
         <div>
           <h3 className="text-headline text-text transition-colors group-hover:text-mint">
             {item.title}
           </h3>
 
-          <p className="max-w-90 text-body text-text-muted">{item.text}</p>
+          {/* Beside three other tiles there is room for the title alone. */}
+          <p className="text-label text-text-muted md:hidden">{item.text}</p>
         </div>
 
         <time
           dateTime={item.date}
-          className="text-body whitespace-nowrap text-text-muted"
+          className="text-label whitespace-nowrap text-text-muted"
         >
           {formatDay(item.date)}
         </time>
@@ -42,21 +42,22 @@ const Item = ({ item }: ItemProps) => {
 }
 
 /** The latest changes, newest first, each leading to its skill. */
-export const NewsColumn = ({ items }: NewsColumnProps) => {
+export const NewsTile = ({ items }: NewsTileProps) => {
   if (items.length === 0) return null
 
   return (
-    <div className="relative max-lg:mt-16">
-      <NotchHeading
+    <section
+      aria-labelledby="news-title"
+      className="flex flex-col rounded-card border border-border bg-card px-6 pt-6.5 pb-2 md:col-span-2 md:px-9 md:pt-7.5 md:pb-2.5"
+    >
+      <h2
         id="news-title"
-        title={t('catalog.newsTitle')}
-        className="lg:mb-6"
-      />
-
-      <ul
-        aria-labelledby="news-title"
-        className="grid h-full auto-rows-fr gap-2.5 max-lg:rounded-card max-lg:bg-tray max-lg:pt-2.5 lg:gap-6"
+        className="pb-3.5 text-subtitle text-text"
       >
+        {t('catalog.newsTitle')}
+      </h2>
+
+      <ul className="grid grow md:auto-rows-fr">
         {items.map((item) => (
           <Item
             key={item.name}
@@ -64,6 +65,6 @@ export const NewsColumn = ({ items }: NewsColumnProps) => {
           />
         ))}
       </ul>
-    </div>
+    </section>
   )
 }

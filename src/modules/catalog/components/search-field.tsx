@@ -9,7 +9,7 @@ type SearchFieldProps = {
 
 export const SearchField = ({ value, onChange, onBlur }: SearchFieldProps) => {
   return (
-    <label className="relative block cursor-text">
+    <label className="relative block w-full cursor-text lg:w-88">
       <span className="sr-only">{t('catalog.searchLabel')}</span>
 
       <Icon
