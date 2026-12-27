@@ -6,8 +6,8 @@ import {
   type Skill,
 } from '#core'
 
-import { toShowcaseView } from '../showcase.service'
-import type { FeaturedShowcase, ShowcaseView } from '../showcase.types'
+import { isTall, toPreview, toShowcaseView } from '../showcase.service'
+import type { FeaturedShowcase, ShowcaseView, SkillPreview } from '../showcase.types'
 
 /** One tab each on the home page, all in a single row. */
 const MAX_FEATURED = 6
@@ -41,7 +41,14 @@ export const readShowcaseViews = async (name: string): Promise<ShowcaseView[]> =
   return toViews(skill)
 }
 
-/** The first pictured example of each skill, the featured skill's ahead of the others. */
+/** The order of the tabs: the featured skill first, then the wide pictures, which fill the stage. */
+const stageOrder = (isFeatured: boolean, { before }: ShowcaseView) => {
+  if (isFeatured) return 0
+
+  return before.kind === 'image' && isTall(before.size) ? 2 : 1
+}
+
+/** The first pictured example of each skill. */
 export const readFeaturedShowcases = async (): Promise<FeaturedShowcase[]> => {
   const { skills } = await loadCatalog(process.env)
 
@@ -50,11 +57,29 @@ export const readFeaturedShowcases = async (): Promise<FeaturedShowcase[]> => {
 
     if (showcase === undefined) return []
 
-    return [{ name: skill.name, icon: skill.page?.icon ?? null, showcase, page: skill.page }]
+    return [
+      {
+        name: skill.name,
+        icon: skill.page?.icon ?? null,
+        showcase,
+        order: stageOrder(skill.page?.isFeatured ?? false, showcase),
+      },
+    ]
   })
 
   return pictured
-    .toSorted((a, b) => Number(b.page?.isFeatured) - Number(a.page?.isFeatured))
+    .toSorted((a, b) => a.order - b.order)
     .slice(0, MAX_FEATURED)
     .map(({ name, icon, showcase }) => ({ name, icon, showcase }))
+}
+
+/** A small look at each skill's first example, for the catalog and the highlight cards. */
+export const readPreviews = async (): Promise<SkillPreview[]> => {
+  const { skills } = await loadCatalog(process.env)
+
+  return skills.flatMap((skill) =>
+    toViews(skill)
+      .slice(0, 1)
+      .map((showcase) => toPreview(skill.name, showcase)),
+  )
 }

@@ -1,10 +1,8 @@
-import { Fragment } from 'react'
-
 import { t } from '#shared/i18n'
 import { Icon } from '#shared/ui'
 
 import { useCopy } from '../hooks/use-copy'
-import { commandWords } from '../install.service'
+import { CommandText } from './command-text'
 
 type InstallCommandProps = {
   command: string
@@ -14,31 +12,12 @@ type InstallCommandProps = {
 export const InstallCommand = ({ command }: InstallCommandProps) => {
   const { isCopied, copy } = useCopy()
 
-  const words = commandWords(command)
   const label = t(isCopied ? 'install.copied' : 'install.copy')
 
   return (
     <div className="flex w-full min-w-0 items-start gap-3 rounded-field border border-border-strong bg-bg py-2 pr-2 pl-4 text-left">
       <code className="min-w-0 grow py-1.5 font-mono text-note leading-6 wrap-break-word text-text">
-        <span
-          aria-hidden="true"
-          className="text-mint select-none"
-        >
-          {t('install.shellPrompt')}
-        </span>
-
-        {words.map(({ key, word }, position) => (
-          <Fragment key={key}>
-            {position > 0 && ' '}
-
-            {/* The last word is the skill, the one part that changes. */}
-            <span
-              className={`inline-block max-w-full wrap-anywhere ${position === words.length - 1 ? 'text-pink' : ''}`}
-            >
-              {word}
-            </span>
-          </Fragment>
-        ))}
+        <CommandText command={command} />
       </code>
 
       <button

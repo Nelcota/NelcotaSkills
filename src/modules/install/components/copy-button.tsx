@@ -1,13 +1,10 @@
 import { t } from '#shared/i18n'
-import { BrandLogo, Icon } from '#shared/ui'
+import { Icon } from '#shared/ui'
 
 import { useCopy } from '../hooks/use-copy'
-import { AGENTS } from '../install.service'
 
 type CopyButtonProps = {
   command: string
-  /** Ends the button with the marks of the assistants the command works for. */
-  hasBrands?: boolean
 }
 
 type LabelProps = {
@@ -20,8 +17,13 @@ const Label = ({ isCopied }: LabelProps) => {
     <span className="grid">
       <span
         aria-hidden={isCopied}
-        className={`col-start-1 row-start-1 ${isCopied ? 'invisible' : ''}`}
+        className={`col-start-1 row-start-1 flex items-center justify-center gap-2 ${isCopied ? 'invisible' : ''}`}
       >
+        <Icon
+          name="copy"
+          className="size-5"
+        />
+
         {t('install.copy')}
       </span>
 
@@ -41,7 +43,7 @@ const Label = ({ isCopied }: LabelProps) => {
 }
 
 /** The install command behind one main button, for places that do not show the whole line. */
-export const CopyButton = ({ command, hasBrands = false }: CopyButtonProps) => {
+export const CopyButton = ({ command }: CopyButtonProps) => {
   const { isCopied, copy } = useCopy()
 
   return (
@@ -51,15 +53,6 @@ export const CopyButton = ({ command, hasBrands = false }: CopyButtonProps) => {
       className="button press button-primary"
     >
       <Label isCopied={isCopied} />
-
-      {hasBrands &&
-        AGENTS.map((agent) => (
-          <BrandLogo
-            key={agent.id}
-            logo={agent.logo}
-            className="size-5"
-          />
-        ))}
     </button>
   )
 }

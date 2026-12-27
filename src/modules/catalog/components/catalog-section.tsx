@@ -1,3 +1,4 @@
+import type { SkillPreview } from '#modules/showcase'
 import { t } from '#shared/i18n'
 import { SectionHeading } from '#shared/ui'
 
@@ -7,6 +8,7 @@ import { SkillBrowser } from './skill-browser'
 
 type CatalogSectionProps = {
   skills: readonly SkillSummary[]
+  previews: readonly SkillPreview[]
 }
 
 const titleOf = (skills: readonly SkillSummary[]) => {
@@ -21,7 +23,7 @@ const titleOf = (skills: readonly SkillSummary[]) => {
   return t('catalog.sectionTitle', { count: skills.length, categories })
 }
 
-export const CatalogSection = ({ skills }: CatalogSectionProps) => {
+export const CatalogSection = ({ skills, previews }: CatalogSectionProps) => {
   return (
     <section
       id="skills"
@@ -34,8 +36,11 @@ export const CatalogSection = ({ skills }: CatalogSectionProps) => {
         hint={t('catalog.sectionHint')}
       />
 
-      <div className="tray mt-16 lg:mt-section">
-        <SkillBrowser skills={skills} />
+      <div className="tray mt-10 lg:mt-16">
+        <SkillBrowser
+          skills={skills}
+          previews={previews}
+        />
       </div>
     </section>
   )

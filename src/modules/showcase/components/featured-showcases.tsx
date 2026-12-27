@@ -1,10 +1,8 @@
-import { useState } from 'react'
-
 import { t } from '#shared/i18n'
-import { SectionHeading, useTabs } from '#shared/ui'
+import { useTabs } from '#shared/ui'
 
 import { featuredTabId } from '../showcase.service'
-import type { FeaturedShowcase, ViewerSide } from '../showcase.types'
+import type { FeaturedShowcase } from '../showcase.types'
 import { FeaturedStage } from './featured-stage'
 import { FeaturedTabs } from './featured-tabs'
 
@@ -14,10 +12,9 @@ type FeaturedShowcasesProps = {
 
 const PANEL_ID = 'featured-panel'
 
-/** The proof on the home page: one tab per skill, its request and both results in the same frame. */
+/** The proof at the top of the home page: one tab per skill, with both results of one request. */
 export const FeaturedShowcases = ({ examples }: FeaturedShowcasesProps) => {
   const tabs = useTabs(examples.length)
-  const [side, setSide] = useState<ViewerSide>('before')
 
   const current = examples[tabs.selected]
 
@@ -27,34 +24,31 @@ export const FeaturedShowcases = ({ examples }: FeaturedShowcasesProps) => {
     <section
       id="antes-e-depois"
       aria-labelledby="featured-title"
-      className="pt-section"
+      className="tray"
     >
-      <SectionHeading
+      <h2
         id="featured-title"
-        title={t('showcase.title')}
-        hint={t('showcase.homeHint')}
+        className="sr-only"
+      >
+        {t('showcase.title')}
+      </h2>
+
+      <FeaturedTabs
+        examples={examples}
+        tabs={tabs}
+        panelId={PANEL_ID}
       />
 
-      <div className="tray mt-16 lg:mt-section">
-        <FeaturedTabs
-          examples={examples}
-          tabs={tabs}
-          panelId={PANEL_ID}
+      <div
+        id={PANEL_ID}
+        role="tabpanel"
+        aria-labelledby={featuredTabId(current.name)}
+        className="stage"
+      >
+        <FeaturedStage
+          key={current.name}
+          example={current}
         />
-
-        <div
-          id={PANEL_ID}
-          role="tabpanel"
-          aria-labelledby={featuredTabId(current.name)}
-          className="stage"
-        >
-          <FeaturedStage
-            key={current.name}
-            example={current}
-            side={side}
-            onSide={setSide}
-          />
-        </div>
       </div>
     </section>
   )

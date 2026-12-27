@@ -1,8 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import {
-  auditState,
-  countOpen,
+  codeExcerpt,
   hasMotion,
   isTall,
   nextShowcase,
@@ -199,13 +198,27 @@ test('only a picture taller than wide counts as a phone screen', () => {
   expect(isTall(null)).toBe(false)
 })
 
-test('an audit row that never changed is fine, and only the others count as open', () => {
-  const wrong = { item: 'label-x', place: 'Título', before: '-4 px', after: '0 px' }
-  const fine = { item: 'icon-x', place: 'Ícone', before: '0 px', after: '0 px' }
+const DIFF = [
+  'O que mudou:',
+  '',
+  '```diff',
+  'src/relatorio.ts',
+  '-const total = 0',
+  '+const total = somar(pedidos)',
+  ' ...',
+  '',
+  '+  return total',
+  '+}',
+  '+// fora do espaço',
+  '```',
+].join('\n')
 
-  expect(auditState(wrong, false)).toBe('open')
-  expect(auditState(wrong, true)).toBe('fixed')
-  expect(auditState(fine, false)).toBe('fine')
-  expect(countOpen([wrong, fine, wrong], 0)).toBe(2)
-  expect(countOpen([wrong, fine, wrong], 1)).toBe(1)
+test('a code excerpt keeps the first lines worth reading, without the removed ones', () => {
+  expect(codeExcerpt(DIFF)).toEqual([
+    { text: 'src/relatorio.ts', isAdded: false },
+    { text: 'const total = somar(pedidos)', isAdded: true },
+    { text: '  return total', isAdded: true },
+    { text: '}', isAdded: true },
+  ])
+  expect(codeExcerpt('Só uma resposta, sem código.')).toEqual([])
 })

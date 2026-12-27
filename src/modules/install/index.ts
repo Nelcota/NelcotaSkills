@@ -1,3 +1,4 @@
+export { CommandLine } from './components/command-line'
 export { CopyButton } from './components/copy-button'
 export { FaqSection } from './components/faq-section'
 export { InstallChip } from './components/install-chip'

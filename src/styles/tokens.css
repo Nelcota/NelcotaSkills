@@ -20,8 +20,6 @@
   /* The side with the skill: fill and edge in mint. */
   --color-mint-tint: color-mix(in oklab, #7cf5c8 12%, transparent);
   --color-mint-edge: color-mix(in oklab, #7cf5c8 40%, transparent);
-  /* A row of an audit that is still wrong. */
-  --color-alert: #4a1b27;
   /* Added and removed lines of a diff: success and error, faint enough for colored code on top. */
   --color-added-tint: color-mix(in oklab, #3fcf8e 12%, transparent);
   --color-removed-tint: color-mix(in oklab, #ff9bb5 12%, transparent);
@@ -56,6 +54,21 @@
   --text-code--line-height: 0.86;
   --text-code--letter-spacing: -0.07em;
   --text-code--font-weight: 500;
+  /* The two largest calls of the site: the top of the home page and the last call to install. */
+  --text-display: clamp(2.625rem, 6vw, 5.375rem);
+  --text-display--line-height: 1;
+  --text-display--letter-spacing: -0.045em;
+  --text-display--font-weight: 500;
+  /* The number of the large tile. */
+  --text-figure: clamp(4.5rem, 8.4vw, 7.5rem);
+  --text-figure--line-height: 0.95;
+  --text-figure--letter-spacing: -0.06em;
+  --text-figure--font-weight: 500;
+  /* The chosen answer of the questions. */
+  --text-answer: clamp(1.5rem, 1.2rem + 1.3vw, 2.375rem);
+  --text-answer--line-height: 1.22;
+  --text-answer--letter-spacing: -0.025em;
+  --text-answer--font-weight: 400;
   --text-title: clamp(2.5rem, 2.1rem + 1.6vw, 3.375rem);
   --text-title--line-height: 1.08;
   --text-title--letter-spacing: -0.02em;

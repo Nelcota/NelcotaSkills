@@ -12,7 +12,9 @@ export const useRevealFocus = (isExpanded: boolean, firstRevealed: number) => {
     if (!isExpanded || !wasAsked.current) return
 
     wasAsked.current = false
-    listRef.current?.children[firstRevealed]?.querySelector('a')?.focus({ preventScroll: true })
+    listRef.current?.children[firstRevealed]
+      ?.querySelector('button')
+      ?.focus({ preventScroll: true })
   }, [isExpanded, firstRevealed])
 
   const askFocus = () => {

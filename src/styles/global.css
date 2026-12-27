@@ -742,6 +742,19 @@
   );
 }
 
+/* The lit edge of a planet seen from above it, in grain: a thin, bright halo. */
+@utility horizon {
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    --alpha(var(--color-primary) / 5%) 80%,
+    --alpha(var(--color-primary) / 22%) 89%,
+    --alpha(var(--color-primary) / 95%) 94.5%,
+    --alpha(var(--color-primary) / 28%) 97%,
+    transparent
+  );
+}
+
 /* Every button: a tall pill. */
 @utility button {
   display: inline-flex;

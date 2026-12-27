@@ -1,6 +1,12 @@
-import { type AuditRow, type MediaSize, publicUrl, type PublishedFile } from '#contract'
+import { type MediaSize, publicUrl, type PublishedFile } from '#contract'
 
-import type { ShowcaseView, SideView } from './showcase.types'
+import type {
+  CodeLine,
+  PreviewView,
+  ShowcaseView,
+  SideView,
+  SkillPreview,
+} from './showcase.types'
 
 type SourceSide =
   | { kind: 'markdown'; file: string; text: string }
@@ -73,6 +79,43 @@ export const toShowcaseView = (showcase: SourceShowcase, tools: ViewTools): Show
   after: toSide(showcase.after, 'after', tools),
 })
 
+const FENCE = /^```.*\n([\s\S]*?)^```/m
+
+/** What a preview has room for. */
+const MAX_CODE_LINES = 4
+
+const isWorthShowing = (line: string) => {
+  // Removed lines are what the skill took away, and a lone "..." only marks a cut.
+  return !line.startsWith('-') && /[^\s+.]/.test(line)
+}
+
+/** The first lines of code in an answer, without the ones it removed. */
+export const codeExcerpt = (text: string): CodeLine[] => {
+  const code = FENCE.exec(text)?.[1] ?? ''
+
+  return code
+    .split(/\r?\n/)
+    .filter((line) => isWorthShowing(line))
+    .slice(0, MAX_CODE_LINES)
+    .map((line) => ({
+      text: line.startsWith('+') ? line.slice(1) : line,
+      isAdded: line.startsWith('+'),
+    }))
+}
+
+const toPreviewView = (side: SideView): PreviewView => {
+  if (side.kind !== 'markdown') return side
+
+  return { kind: 'code', lines: codeExcerpt(side.text ?? '') }
+}
+
+export const toPreview = (name: string, showcase: ShowcaseView): SkillPreview => ({
+  name,
+  title: showcase.title,
+  before: showcase.before.kind === 'image' ? showcase.before : null,
+  after: toPreviewView(showcase.after),
+})
+
 const TYPING_MS_PER_CHARACTER = 14
 const MAX_TYPING_MS = 2800
 
@@ -115,18 +158,6 @@ export const hasMotion = (showcases: readonly ShowcaseView[]) => {
 
 /** A picture taller than it is wide, such as a phone screen: two fit side by side. */
 export const isTall = (size: MediaSize | null) => size !== null && size.height > size.width
-
-/** How an audit row looks: fine all along, still open, or closed by the skill. */
-export const auditState = (row: AuditRow, isFixed: boolean) => {
-  if (row.before === row.after) return 'fine'
-
-  return isFixed ? 'fixed' : 'open'
-}
-
-/** How many rows are still open once the first `fixed` ones are closed. */
-export const countOpen = (rows: readonly AuditRow[], fixed: number) => {
-  return rows.filter((row, index) => auditState(row, index < fixed) === 'open').length
-}
 
 /** The tab of a skill on the home page, which names the panel under it. */
 export const featuredTabId = (name: string) => `featured-${name}`

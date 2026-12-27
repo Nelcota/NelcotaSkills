@@ -4,8 +4,8 @@ import type { RefCallback } from 'react'
 import { installCommand } from '#contract'
 import { t } from '#shared/i18n'
 import { sectionLink } from '#shared/router'
-import { Icon } from '#shared/ui'
 
+import { CommandLine } from './command-line'
 import { CopyButton } from './copy-button'
 
 type InviteSectionProps = {
@@ -16,38 +16,43 @@ type InviteSectionProps = {
   inviteRef?: RefCallback<HTMLElement>
 }
 
-/** The last call to install, over the glow that rises from the foot of the page. */
+/** The last call to install, inside a ring of light whose foot goes under the footer. */
 export const InviteSection = ({ title, name, inviteRef }: InviteSectionProps) => {
+  const command = installCommand(name)
+
   return (
     <section
       ref={inviteRef}
       aria-labelledby="invite-title"
-      className="flex flex-col items-center px-gutter pt-30 pb-8 text-center lg:pt-50 lg:pb-20"
+      className="isolate px-gutter pt-42 md:pt-80"
     >
-      <h2
-        id="invite-title"
-        className="max-w-3xl text-title text-balance text-text"
-      >
-        {title}
-      </h2>
-
-      <div className="mt-10 flex flex-wrap justify-center gap-x-5 gap-y-3">
-        <CopyButton
-          command={installCommand(name)}
-          hasBrands
+      <div className="relative flex flex-col items-center text-center">
+        <span
+          aria-hidden="true"
+          className="grain absolute top-1/2 left-1/2 -z-10 size-140 -translate-1/2 halo md:size-225"
         />
 
-        <Link
-          {...sectionLink('como-usar')}
-          className="button press text-text hover:text-mint"
+        <h2
+          id="invite-title"
+          className="max-w-[7em] text-display text-balance text-text"
         >
-          {t('catalog.howTo')}
+          {title}
+        </h2>
 
-          <Icon
-            name="external"
-            className="size-4"
-          />
-        </Link>
+        <div className="mt-6.5 mb-5 max-w-full">
+          <CommandLine command={command} />
+        </div>
+
+        <div className="flex flex-wrap justify-center gap-2 sm:gap-3.5">
+          <CopyButton command={command} />
+
+          <Link
+            {...sectionLink('como-usar')}
+            className="button press button-quiet"
+          >
+            {t('catalog.howTo')}
+          </Link>
+        </div>
       </div>
     </section>
   )

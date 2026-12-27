@@ -10,10 +10,14 @@ export const TALL_SIZES = '(min-width: 64rem) 24rem, 50vw'
 /** The slider, as wide as the tray lets it be. */
 export const COMPARE_SIZES = '(min-width: 80rem) 78rem, 100vw'
 
-/** The home page's stage, where the picture runs off the right edge. */
-export const STAGE_SIZES = '(min-width: 80rem) 48rem, 100vw'
+/** Two phone screens sharing the home page's stage. */
+export const PHONE_STAGE_SIZES = '(min-width: 80rem) 39rem, 50vw'
 
-export const TALL_STAGE_SIZES = '(min-width: 80rem) 20.625rem, 14.375rem'
+/** The small look at a skill in the catalog. */
+export const PREVIEW_SIZES = '(min-width: 64rem) 25rem, 100vw'
+
+/** The large tile of the mosaic, which shows a part of its picture. */
+export const LARGE_PREVIEW_SIZES = '(min-width: 80rem) 66rem, 190vw'
 
 /** The image viewer's width, as its dialog sets it. */
 export const VIEWER_SIZES = 'min(94vw, 80rem)'

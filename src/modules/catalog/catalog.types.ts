@@ -1,6 +1,6 @@
-import type { SkillAudit, SkillHighlight, SkillIcon, SkillNews } from '#contract'
+import type { SkillHighlight, SkillIcon, SkillNews } from '#contract'
 
-/** What the catalog shows about a skill, in its list and in the panel beside it. */
+/** What the catalog shows about a skill, on its key and in the card under the keys. */
 export type SkillSummary = {
   name: string
   description: string
@@ -16,9 +16,6 @@ export type SkillSummary = {
   /** Named in showcase/pagina.md as the one to offer where there is room for a single skill. */
   isFeatured: boolean
   showcaseCount: number
-  fileCount: number
-  /** What the install copies, in bytes. */
-  size: number
 }
 
 /** A category offered as a filter, with how many skills of the current search are in it. */
@@ -58,30 +55,13 @@ export type SearchIndex = {
   texts: readonly string[]
 }
 
-/** One audit at the top of the home page, with the skill's neighbors in its category. */
-export type AuditScene = {
-  name: string
-  category: string | null
-  neighbors: { name: string; icon: SkillIcon | null }[]
-  audit: SkillAudit
-}
-
 export type HighlightCard = SkillHighlight & { name: string }
 
 export type NewsItem = SkillNews & { name: string }
 
-/** The skill the install steps tell their story with: a real request and what came out of it. */
-export type InstallStory = {
-  name: string
-  prompt: string | null
-  audit: SkillAudit | null
-}
-
-/** Everything the home page shows besides the examples, resolved at build time. */
+/** What the home page shows besides the examples, resolved at build time. */
 export type HomeData = {
   skills: SkillSummary[]
-  scenes: AuditScene[]
   highlights: HighlightCard[]
   news: NewsItem[]
-  story: InstallStory | null
 }
