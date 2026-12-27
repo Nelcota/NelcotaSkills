@@ -68,8 +68,8 @@ jobs:
       - run: bun run lint --format github
       - run: bun run check:code
 
-  # Every test runs, split over three machines by the times in tools/testing/test-timings.json: the
-  # skills are tested in a real Chromium, which is most of the wait.
+  # Every test but the timed ones below, split over three machines by the times in
+  # tools/testing/test-timings.json: the skills are tested in a real Chromium, which is most of the wait.
   tests:
     name: tests (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
@@ -84,7 +84,19 @@ jobs:
       - *setup-bun
       - *cache-packages
       - *install
-      - run: bun run test --shard=${{ matrix.shard }}/3
+      - run: bun run test:shared --shard=${{ matrix.shard }}/3
+
+  # These time an animation frame by frame, so nothing else may run on the machine meanwhile.
+  timed-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *setup-node
+      - *setup-bun
+      - *cache-packages
+      - *install
+      - run: bun run test:timed
 
   image:
     runs-on: ubuntu-latest
@@ -164,7 +176,7 @@ jobs:
 
   # Production only gets a commit that passed every check above. Dokploy's own autodeploy is off.
   deploy:
-    needs: [skills-on-node, checks, tests, image]
+    needs: [skills-on-node, checks, tests, timed-tests, image]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
