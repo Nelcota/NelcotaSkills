@@ -107,7 +107,7 @@ Codex and most other agents install it in `.agents/skills/`.
 ## Tests
 
 From the repository root (tests live outside the installed skill folder), on
-TypeScript 7 and on TypeScript 6 (`typescript-classic`):
+TypeScript 7 and on TypeScript 6 (`@typescript/typescript6`):
 
 ```sh
 bun test tools/skill-tests/nelcota-types

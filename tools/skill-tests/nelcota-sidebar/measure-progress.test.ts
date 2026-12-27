@@ -4,7 +4,7 @@ import { Script } from 'node:vm'
 import { loadSnippets } from '#skills/nelcota-sidebar/scripts/measure-browser.ts'
 import { startsSlowly } from '#skills/nelcota-sidebar/scripts/measure-states.ts'
 
-type Sample = { at: number; width: number }
+type Sample = { at: number; clock?: number | null; width: number }
 
 // Defined in the page by the tracker snippet of measure.md.
 declare global {
@@ -60,6 +60,30 @@ test('the collapse curve passes in a browser that draws every 3.5ms', () => {
 
   expect(progress).toBe('29% at 14ms')
   expect(isSlow).toBe(false)
+})
+
+// A busy computer: the browser holds the transition back for a frame, with its clock at 0.
+const holdBack = (samples: Sample[]): Sample[] => [
+  { at: 983.3, clock: 0, width: 240 },
+  ...samples.map((sample) => ({ ...sample, clock: sample.at - 1000 })),
+]
+
+test('a transition the browser starts a frame late is judged by its own clock', () => {
+  expect(judge(holdBack(close(COLLAPSE, 16.7)))).toEqual({
+    progress: '34% at 17ms',
+    isSlow: false,
+  })
+  expect(judge(holdBack(close(EASE_IN_OUT, 16.7))).isSlow).toBe(true)
+})
+
+test('frames before and after the transition, which have no clock, are not judged', () => {
+  const samples = [
+    { at: 966.6, clock: null, width: 240 },
+    ...holdBack(close(COLLAPSE, 16.7)),
+    { at: 1417, clock: null, width: 48 },
+  ]
+
+  expect(judge(samples).progress).toBe('34% at 17ms')
 })
 
 test('an ease-in-out is caught at either frame rate', () => {

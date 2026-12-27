@@ -48,7 +48,7 @@ This project uses **the latest version of everything**, not LTS.
 
 - **No `.js`, `.jsx`, `.mjs` or `.cjs` files** in the repository. Code is `.ts` or `.tsx`.
 - Configs in TS: `vite.config.ts`, `oxlint.config.ts`, `oxfmt.config.ts`, `knip.config.ts`. The Oxlint plugin is TS too (`tools/quality/quality-plugin.ts`).
-- JSON only where the tool requires it: `package.json`, `tsconfig*.json`, `doctor.config.json`, `renovate.json` and the text catalog `src/shared/i18n/pt-BR.json`.
+- JSON only where the tool requires it: `package.json`, `tsconfig*.json`, `doctor.config.json`, `renovate.json`, the test times Bun writes (`tools/testing/test-timings.json`) and the text catalog `src/shared/i18n/pt-BR.json`.
 - `tsconfig` with `allowJs: false`.
 - Scripts run directly with `bun`, with no compile step.
 
@@ -117,7 +117,7 @@ tools/
   skill-tests/                ← tests of the skills' scripts and of kit/, outside the installed folders
   quality/                    ← Oxlint plugin, rule tests, typecheck
   structure/                  ← where each file may live
-  testing/                    ← test DOM and the preview static server
+  testing/                    ← test DOM, test times and the preview static server
 
 public/
 infra/
@@ -489,14 +489,15 @@ bun run lint:fix           # oxlint with auto-fix
 bun run fmt                # oxfmt + lint:fix (also fixes Tailwind classes) + oxfmt
 bun run fmt:check          # oxfmt --check
 bun run typecheck          # tsrs and tsc across the five profiles
-bun run test               # bun test
+bun run test               # bun test, 4 files at a time, the slowest first
+bun run test:timings       # the same, and saves how long each file took (balances the CI shards)
 bun run test:rules         # checks that each lint rule fires
 bun run check:structure    # file locations + Knip
 bun run check:react        # React Doctor
 bun run validate:skills    # validate skills/ (our validator, kit copies, TanStack Intent, Node smoke test)
 bun run sync:kit           # copy kit/ into every skill that has scripts/kit/
 
-bun run check              # everything above, in CI order
+bun run check              # everything above; CI runs the same steps in parallel jobs
 ```
 
 `bun run preview` serves `dist/client` the way Caddy would (files, folder indexes and 404).

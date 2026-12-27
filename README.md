@@ -110,7 +110,7 @@ SKILLS_DIR=src/core/__fixtures__/valid/skills bun run dev
 | `bun run dev`             | Starts the dev server; an edit in `skills/` or `showcase/` reloads the page |
 | `bun run build`           | Builds the site in `dist/client`, showcase images included                  |
 | `bun run preview`         | Serves the build the way Caddy would, at `http://localhost:4173`            |
-| `bun run check`           | The same checks CI runs, in the same order                                  |
+| `bun run check`           | The same checks CI runs, one after the other                                |
 | `bun run fmt`             | Formats, fixes lint and sorts Tailwind classes                              |
 | `bun run validate:skills` | Validates `skills/` and `showcase/`                                         |
 | `bun run sync:kit`        | Copies the shared scripts in `kit/` into the skills that use them           |
@@ -261,7 +261,7 @@ Every animation respects `prefers-reduced-motion`, and the image viewer, tabs an
 
 The image in [`infra/Dockerfile`](infra/Dockerfile) is multi-stage: `oven/bun` builds the site and `caddy:alpine` serves `dist/client` on port 80, with long caching for hashed files, while HTML is checked for a new version on every visit.
 
-Every push to `main` goes live through [CI](.github/workflows/ci.yml): it runs the checks, builds and tests the image, and only then asks Dokploy to deploy. Dokploy's own autodeploy stays off.
+Every push to `main` goes live through [CI](.github/workflows/ci.yml): it runs the checks, the tests and the image build side by side, and only when all of them pass asks Dokploy to deploy. Dokploy's own autodeploy stays off.
 
 **On Dokploy**
 

@@ -191,3 +191,34 @@ test.skipIf(!HAS_CHROME)(
   },
   60_000,
 )
+
+// Work in the first frame after a click, as on a busy computer: the browser then holds the
+// transition back for a frame, which used to read as a curve that starts slowly.
+const BUSY_FRAME = `<script>
+  document.addEventListener('click', () => requestAnimationFrame(() => {
+    const start = performance.now()
+    while (performance.now() - start < 14);
+  }), true)
+</script>`
+
+test.skipIf(!HAS_CHROME)(
+  'a transition held back for a frame passes, and an ease-in is still caught',
+  async () => {
+    const curve = 'transition: width 200ms cubic-bezier(0.23, 1, 0.32, 1)'
+    const flags = ['--toggle', '#collapse-toggle', '--no-mobile', '--no-persist']
+    const busy = EXAMPLE.replace('</body>', `${BUSY_FRAME}\n</body>`)
+
+    expect(EXAMPLE).toContain(curve)
+
+    const good = await runCli([writePage('busy.html', busy), ...flags])
+    const slow = await runCli([
+      writePage('busy-ease-in.html', busy.replace(curve, 'transition: width 200ms ease-in')),
+      ...flags,
+    ])
+
+    expect(good).toMatchObject({ status: 0 })
+    expect(slow.stdout).toContain('the width starts slowly')
+    expect(slow.status).toBe(1)
+  },
+  60_000,
+)

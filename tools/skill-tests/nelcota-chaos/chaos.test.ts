@@ -1,7 +1,7 @@
 // End to end: the CLI in a real Chromium against examples/saas. Skipped on machines without one.
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
@@ -47,6 +47,36 @@ const rawCli = (cwd: string, ...args: string[]) => {
   return { code: result.status, stdout: result.stdout, stderr: result.stderr }
 }
 
+type Audited = { code: number | null; stderr: string }
+
+// Started without waiting: the two full audits below take most of this file's time, so they share it.
+const fullAudit = (page: string, out: string) =>
+  new Promise<Audited>((resolve) => {
+    const child = spawn(
+      process.execPath,
+      [
+        CLI,
+        'audit',
+        page,
+        '--viewports',
+        '1280,375',
+        '--out',
+        join(work, out),
+        '--strict',
+        '--no-shots',
+        '--config',
+        'chaosrc.json',
+      ],
+      { cwd: EXAMPLE, stdio: ['ignore', 'ignore', 'pipe'], timeout: BROWSER_TIMEOUT },
+    )
+    let stderr = ''
+
+    child.stderr.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString()
+    })
+    child.once('close', (code) => resolve({ code, stderr }))
+  })
+
 // What the CLI printed on stderr for each output folder: a run that wrote no report says why there.
 const stderrOf = new Map<string, string>()
 
@@ -87,13 +117,13 @@ const PLANTED = [
   'unreserved-space main > section.card',
 ]
 
-let beforeCode: number | null = null
+const codes: { before: number | null; after: number | null } = { before: null, after: null }
 
 const findsEveryPlantedBug = () => {
   const report = readOut('before')
   const causes = causesOf('before')
 
-  expect(beforeCode).toBe(1)
+  expect(codes.before).toBe(1)
   expect(isAbsolute(report.plan.target ?? '')).toBe(false)
 
   for (const planted of PLANTED) expect(causes).toContain(planted)
@@ -115,22 +145,17 @@ const leavesTheControlsAlone = () => {
 }
 
 const fixedPagePassesWithoutRegressions = () => {
-  const { code, stdout, stderr } = cli(
-    'audit',
-    'fixed.html',
-    '--against',
+  expect(readOut('after').groups).toEqual([])
+  expect(codes.after).toBe(0)
+
+  const { code, stdout } = rawCli(
+    work,
+    'compare',
     join(work, 'before'),
-    '--out',
     join(work, 'after'),
-    '--strict',
     '--no-shots',
-    '--format',
-    'text',
   )
 
-  stderrOf.set('after', stderr)
-
-  expect(readOut('after').groups).toEqual([])
   expect(stdout).toContain('groups fixed')
   expect(stdout).not.toContain('REGRESSION')
   expect(code).toBe(0)
@@ -278,6 +303,8 @@ const screenshotsWorkForWhiteScreenDoubleSubmitAndCompare = () => {
   expect(dcBefore.code).toBe(0)
   expect(existsSync(join(work, 'dc-before', 'double-click@375.png'))).toBe(true)
   expect(dcAfter.code).toBe(0)
+  expect(dcAfter.stdout).toMatch(/groups? fixed/)
+  expect(dcAfter.stdout).not.toContain('REGRESSION')
   expect(existsSync(join(shotsAfter, 'compare-double-click@375.png'))).toBe(true)
 
   const fromOtherCwd = rawCli(tmpdir(), 'compare', join(work, 'dc-before'), shotsAfter)
@@ -302,19 +329,16 @@ const badConfigExitsTwo = () => {
 }
 
 describe.skipIf(findBrowser(null) === null)('with a real Chromium', () => {
-  beforeAll(() => {
-    const before = cli(
-      'audit',
-      '--viewports',
-      '1280,375',
-      '--out',
-      join(work, 'before'),
-      '--strict',
-      '--no-shots',
-    )
+  beforeAll(async () => {
+    const [before, after] = await Promise.all([
+      fullAudit('index.html', 'before'),
+      fullAudit('fixed.html', 'after'),
+    ])
 
-    beforeCode = before.code
+    codes.before = before.code
+    codes.after = after.code
     stderrOf.set('before', before.stderr)
+    stderrOf.set('after', after.stderr)
   }, BROWSER_TIMEOUT)
 
   test('finds every planted bug of examples/saas by its cause', findsEveryPlantedBug)

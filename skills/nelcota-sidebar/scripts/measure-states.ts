@@ -17,7 +17,7 @@ const SAVE_RETRY_MS = 1500
 const FORGOTTEN = 'the state is forgotten'
 
 // The curve covers about a third one frame into the transition. Under 15% there means it idles first.
-// The time is counted from the frame that starts the transition. A reading earlier than one frame
+// The time is the transition's own, not the time since the click. A reading earlier than one frame
 // says nothing yet, and one later than two frames (dropped frames, a cold start) says too little.
 const FIRST_FRAME_MS = 12
 const LAST_FRAME_MS = 34

@@ -13,12 +13,14 @@ export type TypeScriptPackage = { dir: string; version: string; major: number }
 
 const MIN_MAJOR = 5
 const NATIVE_MAJOR = 7
+// The second is TypeScript 6 as Microsoft publishes it to sit beside 7, often installed under the name `typescript`.
+const PACKAGE_NAMES: readonly unknown[] = ['typescript', '@typescript/typescript6']
 
 const readPackage = (dir: string): Result<TypeScriptPackage> => {
   try {
     const parsed: unknown = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8').replace(/^\uFEFF/, ''))
 
-    const version = isRecord(parsed) && parsed['name'] === 'typescript' ? parsed['version'] : null
+    const version = isRecord(parsed) && PACKAGE_NAMES.includes(parsed['name']) ? parsed['version'] : null
 
     if (typeof version !== 'string') return fail(`${dir} is not a typescript package`)
 

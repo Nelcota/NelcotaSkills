@@ -1,11 +1,18 @@
 name: CI
 
+# A pull request is checked once per push, by its own event; main is checked before the deploy.
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
   contents: read
+
+# A new push to a pull request stops the run of the old one. Runs of main always finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # The skills run on the user's machine with Node's built-in type stripping, from the oldest
@@ -23,38 +30,67 @@ jobs:
           package-manager-cache: false
       - run: node tools/skills/smoke-node.ts
 
-  verify:
+  checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Oxlint and Oxfmt load their TypeScript configs through Node.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      # Oxlint and Oxfmt load their TypeScript configs through Node, and the skills run on it.
+      - &setup-node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.15.0'
+          node-version: '26.15.1'
           package-manager-cache: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - &setup-bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       # setup-bun only caches the Bun binary: this keeps the downloaded packages between runs.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - &cache-packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-
-      - name: Verify the runtime and install dependencies
+      - &install
+        name: Verify the runtime and install dependencies
         run: |
           bun -e "if (Bun.version !== (await Bun.file('package.json').json()).engines.bun) process.exit(1)"
           bun ci
       - run: bun audit
-      # The three steps of `bun run check`, with the lint in GitHub's format, so each problem is
-      # marked on its line in the pull request. Oxfmt passing and Oxlint passing with no warning
-      # (denyWarnings) also mean `bun run fmt` would change nothing.
+      # The steps of `bun run check` but the tests, with the lint in GitHub's format, so each
+      # problem is marked on its line in the pull request. Oxfmt passing and Oxlint passing with no
+      # warning (denyWarnings) also mean `bun run fmt` would change nothing.
       - run: bun run check:files
       - run: bun run lint --format github
       - run: bun run check:code
+
+  # Every test runs, split over three machines by the times in tools/testing/test-timings.json: the
+  # skills are tested in a real Chromium, which is most of the wait.
+  tests:
+    name: tests (${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - *checkout
+      - *setup-node
+      - *setup-bun
+      - *cache-packages
+      - *install
+      - run: bun run test --shard=${{ matrix.shard }}/3
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - *checkout
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       # The site is built once, in the production image's build stage, with its layers cached
       # between runs: an unchanged bun.lock skips the install and unchanged content the build.
@@ -128,7 +164,7 @@ jobs:
 
   # Production only gets a commit that passed every check above. Dokploy's own autodeploy is off.
   deploy:
-    needs: [verify, skills-on-node]
+    needs: [skills-on-node, checks, tests, image]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15

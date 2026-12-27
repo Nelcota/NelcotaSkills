@@ -42,8 +42,9 @@ const config = {
     '@types/babel__core',
     // Ships with @types/bun; the root profile loads only its test globals.
     'bun-types',
-    // TypeScript 6 under another name: the nelcota-types tests load it by path to cover the classic API.
-    'typescript-classic',
+    // TypeScript 6: the nelcota-types tests load it by path to cover the classic API, and Intent
+    // needs its compiler API to check the code blocks of the skills.
+    '@typescript/typescript6',
   ],
 } satisfies KnipConfig
 

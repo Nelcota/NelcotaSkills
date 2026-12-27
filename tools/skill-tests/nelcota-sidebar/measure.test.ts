@@ -15,8 +15,14 @@ const EXAMPLE = fileURLToPath(
 )
 const HAS_CHROME = findBrowser(null) !== null
 
-const runCli = (args: string[]) =>
-  spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', timeout: 60_000 })
+const runCli = (args: string[]) => {
+  const { status, stdout, stderr } = spawnSync(process.execPath, [SCRIPT, ...args], {
+    encoding: 'utf8',
+    timeout: 60_000,
+  })
+
+  return { status, stdout, stderr }
+}
 
 test.skipIf(!HAS_CHROME)(
   'passes all desktop, collapse, reload, shortcut, phone and shot checks on examples/app.html',
@@ -37,13 +43,7 @@ test.skipIf(!HAS_CHROME)(
       ])
 
       // Compared with the output, so a failed check on CI shows which one and why.
-      expect({
-        status: result.status,
-        stdout: result.stdout,
-        stderr: result.stderr,
-      }).toMatchObject({
-        status: 0,
-      })
+      expect(result).toMatchObject({ status: 0 })
       expect(result.stdout).toContain('PASS')
       expect(existsSync(join(shots, 'open.png'))).toBe(true)
       expect(existsSync(join(shots, 'closed.png'))).toBe(true)
@@ -70,12 +70,12 @@ test.skipIf(!HAS_CHROME)(
       '--rtl',
     ])
 
-    expect(rtl.status).toBe(0)
+    expect(rtl).toMatchObject({ status: 0 })
     expect(rtl.stdout).toContain('PASS')
 
     const mapped = runCli([EXAMPLE, '--map'])
 
-    expect(mapped.status).toBe(0)
+    expect(mapped).toMatchObject({ status: 0 })
     expect(mapped.stdout).toContain('--sb-row: 2rem;')
     expect(mapped.stdout).toContain('--sb-pad: 0.5rem;')
   },
