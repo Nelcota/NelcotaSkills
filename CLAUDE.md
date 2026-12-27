@@ -485,10 +485,8 @@ bun run lint:fix           # oxlint with auto-fix
 bun run fmt                # oxfmt + lint:fix (also fixes Tailwind classes) + oxfmt
 bun run fmt:check          # oxfmt --check
 bun run typecheck          # tsrs and tsc across the five profiles
-bun run test               # every test: test:shared, then test:timed
-bun run test:shared        # bun test, 4 files at a time, the slowest first
-bun run test:timed         # the sidebar measures, which time an animation and need the machine to themselves
-bun run test:timings       # test:shared, and saves how long each file took (balances the CI shards)
+bun run test               # bun test, 4 files at a time, the slowest first
+bun run test:timings       # the same, and saves how long each file took (balances the CI shards)
 bun run test:rules         # checks that each lint rule fires
 bun run check:structure    # file locations + Knip
 bun run check:react        # React Doctor

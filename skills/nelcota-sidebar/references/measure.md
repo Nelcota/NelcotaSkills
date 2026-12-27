@@ -332,26 +332,44 @@ every frame for `400ms` (twice the `200ms` transition, so the end state is
 included). It reports how far icons left the spine and how far rows moved
 vertically, and how much of the way the width had gone one frame into the
 transition: with the curve from collapse.md that is about a third. Much less
-means an ease-in or an ease-in-out crept in. The first frame after the click
-only starts the transition, so the share is read on the first frame at least
-`12ms` after it, and the time printed is counted from that first frame
-(`34% at 17ms`). Counting frames instead would read the curve too early in a
-browser that draws faster than 60 frames a second, and fail a good curve.
+means an ease-in or an ease-in-out crept in. The share is read on the first
+frame at least `12ms` into the transition, and the time printed is the
+transition's own (`34% at 17ms`). Counting frames instead would read the curve
+too early in a browser that draws faster than 60 frames a second, and counting
+from the click would read it too early on a busy computer, where the browser
+may hold the transition back for a frame: both fail a good curve. A width moved
+by a script has no transition to ask, so its time is counted from the first
+frame after the click.
 
 Sampling starts on the click event itself, not when the function is called.
 `armCollapseTracker` arms it without clicking, so a real click (yours, or
 `scripts/measure.ts`) can trigger it; the result is then in `collapseTracker`.
 
 ```js
-// The share of the width covered one frame into the transition, from { at, width } samples taken on
-// every frame after the click (at: the frame's time). The first frame starts the transition.
+// The share of the width covered one frame into the transition, from { at, clock, width } samples taken
+// on every frame after the click (at: the frame's time; clock: how long the transition has run, or null
+// with no transition). Without a clock, the first frame is taken for the start.
 const readProgress = (samples, startWidth, finalWidth) => {
   const ONE_FRAME = 12 // ms: about one frame at 60 Hz, never less, whatever the browser's frame rate
   if (Math.abs(finalWidth - startWidth) <= 0.5) return 'width did not change'
-  const first = samples[0]
-  const sample = first && samples.find((s) => s.at - first.at >= ONE_FRAME)
+  const clocked = samples.filter((s) => typeof s.clock === 'number')
+  const timed = clocked.length > 0
+    ? clocked.map((s) => ({ ran: s.clock, width: s.width }))
+    : samples.map((s) => ({ ran: s.at - samples[0].at, width: s.width }))
+  const sample = timed.find((s) => s.ran >= ONE_FRAME)
   if (!sample) return 'no frame to judge'
-  return `${Math.round(((sample.width - startWidth) / (finalWidth - startWidth)) * 100)}% at ${Math.round(sample.at - first.at)}ms`
+  return `${Math.round(((sample.width - startWidth) / (finalWidth - startWidth)) * 100)}% at ${Math.round(sample.ran)}ms`
+}
+
+// How long the animation that moves the column's width has run: on the column, or on a box around it
+// (a grid track). It stays at 0 while the browser holds the start back. Null when nothing animates it.
+const WIDTH_PROPERTIES = ['width', 'inlineSize', 'minWidth', 'maxWidth', 'flexBasis', 'flexGrow', 'gridTemplateColumns']
+const readWidthClock = (column) => {
+  const clocks = document.getAnimations()
+    .filter(({ effect }) => effect instanceof KeyframeEffect && effect.target?.contains(column) && effect.getKeyframes().some((frame) => WIDTH_PROPERTIES.some((name) => name in frame)))
+    .map((animation) => animation.currentTime)
+    .filter((time) => typeof time === 'number')
+  return clocks.length > 0 ? Math.min(...clocks) : null
 }
 
 const armCollapseTracker = (toggleSelector, columnSelector) => {
@@ -392,7 +410,7 @@ const armCollapseTracker = (toggleSelector, columnSelector) => {
       while (performance.now() - start < 400) {
         const at = await new Promise(requestAnimationFrame)
         const box = column.getBoundingClientRect()
-        samples.push({ at, width: box.width })
+        samples.push({ at, clock: readWidthClock(column), width: box.width })
         icons.forEach((el, i) => {
           const r = el.getBoundingClientRect()
           if (r.width === 0 && r.height === 0) return // a panel that ends at display: none
