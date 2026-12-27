@@ -15,6 +15,7 @@ import { findBrokenImages, findRawValues, findSilentError, findStuckLoading } fr
 import { drawOverlay } from './overlay.ts'
 import { findOverflow } from './overflow.ts'
 import { findLayoutShift } from './shift.ts'
+import { findSplitWords } from './split.ts'
 import { findBlankEmptyStates, findWhiteScreen, takeSnapshot } from './states.ts'
 import type { Check, DrawOptions, ExtraMark, MutateOptions, ProbeOptions, ProbeResult, RawGroup } from './types.ts'
 import { readPage, type PageModel } from './walk.ts'
@@ -23,8 +24,18 @@ const probeState: { marks: Mark[]; causes: Map<string, Element> } = { marks: [],
 
 type SyncCheck = (model: PageModel, options: ProbeOptions) => Finding[]
 
+const findLayoutBreaks = (model: PageModel) => {
+  const wrapped = findWrappedControls(model)
+  const split = findSplitWords(
+    model,
+    wrapped.map((finding) => finding.el),
+  )
+
+  return [...findOverflow(model), ...findClipping(model), ...findCollisions(model), ...wrapped, ...split, ...findRawValues(model)]
+}
+
 const SYNC_CHECKS: Partial<Record<Check, SyncCheck>> = {
-  layout: (model) => [...findOverflow(model), ...findClipping(model), ...findCollisions(model), ...findWrappedControls(model), ...findRawValues(model)],
+  layout: (model) => findLayoutBreaks(model),
   contrast: (model) => findLowContrast(model),
   targets: (model, options) => (options.touch ? findSmallTargets(model) : []),
   empty: (model, options) => (options.baseline === null ? [] : [...findBlankEmptyStates(model, options.baseline), ...findWhiteScreen(model)]),

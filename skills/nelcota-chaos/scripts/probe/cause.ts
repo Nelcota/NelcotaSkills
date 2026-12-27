@@ -11,10 +11,10 @@ export type CauseRef = { kind: CauseKind; el: Element; prop?: string; is?: strin
 
 // The structural fix for each cause, in CSS and in Tailwind. Kept short: references/anti-patterns.md explains each.
 export const FIXES: Record<CauseKind, string> = {
-  'flex-min-width': 'min-width: 0 on this flex item (min-w-0), then let the text wrap (overflow-wrap: anywhere)',
+  'flex-min-width': 'min-width: 0 on this flex item (min-w-0), then let its text wrap (overflow-wrap: break-word)',
   'grid-track-min': 'minmax(0, 1fr) instead of 1fr for the track, or min-width: 0 on the item (min-w-0)',
   'no-wrap-row': 'flex-wrap: wrap on the row (flex-wrap), or move extra actions into a menu at this width',
-  'unbreakable-text': 'overflow-wrap: anywhere on the text (wrap-anywhere or break-words)',
+  'unbreakable-text': 'overflow-wrap: break-word on the text (break-words), with min-width: 0 if it is a flex item; not anywhere on a shared ancestor',
   'nowrap-text': 'drop white-space: nowrap, or pair it with min-width: 0 and text-overflow: ellipsis plus a title',
   'fixed-width': 'max-width: 100% (max-w-full) or a flexible width instead of a fixed one',
   'wide-content': 'wrap it in its own overflow-x: auto container (overflow-x-auto) so only it scrolls',
@@ -26,6 +26,8 @@ export const FIXES: Record<CauseKind, string> = {
   'ancestor-clip': 'render the popup in the top layer (popover, dialog) or a portal, outside the overflow container',
   overlap: 'remove the fixed size or offset that lets one element run into the other; let the container grow',
   'wrapping-control': 'give the labels room: flex-wrap on the row, or icon-only controls with aria-label at this width',
+  'breakable-word': 'overflow-wrap: break-word (break-words) instead of anywhere or break-all, so a short text keeps its width; white-space: nowrap and flex-shrink: 0 on a prefix, suffix or unit',
+  'squeezed-affix': 'white-space: nowrap and flex-shrink: 0 on the prefix or suffix (whitespace-nowrap shrink-0), min-width: 0 on the field',
   'no-image-fallback': 'show a fallback when the image fails (initials or a placeholder) and hide the broken image',
   'no-empty-state': 'render an explicit empty state (what is missing and what to do) when the list has no items',
   'no-error-state': 'catch the failure and show an error message with a retry action',
@@ -54,9 +56,9 @@ export const FIXES: Record<CauseKind, string> = {
 const MAX_TEXT_NODES = 60
 
 // A word this long, with no break opportunity, cannot wrap: e-mails, URLs, tokens.
-const LONG_WORD = 20
+export const LONG_WORD = 20
 
-const isFlexRow = (style: CSSStyleDeclaration) => style.display.includes('flex') && !style.flexDirection.startsWith('column')
+export const isFlexRow = (style: CSSStyleDeclaration) => style.display.includes('flex') && !style.flexDirection.startsWith('column')
 
 const CONTROL = 'button, a, input, select, [role="button"], [role="tab"], [role="link"]'
 
@@ -90,12 +92,12 @@ const widestItem = (row: Element) => {
 
 const hasLongWord = (text: string) => text.split(/\s+/).some((word) => word.length >= LONG_WORD)
 
-// white-space is inherited: the cause is the highest box inside the root that has the same value, where it is set.
-const whiteSpaceOrigin = (el: Element, root: Element) => {
-  const value = getComputedStyle(el).whiteSpace
+// For an inherited property the cause is the highest box inside the root that has the same value, where it is set.
+export const originOf = (el: Element, root: Element, prop: string) => {
+  const value = getComputedStyle(el).getPropertyValue(prop)
   let origin = el
 
-  for (let parent = composedParent(el); parent !== null && root.contains(parent) && getComputedStyle(parent).whiteSpace === value; parent = composedParent(parent)) origin = parent
+  for (let parent = composedParent(el); parent !== null && root.contains(parent) && getComputedStyle(parent).getPropertyValue(prop) === value; parent = composedParent(parent)) origin = parent
 
   return origin
 }
@@ -109,7 +111,7 @@ const textCause = (el: Element): CauseRef | null => {
 
     const style = getComputedStyle(parent)
 
-    if (style.whiteSpace === 'nowrap' || style.whiteSpace === 'pre') return { kind: 'nowrap-text', el: whiteSpaceOrigin(parent, el), prop: 'white-space', is: style.whiteSpace }
+    if (style.whiteSpace === 'nowrap' || style.whiteSpace === 'pre') return { kind: 'nowrap-text', el: originOf(parent, el, 'white-space'), prop: 'white-space', is: style.whiteSpace }
 
     if (hasLongWord(node.data) && style.overflowWrap === 'normal' && style.wordBreak === 'normal') return { kind: 'unbreakable-text', el: parent, prop: 'overflow-wrap', is: 'normal' }
   }

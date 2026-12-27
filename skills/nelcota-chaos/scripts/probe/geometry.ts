@@ -45,10 +45,11 @@ export const paddingBox = (el: Element): Box => {
   return { l, t, r: l + el.clientWidth, b: t + el.clientHeight }
 }
 
-export const textRects = (node: Text): Box[] => {
+export const textRects = (node: Text, start = 0, end = node.data.length): Box[] => {
   const range = document.createRange()
 
-  range.selectNodeContents(node)
+  range.setStart(node, start)
+  range.setEnd(node, end)
 
   return [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0).map(boxOf)
 }

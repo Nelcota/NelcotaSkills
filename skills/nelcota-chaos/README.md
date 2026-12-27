@@ -82,8 +82,8 @@ Each runs at every viewport. Details: [references/scenarios.md](references/scena
 
 Page overflow (and overflow hidden by `overflow-x: hidden` on the page),
 clipped and wrongly truncated text, popups cut by a container, collisions,
-controls whose labels wrap, touch targets under 24px, text under WCAG AA
-contrast, layout shift, blank empty states, swallowed errors, endless
+controls whose labels wrap, words cut in half ("R$" over two lines), touch
+targets under 24px, text under WCAG AA contrast, layout shift, blank empty states, swallowed errors, endless
 spinners, white screens, `null` and `undefined` on screen, broken images
 with no fallback, double submits, uncaught errors and hydration mismatches.
 How each is measured: [references/detectors.md](references/detectors.md).

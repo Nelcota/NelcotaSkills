@@ -20,10 +20,10 @@ owns the declaration, so every screen that uses it gets the fix.
 
 | Cause | Why it breaks | Fix | Not this |
 |---|---|---|---|
-| `flex-min-width` | A flex item keeps `min-width: auto`: it cannot get narrower than its longest word, so a long email pushes the row out | `min-width: 0` on the item (`min-w-0`), then let the text wrap: `overflow-wrap: anywhere` (`wrap-anywhere`) | `overflow: hidden` on the card |
+| `flex-min-width` | A flex item keeps `min-width: auto`: it cannot get narrower than its longest word, so a long email pushes the row out | `min-width: 0` on the item (`min-w-0`), then let its text wrap: `overflow-wrap: break-word` (`break-words`) | `overflow: hidden` on the card |
 | `grid-track-min` | A `1fr` or `auto` track means `minmax(auto, 1fr)`: its content sets its minimum width | `grid-template-columns: minmax(0, 1fr)` (`grid-cols-[minmax(0,1fr)]`), or `min-width: 0` on the item | a fixed track width |
 | `nowrap-text` | `white-space: nowrap` puts all of it on one line | Drop it. A row of tabs or chips that must stay on one line scrolls in its own box: `overflow-x: auto; min-width: 0` | `overflow-x: hidden` on an ancestor |
-| `unbreakable-text` | A word of 20+ characters (email, URL, token) with no break allowed | `overflow-wrap: anywhere` (`wrap-anywhere`), or `break-words` | `word-break: break-all` on the whole page |
+| `unbreakable-text` | A word of 20+ characters (email, URL, token) with no break allowed | `overflow-wrap: break-word` (`break-words`) on the text, with `min-width: 0` when it is a flex item. In a table cell only `anywhere` lets the column shrink: put it on the cell that holds the long text | `overflow-wrap: anywhere` or `word-break: break-all` on the page, the form or the row: every short text in it can shrink to one letter |
 | `no-wrap-row` | A toolbar of buttons that cannot wrap | `flex-wrap: wrap` (`flex-wrap`), or move extra actions into a menu at that width | shrinking the font |
 | `fixed-width` | A `width` (or `min-width`, or `flex-shrink: 0`) wider than the screen | `max-width: 100%` (`max-w-full`) or a flexible width | a media query per device |
 | `wide-content` | A table or `pre` is wider than the screen by nature | Wrap it in its own scroller: `overflow-x: auto` (`overflow-x-auto`) | hiding columns without telling |
@@ -61,6 +61,8 @@ or an element whose class contains `error`, `alert`, `price`, `amount`,
 | Cause | Fix | Not this |
 |---|---|---|
 | `wrapping-control` | A button or tab whose label breaks onto two lines: give the row room (`flex-wrap`), or icon-only controls with `aria-label` at that width | `white-space: nowrap` alone, which moves the break into overflow |
+| `breakable-word` | `overflow-wrap: anywhere` or `word-break: break-all` cuts a word that had room ("R$" becomes "R" over "$"). Use `overflow-wrap: break-word` (`break-words`) where the property is set, or move `anywhere` to the one text that needs it. A prefix, suffix or unit also gets `white-space: nowrap; flex-shrink: 0` (`whitespace-nowrap shrink-0`) | a fixed width for the prefix, a smaller font |
+| `squeezed-affix` | The prefix or suffix of a field ("R $", "/ mês") wraps because the field takes the whole row: `white-space: nowrap; flex-shrink: 0` on it, `min-width: 0` on the field | removing the space from the text |
 | `small-target` | Under 24×24px with neighbours closer than 24px (WCAG 2.5.8): padding or a bigger hit area (44×44px is better on touch), or more space between | an invisible pseudo-element that overlaps the neighbour |
 | `no-submit-lock` | A double click sent two writes: disable the control (`disabled`, `aria-busy="true"`) from the click until the request settles, in `finally`; make the endpoint idempotent too | debouncing the click alone |
 

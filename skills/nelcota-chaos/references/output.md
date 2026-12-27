@@ -28,7 +28,7 @@ are left out, so an agent can read the whole report.
         "is": "auto",
         "rule": ".account > div",
         "at": "src/components/account-card.css:12",
-        "fix": "min-width: 0 on this flex item (min-w-0), then let the text wrap (overflow-wrap: anywhere)"
+        "fix": "min-width: 0 on this flex item (min-w-0), then let its text wrap (overflow-wrap: break-word)"
       },
       "metric": 118.6,
       "runs": ["strings@1280", "strings@375"],
