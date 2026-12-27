@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <title>Order</title>
+    <style>
+      body {
+        margin: 24px;
+        font: 16px/1.5 sans-serif;
+        color: #111;
+        background: #fff;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Order 12</h1>
+      <p><label for="note">Note</label> <input id="note" /></p>
+      <p>
+        <button
+          id="delete"
+          type="button"
+        >
+          Delete order
+        </button>
+      </p>
+    </main>
+    <script>
+      const note = document.getElementById('note')
+
+      addEventListener('beforeunload', (event) => {
+        if (note.value !== '') event.preventDefault()
+      })
+      document.getElementById('delete').addEventListener('click', () => {
+        // Kept across reloads: the audit loads the page again after the press.
+        const answer = confirm('Delete this order?') ? 'yes' : 'no'
+
+        localStorage.setItem('answers', `${localStorage.getItem('answers') ?? ''}${answer} `)
+      })
+    </script>
+  </body>
+</html>

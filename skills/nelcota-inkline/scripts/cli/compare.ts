@@ -178,7 +178,7 @@ export const composeShots = async (diffs: Diff[], outDir: string, browserPath: s
 
 
     const cdp = await connectCdp(target.webSocketDebuggerUrl)
-    const page = await openPage(cdp)
+    const page = await openPage(cdp, 'audit')
 
     for (const diff of pairs) lines.push(await composeOne(page, diff, outDir))
 

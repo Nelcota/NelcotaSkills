@@ -217,7 +217,9 @@ node <skill>/scripts/focus.ts audit --cdp http://127.0.0.1:9222 --tab dashboard 
 ```
 
 The audit reloads that tab between openers and restores its viewport at the
-end. Reuse the dedicated browser for the same test account. Run audits one at
+end. The audit answers no dialog of that tab for the user: a `confirm()` gets
+Cancel, and if the tab asks before leaving, the audit stops and says it may
+hold unsaved changes. Reuse the dedicated browser for the same test account. Run audits one at
 a time and use separate ports and profiles for different accounts. Never type the user's password: ask them to sign in.
 
 ## In CI

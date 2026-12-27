@@ -3,6 +3,7 @@
 import { writeFileSync } from 'node:fs'
 
 import type { Cdp } from '../kit/cdp.ts'
+import { answerDialogs, type TabOwner } from '../kit/dialogs.ts'
 import { createLoader, FONTS_READY } from '../kit/load.ts'
 import { isRecord } from '../kit/result.ts'
 
@@ -322,12 +323,6 @@ const load = async (cdp: Cdp, url: string) => {
   return true
 }
 
-// alert(), confirm() and "Leave site?" prompts would block every later call: accept them.
-const acceptDialogs = (cdp: Cdp) =>
-  cdp.on('Page.javascriptDialogOpening', () => {
-    cdp.send('Page.handleJavaScriptDialog', { accept: true }).catch(() => undefined)
-  })
-
 // Phones get touch input, so (hover: none) and (pointer: coarse) styles apply as on a real phone.
 const PHONE_WIDTH = 600
 
@@ -358,9 +353,10 @@ const enableDomains = async (cdp: Cdp) => {
   await cdp.send('Page.setBypassCSP', { enabled: true })
 }
 
-export const openPage = async (cdp: Cdp): Promise<Page> => {
+export const openPage = async (cdp: Cdp, owner: TabOwner): Promise<Page> => {
   await enableDomains(cdp)
-  acceptDialogs(cdp)
+
+  const dialogs = answerDialogs(cdp, owner)
 
   const evaluate = evaluateWith(cdp)
   const act = actWith(cdp, evaluate)
@@ -372,7 +368,7 @@ export const openPage = async (cdp: Cdp): Promise<Page> => {
     status.reset()
     unsettle()
 
-    await loader.open(url, () => load(cdp, url))
+    await loader.open(url, () => dialogs.leave(() => load(cdp, url)))
 
     const code = status.read()
 

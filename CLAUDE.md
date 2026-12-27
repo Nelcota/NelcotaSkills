@@ -66,7 +66,7 @@ skills/                       ← content only; each folder is installed whole
     references/ …
     scripts/kit/              ← optional: copies of kit/, written by `bun run sync:kit`
 
-kit/                          ← scripts shared by several skills (CDP client, browser launcher, Result), the single source
+kit/                          ← scripts shared by several skills (CDP client, browser launcher, dialogs, Result), the single source
 
 showcase/                     ← optional, read only by the site, never installed
   <skill-name>/
@@ -460,7 +460,7 @@ The utilities live in `global.css` and only mix tokens:
 - Before-and-after examples must be **real**: the same prompt run without and with the skill. Never make up a result.
 - The catalog shows the first 12 matches and a button for the rest. The home page has a link to every skill in its HTML, hidden: the prerender finds every skill page by following them.
 - With no skills, the site shows a well-designed empty state.
-- Code several skills share lives once in `kit/`. A skill that wants it creates `scripts/kit/` and runs `bun run sync:kit`, which copies the kit there with a header; `validate:skills` fails when a copy differs from `kit/` or `kit/` no longer has a file. Edit `kit/`, never the copies.
+- Code several skills share lives once in `kit/`. A skill that wants it creates `scripts/kit/` and runs `bun run sync:kit`, which copies there, with a header, only the kit files its scripts import (and what those import), and removes the copies it no longer uses; `validate:skills` fails when a copy differs from `kit/` or is not used. Edit `kit/`, never the copies.
 - The skills run on the user's machine with Node's type stripping (Node 22.18 or later, as their `SKILL.md` says): their scripts use only erasable TypeScript and `node:*`, and are checked with `skills/tsconfig.json`. CI starts every command a `SKILL.md` runs on Node 22.18 (`tools/skills/smoke-node.ts`).
 
 ---
@@ -495,7 +495,7 @@ bun run test:rules         # checks that each lint rule fires
 bun run check:structure    # file locations + Knip
 bun run check:react        # React Doctor
 bun run validate:skills    # validate skills/ (our validator, kit copies, TanStack Intent, Node smoke test)
-bun run sync:kit           # copy kit/ into every skill that has scripts/kit/
+bun run sync:kit           # copy the kit files each skill imports into its scripts/kit/
 
 bun run check              # everything above; CI runs the same steps in parallel jobs
 ```
