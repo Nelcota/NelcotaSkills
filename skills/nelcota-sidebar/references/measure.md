@@ -518,15 +518,15 @@ const mapSidebar = (columnSelector) => {
       const icon = [...row.querySelectorAll('svg, img, [class*="icon" i], [class*="avatar" i], [class*="mark" i]')].find((el) => {
         const ib = el.getBoundingClientRect()
         if (ib.width < 8 || ib.width > 48 || el.textContent.trim().length > 2) return false
-        const otherLabel = textNodesOutside(el).find((node) => !/^\d+\+?$/.test(node.textContent.trim()))
+        const otherLabel = textNodesOutside(el).find((node) => !/^\d+\+?$/.test(node.textContent?.trim() ?? ''))
         if (!otherLabel) return true
         const lb = rectOf(otherLabel)
         if (lb.width === 0) return true
         return fromStart(ib.left + ib.width / 2) <= fromStart(rtl ? lb.right : lb.left) + 1
       })
       const texts = textNodesOutside(icon)
-      const label = texts.find((node) => !/^\d+\+?$/.test(node.textContent.trim()))
-      const count = texts.find((node) => /^\d+\+?$/.test(node.textContent.trim()))
+      const label = texts.find((node) => !/^\d+\+?$/.test(node.textContent?.trim() ?? ''))
+      const count = texts.find((node) => /^\d+\+?$/.test(node.textContent?.trim() ?? ''))
       const iconBox = icon?.getBoundingClientRect()
       const labelBox = label ? rectOf(label) : null
       const countBox = count ? rectOf(count) : null

@@ -46,10 +46,6 @@
       "additionalBranchPrefix": "type-patches-",
       "addLabels": ["type-patches"],
       "prBodyNotes": ["Check whether patches/ still applies before merging."]
-    },
-    {
-      "matchPackageNames": ["tsrs"],
-      "ignoreUnstable": false
     }
   ]
 }

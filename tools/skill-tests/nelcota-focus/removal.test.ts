@@ -16,6 +16,7 @@ import {
   buildReport,
   exitCodeOf,
   isReport,
+  toJson,
   toRunReport,
   toText,
 } from '#skills/nelcota-focus/scripts/cli/report.ts'
@@ -145,7 +146,7 @@ test('an unproven removal fails the run and the compare, and is written down', (
   )
   const report = buildReport('page', askedOf(plan.value), [run])
 
-  expect(isReport(JSON.parse(JSON.stringify(report)))).toBe(true)
+  expect(isReport(JSON.parse(toJson(report)))).toBe(true)
   expect(report.asked?.removal).toEqual({ remove: ['.x'], setup: [], confirm: [] })
   expect(exitCodeOf(report, 'issue')).toBe(3)
   expect(toText(report)).toContain('not proven: --remove .x')

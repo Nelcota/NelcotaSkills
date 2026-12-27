@@ -1,5 +1,5 @@
 # Build: the same Bun version as package.json, so bun.lock installs exactly.
-FROM oven/bun:1.4.5-alpine AS build
+FROM oven/bun:1.5.0-alpine AS build
 WORKDIR /app
 COPY package.json bun.lock ./
 COPY patches/ ./patches/

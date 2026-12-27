@@ -1,0 +1,26 @@
+diff --git a/dist/esm/schema.d.ts b/dist/esm/schema.d.ts
+index 069a3794707014590522a27149fe691c043780a6..5ef690f0498e1d0072a2dc6333f66d56d3e9f6fd 100644
+--- a/dist/esm/schema.d.ts
++++ b/dist/esm/schema.d.ts
+@@ -155,7 +155,7 @@ export declare const tanstackStartOptionsSchema: z.ZodPrefault<z.ZodOptional<z.Z
+     plugins: z.ZodOptional<z.ZodOptional<z.ZodArray<z.ZodCustom<import("@tanstack/router-generator").GeneratorPlugin, import("@tanstack/router-generator").GeneratorPlugin>>>>;
+     tmpDir: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
+     importRoutesUsingAbsolutePaths: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodBoolean>>>;
+-    codeSplittingOptions: z.ZodOptional<z.ZodOptional<z.ZodCustom<import("@tanstack/router-plugin").CodeSplittingOptions, import("@tanstack/router-plugin").CodeSplittingOptions>>>;
++    codeSplittingOptions: z.ZodOptional<z.ZodOptional<z.ZodCustom<import("@tanstack/router-plugin/vite").CodeSplittingOptions, import("@tanstack/router-plugin/vite").CodeSplittingOptions>>>;
+     plugin: z.ZodOptional<z.ZodOptional<z.ZodObject<{
+       vite: z.ZodOptional<z.ZodObject<{
+         environmentName: z.ZodOptional<z.ZodString>;
+diff --git a/dist/esm/vite/schema.d.ts b/dist/esm/vite/schema.d.ts
+index 301918d861e47ca94a0d7e8a5a8f829083197263..952b6f50a9c653d28d8f2ee903559ca9c1b00ece 100644
+--- a/dist/esm/vite/schema.d.ts
++++ b/dist/esm/vite/schema.d.ts
+@@ -55,7 +55,7 @@ export declare const tanstackStartViteOptionsSchema: z.ZodPrefault<z.ZodOptional
+     plugins: z.ZodOptional<z.ZodOptional<z.ZodArray<z.ZodCustom<import("@tanstack/router-generator").GeneratorPlugin, import("@tanstack/router-generator").GeneratorPlugin>>>>;
+     tmpDir: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
+     importRoutesUsingAbsolutePaths: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodBoolean>>>;
+-    codeSplittingOptions: z.ZodOptional<z.ZodOptional<z.ZodCustom<import("@tanstack/router-plugin").CodeSplittingOptions, import("@tanstack/router-plugin").CodeSplittingOptions>>>;
++    codeSplittingOptions: z.ZodOptional<z.ZodOptional<z.ZodCustom<import("@tanstack/router-plugin/vite").CodeSplittingOptions, import("@tanstack/router-plugin/vite").CodeSplittingOptions>>>;
+     plugin: z.ZodOptional<z.ZodOptional<z.ZodObject<{
+       vite: z.ZodOptional<z.ZodObject<{
+         environmentName: z.ZodOptional<z.ZodString>;

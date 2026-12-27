@@ -1,5 +1,5 @@
 // Small TypeScript projects on disk, audited with each TypeScript the skill supports: the native API (7) and the
-// classic one (6, installed as typescript-classic).
+// classic one (6, installed as @typescript/typescript6).
 
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -14,7 +14,7 @@ const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 
 export const TYPESCRIPTS = [
   { name: 'native', dir: join(ROOT, 'node_modules', 'typescript') },
-  { name: 'classic', dir: join(ROOT, 'node_modules', 'typescript-classic') },
+  { name: 'classic', dir: join(ROOT, 'node_modules', '@typescript', 'typescript6') },
 ] as const
 
 export const SKILL = join(ROOT, 'skills', 'nelcota-types')
