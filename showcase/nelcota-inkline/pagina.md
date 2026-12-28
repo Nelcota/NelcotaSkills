@@ -18,4 +18,8 @@ audit:
     before: 12
     after: 0
     label: desvios
+news:
+  date: 2026-12-28
+  title: Inkline acha a aba que sai da linha
+  text: Ela acusa o filtro escolhido cujo texto está alinhado, mas o fundo começa antes do campo.
 ---

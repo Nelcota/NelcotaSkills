@@ -26,6 +26,7 @@ export const PROBE_FILES = [
   'checks-column',
   'checks-beside-table',
   'checks-control',
+  'checks-hang',
   'checks-row',
   'checks-box',
   'cluster',
