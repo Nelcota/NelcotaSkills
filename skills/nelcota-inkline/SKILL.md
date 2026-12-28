@@ -32,11 +32,16 @@ never an average, so one outlier cannot drag the line.
 | Axis | The line it checks |
 |---|---|
 | `icon-x` | the center of every icon in a column |
-| `label-x` | the left edge of the first letter of every label |
+| `label-x` | the left edge of the first letter of every label, and the fill of a chosen tab or filter |
 | `label-end` | the right edge of right-aligned text, such as amounts |
 | `trail-x` | the right edge of trailing badges, counts and chevrons |
 | `center-y` | an icon against the cap height of the label beside it, and a button against the field beside it |
 | `box-center` | an icon inside its own square button or avatar |
+
+One case is judged past 6px: a filled tab, filter or button whose words are on
+the line while its fill starts before it, out of line with the field or card
+nearest to it. The rows of a menu, drawn wider than their words on purpose,
+are left alone.
 
 Deviations of 0.75px or less are ignored. Up to 2px is a `warn`; 2px or more
 is a `miss`, judged on the delta as reported, to the hundredth. An icon whose

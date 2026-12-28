@@ -75,7 +75,7 @@
 | `cause` | Below; absent when no single style explains it |
 | `fix` | `token`, `component`, `container` or `local` |
 | `src` | Component and source file, when the page exposes it (React dev builds, Vue, Svelte, `data-component`, `data-testid`) |
-| `hint` | Advice when there is no CSS cause, such as trimming text with `text-box` |
+| `hint` | Advice when there is no CSS cause, such as trimming text with `text-box`, or what is off when the words are on the line and the fill is not |
 
 ## Cause
 
