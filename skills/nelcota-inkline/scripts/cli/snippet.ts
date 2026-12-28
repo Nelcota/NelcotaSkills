@@ -19,6 +19,7 @@ export const PROBE_FILES = [
   'scale',
   'source',
   'items',
+  'paint',
   'empty',
   'cause',
   'finding',

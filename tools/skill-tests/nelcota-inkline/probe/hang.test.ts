@@ -44,6 +44,21 @@ const row = (name: string, chosen = '') => `<li><a class="tab ${chosen}">${name}
 const MENU =
   'ul{list-style:none;margin:0 -16px;padding:0}li a{display:block;width:200px}.promo{width:180px}'
 
+const GRADIENT = '.dim{background:linear-gradient(#333,#111);color:#fff}'
+const WHITE = 'body{background:#fff}.white{background:#fff}'
+
+// The row in a shadow root, inside a card of the page around it.
+const COMPONENT = `<div class="card">${TOP}<x-tabs></x-tabs>${FOUND}</div><script>customElements.define('x-tabs', class extends HTMLElement {
+  constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = \`<style>${HEAD}</style>${tabs()}\` }
+})</script>`
+
+// Thousands of badges: each one is a filled box, and the page is measured once for all of them.
+const MANY = Array.from(
+  { length: 1200 },
+  (_, index) =>
+    `<div style="display:flex;gap:12px"><span>Person ${String(index)}</span><span class="on">Sales</span><span class="on">Open</span></div>`,
+).join('')
+
 const LOUD: Record<string, PageCase> = {
   'a filter': page('filter', TOP + tabs() + FOUND),
   'a filter over a card on the line of its fill': page(
@@ -57,10 +72,22 @@ const LOUD: Record<string, PageCase> = {
     '.via::before{content:"";position:absolute;inset:0;z-index:-1;background:#ccc}',
   ),
   'tabs that wrap': page('wrap', TOP + tabs() + FOUND, 'main{width:260px}'),
+  'the last tab, alone on the second line': page(
+    'last',
+    `${TOP}<div class="tabs"><button class="tab">All 10</button><button class="tab">Failed 2</button><button class="tab on">Passed 6</button></div>${FOUND}`,
+    'main{width:260px}',
+  ),
   'one button alone': page(
     'alone',
     `${TOP}<button class="tab on" style="display:block;margin:16px -16px">New case</button>${FOUND}`,
   ),
+  'a fill drawn by a gradient': page('gradient', TOP + tabs('dim') + FOUND, GRADIENT),
+  'a fill of the color of the page with a shadow': page(
+    'raised',
+    TOP + tabs('white') + FOUND,
+    `${WHITE}.white{box-shadow:0 1px 3px rgb(0 0 0/.4)}`,
+  ),
+  'tabs in a shadow root': page('component', COMPONENT),
   'right to left': page('rtl', TOP + tabs() + FOUND, '', 'rtl'),
 }
 
@@ -72,6 +99,18 @@ const QUIET: Record<string, PageCase> = {
     TOP + tabs('clear') + FOUND,
     '.clear{background:rgb(255 255 255/0);border:0 solid;box-shadow:0 0 #0000}',
   ),
+  'a fill of the color of the page': page('same-color', TOP + tabs('white') + FOUND, WHITE),
+  'a gradient that waits for the pointer': page(
+    'waiting',
+    TOP + tabs('dim') + FOUND,
+    `${GRADIENT}.dim{background-size:0 2px;background-repeat:no-repeat;color:inherit}`,
+  ),
+  'a list of 1500 filled rows': page(
+    'list',
+    `${TOP}<ul>${row('Order', 'on').repeat(1500)}</ul>`,
+    MENU,
+  ),
+  'a page of 2400 badges': page('many', TOP + MANY),
   'a menu beside a card on the line of its words': page(
     'menu',
     `<h1>Shop</h1><p>Pages</p><ul>${row('Home', 'on')}${row('Orders')}${row('Clients')}</ul><div class="card promo">Upgrade</div>`,

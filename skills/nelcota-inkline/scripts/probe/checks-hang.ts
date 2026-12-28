@@ -5,19 +5,23 @@ import { findCause } from './cause.ts'
 import { makeFinding } from './finding.ts'
 import { iconFrame } from './ink.ts'
 import { round2, toBox, type Box } from './geometry.ts'
+import { paintReader } from './paint.ts'
 import { signature } from './selector.ts'
 import { textInk } from './text.ts'
 import { classify } from './truth.ts'
 import type { CheckContext, CheckOutput, Item } from './types.ts'
-import { composedChildren, composedParent, hasArea, nearestAncestors, regionOf } from './walk.ts'
+import { ancestorsOf, composedChildren, composedParent, hasArea, nearestAncestors, regionOf } from './walk.ts'
 
 type Content = { items: Item[]; surfaces: Element[]; fields: Element[] }
 
 // Edges measured along the reading direction, so the start edge is always the smaller number.
 type Span = { start: number; end: number }
 
-type Pill = { el: Element; box: Box; span: Span; content: number }
-type Peer = { el: Element; box: Box; span: Span; isBoxed: boolean }
+type Pill = { el: Element; box: Box; span: Span; content: number; rtl: boolean }
+type Drawn = { el: Element; box: Box }
+
+// Everything the pills are compared with, measured once for all of them: a page can hold thousands of badges.
+type Page = { words: Drawn[]; boxed: Drawn[]; cards: Set<Element>; kinOf: (pill: Element) => Kin }
 
 const PILL_DEPTH = 4
 const MAX_PILL_HEIGHT = 64
@@ -28,44 +32,9 @@ const isRtlText = (el: Element) => getComputedStyle(el).direction === 'rtl'
 
 const spanOf = (box: Box, rtl: boolean): Span => (rtl ? { start: -box.r, end: -box.l } : { start: box.l, end: box.r })
 
-// A color with no alpha draws nothing: utility classes leave such borders and shadows on boxes nobody sees.
-const isClear = (color: string) => color === 'transparent' || /^rgba\(.*,\s*0\)$|\/\s*0\)$/.test(color)
-
-const drawsEdge = (style: CSSStyleDeclaration) => {
-  if (Number(style.opacity) === 0) return false
-
-  if (!isClear(style.backgroundColor)) return true
-
-
-  return Number.parseFloat(style.borderTopWidth) > 0 && !isClear(style.borderTopColor)
-}
-
-const isSameSize = (width: number, height: number, rect: DOMRect) => Math.abs(width - rect.width) <= 2 && Math.abs(height - rect.height) <= 2
-
-// The fill of a chosen tab is often a layer of its own: an empty child, or a pseudo-element, as large as the tab.
-const isFilledByLayer = (el: Element) => {
-  const rect = el.getBoundingClientRect()
-  const hasLayer = composedChildren(el).some((child) => {
-    const layer = child.getBoundingClientRect()
-
-    return isSameSize(layer.width, layer.height, rect) && drawsEdge(getComputedStyle(child))
-  })
-
-  if (hasLayer) return true
-
-
-  return ['::before', '::after'].some((pseudo) => {
-    const style = getComputedStyle(el, pseudo)
-
-    return style.content !== 'none' && isSameSize(Number.parseFloat(style.width), Number.parseFloat(style.height), rect) && drawsEdge(style)
-  })
-}
-
-const isDrawn = (el: Element) => drawsEdge(getComputedStyle(el)) || isFilledByLayer(el)
-
 // The one-line box drawn around an item. A highlight inside a sentence is part of its text, not a control.
-const pillAround = (item: Item) => {
-  const el = nearestAncestors(item.el, PILL_DEPTH).find((ancestor) => hasArea(ancestor) && isDrawn(ancestor))
+const pillAround = (item: Item, isPainted: (el: Element) => boolean) => {
+  const el = nearestAncestors(item.el, PILL_DEPTH).find((ancestor) => hasArea(ancestor) && isPainted(ancestor))
 
   if (el === undefined || getComputedStyle(el).display === 'inline') return null
 
@@ -82,18 +51,20 @@ const boxOfItem = (item: Item): Box | null => {
   return ink === null ? null : { l: ink.l, t: ink.capTop, r: ink.r, b: ink.baseline }
 }
 
+type Inked = { item: Item; box: Box }
+
 // Every filled pill with where its content starts: its first icon or word.
-const pillsOf = (items: Item[], rtl: (el: Element) => boolean) => {
+const pillsOf = (inked: Inked[], isPainted: (el: Element) => boolean) => {
   const pills = new Map<Element, Pill>()
 
-  for (const item of items) {
-    const el = pillAround(item)
-    const ink = boxOfItem(item)
+  for (const { item, box: ink } of inked) {
+    const el = pillAround(item, isPainted)
 
-    if (el === null || ink === null) continue
+    if (el === null) continue
 
 
-    const { start } = spanOf(ink, rtl(el))
+    const rtl = isRtlText(el)
+    const { start } = spanOf(ink, rtl)
     const known = pills.get(el)
 
     if (known !== undefined) {
@@ -104,17 +75,10 @@ const pillsOf = (items: Item[], rtl: (el: Element) => boolean) => {
 
     const box = toBox(el.getBoundingClientRect())
 
-    pills.set(el, { el, box, span: spanOf(box, rtl(el)), content: start })
+    pills.set(el, { el, box, span: spanOf(box, rtl), content: start, rtl })
   }
 
   return [...pills.values()]
-}
-
-const isStacked = (a: Element, b: Element) => {
-  const first = a.getBoundingClientRect()
-  const second = b.getBoundingClientRect()
-
-  return first.bottom <= second.top + SAME_EDGE || second.bottom <= first.top + SAME_EDGE
 }
 
 // The pill as an item of its group: past the wrappers that hold nothing else, such as the <li> around a link.
@@ -130,81 +94,114 @@ const unitOf = (pill: Element) => {
   return { unit, group: parent }
 }
 
-// The other tabs of its row, or the other rows of its list.
-const siblingsLike = ({ unit, group }: ReturnType<typeof unitOf>) =>
-  group === null ? [] : composedChildren(group).filter((el) => el !== unit && hasArea(el) && signature(el) === signature(unit))
+// Items of one kind under one parent. The rows of a menu or list, one under the other, share an edge of their own: the
+// chosen one is drawn wider than its words on purpose. Tabs stand side by side, even when the last ones wrap.
+type Kin = { els: Element[]; isList: boolean }
 
-// The rows of a menu or list share the edge of their own: the chosen row is drawn wider than its words on purpose.
-const isListRow = (place: ReturnType<typeof unitOf>) => {
-  const others = siblingsLike(place)
+const isOneColumn = (els: Element[]) => {
+  const rects = els.map((el) => el.getBoundingClientRect()).sort((a, b) => a.top - b.top)
 
-  return others.length > 0 && others.every((other) => isStacked(other, place.unit))
+  return els.length > 1 && rects.every((rect, index) => index === 0 || (rects[index - 1]?.bottom ?? 0) <= rect.top + SAME_EDGE)
 }
 
-// What shares the column of the pill: not another tab of its row, and not inside a card the pill is not in, whose
-// padding sets a line of its own.
-const peersFor = (pill: Pill, tabs: Element[], content: Content, rtl: boolean): Peer[] => {
+const kinIn = (group: Element) => {
+  const bySignature = new Map<string, Element[]>()
+
+  for (const el of composedChildren(group).filter(hasArea)) {
+    const key = signature(el)
+
+    const same = bySignature.get(key)
+
+    if (same !== undefined) {
+      same.push(el)
+
+      continue
+    }
+
+    bySignature.set(key, [el])
+  }
+
+  return new Map([...bySignature].map(([key, els]): [string, Kin] => [key, { els, isList: isOneColumn(els) }]))
+}
+
+// Each parent is read once for one measurement: a list asks for every row it holds.
+const kinReader = () => {
+  const known = new Map<Element, Map<string, Kin>>()
+
+  return (pill: Element): Kin => {
+    const { unit, group } = unitOf(pill)
+
+    if (group === null) return { els: [unit], isList: false }
+
+
+    const kin = known.get(group) ?? kinIn(group)
+
+    known.set(group, kin)
+
+    return kin.get(signature(unit)) ?? { els: [unit], isList: false }
+  }
+}
+
+// What shares the column of the pill: not part of it nor around it, not another tab of its row, and not inside a card
+// the pill is not in, whose padding sets a line of its own.
+const columnOf = (pill: Pill, tabs: Element[], cards: Set<Element>) => {
   const region = regionOf(pill.el)
-  const boxed = [...new Set([...content.surfaces, ...content.fields])].filter((el) => drawsEdge(getComputedStyle(el)))
-  const cards = boxed.filter((el) => !el.contains(pill.el))
+  const around = new Set(ancestorsOf(pill.el, null))
+  const apart = new Set([pill.el, ...tabs])
 
-  const isInColumn = (el: Element) => regionOf(el) === region && !el.contains(pill.el) && !pill.el.contains(el) && !tabs.some((tab) => tab.contains(el)) && !cards.some((card) => card !== el && card.contains(el))
+  return (el: Element) => {
+    if (regionOf(el) !== region || around.has(el)) return false
 
-  const peers = boxed.map((el) => ({ el, box: toBox(el.getBoundingClientRect()), isBoxed: true }))
-  const words = content.items.flatMap((item) => {
-    const box = item.kind === 'text' ? boxOfItem(item) : null
 
-    return box === null ? [] : [{ el: item.el, box, isBoxed: false }]
-  })
-
-  return [...peers, ...words].filter(({ el }) => isInColumn(el)).map((peer) => ({ ...peer, span: spanOf(peer.box, rtl) }))
+    return ancestorsOf(el, null).every((ancestor) => !apart.has(ancestor) && (ancestor === el || around.has(ancestor) || !cards.has(ancestor)))
+  }
 }
 
 const gapBetween = (a: Box, b: Box) => Math.max(a.t - b.b, b.t - a.b, 0)
 
-// The eye compares the fill with the nearest box above or below it. When that one starts where the fill does, the
-// fill has a line of its own; when it starts where the words do, it shows where the column begins. A box the pill
-// also outgrows on the other side does not count: a band wider than the column is drawn that way on purpose.
-const edgeOf = (pill: Pill, peers: Peer[], miss: number): Peer | null => {
-  const isOnWords = (peer: Peer) => Math.abs(peer.span.start - pill.content) <= miss && pill.span.end <= peer.span.end + SAME_EDGE
+const startOf = (drawn: Drawn, pill: Pill) => spanOf(drawn.box, pill.rtl).start
 
-  const isOnFill = (peer: Peer) => Math.abs(peer.span.start - pill.span.start) <= SAME_EDGE
+// The boxes that show where a column starts: on the line of the words, or on the line of the fill. A box the pill also
+// outgrows on the other side does not count: a band wider than the column is drawn that way on purpose.
+const edgesOf = (pill: Pill, boxed: Drawn[], miss: number) => ({
+  onWords: boxed.filter((drawn) => Math.abs(startOf(drawn, pill) - pill.content) <= miss && pill.span.end <= spanOf(drawn.box, pill.rtl).end + SAME_EDGE),
+  onFill: boxed.filter((drawn) => Math.abs(startOf(drawn, pill) - pill.span.start) <= SAME_EDGE),
+})
 
-  const [nearest] = peers
-    .filter((peer) => peer.isBoxed && (isOnWords(peer) || isOnFill(peer)))
-    .sort((one, other) => gapBetween(one.box, pill.box) - gapBetween(other.box, pill.box))
+const nearestTo = (pill: Pill, boxed: Drawn[]) => [...boxed].sort((one, other) => gapBetween(one.box, pill.box) - gapBetween(other.box, pill.box))[0]
 
-  return nearest === undefined || isOnFill(nearest) ? null : nearest
-}
+type Hang = { pill: Pill; edge: Drawn; by: number; members: number }
 
-type Hang = { pill: Pill; edge: Peer; by: number; members: number }
+// How far the fill of a pill starts before the line its words are on; null when nothing is off. The eye compares the
+// fill with the nearest box above or below it: when that one starts where the fill does, the fill has its own line.
+const hangOf = (pill: Pill, page: Page, options: CheckContext['options']): Hang | null => {
+  const { subpixel, miss } = options
+  const { onWords, onFill } = edgesOf(pill, page.boxed, miss)
 
-// How far the fill of a pill starts before the line its words are on; null when nothing is off.
-const hangOf = (pill: Pill, content: Content, context: CheckContext): Hang | null => {
-  const { subpixel, miss } = context.options
-
-  if (pill.content - pill.span.start <= subpixel) return null
-
-
-  const place = unitOf(pill.el)
-
-  if (isListRow(place)) return null
+  // Most pills of a page stop here, before anything walks the tree.
+  if (pill.content - pill.span.start <= subpixel || onWords.length === 0) return null
 
 
-  const peers = peersFor(pill, siblingsLike(place), content, isRtlText(pill.el))
-  const edge = edgeOf(pill, peers, miss)
+  const kin = page.kinOf(pill.el)
 
-  if (edge === null) return null
+  if (kin.isList) return null
 
 
-  const line = peers.filter((peer) => Math.abs(peer.span.start - edge.span.start) <= subpixel)
+  const isInColumn = columnOf(pill, kin.els, page.cards)
+  const edge = nearestTo(pill, [...onFill, ...onWords].filter(({ el }) => isInColumn(el)))
 
-  return line.length < MIN_LINE ? null : { pill, edge, by: edge.span.start - pill.span.start, members: line.length }
+  if (edge === undefined || onFill.includes(edge)) return null
+
+
+  const start = startOf(edge, pill)
+  const line = [...page.boxed, ...page.words].filter((drawn) => Math.abs(startOf(drawn, pill) - start) <= subpixel && isInColumn(drawn.el))
+
+  return line.length < MIN_LINE ? null : { pill, edge, by: start - pill.span.start, members: line.length }
 }
 
 const reportHang = ({ pill, edge, by, members }: Hang, context: CheckContext, output: CheckOutput) => {
   const { subpixel, miss } = context.options
-  const rtl = isRtlText(pill.el)
+  const { rtl } = pill
   const sev = classify(Math.max(by, 0), subpixel, miss)
 
   if (sev === null) return
@@ -221,14 +218,32 @@ const reportHang = ({ pill, edge, by, members }: Hang, context: CheckContext, ou
   output.guides.push({ x1: x, y1: Math.min(edge.box.t, pill.box.t), x2: x, y2: Math.max(edge.box.b, pill.box.b) })
 }
 
+const pageOf = (content: Content, inked: Inked[], isPainted: (el: Element) => boolean): Page => {
+  const painted = [...new Set([...content.surfaces, ...content.fields])].filter(isPainted)
+
+  return {
+    words: inked.filter(({ item }) => item.kind === 'text').map(({ item, box }) => ({ el: item.el, box })),
+    boxed: painted.map((el) => ({ el, box: toBox(el.getBoundingClientRect()) })),
+    cards: new Set(painted),
+    kinOf: kinReader(),
+  }
+}
+
 // Runs after the column checks: a pill they already judged, less than the window off its line, is left to them.
 export const runHangChecks = (content: Content, context: CheckContext, output: CheckOutput) => {
+  const isPainted = paintReader()
   const judged = new Set(output.findings.map((finding) => finding.elKey))
 
-  const isJudged = (pill: Pill) => content.items.some((item) => pill.el.contains(item.el) && judged.has(context.keyOf(item.el)))
+  const inked = content.items.flatMap((item) => {
+    const box = boxOfItem(item)
 
-  for (const pill of pillsOf(content.items, isRtlText)) {
-    const hang = isJudged(pill) ? null : hangOf(pill, content, context)
+    return box === null ? [] : [{ item, box }]
+  })
+  const page = pageOf(content, inked, isPainted)
+  const judgedItems = content.items.filter((item) => judged.has(context.keyOf(item.el)))
+
+  for (const pill of pillsOf(inked, isPainted)) {
+    const hang = judgedItems.some((item) => pill.el.contains(item.el)) ? null : hangOf(pill, page, context.options)
 
     if (hang !== null) reportHang(hang, context, output)
   }
