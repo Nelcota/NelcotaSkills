@@ -1,6 +1,7 @@
 // Opens the state to audit with real clicks. The audit loads the page again for every run, so a menu opened by hand
 // is closed by the time it is measured: the clicks are repeated on each load, and what they should show is checked.
 
+import { pressAimed, type Point } from '../kit/aim.ts'
 import { isRecord } from '../kit/result.ts'
 import type { Page } from './page.ts'
 import type { Plan } from './plan.ts'
@@ -9,8 +10,6 @@ export type Opening = Pick<Plan, 'open' | 'expect'>
 
 const WAIT = 3000
 const STEP = 50
-
-type Point = { x: number; y: number }
 
 const isPoint = (value: unknown): value is Point => isRecord(value) && typeof value['x'] === 'number' && typeof value['y'] === 'number'
 
@@ -36,7 +35,7 @@ const click = async (page: Page, { x, y }: Point) => {
   await page.frame()
 }
 
-const clickOn = async (page: Page, selector: string) => {
+const aimAt = async (page: Page, selector: string) => {
   const point = await until(async () => {
     const found = await call(page, 'clickPoint', selector)
 
@@ -45,7 +44,12 @@ const clickOn = async (page: Page, selector: string) => {
 
   if (point === null) throw new Error(`--open ${selector}: nothing visible matches it at this size`)
 
-  await click(page, point)
+
+  return point
+}
+
+const clickOn = async (page: Page, selector: string) => {
+  await pressAimed(page.evaluate, () => aimAt(page, selector), (point) => click(page, point))
 
   // A page that navigated has lost the probe: what is on screen is not the page the audit was asked for.
   if ((await page.evaluate('globalThis.__contrast === undefined')) === true) throw new Error(`--open ${selector}: the click left the page`)

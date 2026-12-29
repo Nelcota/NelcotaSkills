@@ -2,6 +2,7 @@
 
 import { writeFileSync } from 'node:fs'
 
+import { pressAimed, type Point } from './kit/aim.ts'
 import { connectCdp, type Cdp } from './kit/cdp.ts'
 import { createLoader } from './kit/load.ts'
 import { isRecord } from './kit/result.ts'
@@ -22,7 +23,7 @@ export type PageEvent = { type: () => string; text: () => string; message: strin
 export type Page = {
   goto: (url: string, settings: { waitUntil: 'load' }) => Promise<unknown>
   reload: (settings: { waitUntil: 'load' }) => Promise<unknown>
-  mouse: { move: (x: number, y: number) => Promise<void>; click: (x: number, y: number) => Promise<void> }
+  mouse: { move: (x: number, y: number) => Promise<void>; click: (x: number, y: number) => Promise<void>; press: (aim: () => Promise<Point | null>) => Promise<void> }
   keyboard: { press: (key: string) => Promise<void> }
   addInitScript: <A>(fn: (arg: A) => void, arg: A) => Promise<void>
   addStyleTag: (tag: { content: string }) => Promise<unknown>
@@ -187,6 +188,12 @@ const captureShot = async (cdp: Cdp, path: string) => {
   }
 }
 
+const clickAt = async (cdp: Cdp, { x, y }: Point) => {
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, x, y })
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, x, y })
+}
+
 const createPage = async (cdp: Cdp, settings: ContextSettings): Promise<Page> => {
   await Promise.all([cdp.send('Page.enable'), cdp.send('Runtime.enable'), cdp.send('Log.enable'), cdp.send('Network.enable'), cdp.send('Page.bringToFront')])
 
@@ -210,11 +217,8 @@ const createPage = async (cdp: Cdp, settings: ContextSettings): Promise<Page> =>
       move: async (x, y) => {
         await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
       },
-      click: async (x, y) => {
-        await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
-        await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, x, y })
-        await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, x, y })
-      },
+      click: (x, y) => clickAt(cdp, { x, y }),
+      press: (aim) => pressAimed((expression) => evalExpression(cdp, expression), aim, (point) => clickAt(cdp, point)),
     },
     keyboard: { press: (key) => dispatchKeyPress(cdp, key) },
     addInitScript: async (fn, arg) => {

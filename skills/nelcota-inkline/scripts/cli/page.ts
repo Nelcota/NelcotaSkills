@@ -2,6 +2,7 @@
 
 import { writeFileSync } from 'node:fs'
 
+import { pressAimed } from '../kit/aim.ts'
 import type { Cdp } from '../kit/cdp.ts'
 import { answerDialogs, type TabOwner } from '../kit/dialogs.ts'
 import { createLoader, FONTS_READY } from '../kit/load.ts'
@@ -67,6 +68,7 @@ const centerOf = (selector: string) => `(() => {
   if (all.length === 0) return 'none'
   const el = all.find(isShown)
   if (el === undefined) return 'hidden'
+  globalThis.__aimed = el
   el.scrollIntoView({ block: 'center', inline: 'center' })
   const rect = el.getBoundingClientRect()
   return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
@@ -193,7 +195,11 @@ const press = async (cdp: Cdp, name: string) => {
 }
 
 const actWith = (cdp: Cdp, evaluate: Page['evaluate']) => async (step: Step): Promise<void> => {
-  if ('click' in step) return mouse(cdp, await pointAt(evaluate, step.click), true)
+  if ('click' in step) {
+    const { click } = step
+
+    return pressAimed(evaluate, () => pointAt(evaluate, click), (point) => mouse(cdp, point, true))
+  }
 
   // A phone has no hover: the step does nothing there, even when its target only shows on a desktop.
   if ('hover' in step && touchSessions.has(cdp)) return undefined

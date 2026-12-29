@@ -18,6 +18,7 @@ export const clickPoint = (selector: string) => {
   if (el === undefined) return null
 
 
+  globalThis.__aimed = el
   el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 
   const rect = el.getBoundingClientRect()
