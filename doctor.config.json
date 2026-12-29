@@ -12,6 +12,7 @@
       "dist/**",
       "skills/*/examples/**",
       "src/shared/ui/trusted-html.tsx",
+      "tools/skill-tests/nelcota-clicks/fixtures/broken.html",
       "tools/skill-tests/nelcota-slow/fixtures/breaks.html"
     ]
   }

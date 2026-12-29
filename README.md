@@ -47,6 +47,7 @@ The site itself is in Brazilian Portuguese.
 | [nelcota-inkline](https://skills.nelcota.com/skills/nelcota-inkline)       | Finds what sits a few pixels off the line and fixes the CSS rule behind it.                                       |
 | [nelcota-contrast](https://skills.nelcota.com/skills/nelcota-contrast)     | Measures contrast in the painted pixels, text over photos included, and fixes the color that fails.               |
 | **Interaction**                                                            |                                                                                                                   |
+| [nelcota-clicks](https://skills.nelcota.com/skills/nelcota-clicks)         | Clicks everything that looks clickable and fixes the dead buttons, links and menus.                               |
 | [nelcota-focus](https://skills.nelcota.com/skills/nelcota-focus)           | Goes through the page with real key presses and fixes lost, hidden or trapped focus.                              |
 | [nelcota-forms](https://skills.nelcota.com/skills/nelcota-forms)           | Fills and submits a form the way people do, then fixes autofill, masks, errors and lost data.                     |
 | [nelcota-back](https://skills.nelcota.com/skills/nelcota-back)             | Checks what a screen forgets after Back, reload or a shared link: search, filters, page, scroll.                  |

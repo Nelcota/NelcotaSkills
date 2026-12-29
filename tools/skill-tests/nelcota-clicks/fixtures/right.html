@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Clicks that all answer</title>
+    <style>
+      body {
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        margin: 0;
+        padding: 16px;
+      }
+      button,
+      .card {
+        cursor: pointer;
+        padding: 8px 12px;
+      }
+      .dark {
+        background: #111;
+        color: #eee;
+      }
+      .row {
+        position: relative;
+        width: 240px;
+      }
+      .row a {
+        display: block;
+        padding: 8px;
+      }
+      .row button {
+        position: absolute;
+        inset: 0 0 0 auto;
+        width: 32px;
+        padding: 0;
+      }
+      .star.is-on {
+        color: #c60;
+      }
+      .hidden-box {
+        position: absolute;
+        opacity: 0;
+        width: 1px;
+        height: 1px;
+      }
+    </style>
+  </head>
+  <body>
+    <p id="clock"></p>
+    <nav>
+      <div class="row">
+        <a
+          href="right.html"
+          aria-current="page"
+          >Copy</a
+        >
+        <button
+          aria-label="Copy list"
+          aria-expanded="true"
+          id="copy-list"
+        >
+          v
+        </button>
+      </div>
+      <ul id="copy-items">
+        <li>Research</li>
+      </ul>
+    </nav>
+    <a href="right.html">This page</a>
+    <a href="right.html?tab=2">Another page</a>
+    <a
+      href="right.html?new"
+      target="_blank"
+      >New tab</a
+    >
+    <a href="mailto:a@example.com">Write to us</a>
+    <a href="https://example.com/">Another site</a>
+    <a href="#end">To the end</a>
+    <button
+      id="off"
+      disabled
+    >
+      Not yet
+    </button>
+    <button id="theme">Dark</button>
+    <button
+      id="star"
+      class="star"
+    >
+      Star
+    </button>
+    <button id="delete">Delete</button>
+    <button id="save">Save</button>
+    <button id="reload">Load again</button>
+    <button id="slow">Slow report</button>
+    <p id="answer"></p>
+    <div role="tablist">
+      <button
+        role="tab"
+        aria-selected="true"
+      >
+        One</button
+      ><button
+        role="tab"
+        aria-selected="false"
+      >
+        Two
+      </button>
+    </div>
+    <label
+      ><input
+        type="checkbox"
+        class="hidden-box"
+      />
+      Send news</label
+    >
+    <label
+      ><input
+        type="radio"
+        name="size"
+        checked
+      />
+      Small</label
+    >
+    <form>
+      <input
+        name="name"
+        required
+        aria-label="Name"
+      /><button>Send</button>
+    </form>
+    <details>
+      <summary>More</summary>
+      Some text
+    </details>
+    <div
+      class="card"
+      id="card"
+    >
+      Yearly plan <button id="inside">Pick</button>
+    </div>
+    <open-shadow></open-shadow>
+    <p id="end">The end</p>
+
+    <script>
+      const at = (id) => document.getElementById(id)
+      setInterval(() => {
+        at('clock').textContent = String(performance.now())
+      }, 90)
+      const switchInItsPage = ({ link, button, list }) => {
+        const toggle = () => {
+          const isOpen = button.getAttribute('aria-expanded') === 'true'
+
+          button.setAttribute('aria-expanded', String(!isOpen))
+          list.hidden = isOpen
+        }
+
+        button.onclick = toggle
+        link.onclick = (event) => {
+          // With Ctrl, Cmd or Shift the person asked for another tab or window.
+          if (
+            link.pathname !== location.pathname ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.shiftKey
+          )
+            return
+
+          event.preventDefault()
+          toggle()
+        }
+      }
+      switchInItsPage({
+        link: document.querySelector('nav a'),
+        button: at('copy-list'),
+        list: at('copy-items'),
+      })
+      at('theme').onclick = () => document.body.classList.toggle('dark')
+      at('star').onclick = () => at('star').classList.toggle('is-on')
+      at('delete').onclick = () => {
+        if (confirm('Delete it?')) fetch('/api/deleted-for-real', { method: 'DELETE' })
+      }
+      at('save').onclick = () => {
+        fetch('/api/orders', { method: 'POST', body: '{}' }).catch(() => {})
+      }
+      at('reload').onclick = () => {
+        fetch('right.html?again').then(() => {
+          at('answer').textContent = `Loaded ${Date.now()}`
+        })
+      }
+      at('slow').onclick = async () => {
+        await fetch('/slow').catch(() => {})
+        at('answer').textContent = `Report ${Math.random()}`
+      }
+      for (const tab of document.querySelectorAll('[role=tab]')) {
+        tab.onclick = () => {
+          for (const one of document.querySelectorAll('[role=tab]'))
+            one.setAttribute('aria-selected', String(one === tab))
+        }
+      }
+      at('card').onclick = () => {
+        at('answer').textContent += ' card'
+      }
+      at('inside').onclick = (event) => {
+        event.stopPropagation()
+        at('answer').textContent += ' inside'
+      }
+      customElements.define(
+        'open-shadow',
+        class extends HTMLElement {
+          connectedCallback() {
+            const root = this.attachShadow({ mode: 'open' })
+            root.innerHTML = '<button>Count 0</button>'
+            let count = 0
+            root.querySelector('button').onclick = () => {
+              count += 1
+              root.querySelector('button').textContent = `Count ${count}`
+            }
+          }
+        },
+      )
+    </script>
+  </body>
+</html>

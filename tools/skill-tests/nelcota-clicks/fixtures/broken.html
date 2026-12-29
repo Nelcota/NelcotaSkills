@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Clicks that do nothing</title>
+    <style>
+      body {
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        margin: 0;
+        padding: 16px;
+      }
+      button,
+      .card {
+        cursor: pointer;
+        padding: 8px 12px;
+      }
+      button:hover {
+        background: #dde;
+      }
+      button:active {
+        scale: 0.96;
+      }
+      button:focus {
+        outline: 3px solid #44f;
+      }
+      .row {
+        position: relative;
+        width: 240px;
+      }
+      .row a {
+        display: block;
+        padding: 8px;
+      }
+      .row button {
+        position: absolute;
+        inset: 0 0 0 auto;
+        width: 32px;
+        padding: 0;
+      }
+      .covered {
+        position: relative;
+        width: 160px;
+      }
+      .veil {
+        position: absolute;
+        inset: 0;
+      }
+      .tip {
+        position: absolute;
+        background: #222;
+        color: #fff;
+      }
+      .card {
+        border: 1px solid #aaa;
+        width: 240px;
+      }
+    </style>
+  </head>
+  <body>
+    <p id="clock"></p>
+    <nav>
+      <div class="row">
+        <a href="broken.html">Copy</a>
+        <button
+          aria-label="Copy list"
+          aria-expanded="true"
+          id="copy-list"
+        >
+          v
+        </button>
+      </div>
+      <ul id="copy-items">
+        <li>Research</li>
+      </ul>
+    </nav>
+
+    <button id="export">Export</button>
+    <button id="ripple">Print labels</button>
+    <span id="hinted-box"><button id="hinted">Share</button></span>
+    <button id="reload">Load again</button>
+    <button id="add">Add a line</button>
+    <button id="throws">Refresh</button>
+    <button
+      id="stuck"
+      aria-expanded="false"
+    >
+      Details
+    </button>
+    <p
+      id="stuck-text"
+      hidden
+    >
+      All the details
+    </p>
+    <div
+      class="card"
+      id="card"
+    >
+      Monthly plan
+    </div>
+    <a href="#">Help</a>
+    <a href="javascript:void(0)">Cancel</a>
+    <a href="#prices">Prices</a>
+    <a href="missing.html">Terms</a>
+    <div class="covered">
+      <button id="covered">Pay now</button>
+      <div class="veil"></div>
+    </div>
+    <ul id="orders">
+      <li><button class="order">Order 1</button></li>
+      <li><button class="order">Order 2</button></li>
+      <li><button class="order">Order 3</button></li>
+    </ul>
+    <p id="opened"></p>
+
+    <script>
+      const at = (id) => document.getElementById(id)
+      setInterval(() => {
+        at('clock').textContent = String(performance.now())
+      }, 90)
+      at('copy-list').onclick = () => {
+        const isOpen = at('copy-list').getAttribute('aria-expanded') === 'true'
+        at('copy-list').setAttribute('aria-expanded', String(!isOpen))
+        at('copy-items').hidden = isOpen
+      }
+      at('ripple').onpointerdown = () => {
+        const drop = document.createElement('span')
+        drop.style.cssText = 'position:absolute;width:10px;height:10px;background:#0004'
+        at('ripple').append(drop)
+        setTimeout(() => drop.remove(), 400)
+      }
+      at('hinted').onpointerenter = () => {
+        const tip = Object.assign(document.createElement('span'), {
+          className: 'tip',
+          role: 'tooltip',
+          textContent: 'Share this page',
+        })
+        setTimeout(() => at('hinted-box').append(tip), 700)
+      }
+      at('reload').onclick = () => {
+        fetch('broken.html?again')
+      }
+      at('add').onclick = () => {
+        at('opened').textContent = 'A line was added'
+      }
+      at('throws').onclick = () => {
+        missingFunction()
+      }
+      at('stuck').onclick = () => {
+        at('stuck').setAttribute('aria-expanded', 'true')
+        at('stuck-text').hidden = false
+      }
+      document.querySelectorAll('.order').forEach((order, index) => {
+        if (index !== 2)
+          order.onclick = () => {
+            at('opened').textContent = `${order.textContent} is open`
+          }
+      })
+    </script>
+  </body>
+</html>

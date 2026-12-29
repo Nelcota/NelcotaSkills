@@ -80,7 +80,8 @@ How it runs:
   mouse events. The tracker starts its clock on that click event.
 
 For each density it prints one line (`open`, `close`, `closed`, `behavior`,
-`reopen`, with the share of the width covered one frame into the transition), then
+`reopen`, with the share of the width covered one frame into the transition), one
+for the rows with a list and one for each later run, then
 `PASS`, or `FAIL` and one line per problem, prefixed with its density. The
 exit code is `0` on pass, `1` on failure, and `2` when it could not measure
 (no browser, the page did not load, no tokens, a bad flag).
@@ -96,6 +97,12 @@ On top of the geometry it fails when:
 - a closed panel still has controls reachable with Tab (it is not `inert`), or
   a collapsed sidebar leaves faded controls reachable with Tab instead of
   hiding them with `visibility: hidden` or `inert`;
+- a row with a list does not react to a click. The script clicks every row and
+  heading with `aria-expanded` twice: the list must fold and come back. When the
+  row is a link with a small button beside it, it clicks the link until it is in
+  its page and then once more, which must fold the list (regions.md, "A row with
+  children and a page of its own"). The line names the rows that open their page
+  first, so two rows that look the same and answer differently are in sight;
 - the page scrolls sideways;
 - the column still animates under reduced motion;
 - after a reload the collapsed state is gone, or comes back with motion (the
