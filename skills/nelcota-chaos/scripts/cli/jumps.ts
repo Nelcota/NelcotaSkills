@@ -17,6 +17,8 @@ const BLUR_WAIT = 150
 // The guard answers a write after 300 ms: long enough to see the label it waits with, and the list that comes back.
 const PRESS_WAIT = 1000
 const MAX_RELOADS = 4
+// The page may move a button under the pointer: a person would aim again.
+const PRESSES = 3
 // Wrong in an e-mail, a phone, a postal code and a card.
 const WRONG_VALUE = '1'
 
@@ -144,16 +146,27 @@ const reach = async (visit: Visit, name: string) => {
   return pointAt(visit, name)
 }
 
-const press = async (visit: Visit, name: string) => {
-  const point = await reach(visit, name)
-
-  if (point === null) return
-
+// False when the page moved the button and the click fell beside it.
+const pressOnce = async (visit: Visit, name: string, point: Point) => {
   // The pointer first, so what :hover does is not taken for what the press did.
   await moveTo(visit.session, point)
   await sleep(HOVER_WAIT)
   await call(visit.session, 'startPress', name)
   await visit.session.page.click(point)
+
+
+  return (await call(visit.session, 'missed', name, point.x, point.y).catch(() => false)) !== true
+}
+
+const press = async (visit: Visit, name: string) => {
+  for (let tries = 1; tries <= PRESSES; tries += 1) {
+    const point = await reach(visit, name)
+
+    if (point === null) return
+
+    if (await pressOnce(visit, name, point)) break
+  }
+
   await sleep(PRESS_WAIT)
 
   if ((await visit.session.page.url()) !== visit.url) return reload(visit)
