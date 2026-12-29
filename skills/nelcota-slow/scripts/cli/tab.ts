@@ -15,6 +15,8 @@ const POLL = 100
 const STILL = 4
 const POLLS = 50
 const APPEARS = 5000
+// The page may move what is being pressed: a person would aim again.
+const PRESSES = 3
 
 export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -40,7 +42,17 @@ const pointOf = (element: string) => `(() => {
   if (!element) return null
   element.scrollIntoView({ block: 'center', behavior: 'instant' })
   const box = element.getBoundingClientRect()
+  globalThis.__pressed = { element, isHit: null }
+  addEventListener('click', (event) => { globalThis.__pressed.isHit = event.composedPath().includes(element) }, { capture: true, once: true })
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+})()`
+
+// The click fell beside the element because the page moved it: a row or a banner arrived. One still under the point was covered.
+const missedAt = (x: number, y: number) => `(() => {
+  const { element, isHit } = globalThis.__pressed ?? {}
+  if (isHit !== false || !element.isConnected) return false
+  const box = element.getBoundingClientRect()
+  return ${x} < box.left || ${x} > box.right || ${y} < box.top || ${y} > box.bottom
 })()`
 
 const CHOOSE = `(element, value) => {
@@ -56,6 +68,8 @@ type Evaluate = ReturnType<typeof evaluateWith>
 const handsWith = (cdp: Cdp, evaluate: Evaluate) => {
   // element: an expression for the element, with deep() and isDrawn() at hand.
   const press = async (element: string, name: string) => {
+    let tries = 0
+
     for (let waited = 0; waited <= APPEARS; waited += POLL) {
       const point = await evaluate(pointOf(element))
 
@@ -65,7 +79,13 @@ const handsWith = (cdp: Cdp, evaluate: Evaluate) => {
         await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at })
         await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at })
 
-        return
+        tries += 1
+
+        const hasMissed = await evaluate(missedAt(point.x, point.y)).catch(() => false)
+
+        if (hasMissed !== true || tries === PRESSES) return
+
+        continue
       }
 
       await sleep(POLL)

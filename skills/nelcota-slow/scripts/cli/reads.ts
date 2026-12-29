@@ -4,7 +4,7 @@ import { isRead } from './network.ts'
 import { freshLines, isEmptyText, newsIn, waitingSign, type Shown } from './signs.ts'
 import { sleep, type Tab } from './tab.ts'
 import { look, miss, pass, quoted, skip, type Verdict } from './verdict.ts'
-import { enter, onlyIn, openItem, sameRows, sleepAfterTyping, typeInto, type Normal, type World } from './world.ts'
+import { enter, hasAsked, onlyIn, openItem, sameRows, sleepAfterTyping, typeInto, type Normal, type World } from './world.ts'
 
 const HOLD = 4000
 const LATE = 3000
@@ -56,9 +56,9 @@ export const tryFailing = async (tab: Tab, world: World, normal: Normal): Promis
   tab.network.decide((asked) => (isRead(asked) ? 'drop' : 'pass'))
   await enter(tab, world)
 
-  const now = await tab.until((shown) => newsIn(shown, [normal.loaded]) !== null, FAILS_IN)
+  if (!(await hasAsked(tab))) return skip(NO_DATA)
 
-  if (tab.network.touched().length === 0) return skip(NO_DATA)
+  const now = await tab.until((shown) => newsIn(shown, [normal.loaded]) !== null, FAILS_IN)
 
   const lie = emptyLie(now, normal)
 
@@ -182,9 +182,9 @@ export const tryRefresh = async (tab: Tab, world: World): Promise<Verdict> => {
   tab.network.decide((asked) => (isRead(asked) ? 'drop' : 'pass'))
   await tab.click(world.plan.refresh ?? '')
 
-  const now = await tab.until((shown) => newsIn(shown, [before]) !== null, FAILS_IN)
+  if (!(await hasAsked(tab))) return skip('--refresh asked the server for nothing')
 
-  if (tab.network.touched().length === 0) return skip('--refresh asked the server for nothing')
+  const now = await tab.until((shown) => newsIn(shown, [before]) !== null, FAILS_IN)
 
   if (now.rows.length < before.rows.length) return miss(`a refresh that failed took ${String(before.rows.length - now.rows.length)} of the ${String(before.rows.length)} rows off the screen`)
 

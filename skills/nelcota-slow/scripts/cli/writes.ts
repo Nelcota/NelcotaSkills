@@ -4,7 +4,7 @@ import type { Asked } from './network.ts'
 import { freshLines, newsIn, waitingSign, type Shown } from './signs.ts'
 import { sleep, type Tab } from './tab.ts'
 import { miss, pass, quoted, skip, type Verdict } from './verdict.ts'
-import { enterItem, take, type World } from './world.ts'
+import { enterItem, hasAsked, take, type World } from './world.ts'
 
 const HOLD = 2500
 const FEEDBACK = 600
@@ -41,9 +41,8 @@ export const trySaveFeedback = async (tab: Tab, world: World, said: Shown[]): Pr
   await sleep(FEEDBACK)
 
   const now = await tab.now()
-  const hasSent = tab.network.touched().length > 0
 
-  if (!hasSent) return skip(NOT_SENT)
+  if (!(await hasAsked(tab))) return skip(NOT_SENT)
 
   await sleep(HOLD - FEEDBACK)
   said.push(now, await tab.until((shown) => newsIn(shown, [before, now]) !== null, FEEDBACK), await tab.calm())
@@ -62,7 +61,7 @@ export const trySaveThrice = async (tab: Tab, world: World): Promise<Verdict> =>
   await sleep(AGAIN)
   await pressIfThere(tab, world)
 
-  if (tab.network.touched().length === 0) return skip(NOT_SENT)
+  if (!(await hasAsked(tab))) return skip(NOT_SENT)
 
   await sleep(HOLD)
   await tab.calm()
@@ -95,9 +94,9 @@ export const trySaveFailing = async (tab: Tab, world: World, said: readonly Show
   tab.network.decide((asked) => (isWrite(asked) ? 'drop' : 'pass'))
   await press(tab, world)
 
-  const now = await tab.until((shown) => newsIn(shown, known, typedIn(world.plan)) !== null, FAILS_IN)
+  if (!(await hasAsked(tab))) return skip(NOT_SENT)
 
-  if (tab.network.touched().length === 0) return skip(NOT_SENT)
+  const now = await tab.until((shown) => newsIn(shown, known, typedIn(world.plan)) !== null, FAILS_IN)
 
   const news = newsIn(now, known, typedIn(world.plan))
 
@@ -150,9 +149,10 @@ export const tryPress = async (tab: Tab, world: World, selector: string): Promis
   await tab.click(selector)
 
   const known = [before, worked, start]
-  const now = await tab.until((shown) => newsIn(shown, known) !== null, FAILS_IN)
 
-  if (tab.network.touched().length === 0) return skip(`${selector} asked the server for nothing`)
+  if (!(await hasAsked(tab))) return skip(`${selector} asked the server for nothing`)
+
+  const now = await tab.until((shown) => newsIn(shown, known) !== null, FAILS_IN)
 
   if (newsIn(now, known) !== null) return pass()
 

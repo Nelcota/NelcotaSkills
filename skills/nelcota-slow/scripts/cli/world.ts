@@ -4,7 +4,7 @@ import type { Cdp } from '../kit/cdp.ts'
 import { isRecord } from '../kit/result.ts'
 import type { Plan, Step } from './args.ts'
 import { isLoadingText, type Shown } from './signs.ts'
-import { openTab, type Tab } from './tab.ts'
+import { openTab, sleep, type Tab } from './tab.ts'
 
 export type Word = { first: string; rest: string; rows: string[] }
 
@@ -16,6 +16,8 @@ export type World = { root: Cdp; plan: Plan; url: string }
 const WORDS_TRIED = 4
 const WORD_SIZE = 3
 const TYPING_REST = 600
+const ASKS_IN = 1500
+const POLL = 100
 
 const idOf = (value: unknown, key: string) => {
   const id = isRecord(value) ? value[key] : undefined
@@ -47,6 +49,13 @@ export const take = async (tab: Tab, steps: readonly Step[]) => {
 export const enter = async (tab: Tab, world: World) => {
   await tab.go(world.url)
   await take(tab, world.plan.steps)
+}
+
+// The request may leave after the screen changes: it has its own time before "asked for nothing" is said.
+export const hasAsked = async (tab: { network: Pick<Tab['network'], 'touched'> }) => {
+  for (let waited = 0; waited < ASKS_IN && tab.network.touched().length === 0; waited += POLL) await sleep(POLL)
+
+  return tab.network.touched().length > 0
 }
 
 export const openItem = (tab: Tab, { rows, open }: Plan, index: number) => tab.pressIn(rows ?? '', index, open ?? '.')
