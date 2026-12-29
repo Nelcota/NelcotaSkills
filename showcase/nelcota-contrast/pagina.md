@@ -4,6 +4,11 @@ tagline: Texto legível em todo fundo
 category: Visual
 summary: Esta skill ensina o seu assistente de IA a ler o contraste nos pixels da página, inclusive texto sobre foto, gradiente e modo escuro, achar a variável de CSS por trás de cada cor que não passa e trocar o valor dela pelo tom mais próximo que fica legível em todos os fundos.
 icon: contrast
+finding:
+  scene: contrast
+  item: O título sobre a foto
+  before: 'contraste 2,9:1'
+  after: contraste passa
 audit:
   columns: [Texto, Sobre a foto do jardim, Contraste]
   rows:

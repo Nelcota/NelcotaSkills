@@ -1,4 +1,11 @@
-import type { MediaSize, SkillAudit, SkillHighlight, SkillIcon, SkillNews } from '#contract'
+import type {
+  MediaSize,
+  SkillAudit,
+  SkillFinding,
+  SkillHighlight,
+  SkillIcon,
+  SkillNews,
+} from '#contract'
 
 export type SkillFile = {
   /** Path inside the skill folder, with forward slashes. */
@@ -44,6 +51,8 @@ export type SkillPage = {
   icon: SkillIcon | null
   /** The skill the site offers when it needs just one, such as in the footer. */
   isFeatured: boolean
+  /** What the dock of the home page acts out, or null. */
+  finding: SkillFinding | null
   audit: SkillAudit | null
   highlight: SkillHighlight | null
   news: SkillNews | null

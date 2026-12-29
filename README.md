@@ -194,7 +194,7 @@ The site is in Portuguese, so write these texts in Portuguese too.
 
 `category` is optional and becomes a filter in the catalog. Reuse one that exists (`Casos extremos`, `Código`, `Interação`, `Visual`) when it fits. `icon` is one of the names in `SKILL_ICONS` ([`src/contract/page.ts`](src/contract/page.ts)).
 
-For the home page, a skill may also have `featured`, `audit`, `highlight` and `news`: see [`nelcota-contrast`](showcase/nelcota-contrast/pagina.md). Their numbers must come from a real run.
+For the home page, a skill may also have `finding`, `featured`, `audit`, `highlight` and `news`: see [`nelcota-contrast`](showcase/nelcota-contrast/pagina.md). Their numbers must come from a real run.
 
 **3. (Optional) Add before-and-after examples** in `showcase/<name>/`, each in its own folder with a `showcase.md`:
 

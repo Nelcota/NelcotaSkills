@@ -18,7 +18,7 @@ import { EmptyCatalog } from './empty-catalog'
 import { NoResults } from './no-results'
 import { SearchField } from './search-field'
 import { SkillCard } from './skill-card'
-import { SkillKeys } from './skill-keys'
+import { SkillDock } from './skill-dock'
 import { SkillLinks } from './skill-links'
 
 type SkillBrowserProps = {
@@ -65,13 +65,12 @@ const useShownSkill = (results: readonly SkillSummary[]) => {
 type ResultsProps = SkillBrowserProps & {
   filters: SkillFilters
   category: string | null
-  onExpand: () => void
   onClear: () => void
 }
 
-/** The matches as keys, with the picked one in the card under them. */
+/** The matches in the dock, with the picked one in the card over it. */
 const Results = (props: ResultsProps) => {
-  const { skills, previews, filters, category, onExpand, onClear } = props
+  const { skills, previews, filters, category, onClear } = props
 
   const { shown, pick } = useShownSkill(skills)
   const cardRef = useRef<HTMLElement>(null)
@@ -88,31 +87,29 @@ const Results = (props: ResultsProps) => {
 
   const show = (name: string) => {
     pick(name)
-    // On a phone the card may still be below the screen, and the key would seem to do nothing.
+    // The card may be partly out of the screen, and the dock would seem to do nothing.
     cardRef.current?.scrollIntoView({ block: 'nearest' })
   }
 
   return (
     <>
-      <SkillKeys
-        skills={skills}
-        shown={shown.name}
-        onPick={show}
-        isExpanded={filters.isExpanded}
-        onExpand={onExpand}
-      />
-
       <SkillCard
         ref={cardRef}
         skill={shown}
         preview={previews.find((preview) => preview.name === shown.name) ?? null}
+      />
+
+      <SkillDock
+        skills={skills}
+        shown={shown.name}
+        onPick={show}
       />
     </>
   )
 }
 
 export const SkillBrowser = ({ skills, previews }: SkillBrowserProps) => {
-  const { filters, search, endSearch, pickCategory, expand, clear } = useSkillFilters()
+  const { filters, search, endSearch, pickCategory, clear } = useSkillFilters()
   const { matches, category, counts, results } = useMatches(skills, filters)
 
   if (skills.length === 0) return <EmptyCatalog />
@@ -151,7 +148,6 @@ export const SkillBrowser = ({ skills, previews }: SkillBrowserProps) => {
         previews={previews}
         filters={filters}
         category={category}
-        onExpand={expand}
         onClear={clear}
       />
 

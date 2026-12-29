@@ -39,6 +39,12 @@ test('showcase/<skill>/pagina.md gives the page its own words, category and real
     category: 'Textos',
     icon: 'document',
     isFeatured: false,
+    finding: {
+      scene: 'rewrite',
+      item: 'A abertura',
+      before: '40 palavras',
+      after: '6 palavras',
+    },
     audit: {
       columns: { item: 'Trecho', place: 'Onde', result: 'Tamanho' },
       rows: [{ item: 'Abertura', place: 'Linha 1', before: '40', after: '6' }],

@@ -4,6 +4,11 @@ tagline: Mudança completa e provada
 category: Código
 summary: Esta skill lê a mudança que o seu assistente de IA fez e mostra onde o mesmo valor, nome ou erro ainda aparece, até escrito de outro jeito. Ele termina o serviço, prova que funcionou e diz o que ficou para você decidir.
 icon: target
+finding:
+  scene: spread
+  item: De 10 para 12 parcelas
+  before: 2 lugares faltando
+  after: 0 faltando
 audit:
   columns: [Arquivo, De 10 para 12 parcelas, Situação]
   rows:

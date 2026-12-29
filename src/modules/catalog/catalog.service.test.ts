@@ -12,6 +12,13 @@ import {
   toSummary,
 } from './catalog.service'
 
+const FINDING = {
+  scene: 'rewrite',
+  item: 'A abertura',
+  before: '40 palavras',
+  after: '6 palavras',
+} as const
+
 const writer = toSummary({
   name: 'email-writer',
   description: 'Escreve e-mails de cobrança curtos.',
@@ -22,6 +29,7 @@ const writer = toSummary({
     category: 'Textos',
     tagline: 'Pede sem rodear',
     icon: 'document',
+    finding: FINDING,
     isFeatured: false,
   },
 })
@@ -47,6 +55,7 @@ test('a summary counts showcases and keeps the plain words of the page', () => {
     category: 'Textos',
     tagline: 'Pede sem rodear',
     icon: 'document',
+    finding: FINDING,
     isFeatured: false,
     showcaseCount: 1,
   })

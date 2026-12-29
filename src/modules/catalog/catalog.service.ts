@@ -15,7 +15,7 @@ type SkillLike = {
   showcases: readonly unknown[]
   page: Pick<
     SkillSummary,
-    'category' | 'icon' | 'isFeatured' | 'headline' | 'summary' | 'tagline'
+    'category' | 'finding' | 'icon' | 'isFeatured' | 'headline' | 'summary' | 'tagline'
   > | null
 }
 
@@ -26,11 +26,13 @@ const NO_PAGE = {
   tagline: null,
   category: null,
   icon: null,
+  finding: null,
   isFeatured: false,
 } as const
 
 export const toSummary = (skill: SkillLike): SkillSummary => {
-  const { headline, summary, tagline, category, icon, isFeatured } = skill.page ?? NO_PAGE
+  const { headline, summary, tagline, category, icon, finding, isFeatured } =
+    skill.page ?? NO_PAGE
 
   return {
     name: skill.name,
@@ -40,6 +42,7 @@ export const toSummary = (skill: SkillLike): SkillSummary => {
     tagline,
     category,
     icon,
+    finding,
     isFeatured,
     showcaseCount: skill.showcases.length,
   }

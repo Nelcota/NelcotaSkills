@@ -4,10 +4,13 @@ export {
   type AuditRow,
   HIGHLIGHT_ARTS,
   SKILL_ICONS,
+  SKILL_SCENES,
   type SkillAudit,
+  type SkillFinding,
   type SkillHighlight,
   type SkillIcon,
   type SkillNews,
+  type SkillScene,
 } from './page.ts'
 export { publicUrl, SHOWCASE_PUBLIC_DIR, skillPath } from './paths.ts'
 export {
