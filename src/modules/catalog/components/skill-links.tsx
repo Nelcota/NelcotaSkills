@@ -7,7 +7,7 @@ type SkillLinksProps = {
 }
 
 /**
- * A link to every skill, never on screen: the keys only bring a skill to the card. The build finds
+ * A link to every skill, never on screen: the dock only brings a skill to the card. The build finds
  * the skill pages by following these links, and so do search engines.
  */
 export const SkillLinks = ({ skills }: SkillLinksProps) => {

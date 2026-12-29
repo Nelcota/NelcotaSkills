@@ -1,6 +1,6 @@
-import type { SkillHighlight, SkillIcon, SkillNews } from '#contract'
+import type { SkillFinding, SkillHighlight, SkillIcon, SkillNews } from '#contract'
 
-/** What the catalog shows about a skill, on its key and in the card under the keys. */
+/** What the catalog shows about a skill, on the dock and in the card over it. */
 export type SkillSummary = {
   name: string
   description: string
@@ -13,6 +13,8 @@ export type SkillSummary = {
   /** The group from showcase/pagina.md, or null. */
   category: string | null
   icon: SkillIcon | null
+  /** What it found in a real example, or null: the card then shows the example itself. */
+  finding: SkillFinding | null
   /** Named in showcase/pagina.md as the one to offer where there is room for a single skill. */
   isFeatured: boolean
   showcaseCount: number
@@ -28,8 +30,6 @@ export type CategoryCount = {
 export type SkillFilters = {
   query: string
   category: string | null
-  /** Shows every match instead of the first few. */
-  isExpanded: boolean
 }
 
 /** A skill as the menu names it. */

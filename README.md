@@ -52,7 +52,8 @@ The site itself is in Brazilian Portuguese.
 | [nelcota-back](https://skills.nelcota.com/skills/nelcota-back)             | Checks what a screen forgets after Back, reload or a shared link: search, filters, page, scroll.                  |
 | [nelcota-complete](https://skills.nelcota.com/skills/nelcota-complete)     | Finds the actions a request never mentions (fix, delete, select all) and tries every button in a real browser.    |
 | **Edge cases**                                                             |                                                                                                                   |
-| [nelcota-chaos](https://skills.nelcota.com/skills/nelcota-chaos)           | Runs a page with huge names, empty lists, slow or broken networks and small screens, and fixes what breaks.       |
+| [nelcota-slow](https://skills.nelcota.com/skills/nelcota-slow)             | Uses a page on a weak signal and fixes endless loading, answers out of order and saves sent twice.                |
+| [nelcota-chaos](https://skills.nelcota.com/skills/nelcota-chaos)           | Runs a page with huge names, empty lists, a failing API and small screens, and fixes what breaks.                 |
 | [nelcota-lists](https://skills.nelcota.com/skills/nelcota-lists)           | Keeps a list fast with thousands of items without breaking search, totals or "select all".                        |
 | **Code**                                                                   |                                                                                                                   |
 | [nelcota-rigor](https://skills.nelcota.com/skills/nelcota-rigor)           | Reads your diff and lists every place the same value, name or mistake still is.                                   |
@@ -194,7 +195,7 @@ The site is in Portuguese, so write these texts in Portuguese too.
 
 `category` is optional and becomes a filter in the catalog. Reuse one that exists (`Casos extremos`, `Código`, `Interação`, `Visual`) when it fits. `icon` is one of the names in `SKILL_ICONS` ([`src/contract/page.ts`](src/contract/page.ts)).
 
-For the home page, a skill may also have `featured`, `audit`, `highlight` and `news`: see [`nelcota-contrast`](showcase/nelcota-contrast/pagina.md). Their numbers must come from a real run.
+For the home page, a skill may also have `finding`, `featured`, `audit`, `highlight` and `news`: see [`nelcota-contrast`](showcase/nelcota-contrast/pagina.md). Their numbers must come from a real run.
 
 **3. (Optional) Add before-and-after examples** in `showcase/<name>/`, each in its own folder with a `showcase.md`:
 

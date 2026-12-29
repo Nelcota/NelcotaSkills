@@ -24,6 +24,7 @@ const WRITER: SkillSummary = {
   tagline: null,
   category: 'Textos',
   icon: 'document',
+  finding: null,
   isFeatured: false,
   showcaseCount: 1,
 }
@@ -36,6 +37,7 @@ const DESIGNER: SkillSummary = {
   tagline: null,
   category: 'Visual',
   icon: null,
+  finding: null,
   isFeatured: false,
   showcaseCount: 0,
 }
@@ -95,7 +97,7 @@ const searchBox = () => screen.getByRole<HTMLInputElement>('searchbox')
 
 afterEach(cleanup)
 
-test('every skill gets a key, and a link in the page for the build to follow', async () => {
+test('every skill is in the dock, and a link in the page for the build to follow', async () => {
   await renderBrowser(SKILLS)
 
   const link = screen.getByRole('link', { name: 'ui-designer', hidden: true })
@@ -104,7 +106,7 @@ test('every skill gets a key, and a link in the page for the build to follow', a
   expect(keys().map((key) => key.textContent)).toEqual(['email-writer', 'ui-designer'])
 })
 
-test('typing filters the keys, announces the count and goes to the address', async () => {
+test('typing filters the dock, announces the count and goes to the address', async () => {
   const user = userEvent.setup()
   const router = await renderBrowser(SKILLS)
 
@@ -168,18 +170,37 @@ test('a link to a category that is gone shows every skill', async () => {
   expect(screen.getByRole('button', { name: 'Todas 2', pressed: true })).toBeDefined()
 })
 
-test('a long catalog shows twelve skills and reveals the others on request', async () => {
+test('every skill of a long catalog is in the dock', async () => {
+  await renderBrowser(makeMany(30))
+
+  expect(keys()).toHaveLength(30)
+})
+
+test('picking a skill acts out what it found, and the switch puts it right', async () => {
   const user = userEvent.setup()
+  const finding = {
+    scene: 'align',
+    item: 'O título',
+    before: 'miss −4 px',
+    after: '0 miss',
+  } as const
 
-  await renderBrowser(makeMany(14))
+  await renderBrowser([WRITER, { ...DESIGNER, finding }])
 
-  expect(keys()).toHaveLength(12)
+  expect(card().getByText('Oi, Ana.')).toBeDefined()
 
-  await user.click(screen.getByRole('button', { name: 'Mostrar todas as 14' }))
+  await user.click(screen.getByRole('button', { name: 'ui-designer' }))
 
-  await waitFor(() => expect(keys()).toHaveLength(14))
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'skill-13' }))
-  expect(screen.queryByRole('button', { name: 'Mostrar todas as 14' })).toBeNull()
+  const sides = within(card().getByRole('group', { name: 'Alternar entre os resultados' }))
+
+  await user.click(sides.getByRole('button', { name: 'Sem a skill' }))
+
+  expect(sides.getByRole('button', { name: 'Sem a skill', pressed: true })).toBeDefined()
+  expect(card().getByText('O título')).toBeDefined()
+
+  await user.click(sides.getByRole('button', { name: 'Com a skill' }))
+
+  expect(sides.getByRole('button', { name: 'Com a skill', pressed: true })).toBeDefined()
 })
 
 test('a search without matches names the category and can be cleared from the keyboard', async () => {
@@ -197,7 +218,7 @@ test('a search without matches names the category and can be cleared from the ke
   expect(searchBox().value).toBe('')
 })
 
-test('the card shows the featured skill, then the one whose key is pressed', async () => {
+test('the card shows the featured skill, then the one pressed in the dock', async () => {
   const user = userEvent.setup()
 
   await renderBrowser([WRITER, { ...DESIGNER, isFeatured: true, tagline: 'Telas calmas' }])

@@ -1,3 +1,4 @@
+export { FindingStage } from './components/finding-stage'
 export { FeaturedShowcases } from './components/featured-showcases'
 export { PreviewMedia } from './components/preview-media'
 export { ShowcaseSection } from './components/showcase-section'

@@ -479,6 +479,130 @@
 }
 
 /*
+ * The dock under the catalog's card. On narrow screens it rests at the foot of the screen for as
+ * long as the tray is in sight, and scrolls sideways; from xl up, where the card has two columns, it stands on its own, with room
+ * over it for the note of each skill and for the items that swell under the mouse (useDock).
+ */
+@utility dock {
+  position: sticky;
+  bottom: 0.625rem;
+  z-index: 2;
+  margin-top: 0.625rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-window);
+  background: var(--color-card);
+  box-shadow: var(--shadow-float);
+
+  @variant xl {
+    position: static;
+    margin-top: 0;
+    padding-top: 5.75rem;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+}
+
+@utility dock-bar {
+  position: relative;
+  display: flex;
+  width: max-content;
+  margin-inline: auto;
+  padding: 0.625rem 0.5rem 0.5rem;
+
+  @variant xl {
+    padding: 0.875rem 0.875rem 0.625rem;
+
+    /* The bar itself, apart from the row so it can widen while the items make room. */
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0 var(--dock-right, 0px) 0 var(--dock-left, 0px);
+      border: 1px solid var(--color-border-strong);
+      border-radius: var(--radius-window);
+      background: var(--color-card);
+      transition: inset 140ms var(--ease-out);
+    }
+  }
+}
+
+@utility dock-item {
+  position: relative;
+  transition: translate 140ms var(--ease-out);
+}
+
+/* An item of the dock grows from its foot, as wide as its place, so the pointer never falls between two. */
+@utility dock-key {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+  width: 4.5rem;
+  border-radius: var(--radius-field);
+  transform-origin: bottom;
+  transition: scale 140ms var(--ease-out);
+
+  /* The row scrolls on narrow screens and would cut a ring drawn outside. */
+  &:focus-visible {
+    outline-offset: -0.125rem;
+  }
+
+  @variant xl {
+    width: 5.25rem;
+  }
+}
+
+/*
+ * What a skill found, over its item: the shown skill's until the mouse or the focus is on another
+ * one. It rises to clear the item that swells.
+ */
+@utility dock-note {
+  display: none;
+
+  @variant xl {
+    display: block;
+    position: absolute;
+    bottom: calc(100% + 1.375rem);
+    left: 50%;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-pill);
+    background: var(--color-raised);
+    color: var(--color-error);
+    font-family: var(--font-mono);
+    font-size: var(--text-note);
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    translate: -50% 0.375rem;
+    transition-property: opacity, translate;
+    transition-duration: 140ms;
+    transition-timing-function: var(--ease-out);
+
+    .dock-item[data-shown] > &,
+    .dock-item:has(:focus-visible) > &,
+    .dock-item:hover > & {
+      opacity: 1;
+      translate: -50% 0;
+    }
+
+    .dock-item:hover > & {
+      translate: -50% -1.125rem;
+    }
+
+    .dock-bar:has(.dock-item:hover) > .dock-item:not(:hover) > &,
+    .dock-bar:not(:has(.dock-item:hover)):has(:focus-visible)
+      > .dock-item:not(:has(:focus-visible))
+      > & {
+      opacity: 0;
+    }
+  }
+}
+
+/*
  * A label that grows out of the top edge of a tray, with the corners between the two rounded
  * inwards. It hangs from the element it sits in: the tray, or a column inside it.
  */

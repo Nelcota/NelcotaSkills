@@ -4,5 +4,4 @@ import { z } from 'zod'
 export const catalogSearchSchema = z.object({
   busca: z.string().optional().catch(undefined),
   tema: z.string().optional().catch(undefined),
-  todas: z.literal(true).optional().catch(undefined),
 })

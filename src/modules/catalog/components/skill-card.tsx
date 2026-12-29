@@ -3,15 +3,18 @@ import type { Ref } from 'react'
 
 import { installCommand } from '#contract'
 import { CommandLine, CopyButton } from '#modules/install'
-import { PreviewMedia, type SkillPreview } from '#modules/showcase'
+import { FindingStage, PreviewMedia, type SkillPreview } from '#modules/showcase'
 import { t } from '#shared/i18n'
 
 import type { SkillSummary } from '../catalog.types'
 
-type SkillCardProps = {
+type StageProps = {
   skill: SkillSummary
   /** What its result looks like, or null for a skill without an example. */
   preview: SkillPreview | null
+}
+
+type SkillCardProps = StageProps & {
   ref: Ref<HTMLElement>
 }
 
@@ -23,7 +26,7 @@ const Actions = ({ name }: ActionsProps) => {
   const command = installCommand(name)
 
   return (
-    <div className="grid gap-3.5 max-md:px-2.5 md:max-xl:col-span-2 md:max-xl:px-3 md:max-xl:pb-3">
+    <div className="grid gap-3.5">
       <CommandLine command={command} />
 
       <div className="flex flex-wrap gap-2.5 *:grow">
@@ -42,42 +45,60 @@ const Actions = ({ name }: ActionsProps) => {
   )
 }
 
-/** The chosen skill: what it delivers, what it cares about, and its command ready to copy. */
+/** What the skill finds, acted out. A skill that names no finding shows its example instead. */
+const Stage = ({ skill, preview }: StageProps) => {
+  if (skill.finding !== null) return <FindingStage finding={skill.finding} />
+
+  if (preview === null) return null
+
+  return (
+    <div className="aspect-video size-full overflow-hidden rounded-window bg-bg">
+      <PreviewMedia
+        view={preview.after}
+        alt={t('showcase.afterImage', { title: preview.title })}
+      />
+    </div>
+  )
+}
+
+/** The chosen skill: what it finds, what it delivers, and its command ready to copy. */
 export const SkillCard = ({ skill, preview, ref }: SkillCardProps) => {
-  const { name, category, tagline, headline, description } = skill
+  const { name, category, tagline, headline, summary, description } = skill
   const kind = [category, tagline].filter((word) => word !== null).join(' · ')
 
   return (
     <aside
       ref={ref}
       aria-label={t('catalog.detailLabel')}
-      className="mt-2.5 scroll-mb-5 rounded-card border border-border bg-card md:mt-3.5"
+      // On narrow screens the dock covers the foot of the screen: a focused control stops above it.
+      className="rounded-card border border-border bg-card max-xl:[&_:is(a,button)]:scroll-mb-32"
     >
       <div
         key={name}
-        className="grid animate-swap items-center gap-4.5 p-2.5 pb-4.5 md:gap-9 md:p-3.5 md:has-data-preview:grid-cols-[18.75rem_minmax(0,1fr)] md:max-xl:gap-y-5 xl:min-h-63 xl:grid-cols-[minmax(0,1fr)_26.25rem] xl:pr-8 xl:has-data-preview:grid-cols-[25rem_minmax(0,1fr)_26.25rem]"
+        className="grid animate-swap grid-cols-[minmax(0,1fr)] gap-5 p-2.5 pb-4.5 md:p-3.5 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] xl:gap-3"
       >
-        {preview !== null && (
-          <div
-            data-preview
-            className="aspect-video overflow-hidden rounded-window bg-bg"
-          >
-            <PreviewMedia
-              view={preview.after}
-              alt={t('showcase.afterImage', { title: preview.title })}
-            />
+        <Stage
+          skill={skill}
+          preview={preview}
+        />
+
+        <div className="flex flex-col justify-between gap-5 px-2.5 md:px-4 md:pb-1 xl:p-7">
+          <div>
+            {kind !== '' && <p className="mb-3 text-label text-text-muted">{kind}</p>}
+
+            <h3 className="line-clamp-6 text-subtitle font-medium text-pretty text-text max-md:min-h-[4lh]">
+              {headline ?? description}
+            </h3>
+
+            {summary !== null && (
+              <p className="mt-3.5 line-clamp-5 text-label text-pretty text-text-muted max-md:hidden">
+                {summary}
+              </p>
+            )}
           </div>
-        )}
 
-        <div className="px-2.5 md:px-0">
-          {kind !== '' && <p className="mb-3 text-label text-text-muted">{kind}</p>}
-
-          <h3 className="line-clamp-5 text-subtitle font-medium text-pretty text-text">
-            {headline ?? description}
-          </h3>
+          <Actions name={name} />
         </div>
-
-        <Actions name={name} />
       </div>
     </aside>
   )

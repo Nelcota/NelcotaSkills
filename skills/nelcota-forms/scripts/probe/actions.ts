@@ -30,17 +30,43 @@ export const selectKey = (key: number) => {
   return true
 }
 
+const aim: { hit: boolean | null } = { hit: null }
+
+const watchClick = (el: Element) => {
+  aim.hit = null
+
+  const note = (event: Event) => {
+    aim.hit = event.composedPath().includes(el)
+  }
+
+  globalThis.addEventListener('click', note, { capture: true, once: true })
+}
+
 // The center of the element in the viewport, scrolled into view first: where a real click lands.
 export const pointOf = (key: number) => {
   const el = elementOf(key)
 
   if (el === null) return null
 
+  watchClick(el)
   el.scrollIntoView({ block: 'center', inline: 'nearest' })
 
   const rect = el.getBoundingClientRect()
 
   return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) }
+}
+
+// The click fell beside the element because the page moved it (a clock, a banner or a font that arrived). An element
+// that is still under the point was covered or did not take the click: pressing again would change nothing.
+export const missedBy = (key: number, x: number, y: number) => {
+  const el = elementOf(key)
+
+  if (el === null || !el.isConnected || aim.hit !== false) return false
+
+
+  const rect = el.getBoundingClientRect()
+
+  return x < rect.left || x > rect.right || y < rect.top || y > rect.bottom
 }
 
 // Writes a value the way the browser does, through the element's own prototype: React keeps a copy of the last value

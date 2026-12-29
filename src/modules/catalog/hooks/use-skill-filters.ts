@@ -3,7 +3,7 @@ import { useState } from 'react'
 
 import type { SkillFilters } from '../catalog.types'
 
-const NO_FILTERS: SkillFilters = { query: '', category: null, isExpanded: false }
+const NO_FILTERS: SkillFilters = { query: '', category: null }
 
 /** The filters in the address. The page was built without any, so they apply after hydration. */
 const useAddressFilters = (): SkillFilters => {
@@ -15,7 +15,6 @@ const useAddressFilters = (): SkillFilters => {
   return {
     query: search.busca ?? '',
     category: search.tema ?? null,
-    isExpanded: search.todas === true,
   }
 }
 
@@ -33,14 +32,13 @@ export const useSkillFilters = () => {
 
   // Replaces the entry, so Back leaves the catalog instead of undoing letters one by one.
   const apply = (change: Partial<SkillFilters>) => {
-    const next = { ...filters, isExpanded: false, ...change }
+    const next = { ...filters, ...change }
 
     navigate({
       to: '/',
       search: {
         busca: next.query === '' ? undefined : next.query,
         tema: next.category ?? undefined,
-        todas: next.isExpanded ? true : undefined,
       },
       hash: true,
       replace: true,
@@ -57,7 +55,6 @@ export const useSkillFilters = () => {
     },
     endSearch: () => setDraft(null),
     pickCategory: (category: string | null) => apply({ category }),
-    expand: () => apply({ isExpanded: true }),
     clear: () => {
       setDraft(null)
       apply(NO_FILTERS)

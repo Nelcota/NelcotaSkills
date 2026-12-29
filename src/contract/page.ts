@@ -12,6 +12,7 @@ export const SKILL_ICONS = [
   'keyboard',
   'list',
   'sidebar',
+  'signal',
   'target',
 ] as const
 
@@ -24,6 +25,34 @@ export type SkillIcon = (typeof SKILL_ICONS)[number]
 export const HIGHLIGHT_ARTS = ['photo', 'halo', 'reader', 'sticker', 'horizon'] as const
 
 type HighlightArt = (typeof HIGHLIGHT_ARTS)[number]
+
+/** The small drawings that act out what a skill finds. The site has one for each. */
+export const SKILL_SCENES = [
+  'align',
+  'back',
+  'contrast',
+  'cut',
+  'focus',
+  'form',
+  'list',
+  'rename',
+  'rewrite',
+  'sidebar',
+  'signal',
+  'spread',
+  'types',
+] as const
+
+export type SkillScene = (typeof SKILL_SCENES)[number]
+
+/** What the skill found in a real example, in the few words the dock has room for. */
+export type SkillFinding = {
+  scene: SkillScene
+  /** What was wrong, such as the title of a table. */
+  item: string
+  before: string
+  after: string
+}
 
 /** One thing a real run of the skill measured. Equal before and after means it was fine all along. */
 export type AuditRow = {
