@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>A form with nothing else, that loses what was typed</title>
+  <h1>Leave a note</h1>
+  <form id="form">
+    <input
+      id="note"
+      aria-label="Note"
+    />
+    <button id="save">Save note</button>
+  </form>
+  <p
+    id="said"
+    role="status"
+  ></p>
+  <ul id="notes"></ul>
+  <script type="module">
+    const at = (id) => document.getElementById(id)
+    const url = '/api/orders/1/notes'
+
+    const draw = ({ notes }) => {
+      at('notes').innerHTML = notes.map(({ text }) => `<li>${text}</li>`).join('')
+    }
+
+    at('form').addEventListener('submit', async (event) => {
+      event.preventDefault()
+      const text = at('note').value
+      if (text === '') return
+      at('note').value = ''
+      at('said').textContent = 'Saving…'
+      try {
+        const answer = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text }),
+        })
+        if (!answer.ok) throw new Error('Not saved')
+        draw(await answer.json())
+        at('said').textContent = 'Saved'
+      } catch {
+        at('said').textContent = 'Something went wrong'
+      }
+    })
+    fetch('/api/orders/1')
+      .then((answer) => {
+        if (!answer.ok) throw new Error('Not loaded')
+        return answer.json()
+      })
+      .then(draw, () => {
+        at('said').textContent = 'The notes did not load'
+      })
+  </script>
+</html>

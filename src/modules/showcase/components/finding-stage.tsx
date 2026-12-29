@@ -6,7 +6,7 @@ import { t } from '#shared/i18n'
 import { useFindingSide } from '../hooks/use-finding-side'
 import { Swap } from './scene-parts'
 import { RewriteScene, SpreadScene, TypesScene } from './scenes-code'
-import { CutScene, ListScene } from './scenes-data'
+import { CutScene, ListScene, SignalScene } from './scenes-data'
 import { BackScene, FocusScene, FormScene, RenameScene } from './scenes-use'
 import { AlignScene, ContrastScene, SidebarScene } from './scenes-visual'
 import { SideSwitch } from './side-switch'
@@ -22,6 +22,7 @@ const SCENES = {
   rename: RenameScene,
   rewrite: RewriteScene,
   sidebar: SidebarScene,
+  signal: SignalScene,
   spread: SpreadScene,
   types: TypesScene,
 } as const satisfies Record<SkillScene, ComponentType>

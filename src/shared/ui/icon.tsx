@@ -23,6 +23,7 @@ import { RestartIcon } from '@solar-icons/react/linear/restart'
 import { TargetIcon } from '@solar-icons/react/linear/target'
 import { TextFieldIcon } from '@solar-icons/react/linear/text-field'
 import { UndoLeftRoundIcon } from '@solar-icons/react/linear/undo-left-round'
+import { WiFiOffIcon } from '@solar-icons/react/linear/wi-fi-off'
 
 import type { SkillIcon } from '#contract'
 
@@ -40,6 +41,7 @@ const SKILL_ICONS = {
   keyboard: KeyboardIcon,
   list: ListIcon,
   sidebar: PanelLeftIcon,
+  signal: WiFiOffIcon,
   target: TargetIcon,
 } as const satisfies Record<SkillIcon, unknown>
 

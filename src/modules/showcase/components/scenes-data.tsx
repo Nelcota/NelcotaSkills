@@ -77,3 +77,42 @@ export const ListScene = () => {
     </SceneWindow>
   )
 }
+
+const BARS = ['h-2', 'h-3', 'h-4', 'h-5'] as const
+
+const NOTE =
+  'flex justify-between gap-3 rounded-row border border-border-strong bg-bg px-3.5 py-2.5'
+
+/** The signal dropped while a note was being saved and it was saved twice; then only once. */
+export const SignalScene = () => {
+  return (
+    <SceneWindow className="max-w-84 p-5">
+      <div className="flex items-center justify-between border-b border-line pb-3.5 text-text">
+        {t('scene.signalTitle')}
+
+        <span className="flex items-end gap-1">
+          {BARS.map((height, index) => (
+            <span
+              key={height}
+              className={`w-1.5 rounded-pill ${height} ${index === 0 ? 'bg-text-soft' : 'bg-border-strong'}`}
+            />
+          ))}
+        </span>
+      </div>
+
+      <div className="grid gap-2.5 pt-4">
+        <p className={NOTE}>
+          <span className="text-text">{t('scene.signalNote')}</span>
+          <span className="text-text-muted tabular-nums">{t('scene.signalFirst')}</span>
+        </p>
+
+        <p
+          className={`${NOTE} ${MARK} transition-[outline-color,opacity] group-data-fixed/scene:opacity-0`}
+        >
+          <span className="text-text">{t('scene.signalNote')}</span>
+          <span className="text-text-muted tabular-nums">{t('scene.signalSecond')}</span>
+        </p>
+      </div>
+    </SceneWindow>
+  )
+}

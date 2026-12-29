@@ -12,6 +12,7 @@ export const SKILL_ICONS = [
   'keyboard',
   'list',
   'sidebar',
+  'signal',
   'target',
 ] as const
 
@@ -37,6 +38,7 @@ export const SKILL_SCENES = [
   'rename',
   'rewrite',
   'sidebar',
+  'signal',
   'spread',
   'types',
 ] as const

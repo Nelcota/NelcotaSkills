@@ -1,0 +1,5 @@
+interface:
+  display_name: "Nelcota Slow"
+  short_description: "Use the page on a bad connection and fix what goes wrong"
+  brand_color: "#7CF5C8"
+  default_prompt: "Use $nelcota-slow to try this page on a bad connection and fix what goes wrong."
