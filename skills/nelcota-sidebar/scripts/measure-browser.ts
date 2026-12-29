@@ -146,9 +146,11 @@ const probeActionable = (selector: string): HitCheck => {
     const y = box.top + box.height / 2
     const hit = document.elementFromPoint(x, y)
 
-    if (hit !== null && el.contains(hit)) return { ok: true, x, y }
+    if (hit === null || !el.contains(hit)) return { ok: false, reason: describeBlocker(hit) }
 
-    return { ok: false, reason: describeBlocker(hit) }
+    globalThis.__aimed = el
+
+    return { ok: true, x, y }
   }
 
   const matches = [...document.querySelectorAll(selector)]
@@ -171,7 +173,7 @@ const POLL_STEP = 50
 
 // A real click: waits until the toggle is visible, enabled, not inert, and is the element under the
 // pointer. A toggle covered by another element fails here instead of being clicked anyway.
-export const clickToggle = async (page: Page, toggle: string) => {
+const aimAtToggle = async (page: Page, toggle: string): Promise<HitCheck> => {
   const deadline = Date.now() + CLICK_TIMEOUT
   let lastReason = 'element is not visible'
 
@@ -179,17 +181,29 @@ export const clickToggle = async (page: Page, toggle: string) => {
     const raw = await page.evaluate(probeActionable, toggle)
     const check = isHitCheck(raw) ? raw : { ok: false as const, reason: 'could not inspect toggle' }
 
-    if (check.ok) {
-      await page.mouse.click(check.x, check.y)
-
-      return null
-    }
+    if (check.ok) return check
 
     lastReason = check.reason
     await page.waitForTimeout(POLL_STEP)
   }
 
-  return `the toggle could not be clicked: ${lastReason}`
+  return { ok: false, reason: `the toggle could not be clicked: ${lastReason}` }
+}
+
+// null when it was clicked, or why it could not be.
+export const clickToggle = async (page: Page, toggle: string) => {
+  const problem: { reason: string | null } = { reason: null }
+
+  await page.mouse.press(async () => {
+    const found = await aimAtToggle(page, toggle)
+
+    problem.reason = found.ok ? null : found.reason
+
+    return found.ok ? found : null
+  })
+
+
+  return problem.reason
 }
 
 type PageSetup = { row: string | null; settings: Partial<ContextSettings> }

@@ -1,5 +1,6 @@
 // One clean tab: real clicks and keys, the history a person has, what the screen shows, and the errors it throws.
 
+import { pressAimed, type Point } from '../kit/aim.ts'
 import type { Cdp } from '../kit/cdp.ts'
 import { createLoader } from '../kit/load.ts'
 import { isRecord } from '../kit/result.ts'
@@ -100,15 +101,18 @@ const historyOf = async (cdp: Cdp) => {
   return { index, entries }
 }
 
+const isPoint = (value: unknown): value is Point => isRecord(value) && typeof value['x'] === 'number' && typeof value['y'] === 'number'
+
 // The last visible match: the item farthest down the list is the one that shows whether the place was kept.
 const pointOf = (selector: string, which: 'first' | 'last') => `(() => {
   ${DEEP}
   const all = deep(${literal(selector)}).filter((element) => element.checkVisibility())
   const element = all.at(${which === 'first' ? '0' : '-1'})
   if (!element) return null
+  globalThis.__aimed = element
   element.scrollIntoView({ block: 'center', behavior: 'instant' })
   const box = element.getBoundingClientRect()
-  return [box.x + box.width / 2, box.y + box.height / 2]
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 })()`
 
 // A drawer slid out of the screen is still rendered: only its place says it is closed.
@@ -205,17 +209,30 @@ const travelWith = (cdp: Cdp, heard: { status: number }, read: Read, loader: Loa
 })
 
 const handsWith = (cdp: Cdp, evaluate: Evaluate, read: Read) => {
-  const click = async (selector: string, which: 'first' | 'last' = 'first') => {
+  const find = async (selector: string, which: 'first' | 'last') => {
     const point = await evaluate(pointOf(selector, which))
 
-    if (!Array.isArray(point)) throw new Error(`nothing visible matches ${selector}`)
+    if (!isPoint(point)) throw new Error(`nothing visible matches ${selector}`)
 
-    const at = { x: Number(point[0]), y: Number(point[1]), button: 'left', clickCount: 1 }
 
-    // A scroll the click caused is saved by the page a moment later: a person is never this fast either.
-    await sleep(SETTLE)
-    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at })
-    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at })
+    return point
+  }
+
+  const click = async (selector: string, which: 'first' | 'last' = 'first') => {
+    const aim = async () => {
+      await find(selector, which)
+      // A scroll the click caused is saved by the page a moment later: a person is never this fast either.
+      await sleep(SETTLE)
+
+      return find(selector, which)
+    }
+
+    await pressAimed(evaluate, aim, async ({ x, y }) => {
+      const at = { x, y, button: 'left', clickCount: 1 }
+
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at })
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at })
+    })
 
     return read()
   }
@@ -264,7 +281,7 @@ export const openTab = async (cdp: Cdp, size: Size, noise: ReadonlySet<string> =
     ...handsWith(cdp, evaluate, read),
     // The last match is scrolled into view, as a person does before clicking it.
     reveal: async (selector: string) => {
-      if (!Array.isArray(await evaluate(pointOf(selector, 'last')))) throw new Error(`nothing visible matches ${selector}`)
+      if (!isPoint(await evaluate(pointOf(selector, 'last')))) throw new Error(`nothing visible matches ${selector}`)
 
 
       return read()

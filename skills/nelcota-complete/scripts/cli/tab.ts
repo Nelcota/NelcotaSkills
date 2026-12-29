@@ -1,5 +1,6 @@
 // One clean tab: real clicks and keys, what the list shows, the questions the page asks and the errors it throws.
 
+import { pressAimed } from '../kit/aim.ts'
 import type { Cdp } from '../kit/cdp.ts'
 import { createLoader } from '../kit/load.ts'
 import { isRecord } from '../kit/result.ts'
@@ -102,6 +103,7 @@ const pointOf = (element: string) => `(() => {
   ${SHARED}
   const element = ${element}
   if (!element) return null
+  globalThis.__aimed = element
   element.scrollIntoView({ block: 'center', behavior: 'instant' })
   const box = element.getBoundingClientRect()
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
@@ -160,17 +162,24 @@ const isPoint = (value: unknown): value is { x: number; y: number; over: string 
 
 const handsWith = (cdp: Cdp, evaluate: Evaluate) => {
   // element: an expression for the element, with deep() and isDrawn() at hand.
-  const press = async (element: string, name: string) => {
-    const point = await evaluate(pointOf(element))
+  const press = (element: string, name: string) => {
+    const aim = async () => {
+      const point = await evaluate(pointOf(element))
 
-    if (!isPoint(point)) throw new Error(`nothing visible matches ${name}`)
+      if (!isPoint(point)) throw new Error(`nothing visible matches ${name}`)
 
-    if (point.over !== null) throw new Error(`${name} cannot be clicked: ${point.over} is over it`)
+      if (point.over !== null) throw new Error(`${name} cannot be clicked: ${point.over} is over it`)
 
-    const at = { x: point.x, y: point.y, button: 'left', clickCount: 1 }
 
-    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at })
-    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at })
+      return point
+    }
+
+    return pressAimed(evaluate, aim, async ({ x, y }) => {
+      const at = { x, y, button: 'left', clickCount: 1 }
+
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at })
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at })
+    })
   }
 
   const click = (selector: string) => press(`deep(${literal(selector)}).find(isDrawn)`, selector)
