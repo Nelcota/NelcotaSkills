@@ -7,7 +7,7 @@ import { connectCdp } from '../kit/cdp.ts'
 import { fail, firstLine, ok, type Result } from '../kit/result.ts'
 import { serveLocal } from '../kit/serve.ts'
 import type { Plan } from './args.ts'
-import { tryThing, type Outcome } from './trial.ts'
+import { isEmptyLink, tryThing, type Outcome } from './trial.ts'
 import { createWorld, enter, inCleanTab, type World } from './world.ts'
 
 export type Run = { outcomes: Outcome[]; outside: number; over: number; notes: string[] }
@@ -16,8 +16,8 @@ const TABS = 4
 const UNTRIED = 'could not be tried'
 
 // Another site, the mail program or the phone: the click works by itself, and there is nothing of this app to see.
-const leadsOutside = ({ href }: Thing, url: string) => {
-  if (href === null || href.startsWith('javascript:')) return false
+const leadsOutside = ({ href, rawHref }: Thing, url: string) => {
+  if (href === null || rawHref === null || isEmptyLink(rawHref)) return false
 
   return !URL.canParse(href) || new URL(href).origin !== new URL(url).origin
 }

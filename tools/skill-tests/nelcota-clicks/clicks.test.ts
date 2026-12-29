@@ -22,6 +22,7 @@ describe.skipIf(findBrowser(null) === null)('clicking everything', () => {
     ['Details', 'the list never folds back'],
     ['Monthly plan', 'shows the hand cursor and does nothing'],
     ['Help', 'leads nowhere'],
+    ['Cancel', 'leads nowhere'],
     ['Prices', 'there is no such part'],
     ['Terms', 'opens an error page (404)'],
     ['Pay now', 'div.veil is on top of it'],
@@ -45,7 +46,7 @@ describe.skipIf(findBrowser(null) === null)('clicking everything', () => {
 
       expect(lineAbout(output, 'Add a line')).toStartWith('LOOK')
       expect(lineAbout(output, 'Load again')).toStartWith('LOOK')
-      expect(output).toContain('17 things tried: 1 answer, 12 do not, 4 to judge, 0 left')
+      expect(output).toContain('18 things tried: 1 answer, 13 do not, 4 to judge, 0 left')
     },
     TIMEOUT,
   )

@@ -27,7 +27,7 @@ const DEAD_LIST = 'has a list that folds, and in its own page a click on it does
 
 const withError = (words: string, error: string | null) => (error === null ? words : `${words}, and the page throws: ${error.slice(0, 160)}`)
 
-const isEmptyLink = (href: string) => /^(?:#?$|javascript:)/i.test(href.trim())
+export const isEmptyLink = (href: string) => /^(?:#?$|javascript:)/i.test(href.trim())
 
 const leadsHere = async (tab: Tab, { href }: Thing) => href !== null && plainUrl(href) === plainUrl(String(await tab.evaluate('location.href')))
 
