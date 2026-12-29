@@ -7,6 +7,7 @@ import { resolve } from 'node:path'
 
 import { applyRow, clickToggle, firstLine, launch, loadSnippets, measure, readSelectorKeys, settle, withPage, type Measure, type Page, type Session } from './measure-browser.ts'
 import { findBugs, type ToggleState } from './measure-bugs.ts'
+import { runFolds } from './measure-folds.ts'
 import { isRecord } from './kit/result.ts'
 import { servePage } from './kit/serve.ts'
 import { runMap } from './measure-map.ts'
@@ -218,7 +219,7 @@ const measureAll = async (session: Session) => {
 
   if (densities.tokenProblem !== null) return { lines: [`Cannot measure: ${densities.tokenProblem}`], problems: [densities.tokenProblem], code: 2 }
 
-  const lines = [...densities.lines, await runReducedMotion(session, failures), await runPersist(session, failures)]
+  const lines = [...densities.lines, await runFolds(session, failures), await runReducedMotion(session, failures), await runPersist(session, failures)]
   lines.push(...[await runShortcut(session, failures)].filter((part) => part !== null))
   const phone = await runMobile(session, failures)
   lines.push(phone.line, ...(await runShots(session)), ...phone.shots)

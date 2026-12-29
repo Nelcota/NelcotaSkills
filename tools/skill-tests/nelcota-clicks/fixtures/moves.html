@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>A button that steps aside</title>
+  </head>
+  <body>
+    <button id="report">Report</button>
+
+    <script>
+      const report = document.getElementById('report')
+
+      // What a list that arrives late does to a button: it moves between the aim and the click.
+      report.addEventListener(
+        'pointerdown',
+        () => {
+          report.style.translate = '0 60px'
+        },
+        { once: true },
+      )
+      report.onclick = () => {
+        location.href = 'missing.html'
+      }
+    </script>
+  </body>
+</html>

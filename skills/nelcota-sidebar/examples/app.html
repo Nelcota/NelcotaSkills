@@ -201,14 +201,14 @@
         color: var(--color-muted);
       }
       .section-heading:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
-      :is(.section-heading, .nav-row) .chevron {
+      :is(.section-heading, .nav-row, .nav-fold) .chevron {
         width: var(--sb-icon);
         height: var(--sb-icon);
         margin-inline-start: auto;
         flex-shrink: 0;
         transition: rotate 200ms cubic-bezier(0.23, 1, 0.32, 1);
       }
-      :is(.section-heading, .nav-row)[aria-expanded="false"] .chevron {
+      :is(.section-heading, .nav-row, .nav-fold)[aria-expanded="false"] .chevron {
         rotate: calc(-90deg * var(--sb-dir));
       }
 
@@ -219,6 +219,21 @@
       }
       .fold > .fold-inner { min-height: 0; overflow: hidden; }
       .fold[data-folded] { grid-template-rows: 0fr; opacity: 0; transition-duration: 150ms; }
+
+      .nav-parent { position: relative; }
+      .nav-parent > .nav-row { padding-inline-end: calc(var(--sb-row) + var(--sb-gap)); }
+      .nav-fold {
+        position: absolute;
+        inset-block: 0;
+        inset-inline-end: 0;
+        display: grid;
+        place-items: center;
+        width: var(--sb-row);
+        padding: 0;
+        border-radius: var(--sb-radius);
+      }
+      .nav-fold .chevron { margin-inline-start: 0; }
+      .nav-fold:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 
       .nav-children { position: relative; }
       .nav-children::before {
@@ -233,14 +248,14 @@
 
       .sidebar :is(.label, .count, .footer-name) { transition: opacity 150ms ease-out; }
       .sidebar .nav-row .chevron { transition: opacity 150ms ease-out, rotate 200ms cubic-bezier(0.23, 1, 0.32, 1); }
-      .sidebar :is(.brand-row, .header-action, .section-heading) { transition: opacity 150ms ease-out, visibility 150ms; }
+      .sidebar :is(.brand-row, .header-action, .section-heading, .nav-fold) { transition: opacity 150ms ease-out, visibility 150ms; }
 
       .sidebar:is([data-collapsed="true"], :root[data-sidebar="collapsed"] .app-shell > *) .nav-row { padding-inline-end: var(--sb-inset); }
       .sidebar:is([data-collapsed="true"], :root[data-sidebar="collapsed"] .app-shell > *) .nav-children .nav-row { padding-inline: var(--sb-inset); }
       .sidebar:is([data-collapsed="true"], :root[data-sidebar="collapsed"] .app-shell > *) .nav-scroll { scrollbar-width: none; }
       .sidebar:is([data-collapsed="true"], :root[data-sidebar="collapsed"] .app-shell > *) :is(.label, .count, .footer-name, .nav-row .chevron) { opacity: 0; }
       .sidebar:is([data-collapsed="true"], :root[data-sidebar="collapsed"] .app-shell > *) .nav-row .badge { opacity: 1; }
-      .sidebar:is([data-collapsed="true"], :root[data-sidebar="collapsed"] .app-shell > *) :is(.brand-row, .header-action, .section-heading) { opacity: 0; visibility: hidden; }
+      .sidebar:is([data-collapsed="true"], :root[data-sidebar="collapsed"] .app-shell > *) :is(.brand-row, .header-action, .section-heading, .nav-fold) { opacity: 0; visibility: hidden; }
 
       main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
       .main-topbar {
@@ -338,6 +353,21 @@
               <span class="count">12</span>
               <span class="badge" aria-hidden="true"></span>
             </a>
+            <div class="nav-parent">
+              <a href="#reports" class="nav-row">
+                <span class="icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 13V8.5M8 13V3M13 13V6"/></svg></span>
+                <span class="label">Reports</span>
+              </a>
+              <button type="button" class="nav-fold" aria-label="Reports list" aria-expanded="true" aria-controls="reports-fold">
+                <svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg>
+              </button>
+            </div>
+            <div id="reports-fold" class="fold">
+              <div class="fold-inner nav-children">
+                <a href="#sales" class="nav-row"><span class="label">Sales</span></a>
+                <a href="#costs" class="nav-row"><span class="label">Costs</span></a>
+              </div>
+            </div>
           </div>
 
           <div class="nav-group">
@@ -463,6 +493,16 @@
           button.setAttribute('aria-expanded', open ? 'false' : 'true')
           panel.toggleAttribute('data-folded', open)
           panel.inert = open
+        })
+      }
+
+      // A row with a list and a page: the click opens the page, and once in that page it folds the list.
+      for (const link of document.querySelectorAll('.nav-parent > a')) {
+        link.addEventListener('click', (event) => {
+          const opensElsewhere = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+          if (opensElsewhere || link.href !== location.href) return
+          event.preventDefault()
+          link.nextElementSibling.click()
         })
       }
 

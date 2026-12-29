@@ -71,8 +71,8 @@ column. A fixed inner width keeps the pill wide and clipped.
 }
 /* Whole controls fade, so the chevron keeps its own rotate transition (regions.md).
    visibility follows the fade: once it ends they leave the Tab order and take no clicks. */
-.sidebar :is(.brand-row, .header-action, .section-heading) { transition: opacity 150ms ease-out, visibility 150ms; }
-.sidebar[data-collapsed="true"] :is(.brand-row, .header-action, .section-heading) { opacity: 0; visibility: hidden; }
+.sidebar :is(.brand-row, .header-action, .section-heading, .nav-fold) { transition: opacity 150ms ease-out, visibility 150ms; }
+.sidebar[data-collapsed="true"] :is(.brand-row, .header-action, .section-heading, .nav-fold) { opacity: 0; visibility: hidden; }
 
 /* The shell, so the rule also reaches a panel animated by the shell's grid.
    !important: the transitions above are more specific than .app-shell *. */
@@ -106,7 +106,8 @@ keeps the horizontal label clipped while leaving the badge unclipped vertically.
 - **Brand row and other header buttons:** fade out, because the collapse
   button lands where the monogram sits. `visibility` follows the fade, so a
   faded button cannot be reached with Tab or clicked. A folding section
-  heading does the same: it keeps its height but is no longer a button.
+  heading does the same: it keeps its height but is no longer a button. So does
+  the small list button of a row that has a page (`.nav-fold`, regions.md).
 - **Footer avatar:** stays, on the spine. The name fades like a label.
 - **A control inside a row that must leave the layout** (a row action that
   would still take space): add `display: none` after the fade with

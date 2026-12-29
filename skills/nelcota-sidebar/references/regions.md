@@ -201,7 +201,7 @@ would leave the band where the user expects it.
   padding-inline-end: var(--sb-inset);
   border-radius: var(--sb-radius);
 }
-:is(.section-heading, .nav-row) .chevron {
+:is(.section-heading, .nav-row, .nav-fold) .chevron {
   width: var(--sb-icon);
   height: var(--sb-icon);
   margin-inline-start: auto;
@@ -225,8 +225,8 @@ the rows' real height without measuring it in script:
 }
 .fold > .fold-inner { min-height: 0; overflow: hidden; }
 .fold[data-folded] { grid-template-rows: 0fr; opacity: 0; transition-duration: 150ms; }
-:is(.section-heading, .nav-row) .chevron { transition: rotate 200ms cubic-bezier(0.23, 1, 0.32, 1); }
-:is(.section-heading, .nav-row)[aria-expanded="false"] .chevron { rotate: calc(-90deg * var(--sb-dir)); }
+:is(.section-heading, .nav-row, .nav-fold) .chevron { transition: rotate 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+:is(.section-heading, .nav-row, .nav-fold)[aria-expanded="false"] .chevron { rotate: calc(-90deg * var(--sb-dir)); }
 ```
 
 Set `inert` on a folded `.fold`, so its rows cannot take focus while they are
@@ -257,6 +257,47 @@ The children's rows keep `--sb-row`, so they touch like any rows and the
 parent's pill and theirs stack into one column. Stop at one level: a second
 level has no line left to align to and turns the sidebar into a file tree,
 which is a different component (`role="tree"` with its own keyboard model).
+
+### A row with children and a page of its own
+
+"Reports" opens the reports page and also holds "Sales" and "Costs". One
+button cannot do both, so it is a link and, on its right column, a small
+button for the list:
+
+```html
+<div class="nav-parent">
+  <a href="/reports" class="nav-row"><span class="icon">…</span><span class="label">Reports</span></a>
+  <button type="button" class="nav-fold" aria-label="Reports list" aria-expanded="true" aria-controls="reports-fold">
+    <svg class="chevron">…</svg>
+  </button>
+</div>
+<div id="reports-fold" class="fold"><div class="fold-inner nav-children">…</div></div>
+```
+
+```css
+.nav-parent { position: relative; }
+.nav-parent > .nav-row { padding-inline-end: calc(var(--sb-row) + var(--sb-gap)); }
+.nav-fold { position: absolute; inset-block: 0; inset-inline-end: 0; display: grid; place-items: center; width: var(--sb-row); padding: 0; }
+.nav-fold .chevron { margin-inline-start: 0; }
+```
+
+**The click on the row leads to the page. Once in that page it folds and
+unfolds the list.** There the link has nowhere to lead, and a click that does
+nothing reads as broken: the row shows a chevron, and the row above it, with
+children and no page, folds on every click.
+
+```js
+link.addEventListener('click', (event) => {
+  const opensElsewhere = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+  if (opensElsewhere || link.href !== location.href) return
+  event.preventDefault()
+  toggleList()
+})
+```
+
+With a router, compare its current path with the row's, in the link's own click
+or navigate handler. In a drawer, that click keeps the drawer open: it did not
+lead anywhere. In a child's page the row is not in its own page, so it opens it.
 
 When the sidebar collapses, children keep their place, so no row below them
 moves. Their labels fade like any label, `.nav-children .nav-row` resets

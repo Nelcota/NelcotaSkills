@@ -10,6 +10,7 @@ import { CloseIcon } from '@solar-icons/react/linear/close'
 import { CodeIcon } from '@solar-icons/react/linear/code'
 import { ContrastIcon } from '@solar-icons/react/linear/contrast'
 import { CopyIcon } from '@solar-icons/react/linear/copy'
+import { CursorClickIcon } from '@solar-icons/react/linear/cursor-click'
 import { DocumentTextIcon } from '@solar-icons/react/linear/document-text'
 import { FolderIcon } from '@solar-icons/react/linear/folder'
 import { KeyboardIcon } from '@solar-icons/react/linear/keyboard'
@@ -40,6 +41,7 @@ const SKILL_ICONS = {
   form: TextFieldIcon,
   keyboard: KeyboardIcon,
   list: ListIcon,
+  pointer: CursorClickIcon,
   sidebar: PanelLeftIcon,
   signal: WiFiOffIcon,
   target: TargetIcon,

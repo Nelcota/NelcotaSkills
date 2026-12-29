@@ -9,4 +9,8 @@ finding:
   item: A barra lateral, medida
   before: 4 desvios
   after: 0 desvios
+news:
+  date: 2026-12-29
+  title: 'nelcota-sidebar clica nos itens com lista'
+  text: Agora ela confere se cada item do menu com uma lista embaixo abre e fecha com o clique.
 ---

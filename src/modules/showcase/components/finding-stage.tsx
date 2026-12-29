@@ -7,6 +7,7 @@ import { useFindingSide } from '../hooks/use-finding-side'
 import { Swap } from './scene-parts'
 import { RewriteScene, SpreadScene, TypesScene } from './scenes-code'
 import { CutScene, ListScene, SignalScene } from './scenes-data'
+import { FoldScene } from './scenes-menu'
 import { BackScene, FocusScene, FormScene, RenameScene } from './scenes-use'
 import { AlignScene, ContrastScene, SidebarScene } from './scenes-visual'
 import { SideSwitch } from './side-switch'
@@ -17,6 +18,7 @@ const SCENES = {
   contrast: ContrastScene,
   cut: CutScene,
   focus: FocusScene,
+  fold: FoldScene,
   form: FormScene,
   list: ListScene,
   rename: RenameScene,
