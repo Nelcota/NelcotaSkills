@@ -46,6 +46,7 @@ test('showcase/<skill>/pagina.md gives the page its own words, category and real
     },
     highlight: { text: 'Curto.', value: '6 palavras', art: 'halo', sticker: null },
     news: { date: '2026-12-01', title: 'Mais curta', text: 'Corta a abertura.' },
+    product: null,
   })
 })
 

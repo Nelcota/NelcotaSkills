@@ -1,0 +1,56 @@
+import { sql } from 'drizzle-orm'
+
+import { addDays, type HelpTicket, type HelpTopic } from '#contract'
+import { readToday } from '#server/clock'
+import { openDatabase, tables } from '#server/database'
+import { done, failed } from '#server/http'
+import { takeTurn } from '#server/limits'
+import { sendMail, writeHelpMail } from '#server/mail'
+
+const ANSWER_DAYS = 5
+const NUMBER_LENGTH = 4
+const MESSAGES = { max: 5, minutes: 60 } as const
+const ALL_MESSAGES = { max: 200, minutes: 60 } as const
+
+type Message = {
+  topic: HelpTopic
+  message: string
+  email: string
+  /** Null for who is not signed in. */
+  userId: string | null
+}
+
+/** The number only exists once the message is written down. */
+export const sendMessage = async ({ topic, message, email, userId }: Message) => {
+  // Each message sends a copy to an address anybody can type: all of them together have a limit too.
+  const turns = await Promise.all([
+    takeTurn(`help:${email.toLowerCase()}`, MESSAGES),
+    takeTurn('help', ALL_MESSAGES),
+  ])
+
+  if (turns.includes(false)) return failed('unavailable')
+
+  const today = await readToday()
+  const answerBy = addDays(today, ANSWER_DAYS)
+  const number = sql`lpad(nextval('ticket_number')::text, ${NUMBER_LENGTH}, '0')`
+
+  const [row] = await openDatabase()
+    .insert(tables.helpTicket)
+    .values({
+      id: sql`${`${today.slice(0, 4)}-`} || ${number}`,
+      topic,
+      message,
+      email,
+      userId,
+      answerBy,
+    })
+    .returning({ id: tables.helpTicket.id })
+
+  if (row === undefined) return failed('unavailable')
+
+  const ticket: HelpTicket = { id: row.id, topic, email, answerBy }
+
+  await sendMail({ kind: 'help-received', to: email, mail: writeHelpMail({ ticket, message }) })
+
+  return done(ticket)
+}

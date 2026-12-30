@@ -5,6 +5,9 @@ import { createIsomorphicFn } from '@tanstack/react-start'
 export const ERROR_PAGES = {
   notFound: { id: 'not-found', path: '/404' },
   serverError: { id: 'server-error', path: '/500' },
+  maintenance: { id: 'maintenance', path: '/503' },
+  sessionEnded: { id: 'session-ended', path: '/401' },
+  offline: { id: 'offline', path: '/sem-internet' },
 } as const
 
 const findServedErrorPath = () => {

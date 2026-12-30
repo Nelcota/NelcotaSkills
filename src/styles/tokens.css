@@ -1,171 +1,252 @@
 /* The design system. Components use these tokens only: no loose colors, sizes or fonts. */
 @theme {
   --color-*: initial;
-  /* The page, and the trays that hold the cards: one step below it, pitch black. */
-  --color-bg: #080808;
-  --color-tray: #000000;
-  --color-card: #0f0f10;
-  --color-surface: #141415;
-  --color-raised: #1c1c1e;
-  --color-border: #232325;
-  --color-border-strong: #2f2f32;
-  /* Edge of a text field: 3:1 against the page and the field fill (WCAG 1.4.11), where border-strong is decoration. */
-  --color-field-edge: #6a6a72;
-  /* Thin dividers: a faint white, so they read on every dark surface. */
-  --color-line: color-mix(in oklab, #ffffff 11%, transparent);
-  /* Faint white fill: quiet rows and labels. */
-  --color-tint: color-mix(in oklab, #ffffff 6%, transparent);
-  /* The veil behind a dialog. */
-  --color-scrim: color-mix(in oklab, #080808 88%, transparent);
-  /* The side with the skill: fill and edge in mint. */
-  --color-mint-tint: color-mix(in oklab, #7cf5c8 12%, transparent);
-  --color-mint-edge: color-mix(in oklab, #7cf5c8 40%, transparent);
-  /* Added and removed lines of a diff: success and error, faint enough for colored code on top. */
-  --color-added-tint: color-mix(in oklab, #3fcf8e 12%, transparent);
-  --color-removed-tint: color-mix(in oklab, #ff9bb5 12%, transparent);
+  /* The page. */
+  --color-bg: #0a0a0a;
+  /* The framed blocks that hold the content, and the header and footer bands. */
+  --color-panel: #171717;
+  /* Rows under the pointer and notices inside a panel. */
+  --color-raised: #222222;
+  /* Whatever is chosen: a tab, an option, a row of a list. One gray for all of them. */
+  --color-selected: #2e2e2e;
+  /* The frame of a block and the lines that split it. */
+  --color-edge: #2a2a2a;
+  /* What is filled in or chosen inside a block: a little lighter than the block. */
+  --color-lift: color-mix(in oklab, #ffffff 6%, transparent);
+  --color-lift-chosen: color-mix(in oklab, #ffffff 12%, transparent);
+  /* The faint line between two rows. */
+  --color-line: #262626;
+  /* The edge of outlined buttons and of notices. */
+  --color-edge-strong: #4a4a4a;
+  /* The edge of a text field: 3:1 on the page and on a panel (WCAG 1.4.11). */
+  --color-field-edge: #7a7a7a;
 
-  --color-text: #f0f0f0;
-  --color-text-soft: #d4d4d4;
-  --color-text-muted: #969699;
-  --color-primary: #ffffff;
-  /* The main button at rest; it turns primary under the pointer. */
-  --color-button: #d6d6d8;
-  --color-on-primary: #080808;
-  --color-error: #ff9bb5;
-  --color-success: #3fcf8e;
-  --color-mint: #7cf5c8;
-  --color-on-mint: #06130e;
-  --color-pink: #ffb3d1;
-  --color-warning: #ffc457;
+  /* The veil behind the open menu. */
+  --color-scrim: color-mix(in oklab, #0a0a0a 76%, transparent);
+
+  --color-text: #f5f5f5;
+  --color-muted: #a8a8a8;
+  /* A number that is there only for the place it takes, such as a day of the next month. */
+  --color-faint: #8d8d8d;
+  /* Information that is neither an error nor plain text: badges, small notes. */
+  --color-info: #d4d4d4;
+  --color-info-hover: #ffffff;
+  /* Text on light fills. */
+  --color-ink: #0a0a0a;
+  --color-ink-hover: #2a2a2a;
+  --color-light: #f5f5f5;
+  --color-light-hover: #ffffff;
+  /* The way to buy or to install: the light pill, like every main action. */
+  --color-buy: #f5f5f5;
+  --color-buy-hover: #ffffff;
+  --color-on-buy: #0a0a0a;
+  /* The one part of a drawing that carries its idea: the same blue, lighter. */
+  --color-spot: #f5f5f5;
+  --color-spot-tint: color-mix(in oklab, #f5f5f5 12%, transparent);
+  /* The orange of the brand has one meaning, "look here now": the step, the place to type, a wait. */
+  --color-accent: #ec7c42;
+  /* The band between two chosen days, and what is written over the orange. */
+  --color-accent-tint: color-mix(in oklab, #ec7c42 20%, transparent);
+  --color-on-accent: #0a0a0a;
+  /* What the person can fix speaks in the same orange, always with an icon and words. */
+  --color-error: #ec7c42;
+  /* What leaves, disconnects or deletes. Only in words and icons, never filling a button. */
+  --color-danger: #ff8080;
+  /* What is right: paid, in use. */
+  --color-good: #65d69a;
+  --color-error-tint: color-mix(in oklab, #ec7c42 12%, transparent);
+
+  /* The two small pages that show what each theme looks like. */
+  --color-day-back: #e6e6e6;
+  --color-day-page: #ffffff;
+  --color-day-tile: #ececec;
+  --color-day-soft: #bdbdbd;
+  --color-day-ink: #171717;
+  --color-night-back: #0a0a0a;
+  --color-night-page: #242424;
+  --color-night-tile: #3a3a3a;
+  --color-night-soft: #5c5c5c;
+  --color-night-ink: #f5f5f5;
+
+  /* The light bands of the site, and the paper of receipts, contracts and e-mails. */
+  --color-cream: #f5f5f5;
+  --color-paper: #fcfbf8;
+  --color-paper-edge: #cfcac2;
+  --color-paper-line: #ddd8cf;
+  /* Behind the letters of a person, as they choose. */
+  --color-avatar-graphite: #3d3d3d;
+  --color-avatar-sand: #e9e4db;
+  --color-avatar-light: #f5f5f5;
+  --color-avatar-dark: #0a0a0a;
+  --color-avatar-orange: #ec7c42;
+  --color-avatar-steel: #3f6c94;
+  --color-avatar-green: #65d69a;
+  --color-paper-row: #e9e4db;
+  --color-paper-muted: #55524c;
+  /* The orange of the brand, dark enough to be read on paper. */
+  --color-paper-accent: #a84503;
+  --color-paper-field: #7d7972;
+  --color-white: #ffffff;
+  /* The app drawn as an example on the free page. It is somebody else's screen, not the site's. */
+  --color-sample-text: #18181b;
+  --color-sample-line: #e4e4e7;
+  --color-sample-fill: #f4f4f5;
+  --color-sample-field: #8a8a93;
+  --color-sample-note: #6b6b74;
+  --color-sample-faded: #a1a1aa;
+  --color-sample-ghost: #d0d0d5;
+  --color-sample-start: #3e77ef;
+  --color-sample-end: #8db5f9;
   --color-transparent: transparent;
   --color-current: currentColor;
-  /* A sheet of paper: the SKILL.md as the assistant gets it. */
-  --color-paper: #f4f4f5;
-  --color-ink: #3a3a3d;
-  --color-ink-strong: #0a0a0a;
-  --color-ink-mint: #0a6b4c;
+
+  /* The type is light everywhere: what stands out is one step heavier, never bold. */
+  --font-weight-semibold: 500;
 
   --font-*: initial;
   --font-sans: 'Geist Variable', system-ui, sans-serif;
   --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
 
   --text-*: initial;
-  --text-code: clamp(8rem, 24vw, 20rem);
-  --text-code--line-height: 0.86;
-  --text-code--letter-spacing: -0.07em;
-  --text-code--font-weight: 500;
-  /* The two largest calls of the site: the top of the home page and the last call to install. */
-  --text-display: clamp(2.625rem, 6vw, 5.375rem);
-  --text-display--line-height: 1;
-  --text-display--letter-spacing: -0.045em;
-  --text-display--font-weight: 500;
-  /* The number of the large tile. */
-  --text-figure: clamp(4.5rem, 8.4vw, 7.5rem);
-  --text-figure--line-height: 0.95;
-  --text-figure--letter-spacing: -0.06em;
-  --text-figure--font-weight: 500;
-  /* The chosen answer of the questions. */
-  --text-answer: clamp(1.5rem, 1.2rem + 1.3vw, 2.375rem);
-  --text-answer--line-height: 1.22;
-  --text-answer--letter-spacing: -0.025em;
-  --text-answer--font-weight: 400;
-  --text-title: clamp(2.5rem, 2.1rem + 1.6vw, 3.375rem);
-  --text-title--line-height: 1.08;
-  --text-title--letter-spacing: -0.02em;
-  --text-title--font-weight: 500;
-  --text-heading: clamp(1.8125rem, 1.5rem + 1.3vw, 2.5rem);
-  --text-heading--line-height: 1.12;
-  --text-heading--letter-spacing: -0.02em;
-  --text-heading--font-weight: 500;
-  --text-stat: 1.875rem;
-  --text-stat--line-height: 1.1;
-  --text-stat--letter-spacing: -0.03em;
-  --text-stat--font-weight: 500;
-  --text-count: 4.75rem;
-  --text-count--line-height: 1;
-  --text-count--letter-spacing: -0.05em;
-  --text-count--font-weight: 500;
-  --text-subtitle: 1.375rem;
-  --text-subtitle--line-height: 1.36;
-  --text-subtitle--letter-spacing: -0.01em;
-  --text-subtitle--font-weight: 400;
-  --text-headline: 1.0625rem;
-  --text-headline--line-height: 1.4;
-  --text-headline--font-weight: 500;
-  --text-body: 1.0625rem;
-  --text-body--line-height: 1.45;
+  /* The one call at the top of the home page. */
+  --text-hero: clamp(2.5rem, 1.6rem + 3.7vw, 4.25rem);
+  --text-hero--line-height: 1.02;
+  --text-hero--letter-spacing: -0.03em;
+  --text-hero--font-weight: 300;
+  /* The last call of the home page. */
+  /* The code of an error page, the largest thing of the site. */
+  --text-giant: clamp(7.5rem, 4rem + 15vw, 16rem);
+  --text-giant--line-height: 0.9;
+  --text-giant--letter-spacing: 0;
+  --text-giant--font-weight: 300;
+
+  --text-giant-word: clamp(3.75rem, 1.5rem + 13vw, 13rem);
+  --text-giant-word--line-height: 0.9;
+  --text-giant-word--letter-spacing: -0.02em;
+  --text-giant-word--font-weight: 300;
+
+  --text-shout: clamp(2.75rem, 0.9rem + 7.6vw, 7rem);
+  --text-shout--line-height: 0.98;
+  --text-shout--letter-spacing: -0.045em;
+  --text-shout--font-weight: 300;
+  /* The title of a page: 32px on a phone, 44px on a computer. */
+  --text-title: clamp(2rem, 1.63rem + 1.52vw, 2.75rem);
+  --text-title--line-height: 1.1;
+  --text-title--letter-spacing: -0.045em;
+  --text-title--font-weight: 300;
+  /* The title of a page of the customer's area, as light and large as the home page speaks. */
+  --text-page: clamp(2.375rem, 1.6rem + 2.4vw, 3.75rem);
+  --text-page--line-height: 1.05;
+  --text-page--letter-spacing: -0.055em;
+  --text-page--font-weight: 300;
+  /* A section of the home page: 28px to 40px. */
+  --text-heading: clamp(1.75rem, 1.38rem + 1.52vw, 2.5rem);
+  --text-heading--line-height: 1.15;
+  --text-heading--letter-spacing: -0.045em;
+  --text-heading--font-weight: 300;
+  /* The title inside a centered block: 32px to 36px. */
+  --text-block: clamp(2.125rem, 1.8rem + 1.2vw, 2.75rem);
+  --text-block--line-height: 1.1;
+  --text-block--letter-spacing: -0.045em;
+  --text-block--font-weight: 300;
+  /* The title of a task inside a page, and of an error. */
+  --text-task: 1.75rem;
+  --text-task--line-height: 1.2;
+  --text-task--letter-spacing: -0.045em;
+  --text-task--font-weight: 300;
+  --text-price: 3.75rem;
+  --text-price--line-height: 1.05;
+  --text-price--letter-spacing: -0.06em;
+  --text-price--font-weight: 300;
+  --text-amount: clamp(2.5rem, 2.25rem + 1vw, 3rem);
+  --text-amount--line-height: 1.05;
+  --text-amount--letter-spacing: -0.06em;
+  --text-amount--font-weight: 300;
+  --text-code: clamp(4rem, 3.75rem + 1vw, 4.5rem);
+  --text-code--line-height: 1;
+  --text-code--letter-spacing: -0.03em;
+  --text-code--font-weight: 300;
+  --text-chapter: 1.5rem;
+  --text-chapter--line-height: 1.25;
+  --text-chapter--letter-spacing: -0.015em;
+  --text-chapter--font-weight: 400;
+  --text-subheading: 1.25rem;
+  --text-subheading--line-height: 1.3;
+  --text-subheading--font-weight: 400;
+  --text-lead: 1.125rem;
+  --text-lead--line-height: 1.5;
+  --text-lead--font-weight: 400;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5;
   --text-body--font-weight: 400;
-  --text-label: 0.9375rem;
-  --text-label--line-height: 1.45;
-  --text-label--font-weight: 400;
-  --text-button: 1.0625rem;
-  --text-button--line-height: 1.2;
-  --text-button--font-weight: 500;
-  --text-note: 0.875rem;
+  --text-note: 0.9375rem;
   --text-note--line-height: 1.5;
   --text-note--font-weight: 400;
 
-  /* Depth: windows rest on the page, floating cards hover over it. */
-  --shadow-window: 0 30px 60px -20px #000000;
-  --shadow-float: 0 24px 50px -8px #000000;
+  /* Where four columns of skills fit beside the menu. */
+  --breakpoint-wide: 86rem;
 
   --radius-*: initial;
-  --radius-tray: clamp(2.25rem, 4.6vw, 4rem);
-  --radius-card: clamp(1.75rem, 3vw, 2.625rem);
-  --radius-window: 1.625rem;
-  --radius-field: 1rem;
-  --radius-row: 0.625rem;
+  /* A framed block. */
+  --radius-panel: 1.75rem;
+  /* A box inside a block, a field, a notice. */
+  --radius-box: 1rem;
+  /* A row, a tab. */
+  --radius-row: 0.75rem;
+  --radius-check: 0.375rem;
   --radius-pill: 999px;
 
-  /* The outer margin of the page, the same line for the bar, the hero and the logos. */
-  --spacing-gutter: clamp(1.25rem, 6.25vw, 5.625rem);
-  /* The room above a section. */
-  --spacing-section: clamp(5.75rem, 10.4vw, 9.375rem);
-  --container-page: 90rem;
+  /* The one content width of the site, and the margin beside it on narrow screens. */
+  /* A promise in the middle of the page, and the table that proves it. */
+  --container-form-wide: 56rem;
+  --container-task-wide: 52rem;
+  --container-library: 50rem;
+  --container-page: 68rem;
+  /* Not "block": Tailwind would read inline-block as this width. */
+  --container-form: 30rem;
+  --container-task: 37.5rem;
+  --spacing-gutter: clamp(1.25rem, 5vw, 2.5rem);
 
-  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
-  /* Snappier, for presses and things that open on a click. */
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  /* For something that moves across the screen, such as the card title morphing into the skill page. */
-  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-  --animate-rise: rise 700ms var(--ease-out-soft) both;
-  --animate-caret: caret 1s steps(1) infinite;
-  /* One before and after example stays on screen this long before the next one comes in. */
-  --animate-progress: progress 7s linear both;
-  --animate-swap: swap 200ms var(--ease-out-soft) both;
-  /* A confirmation icon arriving, such as the check after a copy. */
-  --animate-pop: pop 160ms var(--ease-out) both;
+  --shadow-*: initial;
+  --shadow-menu: 0 24px 50px -8px #000000;
 
-  @keyframes rise {
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-enter: enter 220ms var(--ease-out) both;
+  --animate-spin: spin 1s linear infinite;
+  /* One example takes the place of another. --slide is 1 going forward and -1 going back. */
+  --animate-slide-in: slide-in 300ms var(--ease-out) both;
+  --animate-slide-out: slide-out 300ms var(--ease-out) both;
+  --animate-settle: settle 240ms ease-out both;
+
+  @keyframes enter {
     from {
       opacity: 0;
-      translate: 0 1.25rem;
+      translate: 0 0.375rem;
     }
   }
 
-  @keyframes progress {
+  @keyframes slide-in {
     from {
-      scale: 0 1;
+      translate: calc(2.5rem * var(--slide, 1)) 0;
     }
   }
 
-  @keyframes swap {
-    from {
+  @keyframes slide-out {
+    to {
       opacity: 0;
+      translate: calc(-2.5rem * var(--slide, 1)) 0;
     }
   }
 
-  @keyframes pop {
+  @keyframes settle {
     from {
-      opacity: 0;
-      scale: 0.8;
-      filter: blur(2px);
+      opacity: 0.35;
     }
   }
 
-  @keyframes caret {
-    50% {
-      opacity: 0;
+  @keyframes spin {
+    to {
+      rotate: 360deg;
     }
   }
 }

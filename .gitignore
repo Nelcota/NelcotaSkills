@@ -14,3 +14,4 @@ test-results/
 src/rules-tmp-*/
 .chaos/
 .claude/worktrees/
+.local-skills/

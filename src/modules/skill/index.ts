@@ -1,2 +1,6 @@
+export { ExamplePicture } from './components/example-picture'
+export { SkillPack } from './components/skill-pack'
 export { SkillPage } from './components/skill-page'
-export { getSkill } from './skill.operations'
+export { getSkillLinks, getSkills } from './skill.operations'
+export { WORKS_WITH } from './skill.service'
+export type { SkillView } from './skill.types'

@@ -39,10 +39,12 @@ const readAsset = async (asset: ShowcaseAsset): Promise<Uint8Array> => {
   return encodeWebp(asset.source, asset.width)
 }
 
+/** The pages anyone may find by searching. The purchase and the customer area stay out. */
+const OPEN_PAGES = ['/', '/gratis', '/ajuda', '/termos', '/privacidade', '/reembolso'] as const
+
 /**
  * Every file the site publishes beside its bundle, by public path: the showcase pictures and
- * recordings, and the crawler files (sitemap, robots.txt and llms.txt for AI assistants). The error pages stay out of the sitemap: they answer for
- * addresses that failed.
+ * recordings, and the crawler files (sitemap, robots.txt and llms.txt for AI assistants).
  */
 export const planPublicFiles = (skills: readonly Skill[]): Map<string, PublicFile> => {
   const files = new Map<string, PublicFile>()
@@ -51,7 +53,7 @@ export const planPublicFiles = (skills: readonly Skill[]): Map<string, PublicFil
     files.set(asset.path, () => readAsset(asset))
   }
 
-  const pages = ['/', ...skills.map((skill) => skillPath(skill.name))]
+  const pages = [...OPEN_PAGES, ...skills.map((skill) => skillPath(skill.name))]
 
   files.set('sitemap.xml', () => Promise.resolve(buildSitemap(pages)))
   files.set('robots.txt', () => Promise.resolve(buildRobots()))

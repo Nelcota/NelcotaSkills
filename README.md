@@ -94,7 +94,7 @@ The lines come from the `nelcota-inkline` audit: green is aligned, red is off th
 
 ```sh
 bun install
-bun run dev        # http://localhost:3000
+bun run dev        # http://localhost:3000; it needs Docker running, for the database
 ```
 
 To see the site with the test skills instead of the ones in `skills/`:
@@ -105,15 +105,15 @@ SKILLS_DIR=src/core/__fixtures__/valid/skills bun run dev
 
 ### Commands
 
-| Command                   | What it does                                                                |
-| ------------------------- | --------------------------------------------------------------------------- |
-| `bun run dev`             | Starts the dev server; an edit in `skills/` or `showcase/` reloads the page |
-| `bun run build`           | Builds the site in `dist/client`, showcase images included                  |
-| `bun run preview`         | Serves the build the way Caddy would, at `http://localhost:4173`            |
-| `bun run check`           | The same checks CI runs, one after the other                                |
-| `bun run fmt`             | Formats, fixes lint and sorts Tailwind classes                              |
-| `bun run validate:skills` | Validates `skills/` and `showcase/`                                         |
-| `bun run sync:kit`        | Copies the shared scripts in `kit/` into the skills that use them           |
+| Command                   | What it does                                                                                 |
+| ------------------------- | -------------------------------------------------------------------------------------------- |
+| `bun run dev`             | Starts the database and the dev server; an edit in `skills/` or `showcase/` reloads the page |
+| `bun run build`           | Builds the site in `dist/client`, showcase images included                                   |
+| `bun run preview`         | Serves the build with its server and database, at `http://localhost:4173`                    |
+| `bun run check`           | The same checks CI runs, one after the other                                                 |
+| `bun run fmt`             | Formats, fixes lint and sorts Tailwind classes                                               |
+| `bun run validate:skills` | Validates `skills/` and `showcase/`                                                          |
+| `bun run sync:kit`        | Copies the shared scripts in `kit/` into the skills that use them                            |
 
 <details>
 <summary>What <code>bun run check</code> covers</summary>

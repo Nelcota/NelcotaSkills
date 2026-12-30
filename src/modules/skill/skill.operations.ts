@@ -1,12 +1,18 @@
 import { createServerFn } from '@tanstack/react-start'
 import { staticFunctionMiddleware } from '@tanstack/start-static-server-functions'
 
-import { skillParamsSchema } from '#contract'
+import { z } from '#contract'
 
-import { readSkillDetail } from './server/skill.server'
+import { readSkillLinks, readSkillViews } from './server/skill.server'
 
-/** Resolved during the build and saved as JSON for each skill page. */
-export const getSkill = createServerFn({ method: 'GET' })
+/** Every skill with its example, resolved during the build and saved as JSON. */
+export const getSkills = createServerFn({ method: 'GET' })
   .middleware([staticFunctionMiddleware])
-  .validator(skillParamsSchema)
-  .handler(({ data }) => readSkillDetail(data.name))
+  .validator(z.void())
+  .handler(() => readSkillViews())
+
+/** Only the names, for the menu of every page. */
+export const getSkillLinks = createServerFn({ method: 'GET' })
+  .middleware([staticFunctionMiddleware])
+  .validator(z.void())
+  .handler(() => readSkillLinks())

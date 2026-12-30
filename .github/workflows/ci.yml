@@ -78,6 +78,18 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
+    # The rules of the server are tried against a real database.
+    services:
+      database:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: nelcota
+          POSTGRES_PASSWORD: nelcota
+          POSTGRES_DB: nelcota_skills
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U nelcota" --health-interval 2s --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgres://nelcota:nelcota@127.0.0.1:5432/nelcota_skills
     steps:
       - *checkout
       - *setup-node

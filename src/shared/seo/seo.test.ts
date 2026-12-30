@@ -79,7 +79,7 @@ test('llms.txt maps each skill to its page, install command and SKILL.md', () =>
   ])
   const lines = llms.split('\n')
 
-  expect(lines[0]).toBe('# NelcotaSkills')
+  expect(lines[0]).toBe('# Nelcota Skills')
   expect(lines[2]).toStartWith('> ')
   expect(llms).toContain(
     '- [email-writer](https://skills.nelcota.com/skills/email-writer): Writes short billing emails. Instalar: `npx skills add Nelcota/NelcotaSkills --skill email-writer`',
@@ -109,6 +109,6 @@ test('titles the document after a failed route and keeps it out of search result
     content: 'noindex',
   })
   expect(buildDocumentTitle([{ status: 'success' }, { status: 'error' }])).toContainEqual({
-    title: 'Algo deu errado · NelcotaSkills',
+    title: 'Não foi possível acessar · NelcotaSkills',
   })
 })

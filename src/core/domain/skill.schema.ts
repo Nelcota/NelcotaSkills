@@ -107,6 +107,56 @@ const newsSchema = z.object({
   text: requiredText('news.text'),
 })
 
+const PAIR_ERROR = 'needs two texts, before and after'
+
+const pairSchema = (field: string) => {
+  return z
+    .tuple([requiredText(`${field} before`), requiredText(`${field} after`)], {
+      error: `${field} ${PAIR_ERROR}`,
+    })
+    .transform(([before, after]) => ({ before, after }))
+}
+
+/** `- [Textos de apoio, '1,9:1', Legível]` */
+const changeSchema = z
+  .tuple(
+    [
+      requiredText('product.changes item'),
+      requiredText('product.changes before'),
+      requiredText('product.changes after'),
+    ],
+    { error: 'product.changes needs three texts per row' },
+  )
+  .transform(([item, before, after]) => ({ item, before, after }))
+
+/** `- [Mede, 'o contraste de cada texto.']` */
+const stepSchema = z
+  .tuple([requiredText('product.does verb'), requiredText('product.does text')], {
+    error: 'product.does needs a verb and a text per row',
+  })
+  .transform(([verb, text]) => ({ verb, text }))
+
+const productSchema = z
+  .object({
+    order: z.int({ error: 'product.order must be a whole number' }).positive(),
+    title: requiredText('product.title'),
+    line: requiredText('product.line'),
+    use: requiredText('product.use'),
+    free: z.boolean({ error: 'product.free must be true or false' }),
+    example: requiredText('product.example'),
+    labels: pairSchema('product.labels'),
+    captions: pairSchema('product.captions'),
+    result: requiredText('product.result'),
+    badge: z
+      .enum(['new', 'updated'], { error: 'product.badge must be new or updated' })
+      .nullable()
+      .default(null),
+    changes: z.array(changeSchema).min(1, 'product.changes needs at least one row'),
+    asks: z.array(requiredText('product.asks')).min(1, 'product.asks needs at least one text'),
+    does: z.array(stepSchema).min(1, 'product.does needs at least one row'),
+  })
+  .transform(({ free, ...product }) => ({ ...product, isFree: free }))
+
 export const pageFrontmatterSchema = z.object({
   headline: requiredText('headline'),
   summary: requiredText('summary'),
@@ -123,6 +173,7 @@ export const pageFrontmatterSchema = z.object({
   audit: auditSchema.nullable().default(null),
   highlight: highlightSchema.nullable().default(null),
   news: newsSchema.nullable().default(null),
+  product: productSchema.nullable().default(null),
 })
 
 /**

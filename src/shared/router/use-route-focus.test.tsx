@@ -14,9 +14,9 @@ import { t } from '#shared/i18n'
 
 import { useRouteFocus } from './use-route-focus'
 
-const HOME_TITLE = t('catalog.title')
-const SECTION_TITLE = t('catalog.sectionTitle')
-const SKILL_TITLE = t('skill.headline')
+const HOME_TITLE = t('errors.notFound')
+const SECTION_TITLE = t('errors.serverError')
+const SKILL_TITLE = t('errors.backHome')
 
 const toSkill = { to: '/skills/$name', params: { name: 'email-writer' } } as const
 

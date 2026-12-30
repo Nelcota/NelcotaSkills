@@ -4,6 +4,9 @@ import { useEffect } from 'react'
 /** Marks an element the focus was moved to, so global.css can leave it without a ring. */
 const LANDING_ATTRIBUTE = 'data-landing'
 
+/** On a control that changes the page around itself, so whoever is pressing it stays on it. */
+const KEEP_FOCUS = '[data-keep-focus]'
+
 /** The section the address names, else the page title, else the main content. */
 const findLanding = (hash: string) => {
   const section = hash === '' ? null : document.getElementById(hash)
@@ -38,6 +41,10 @@ export const useRouteFocus = () => {
       if (event.fromLocation === undefined) return
 
       if (!event.pathChanged && !event.hashChanged) return
+
+      const pressed = document.activeElement?.closest(KEEP_FOCUS) ?? null
+
+      if (pressed !== null) return
 
       focusLanding(event.toLocation.hash)
     })

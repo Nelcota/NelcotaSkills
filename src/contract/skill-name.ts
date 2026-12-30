@@ -1,8 +1,4 @@
-import { z } from 'zod'
-
-// The site's CSP allows no eval, so zod validates without compiling code instead of probing for
-// it (the probe is a Function('') call the browser reports as a Trusted Types violation).
-z.config({ jitless: true })
+import { z } from './zod.ts'
 
 /** The longest skill name Claude accepts in a skill's frontmatter. */
 export const MAX_SKILL_NAME_LENGTH = 64

@@ -26,7 +26,7 @@ export const HIGHLIGHT_ARTS = ['photo', 'halo', 'reader', 'sticker', 'horizon'] 
 type HighlightArt = (typeof HIGHLIGHT_ARTS)[number]
 
 /** One thing a real run of the skill measured. Equal before and after means it was fine all along. */
-export type AuditRow = {
+type AuditRow = {
   item: string
   place: string
   before: string
@@ -57,4 +57,43 @@ export type SkillNews = {
   date: string
   title: string
   text: string
+}
+
+/** What a skill does, one step at a time: the verb and what it acts on. */
+type SkillStep = {
+  verb: string
+  text: string
+}
+
+/** One thing the skill changed in its example, as it was and as it became. */
+export type SkillChange = {
+  item: string
+  before: string
+  after: string
+}
+
+/** The skill as the site sells it, from `product` in showcase/<skill>/pagina.md. */
+export type SkillProduct = {
+  /** Its place in every list, from 1. */
+  order: number
+  /** The plain name people see, such as "Texto legível". */
+  title: string
+  /** One sentence with what it does. */
+  line: string
+  /** When to reach for it. */
+  use: string
+  isFree: boolean
+  /** The showcase folder shown as its before and after. */
+  example: string
+  /** What each side of the example is called. */
+  labels: { before: string; after: string }
+  /** What each side of the example shows. */
+  captions: { before: string; after: string }
+  /** The measured result in one line. */
+  result: string
+  badge: 'new' | 'updated' | null
+  changes: SkillChange[]
+  /** Requests ready to paste in the assistant. */
+  asks: string[]
+  does: SkillStep[]
 }

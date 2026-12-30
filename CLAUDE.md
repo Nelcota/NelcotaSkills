@@ -1,8 +1,8 @@
 # NelcotaSkills
 
-Site that shows the Claude skills in this repository, with a page for each skill, the command that installs it and an animated **before and after** demo of using the skill.
+Site that sells the skills in this repository as a subscription: an open part (home, a page for each skill with a real **before and after**, two free skills, help, legal pages), the purchase (account, payment, connecting the computer) and the customer's area. The screens ask one place for everything (`src/shared/backend`), and the server behind it lives in `src/server`, with PostgreSQL. **It runs only on a developer's computer for now**: charging, e-mail and Google are stand-ins there, and the production image still serves files alone.
 
-The site is generated **statically** (every route is prerendered at build time) and runs in a Caddy container on a VPS through Dokploy.
+Every page is generated **statically** (prerendered at build time). Who is signed in and what they have is asked by the browser, in server functions.
 
 ---
 
@@ -20,6 +20,7 @@ The site is generated **statically** (every route is prerendered at build time) 
 - **Bun Test** + Testing Library (happy-dom DOM) for tests
 - Quality tooling inherited from NelcotaEnterprise in `tools/`: our own Oxlint plugin (`tools/quality`), structure checker + Knip (`tools/structure`), React Doctor and typecheck with **tsrs** and **tsc** across the five TypeScript profiles (site, browser, skills, kit, tools)
 - **Solar Icons** (`@solar-icons/react`, linear style, one import per icon) only through the `Icon` component in `src/shared/ui`
+- **PostgreSQL** for the data, **Drizzle** (`drizzle-orm` with the `postgres` driver) for typed queries and **Better Auth** for passwords, sessions, codes and the second step. No `drizzle-kit`: it brings esbuild, and the migrations are plain SQL files
 - **Caddy** serving the build in production
 
 Always use `bun` / `bunx`. Never use npm, pnpm or yarn, and never create a lockfile other than `bun.lock`.
@@ -77,7 +78,7 @@ showcase/                     ← optional, read only by the site, never install
       depois.md | depois.png    (after)
 
 src/
-  contract/                   ← rules the core and the browser share: skill name, page data, media types, paths
+  contract/                   ← rules every side shares: skill name, page data, paths, the contract with the server, prices, days
   core/                       ← read, validate and render skills; no UI
     domain/                   ← Skill and Showcase types, frontmatter schemas, Result
     source/                   ← reads skills/ and showcase/ from disk
@@ -87,20 +88,35 @@ src/
     runtime/                  ← Bun's YAML and HTMLRewriter, read off the runtime
     __fixtures__/             ← test skills and showcases (never in skills/)
     index.ts
+  server/                     ← the server, one folder per responsibility, each with its index.ts
+    config/ database/ clock/ limits/ http/ visits/   ← environment, tables and migrations, the day, tries, answers
+    auth/ account/ session/   ← sessions and passwords, what the person does with the account, what the screens get
+    payment/ billing/         ← who charges (a stand-in), plans, receipts and the work of each day
+    mail/ devices/ library/ help/ skills/
+    addresses/                ← answers to programs: the computer that connects, photos, the local inbox
   modules/                    ← site features
-    catalog/                  ← home page: listing, search, highlights, how to install
-    skill/                    ← skill page
-    showcase/                 ← before/after, slider, tabs, audit table, typing
-    install/                  ← install command, copy button, assistants, questions, last call
+    home/                     ← home page: the 12 skills, results, price, questions
+    skill/                    ← the skills' data for every page, and the page of a skill
+    free/                     ← the two free skills
+    account/                  ← sign up, sign in, links of the e-mails
+    checkout/                 ← plan, payment, coupon
+    connect/                  ← connecting a computer
+    library/                  ← "Minhas skills"
+    billing/                  ← subscription, receipts, contract
+    settings/ your-data/      ← profile, appearance, protection; what is kept of the person
+    help/ legal/              ← help form, terms, privacy, refund
+    inbox/                    ← the inbox of a developer's computer, and the demo's
   shared/
     ui/                       ← base components (icon, logo, headings, tabs)
-    layout/                   ← site header, footer, page width, preloaded assets
+    layout/                   ← the frames of a page: site, customer's area, centered block
+    backend/                  ← who answers the screens: the server's calls, and the demo of the tests
+    calendar/ motion/ qr/ theme/   ← the desk calendar, scroll effects, QR codes, light and dark
+    form/                     ← field checks, masks, failure notice
     router/                   ← error pages, URL rewrites, route focus, section links
+    illustration/             ← a small drawing of what each skill does, in lines and one blue part
     html/                     ← TrustedHtml and its Trusted Types policy
     seo/                      ← page head, sitemap, robots.txt and llms.txt
     format/                   ← sizes and other display formatting
-    illustration/             ← picture of a highlight tile
-    motion/                   ← animation utilities + reduced motion
     i18n/                     ← pt-BR.json + t()
   routes/                     ← TanStack Router routes, thin
     __root.tsx
@@ -117,12 +133,15 @@ tools/
   skill-tests/                ← tests of the skills' scripts and of kit/, outside the installed folders
   quality/                    ← Oxlint plugin, rule tests, typecheck
   structure/                  ← where each file may live
-  testing/                    ← test DOM, test times and the preview static server
+  server/                     ← `bun run dev`: database, migrations, site; and the example of the connect command
+  server-tests/               ← the server's rules, tried against a real PostgreSQL
+  testing/                    ← test DOM, test times and the preview server
 
 public/
 infra/
   Dockerfile
   Caddyfile
+  compose.yaml               ← the database of `bun run dev`
 
 vite.config.ts                ← prerender
 knip.config.ts
@@ -150,17 +169,35 @@ bun.lock
 - Routes load data through the `loader` and read it with `Route.useLoaderData()`. No `useEffect` to fetch data.
 - Every route is prerendered, including `/skills/<name>` for every skill found.
 
+### Back end
+
+- Screens talk only to `backend`, `useSession` and `useSessionProblem`. The contract is `src/contract/backend-types.ts`: every call answers an `Outcome`, never throws for an expected failure.
+- `backend.ts` picks who answers. The site uses `serverBackend`; the tests and the mockup use `demoBackend`, which keeps its data in the browser (`VITE_BACKEND=demo`, set by `tools/testing/dom.ts`).
+- A call goes `server-backend.ts` → `*.operations.ts` (a `createServerFn` with its schema from `backend.schema.ts`) → `asVisitor` or `asPerson` (`src/server/visits`) → a function of `src/server`. `asPerson` answers `signed-out` for who is not signed in. An unexpected error is logged without what the person sent (`describeError`) and the screen hears `unavailable`.
+- **The browser never says a price, an owner or a date.** The server works them out, and every query of somebody's data filters by `user_id`.
+- What must happen once runs inside `withTurn` (one thing at a time for each person). A receipt never changes: a trigger in the database refuses it.
+- Every way in goes through `openAccount`, which asks for the second step. Tries are limited in `src/server/limits`.
+- Only hashes of tokens are kept. The number of a card is never kept, and CPF only masked.
+- Days (charges, refunds, receipts) come from `readToday()`; links and codes expire by the real clock. `runWaitingDays()` does the work of each day once, when somebody opens the site.
+- The database changes only by a new numbered file in `src/server/database/migrations/`. One that ran is never edited. `tools/server/migrate.ts` runs them, and the tables in `schema.ts` follow them.
+- **Stand-ins of a local site** (`IS_LOCAL`, refused for any address but localhost): `local-gateway.ts` charges, messages go to `/caixa-de-entrada`, Google signs in an example person, and that page also moves the calendar. Each real one comes in at one place: `openGateway`, `sendMail` and `signInWithGoogle`.
+- To see each case: the card `4000 0000 0000 0002` is refused at once and `4000 0000 0000 0341` only when the plan renews; a Pix pays itself after six seconds, or is refused for a name with "recusado"; the coupons are `NELCOTA10`, `ANUAL10`, `VENCIDO` and `SEMREDE`.
+- The computer that connects uses `/api/conectar/pedir`, `/api/conectar/esperar` and `/api/skills`; `bun run local:connect` is an example of it. The server gives the paid skills only while the plan works.
+
 ### Dependency direction
 
 ```
-routes → modules → core ─┐
-           ↓             ↓
-         shared  →   contract
+routes → modules → core ──────┐
+           ↓                  ↓
+         shared ─────→   contract
+           ↓ (operations)     ↑
+         server ──────────────┘
 ```
 
 - `contract` imports nothing but `zod`.
 - `core` imports nothing from `modules`, `shared`, `routes`, `react` or from TanStack's React, Router or Start (`@tanstack/react-*`, `router-*`, `start-*`). TanStack Markdown and Highlight are framework-free and may be used.
 - `shared` does not import from `modules`.
+- `server` imports from `contract`, `core` and, of `shared`, only `format` and `i18n`. Nothing imports it but `*.operations.ts` and the routes that answer programs (`api.*`, `foto.*`, `correio.*`).
 - A module only imports another through its `index.ts`.
 - `.server.ts` code is never imported by a component directly, only through a server function.
 - Browser code does not import `node:*`, `bun` or values from `#core` (types only).
@@ -178,6 +215,7 @@ Use native **subpath imports** (the `imports` field in `package.json`), never lo
   "#core": "./src/core/index.ts",
   "#kit/*": "./kit/*",
   "#modules/*": "./src/modules/*/index.ts",
+  "#server/*": "./src/server/*/index.ts",
   "#shared/*": "./src/shared/*/index.ts",
   "#skills/*": "./skills/*"
 }
@@ -212,7 +250,7 @@ Relative imports only within the module itself.
 | Global constants | SCREAMING_SNAKE_CASE | `MAX_EXAMPLES` |
 | Booleans | `is`, `has`, `should` | `hasShowcase` |
 
-Role suffixes: `.service.ts` (pure logic), `.operations.ts` (server functions), `server/*.server.ts` (private build code), `.schema.ts` (validation), `.types.ts` (types), `.test.ts` (test).
+Role suffixes: `.service.ts` (pure logic), `.operations.ts` (server functions), `server/*.server.ts` (private build code), `.canvas.ts` (a drawing engine on a canvas), `.schema.ts` (validation), `.types.ts` (types), `.test.ts` (test).
 
 ---
 
@@ -368,76 +406,20 @@ The `quality` plugin rules have unit tests with Oxlint's `RuleTester` (`tools/qu
 
 ## Design
 
-**Dark theme only.** Tokens live in `src/styles/tokens.css`, in Tailwind's `@theme`. Use only them: no loose color, size or font in code.
+**Dark, with a light tone only in the pages of who signed in** (`data-tone`, applied before the first paint by `first-paint.tsx`). Tokens live in `src/styles/tokens.css`, in Tailwind's `@theme`, each with a comment that says what it is for. Use only them: no loose color, size, font or opacity in code. Utilities that mix tokens (`page`, `panel`, `split`, `split-wide`, `button…`, `text-link`, `to-define`) live in `global.css`.
 
-### Typography: Geist
-
-Geist for the interface and Geist Mono for code, hex values, file names and technical snippets.
-
-| Token | Size | Weight | Use |
-|---|---|---|---|
-| `code` | up to 320px | 500 | the number of the error pages |
-| `display` | up to 86px | 500 | the top of the home page and the last call to install (fluid) |
-| `figure` | up to 120px | 500 | the number of the large highlight tile (fluid) |
-| `title` | up to 54px | 500 | page titles (fluid) |
-| `count` | 76px | 500 | the before and after count at the top of a skill page |
-| `heading` | up to 40px | 500 | section titles (fluid) |
-| `answer` | up to 38px | 400 | the chosen answer of the questions (fluid) |
-| `stat` | 30px | 500 | the number of a small highlight tile |
-| `subtitle` | 22px | 400 | leads, questions, titles inside panels |
-| `headline` | 17px | 500 | card titles |
-| `body` | 17px | 400 | running text |
-| `label` | 15px | 400 | labels, metadata, tables |
-| `button` | 17px | 500 | buttons: the `button` utility, a tall pill, with `button-primary` or `button-quiet`, and `button-small` |
-| `note` | 14px | 400 | notes; nothing on the site goes below 14px |
-
-Widths: `page` (90rem) is the only site column, with `px-gutter` on its sides: the bar, the hero and the logos share that line. `pt-section` is the room above a section.
-
-### Shapes
-
-The utilities live in `global.css` and only mix tokens:
-
-- `tray`: the black, rounded tray that holds the cards of a section. Cards inside it are `rounded-card border border-border bg-card`.
-- A section starts with `SectionHeading` (a white sentence and a gray one, centered) or with `NotchHeading` (`notch`), a small title that grows out of the tray.
-- `tab-row`, `tab-notch` and `stage`: a row of tabs whose chosen one flows into the stage under it. On narrow screens they are pills that scroll sideways.
-- `flag`: the mint tag that hangs from the bar at the top of a skill page. The home page has none.
-- `grain` (mask of `public/grain.svg`), `halo`, `horizon` and `glow`: light in grain, for the rings, the top of the home page and the foot of every page.
-- The catalog is a grid of keys: a key brings its skill to the card under them. `SkillLinks` keeps a hidden link to every skill page beside them.
-- The mosaic (`MosaicSection`) is one tray of tiles: rows of 21rem, four columns on a wide screen, two on a tablet and one on a phone.
-- `BrandLogo` shows an assistant's logo from `public/brands` in its official colors (Cursor and GitHub Copilot are white: their marks have no color); `BrandMark` paints one in the text color, for GitHub in the bar.
-- `PanelBackdrop`: the panel behind the right half of the top of a page.
-
-### Colors
-
-| Token | Hex | Use |
-|---|---|---|
-| `bg` | `#080808` | the page, and code inside cards |
-| `tray` | `#000000` | trays that hold the cards |
-| `card` | `#0F0F10` | cards, stages, the bar |
-| `surface` | `#141415` | windows and rows inside a card |
-| `raised` | `#1C1C1E` | chosen row, prompt bubble, quiet buttons |
-| `border` / `border-strong` | `#232325` / `#2F2F32` | edge of cards / of windows and quiet buttons |
-| `field-edge` | `#6A6A72` | edge of text fields (3:1 on the page) |
-| `line` / `tint` | white at 11% / 6% | thin dividers / subtle fill |
-| `scrim` | `bg` at 88% | veil behind a dialog |
-| `mint-tint` / `mint-edge` | mint at 12% / 40% | fill and outline of the "with the skill" side and of the selection |
-| `added-tint` / `removed-tint` | `success` / `error` at 12% | added and removed lines of a diff |
-| `text` / `text-soft` / `text-muted` | `#F0F0F0` / `#D4D4D4` / `#969699` | titles and body / text on pictures and in tables / supporting text |
-| `button` / `primary` / `on-primary` | `#D6D6D8` / `#FFFFFF` / `#080808` | primary button at rest / under the pointer / its text |
-| `mint` / `on-mint` | `#7CF5C8` / `#06130E` | main accent: focus, links, "with the skill" side / text on it |
-| `pink` | `#FFB3D1` | secondary accent: the skill's name in a command |
-| `error` / `success` / `warning` | `#FF9BB5` / `#3FCF8E` / `#FFC457` | errors and what a check found / confirmations / attention |
-| `paper` / `ink` / `ink-strong` / `ink-mint` | light tones | the sheet of paper that shows a `SKILL.md` |
-
-### Color rules
-
-- No loose opacity (`text-text/80`, `border-primary/12`): use the tokens above.
-- Depth only with `shadow-window` (windows resting on the page) and `shadow-float` (floating bars).
-
-- Minimum AA contrast for all text.
-- In the before and after: the "without the skill" side uses neutral tones (`text-muted`, `border`); the "with the skill" side gets the `mint` accent.
-- The focus ring uses `mint` and is always visible.
-- The picture in `src/shared/illustration` (the reading sage, in gray) belongs to a highlight tile. It is imported from `#shared/illustration`, never put in `public/`, so Vite hashes its name and it caches for good.
+- **Two moods.** The open pages, signing in and paying are bold: slanted blades of light, titles with a living object among the words, effects as the page scrolls. The customer's area is an app everybody knows how to use: rail, menu and one page, sober, easy to read.
+- **The page always moves with the scroll.** Nothing is pinned, and no light follows the cursor. An effect explains something or answers the person.
+- **One grid.** The `page` column (68rem) on the open pages; three columns in the customer's area, with every block closing on the same line. Few blocks: the main one is framed (`tile`, `tile-warm`), the rest sits on the page. No shadow around a panel on the dark, no black box inside a gray block.
+- **Color.** Graphite and white, and orange (`accent`) with one meaning: look here now, what is chosen, what is new. Green for what is paid, red only for what removes or ends. The logo and the main button (white) are never orange.
+- **No control that looks like the browser's**: calendar, choices and switches are ours, and work by keyboard.
+- **Every page of the customer's area has a way back**, and opening something never moves its neighbors.
+- **Buttons.** Three levels: `button-light` for the main action, `button-outline` for the others, plain text for light ones. 52px tall, 44px for `button-small`. No underlined link acting as a button.
+- **Text.** Geist (Light for titles, never above 500 in new ones), and Geist Mono for code. Nothing below 15px. AA contrast for all text.
+- **Errors.** Beside the field: the problem, then the way out, with what was typed kept. A failure that is not the person's is said without blame ("Não deu para entrar agora", "Já estamos resolvendo"). Error pages show the code, the logo and the name.
+- **The logo is never altered**: one color, the original drawing, never faded or in pieces while the person waits.
+- **Comparing.** Pulling to the right always reveals *Depois*.
+- What the company still has to decide is written "definir: …" with `to-define`.
 
 ---
 
@@ -451,14 +433,14 @@ The utilities live in `global.css` and only mix tokens:
 - Skills install with the skills CLI: `npx skills add Nelcota/NelcotaSkills --skill <name>` (`installCommand` in `src/contract`). It clones the public repository and copies `skills/<name>/` whole, so the folder holds only what the user should get. There is no `.zip`.
 - Examples live in `showcase/<name>/`, outside the skill folder. A `showcase/` left inside a skill fails validation, and so does a `showcase/<name>/` with no skill. The Vite plugin `skillsPlugin` (`tools/build/skills-plugin.ts`) publishes them with the client build, never into `public/`: pictures become WebP at several widths with **sharp** (`publishedFiles` in `src/core/publish`), recordings are copied, and every name carries a hash of the original, so Caddy caches them for good and the page offers a `srcset`. In development the plugin makes each file when the browser asks for it, and an edit in `skills/` or `showcase/` reloads the page. The same plugin writes `sitemap.xml`, `robots.txt` and `llms.txt` (a Markdown map of the skills for AI assistants: page, install command and raw `SKILL.md` of each).
 - The `name` must match the folder name, with lowercase letters, numbers and hyphens.
-- `showcase/<name>/pagina.md` (optional) gives the skill page a plain-language title and sentence, in the frontmatter: `headline` and `summary`. Without it, the page uses a generic title and the `description`. Its optional `category` files the skill under a filter of the catalog: the filters are the categories in use, so reuse one of them (`Casos extremos`, `Código`, `Interação`, `Visual`) before writing a new one. A skill without it appears only under "Todas". The other optional fields feed the menu, the home page and the top of the skill page: `tagline` (at most 32 characters, what the skill cares about, shown beside its name in the menu), `icon` (one of `SKILL_ICONS` in `src/contract/page.ts`), `featured` (the skill the home page tells its steps with), `audit` (rows a real run measured, before and after), `highlight` (a tile with one number of a real example; its `photo` art is the large one, and shows the example without the skill) and `news` (the latest change, with its date). Their numbers follow the rule of the examples: real, never made up. Update `news` when a skill changes in a way a visitor would notice.
+- `showcase/<name>/pagina.md` puts the skill on the site. Its `product` block holds what every page shows: `order`, `title`, `line`, `use`, `free`, the `example` (a folder beside it, `vitrine`) with its `labels` and `captions`, the measured `result` (the home page says it under the example), the `badge` (`new` or `updated`), `changes` (item, before, after), three `asks` and what it `does`. `category` groups it in the customer's area, `icon` is one of `SKILL_ICONS` in `src/contract/page.ts` and `news` is the latest change, with its date. A skill without `product` is valid but does not appear. Its numbers follow the rule of the examples: real, never made up. Update `news` when a skill changes in a way a customer would notice.
 - A `showcase.md` may have a `caption`, the line that says what to look at in the pictures.
-- Two wide pictures of known size share one slider; phone screens and texts go side by side.
+- The two sides of a `vitrine` are pictures of the same size (1500 × 844) or two Markdown files that start with the file's name.
 - Showcase is optional. A skill without a showcase works normally, just without the before-and-after section.
 - `antes` (before) and `depois` (after) can be markdown, an image (`.png`, `.jpg`, `.webp`) or a short silent recording (`.webm`) of the real result being used, with the same gestures on both sides.
 - Markdown is rendered **at build time**, never in the browser, and sanitized there (`src/core/render/sanitize.ts`). The browser writes it only through `TrustedHtml`, whose Trusted Types policy (`build-html`) is the only one the CSP allows (`require-trusted-types-for 'script'`).
 - Before-and-after examples must be **real**: the same prompt run without and with the skill. Never make up a result.
-- The catalog shows the first 12 matches and a button for the rest. The home page has a link to every skill in its HTML, hidden: the prerender finds every skill page by following them.
+- The menu of the open pages links to every skill, and the prerender finds every skill page by following it.
 - With no skills, the site shows a well-designed empty state.
 - Code several skills share lives once in `kit/`. A skill that wants it creates `scripts/kit/` and runs `bun run sync:kit`, which copies there, with a header, only the kit files its scripts import (and what those import), and removes the copies it no longer uses; `validate:skills` fails when a copy differs from `kit/` or is not used. Edit `kit/`, never the copies.
 - The skills run on the user's machine with Node's type stripping (Node 22.18 or later, as their `SKILL.md` says): their scripts use only erasable TypeScript and `node:*`, and are checked with `skills/tsconfig.json`. CI starts every command a `SKILL.md` runs on Node 22.18 (`tools/skills/smoke-node.ts`).
@@ -467,12 +449,10 @@ The utilities live in `global.css` and only mix tokens:
 
 ## Animations
 
-- Order of preference: **CSS** (including view transitions) → our own TypeScript hook. An animation library only if neither works, and ask first.
-- List → skill page transition through TanStack Router's view transition (`viewTransition` on the card's `Link`) and the same `view-transition-name` on the name on its key and on the flag of the skill page. React's `<ViewTransition>` does not fire here: the router updates state outside a transition React can animate.
-- Sections do not animate when entering the screen: content appears ready. The only entrance is at the top of the page (hero and skill header), with a stagger of at most 30ms per item.
-- **Always** respect `prefers-reduced-motion`: show the final state, with no effect.
-- Interactions (slider, toggle) work with mouse, touch and keyboard.
-- Animation utilities live in `src/shared/motion/`.
+- On the open pages, effects follow the scroll (`src/shared/motion`) and the engines draw on a canvas (`*.canvas.ts`). In the customer's area, motion answers a click, in under 300ms. An animation library only if CSS and canvas cannot do it, and ask first.
+- The content is always there without the effect: it never waits for the scroll to be readable.
+- **Always** respect `prefers-reduced-motion` and the setting of the account (`isCalm`): show the final state, with no effect.
+- Interactions (slider, tabs) work with mouse, touch and keyboard.
 
 ---
 
@@ -480,9 +460,10 @@ The utilities live in `global.css` and only mix tokens:
 
 ```sh
 bun install                # install dependencies
-bun run dev                # development server
+bun run dev                # database (Docker), migrations and development server; --port 3100 to change it
 bun run build              # build with prerender (skills plugin publishes the showcase media), then CSP + precompression
-bun run preview            # serve the build locally
+bun run preview            # serve the build with its server and database, at http://localhost:4173
+bun run local:connect      # example of the command that connects a computer; --site http://localhost:3100
 
 bun run lint               # oxlint (type-aware, TypeScript errors + quality plugin)
 bun run lint:fix           # oxlint with auto-fix
@@ -500,7 +481,7 @@ bun run sync:kit           # copy the kit files each skill imports into its scri
 bun run check              # everything above; CI runs the same steps in parallel jobs
 ```
 
-`bun run preview` serves `dist/client` the way Caddy would (files, folder indexes and 404).
+`bun run preview` serves `dist/client` the way Caddy would (files, folder indexes and 404), and the server of the build answers its calls. `AUTH_SECRET` of this computer is made the first time, in `.env.local`. The tests of `tools/server-tests` need the database running, and are left out without it (never in CI).
 
 The `oxlint.config.ts` and `oxfmt.config.ts` configs need a Node that runs TypeScript installed on the machine and in CI (use the latest Node Current).
 
@@ -514,7 +495,7 @@ Before considering a task done, run `bun run check` and `bun run build`. Both mu
 - The build context is the repository root (`.`).
 - On Dokploy: Build Type `Dockerfile`, Docker File `infra/Dockerfile`, context `.`, port `80`.
 - `infra/Caddyfile` with long, immutable caching for hashed files (`/assets/*`, `/showcase/*`), a day plus `stale-while-revalidate` for logos and icons in `public/`, revalidation for HTML and page data, and a custom 404 page.
-- If the site ever needs something dynamic (login, counter), switch the final stage to run the TanStack Start server with Bun. The rest of the setup stays the same.
+- **This image has no server yet, so the account and the payment do not work in it.** Before the site opens: a final stage that runs the server of the build with Bun beside the files, `DATABASE_URL`, `AUTH_SECRET` and `SITE_URL` in Dokploy, the migrations before each deploy, the company that charges, the one that delivers the e-mails and Google's key.
 
 ---
 

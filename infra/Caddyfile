@@ -65,7 +65,7 @@
 	try_files {path} {path}/index.html {path}.html =404
 
 	# The error pages are only answers to a failed address, never pages to visit.
-	@errorPage path /404/* /500/*
+	@errorPage path /401/* /404/* /500/* /503/* /sem-internet/*
 	error @errorPage 404
 
 	file_server {

@@ -13,4 +13,28 @@ news:
   date: 2026-12-23
   title: 'Nova skill: nelcota-complete'
   text: Para as funções que o pedido deixou de fora.
+product:
+  order: 5
+  title: 'Nada esquecido'
+  line: 'Lembra das funções que o pedido deixou de fora.'
+  use: 'Para as ações que o pedido esqueceu.'
+  free: false
+  example: vitrine
+  labels: ['Sem a skill', 'Com a skill']
+  captions: ['Um corte de cada vez', 'Vários cortes, com renomear e excluir']
+  result: 'De 1 para 3 cortes de uma vez'
+  badge: new
+  changes:
+    - ['Etiquetar vários de uma vez', 'Não tem', 'Tem']
+    - ['Renomear uma etiqueta', 'Não tem', 'Tem']
+    - ['Excluir uma etiqueta', 'Não tem', 'Tem']
+    - ['Filtrar por etiqueta', 'Não tem', 'Tem']
+  asks:
+    - 'Coloca etiquetas nos pedidos'
+    - 'Cria uma tela de contatos'
+    - 'Quero anotar uma observação em cada cliente'
+  does:
+    - ['Acha', 'o que todo mundo vai procurar e ninguém pediu.']
+    - ['Inclui', 'corrigir, excluir, desfazer e marcar vários.']
+    - ['Testa', 'cada botão no navegador.']
 ---

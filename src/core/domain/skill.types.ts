@@ -1,4 +1,11 @@
-import type { MediaSize, SkillAudit, SkillHighlight, SkillIcon, SkillNews } from '#contract'
+import type {
+  MediaSize,
+  SkillAudit,
+  SkillHighlight,
+  SkillIcon,
+  SkillNews,
+  SkillProduct,
+} from '#contract'
 
 export type SkillFile = {
   /** Path inside the skill folder, with forward slashes. */
@@ -47,6 +54,8 @@ export type SkillPage = {
   audit: SkillAudit | null
   highlight: SkillHighlight | null
   news: SkillNews | null
+  /** The skill as the site sells it, or null when it is not on sale nor offered for free. */
+  product: SkillProduct | null
 }
 
 export type Skill = {

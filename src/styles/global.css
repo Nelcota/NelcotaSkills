@@ -2,6 +2,7 @@
 @import '@fontsource-variable/geist/wght.css';
 @import '@fontsource-variable/geist-mono/wght.css';
 @import './tokens.css';
+@import './home.css';
 
 @layer base {
   :root {
@@ -10,22 +11,30 @@
     -webkit-tap-highlight-color: transparent;
   }
 
-  /*
-   * Whatever the browser scrolls into view (a focused control, a hash target) stops below the sticky
-   * bar: its 4rem plus a little room for the focus ring. Sections add their own scroll-margin to it.
-   */
-  html {
-    scroll-padding-top: calc(var(--spacing) * 18);
-  }
-
-  /*
-   * Links to a section of the page glide there instead of jumping, the browser's own way: plain
-   * anchors and the router's hash links alike.
-   */
+  /* Links to a section glide there, the browser's own way. */
   @media (prefers-reduced-motion: no-preference) {
     html {
       scroll-behavior: smooth;
     }
+  }
+
+  /* The scroll bar: a thin pill with no track. */
+  ::-webkit-scrollbar {
+    width: 14px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--color-bg);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border: 4px solid var(--color-bg);
+    border-radius: var(--radius-pill);
+    background: var(--color-edge-strong);
+  }
+
+  html {
+    scroll-padding-top: calc(var(--spacing) * 6);
   }
 
   body {
@@ -34,66 +43,23 @@
     color: var(--color-text);
     font-family: var(--font-sans);
     font-size: var(--text-body);
-    font-weight: var(--text-body--font-weight);
     line-height: var(--text-body--line-height);
     -webkit-font-smoothing: antialiased;
   }
 
-  /*
-   * The site's own scrollbar: a thin rounded thumb on a clear track. Chromium drops these
-   * pseudo-elements once scrollbar-color is set, so only Firefox gets the standard properties.
-   */
-  ::-webkit-scrollbar {
-    width: 12px;
-    height: 12px;
-  }
-
-  /* Boxes that scroll inside the page get a slimmer bar than the page itself. */
-  :not(html)::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-
-  ::-webkit-scrollbar-track,
-  ::-webkit-scrollbar-corner {
-    background: transparent;
-  }
-
-  ::-webkit-scrollbar-thumb {
-    border: 3px solid transparent;
-    border-radius: 999px;
-    min-height: 2.5rem;
-    background: var(--color-border-strong) padding-box;
-
-    &:hover {
-      background-color: var(--color-text-muted);
-    }
-  }
-
-  ::-webkit-scrollbar-button {
-    display: none;
-  }
-
-  @supports not selector(::-webkit-scrollbar) {
-    * {
-      scrollbar-width: thin;
-      scrollbar-color: var(--color-border-strong) transparent;
-    }
-  }
-
   ::selection {
-    background: --alpha(var(--color-mint) / 30%);
-    color: var(--color-text);
+    background: var(--color-info);
+    color: var(--color-ink);
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-mint);
-    outline-offset: 3px;
+    outline: 3px solid var(--color-info);
+    outline-offset: 2px;
   }
 
   /*
-   * A title or section the focus lands on after a navigation (useRouteFocus) is a starting point
-   * for the next Tab, not a control, so it gets no ring around the whole block.
+   * A title the focus lands on after a navigation (useRouteFocus) is a starting point for the next
+   * Tab, not a control, so it gets no ring.
    */
   [data-landing]:focus-visible {
     outline: none;
@@ -113,16 +79,6 @@
   }
 }
 
-/*
- * The card → skill page transition, started by the card link's viewTransition. The card title and
- * the page's name pill share a view-transition-name, so the title travels into the pill while the
- * rest of the page crosses over.
- */
-::view-transition-group(*) {
-  animation-duration: 380ms;
-  animation-timing-function: var(--ease-in-out);
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -132,670 +88,1696 @@
     transition-duration: 1ms !important;
     scroll-behavior: auto !important;
   }
+}
 
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation: none !important;
+/* The same, for who asked for it in the settings of the account. */
+:root:has([data-calm='true']) {
+  &,
+  & *,
+  & *::before,
+  & *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
-/* Buttons and links that act like buttons give a little under the pointer. */
-@utility press {
-  transition-property: scale, color, background-color, border-color, opacity;
-  transition-duration: 160ms;
-  transition-timing-function: var(--ease-out);
+/* Everything prints as ink on paper: a receipt as it is, any other page without its colors. */
+@media print {
+  /* Twice, to win over the two tones of the customer's area. */
+  :root:root:root {
+    color-scheme: light;
+    --tone-page: #ffffff;
+    --tone-page-top: #ffffff;
+    --tone-menu: #ffffff;
+    --tone-gap: #ffffff;
+    --tone-edge: transparent;
+    --color-bg: #ffffff;
+    --color-on-accent: #ffffff;
+    --color-text: #0a0a0a;
+    --color-muted: #3a3a3a;
+    --color-info: #1f1f1f;
+    --color-line: #cfcfcf;
+    --color-accent: #a84503;
+    --tone-tile: #ffffff;
+    --tone-tile-warm: #ffffff;
+  }
 
-  &:active {
-    scale: 0.97;
+  :root,
+  body {
+    background: var(--color-white);
   }
 }
 
-/* A modal dialog that grows in from just below full size, over a backdrop that fades in. */
-@utility dialog-pop {
-  transition-property: opacity, scale, display, overlay;
-  transition-duration: 150ms;
-  transition-timing-function: var(--ease-out);
-  transition-behavior: allow-discrete;
+/* The surfaces of the customer's area, in the two tones it is painted in. */
+:root {
+  /* Three steps of gray say what is what: the agents, the menu and the page. */
+  --tone-rail: #0a0a0a;
+  --tone-menu: #101010;
+  /* What shows around the page once the menu is closed. */
+  --tone-gap: #0a0a0a;
+  --tone-page: #181818;
+  --tone-page-top: #151515;
+  /* The page is lighter than the menu, so what sits on it goes one step up too. */
+  --tone-raised: #262626;
+  --tone-selected: #323232;
+  --tone-edge: #2c2c2c;
+  --tone-shine: 255 255 255;
+  --tone-tile: linear-gradient(150deg, #292929, #1f1f1f 55%, #1c1c1c);
+  --tone-tile-hover: linear-gradient(150deg, #313131, #262626 55%, #212121);
+  --tone-paper: #212121;
+  --tone-ring: linear-gradient(90deg, #5c5c5c, #ffffff 38%, #a5a5a5 62%, #6a6a6a);
+  --tone-hole: #0a0a0a;
+  --tone-tile-warm: linear-gradient(30deg, #1c1c1c 30%, #3a2216 68%, #8a4420);
+  --tone-tile-warm-hover: linear-gradient(30deg, #212121 30%, #43271a 68%, #9d4e25);
+  --tone-tile-open: linear-gradient(150deg, #3b3b3b, #303030 55%, #2c2c2c);
+  --tone-tile-phone: linear-gradient(150deg, #242424, #191919 55%, #161616);
+  --tone-tile-open-phone: linear-gradient(150deg, #363636, #2b2b2b 55%, #272727);
+}
 
-  &:not([open]) {
-    opacity: 0;
-    scale: 0.96;
+/* Only the pages of who signed in have a light tone: the shop window is always dark. */
+:root:has([data-tone='light']) {
+  color-scheme: light;
+
+  --color-bg: #e6e6e6;
+  --color-panel: #ffffff;
+  --color-raised: #dcdcdc;
+  --color-selected: #d2d2d2;
+  --color-edge: #d4d4d4;
+  --color-lift: color-mix(in oklab, #000000 4%, transparent);
+  --color-lift-chosen: color-mix(in oklab, #000000 9%, transparent);
+  --color-line: #dedede;
+  --color-edge-strong: #a3a3a3;
+  --color-field-edge: #767676;
+  --color-scrim: color-mix(in oklab, #0a0a0a 45%, transparent);
+  --color-text: #171717;
+  --color-muted: #555555;
+  --color-faint: #6b6b6b;
+  --color-info: #333333;
+  --color-info-hover: #000000;
+  --color-ink: #ffffff;
+  --color-ink-hover: #dedede;
+  --color-light: #171717;
+  --color-light-hover: #000000;
+  --color-buy: #171717;
+  --color-buy-hover: #000000;
+  --color-on-buy: #ffffff;
+  --color-spot: #171717;
+  --color-spot-tint: color-mix(in oklab, #171717 12%, transparent);
+  --color-accent: #a84503;
+  --color-accent-tint: color-mix(in oklab, #a84503 16%, transparent);
+  --color-on-accent: #ffffff;
+  --color-error: #a84503;
+  --color-error-tint: color-mix(in oklab, #a84503 10%, transparent);
+  --color-danger: #b3261e;
+  --color-good: #0b6b35;
+
+  --tone-menu: #efefef;
+  --tone-gap: #efefef;
+  --tone-page: #fafafa;
+  --tone-page-top: #f3f3f3;
+  --tone-raised: #e9e9e9;
+  --tone-selected: #dadada;
+  --tone-edge: #dcdcdc;
+  --tone-shine: 0 0 0;
+  --tone-tile: linear-gradient(150deg, #ffffff, #f6f6f6 55%, #f1f1f1);
+  --tone-tile-hover: linear-gradient(150deg, #ffffff, #efefef 55%, #e9e9e9);
+  --tone-paper: #f8f8f8;
+  --tone-ring: linear-gradient(90deg, #858585, #ffffff 38%, #bcbcbc 62%, #8c8c8c);
+  --tone-hole: #d2d2d2;
+  --tone-tile-warm: linear-gradient(30deg, #ffffff 30%, #fdeee4 68%, #f6c3a2);
+  --tone-tile-warm-hover: linear-gradient(30deg, #ffffff 24%, #fbe6d8 64%, #f3b48d);
+  --tone-tile-open: linear-gradient(150deg, #ebebeb, #e2e2e2 55%, #dddddd);
+  --tone-tile-phone: linear-gradient(150deg, #ffffff, #f7f7f7 55%, #f3f3f3);
+  --tone-tile-open-phone: linear-gradient(150deg, #dadada, #d3d3d3 55%, #cecece);
+
+  /* White logos of other brands, in their own dark version. */
+  & :is([data-brand='cursor'], [data-brand='github-copilot'], [data-brand='apple']) {
+    filter: invert(1);
   }
 
-  &[open] {
-    transition-duration: 220ms;
+  /* The rail stays black in both tones, so the mark is always white on black. */
+  @media (min-width: 64rem) {
+    & .side-frame > a > svg {
+      color: #f5f5f5;
+    }
 
-    @starting-style {
-      opacity: 0;
-      scale: 0.96;
+    & :is(.side-rail, .side-foot > :is(a, button), [data-menu='closed'] .side-toggle) {
+      --color-text: #f5f5f5;
+      --color-muted: #a8a8a8;
+      --color-raised: #222222;
+    }
+
+    & .side-rail [data-brand] {
+      filter: none;
     }
   }
 
-  &::backdrop {
-    transition-property: opacity, display, overlay;
-    transition-duration: 220ms;
-    transition-timing-function: var(--ease-out);
-    transition-behavior: allow-discrete;
+  /* White paper needs an edge on a light page. */
+  & .on-paper {
+    outline: 1px solid var(--color-paper-line);
   }
 
-  &:not([open])::backdrop {
-    opacity: 0;
-  }
-
-  &[open]::backdrop {
-    @starting-style {
-      opacity: 0;
-    }
+  /* The light behind the slats becomes a shade. */
+  & canvas {
+    filter: brightness(0.62) saturate(1.6);
   }
 }
 
-/* A popover that drops in from a few pixels above and leaves faster than it came. */
-@utility popover-drop {
-  transition-property: opacity, translate, display, overlay;
-  transition-duration: 160ms;
-  transition-timing-function: var(--ease-out);
-  transition-behavior: allow-discrete;
-
-  &:not(:popover-open) {
-    opacity: 0;
-    translate: 0 -0.5rem;
-  }
-
-  &:popover-open {
-    transition-duration: 240ms;
-
-    @starting-style {
-      opacity: 0;
-      translate: 0 -0.5rem;
-    }
-  }
+/* White paper with dark print, whatever the tone around it. */
+@utility on-paper {
+  --color-ink: #0a0a0a;
+  --color-ink-hover: #2a2a2a;
 }
 
-/*
- * A dialog over the whole screen that only fades: what it shares with the page under it (the
- * brand, the button that opens it) stays put instead of sliding with the layer.
- */
-@utility dialog-fade {
-  transition-property: opacity, display, overlay;
-  transition-duration: 160ms;
-  transition-timing-function: var(--ease-out);
-  transition-behavior: allow-discrete;
-
-  &:not([open]) {
-    opacity: 0;
-  }
-
-  &[open] {
-    transition-duration: 200ms;
-
-    @starting-style {
-      opacity: 0;
-    }
-  }
-}
-
-/*
- * The navbar menu's panel: a popover, so it sits in the top layer. It hangs from the bar, which is
- * always at the top of the screen, as wide as the trays.
- */
-@utility nav-panel {
-  position: fixed;
-  inset: calc(var(--spacing) * 16) 0 auto;
-  width: calc(100% - 3.375rem);
-  max-width: 86.5rem;
-  max-height: calc(100dvh - var(--spacing) * 20);
+/* The content width, centered, with the page margin on its sides. */
+@utility page {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--container-page) + 2 * var(--spacing-gutter));
   margin-inline: auto;
-  overflow-y: auto;
+  padding-inline: var(--spacing-gutter);
 }
 
-/* Rendered SKILL.md and showcase Markdown. Only design tokens, like the rest of the site. */
-@layer components {
-  .markdown {
-    color: var(--color-text-muted);
-    font-size: var(--text-body);
-    line-height: 1.7;
-    overflow-wrap: anywhere;
+/* The flat block every screen is made of. On a dark page a frame, a shadow or a gradient only stains. */
+@utility panel {
+  /* What sits on it is a breath lighter: never a black box inside a gray one. */
+  --well: var(--color-lift);
+  --well-chosen: var(--color-lift-chosen);
 
-    & > :first-child {
-      margin-top: 0;
-    }
-
-    & :is(h1, h2, h3, h4) {
-      margin: 2em 0 0.6em;
-      color: var(--color-text);
-      line-height: 1.25;
-      letter-spacing: -0.015em;
-    }
-
-    & h1 {
-      font-size: var(--text-subtitle);
-      font-weight: 400;
-    }
-
-    & h2 {
-      font-size: 1.25rem;
-      font-weight: 400;
-    }
-
-    & :is(h3, h4) {
-      font-size: var(--text-body);
-      font-weight: 500;
-    }
-
-    & :is(p, ul, ol, pre, table, blockquote) {
-      margin: 0 0 1em;
-    }
-
-    & :is(ul, ol) {
-      padding-left: 1.25em;
-    }
-
-    & ul {
-      list-style: disc;
-    }
-
-    & ol {
-      list-style: decimal;
-    }
-
-    & li + li {
-      margin-top: 0.35em;
-    }
-
-    & li::marker {
-      color: var(--color-text-muted);
-    }
-
-    /* Task lists: the checkbox takes the bullet's place, so the text keeps the list's line. */
-    & li:has(> input[type='checkbox']) {
-      position: relative;
-      margin-left: -1.25em;
-      padding-left: 1.25em;
-      list-style: none;
-    }
-
-    /* A read-only mark in the text, not a control. */
-    & input[type='checkbox'] {
-      position: absolute;
-      cursor: default;
-      top: 0.4em;
-      left: 0;
-      appearance: none;
-      width: 0.95em;
-      height: 0.95em;
-      border: 1px solid var(--color-border-strong);
-      border-radius: 0.25rem;
-      background: var(--color-card);
-
-      &:checked {
-        border-color: var(--color-mint);
-        background: var(--color-mint);
-      }
-    }
-
-    & :is(strong, b) {
-      color: var(--color-text);
-      font-weight: 500;
-    }
-
-    & a {
-      color: var(--color-mint);
-      text-decoration: underline;
-      text-underline-offset: 3px;
-    }
-
-    & code {
-      border: 1px solid var(--color-border);
-      border-radius: 0.375rem;
-      background: var(--color-card);
-      padding: 0.1em 0.35em;
-      color: var(--color-text);
-      font-family: var(--font-mono);
-      font-size: 0.875em;
-      overflow-wrap: break-word;
-      box-decoration-break: clone;
-    }
-
-    & pre {
-      overflow-x: auto;
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-field);
-      background: var(--color-card);
-      padding: 1rem 1.25rem;
-      line-height: 1.6;
-
-      & code {
-        border: 0;
-        background: none;
-        padding: 0;
-      }
-    }
-
-    /*
-     * Code colored at build time by TanStack Highlight: each token is a th-* class. Names and
-     * plain text keep the code's own color; the accents come from the design tokens.
-     */
-    & .th-comment {
-      color: var(--color-text-muted);
-    }
-
-    & .th-deleted {
-      color: var(--color-error);
-    }
-
-    & :is(.th-keyword, .th-tag, .th-command, .th-meta, .th-operator) {
-      color: var(--color-pink);
-    }
-
-    & :is(.th-selector, .th-function, .th-heading, .th-link, .th-type) {
-      color: var(--color-mint);
-    }
-
-    & :is(.th-string, .th-inserted, .th-code-inline) {
-      color: var(--color-success);
-    }
-
-    & :is(.th-number, .th-literal, .th-variable, .th-attr) {
-      color: var(--color-warning);
-    }
-
-    /*
-     * A diff: every line is a row of a grid as wide as the longest one, so the tint runs from edge
-     * to edge of the block, also when it scrolls sideways.
-     */
-    & pre:has(.th-line) {
-      padding-inline: 0;
-
-      & code {
-        display: grid;
-        width: max-content;
-        min-width: 100%;
-      }
-    }
-
-    & .th-line {
-      min-height: 1lh;
-      padding-inline: 1.25rem;
-    }
-
-    & .th-line--inserted {
-      background: var(--color-added-tint);
-    }
-
-    & .th-line--deleted {
-      background: var(--color-removed-tint);
-    }
-
-    & blockquote {
-      border-left: 2px solid var(--color-border-strong);
-      padding-left: 1em;
-    }
-
-    & hr {
-      margin: 2em 0;
-      border-color: var(--color-border);
-    }
-
-    & table {
-      display: block;
-      overflow-x: auto;
-      border-collapse: collapse;
-      font-size: var(--text-label);
-    }
-
-    & :is(th, td) {
-      border: 1px solid var(--color-border);
-      padding: 0.5em 0.75em;
-      text-align: left;
-    }
-
-    & th {
-      color: var(--color-text);
-      font-weight: 500;
-    }
-
-    & img {
-      max-width: 100%;
-      border-radius: var(--radius-field);
-    }
-  }
+  border-radius: var(--radius-panel);
+  background: var(--color-panel);
 }
 
-/* The pitch black tray that holds the cards of a section. */
-@utility tray {
-  position: relative;
-  width: calc(100% - 1rem);
-  max-width: 86.5rem;
-  margin-inline: auto;
-  border-radius: var(--radius-tray);
-  background: var(--color-tray);
-  padding: 0.625rem;
+/* The main block and the narrow one beside it, ending together. */
+@utility split {
+  display: grid;
+  gap: 1.25rem;
 
   @variant lg {
-    width: calc(100% - 3.375rem);
-    padding: 1.5rem;
+    grid-template-columns: minmax(0, 1fr) 19.75rem;
+    gap: 2rem;
   }
 }
 
-/*
- * A label that grows out of the top edge of a tray, with the corners between the two rounded
- * inwards. It hangs from the element it sits in: the tray, or a column inside it.
- */
-@utility notch {
-  --corner: 1.375rem;
+/* The same, with room for amounts and contracts in the narrow block. */
+@utility split-wide {
+  display: grid;
+  gap: 1.25rem;
 
-  position: absolute;
-  bottom: calc(100% - 1px);
-  left: 50%;
+  @variant lg {
+    grid-template-columns: minmax(0, 1fr) 23.75rem;
+    gap: 2rem;
+  }
+}
+
+/* The narrow list and the block of what was chosen in it. */
+@utility side-shell {
+  /* Five numbers give every line of the side column: one through the icons, one down the labels. */
+  --side-pad: 0.75rem;
+  --side-icon: 1.25rem;
+  --side-gap: 0.625rem;
+  --side-row: 2.25rem;
+  --side-width: 15.5rem;
+  --side-rail: 4.25rem;
+  --side-inset: calc((var(--side-row) - var(--side-icon)) / 2);
+  --side-band: calc(var(--side-row) + 2 * var(--side-pad));
+
+  @variant lg {
+    display: flow-root;
+    background: var(--tone-menu);
+  }
+}
+
+@utility side-frame {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  height: 2.875rem;
-  padding-inline: 1.625rem;
-  translate: -50% 0;
-  border-radius: 1.75rem 1.75rem 0 0;
-  background: var(--color-tray);
-  white-space: nowrap;
+  justify-content: space-between;
+  gap: 0.25rem 1.5rem;
+  padding: 0.75rem var(--spacing-gutter) 0;
 
-  &::before,
-  &::after {
-    content: '';
-    position: absolute;
-    bottom: 0;
-    width: var(--corner);
-    height: var(--corner);
-    background: radial-gradient(
-      circle at 0 0,
-      transparent calc(var(--corner) - 0.5px),
-      var(--color-tray) var(--corner)
+  @variant lg {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    flex-flow: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: calc(var(--side-row) / 2);
+    width: calc(var(--side-rail) + var(--side-width));
+    padding: var(--side-pad);
+    padding-inline-start: calc(var(--side-rail) + var(--side-pad));
+    background: linear-gradient(
+      to right,
+      var(--tone-rail) var(--side-rail),
+      var(--tone-menu) 0
     );
+    overflow: hidden auto;
+
+    /* The mark heads the agents and the name heads the menu: one link across the two columns. */
+    & > a {
+      flex: none;
+      gap: 0;
+      height: var(--side-row);
+      min-height: 0;
+      margin-inline-start: calc(-1 * var(--side-rail) - var(--side-pad));
+    }
+
+    & > a > svg {
+      width: 2rem;
+      height: 2rem;
+      margin-inline: calc((var(--side-rail) - 2rem) / 2)
+        calc((var(--side-rail) - 2rem) / 2 + var(--side-pad) + var(--side-inset));
+    }
+  }
+}
+
+/* The page at the right of the side column. */
+@utility side-beside {
+  @variant lg {
+    min-height: calc(100dvh - 1rem);
+    margin: 0.5rem;
+    margin-left: calc(var(--side-rail) + var(--side-width));
+    border-radius: var(--radius-panel);
+    background: linear-gradient(to bottom, var(--tone-page-top), var(--color-panel) 24rem);
+
+    @apply lit-edge;
+
+    --color-panel: var(--tone-page);
+    --color-raised: var(--tone-raised);
+    --color-selected: var(--tone-selected);
+    --color-edge: var(--tone-edge);
+  }
+
+  @media print {
+    margin: 0;
+  }
+}
+
+/* The edge of a block: a hair of light on the corner the light comes from, almost gone on the other. */
+@utility lit-edge {
+  &::after {
+    position: absolute;
+    inset: 0;
+    padding: 1px;
+    border-radius: inherit;
+    background: linear-gradient(
+      135deg,
+      rgb(var(--tone-shine) / 0.22),
+      rgb(var(--tone-shine) / 0.06) 38%,
+      rgb(var(--tone-shine) / 0.03) 70%,
+      rgb(var(--tone-shine) / 0.1)
+    );
+    mask:
+      linear-gradient(#000000 0 0) content-box exclude,
+      linear-gradient(#000000 0 0);
+    content: '';
+    opacity: 0.75;
+    pointer-events: none;
+    transition: opacity 180ms;
+  }
+}
+
+/* A box to fill in or choose: dark on the open page, lighter than the block when inside one. */
+@utility well {
+  background-color: var(--well, var(--color-bg));
+
+  &:has(:checked),
+  &[aria-pressed='true'] {
+    background-color: var(--well-chosen, var(--color-selected));
+  }
+}
+
+/* A block of the customer's area: graphite, a breath lighter where the light comes from. */
+@utility tile {
+  --well: var(--color-lift);
+  --well-chosen: var(--color-lift-chosen);
+
+  position: relative;
+  border-radius: var(--radius-box);
+  background: var(--tone-tile);
+
+  @apply lit-edge;
+
+  @variant max-lg {
+    background: var(--tone-tile-phone);
+  }
+
+  &:is(a, button, details):hover::after,
+  &[aria-expanded='true']::after {
+    opacity: 1;
+  }
+
+  &:is(a):hover {
+    background: var(--tone-tile-hover);
+  }
+}
+
+/* The block of what is new: the orange of the brand burning into the graphite. */
+@utility tile-warm {
+  background: var(--tone-tile-warm);
+
+  &:is(a):hover {
+    background: var(--tone-tile-warm-hover);
+  }
+}
+
+/* The block that is open and what it opened: one lighter tone says they belong together. */
+@utility tile-open {
+  background: var(--tone-tile-open);
+
+  @variant max-lg {
+    background: var(--tone-tile-open-phone);
+  }
+}
+
+/* The light of the brand behind the title of a page. It is gone before the content starts. */
+@utility light-top {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 17rem;
+  overflow: hidden;
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  mask-image: linear-gradient(to bottom, #000000 20%, transparent);
+  pointer-events: none;
+
+  @variant max-lg {
+    top: -4rem;
+    height: 16rem;
+    border-radius: 0;
+  }
+}
+
+/* The object inside a title, as tall as its capitals. The icon carries a font size of its own. */
+@utility size-title-object {
+  width: calc(0.8 * var(--title-size, var(--text-page)));
+  height: calc(0.8 * var(--title-size, var(--text-page)));
+}
+
+/* A line that starts lit and fades along the way. */
+@utility line-top {
+  background: linear-gradient(
+      to right,
+      rgb(var(--tone-shine) / 0.26),
+      rgb(var(--tone-shine) / 0.05)
+    )
+    top / 100% 1px no-repeat;
+}
+
+/* The narrow column of the AI agents, under the mark. */
+@utility side-rail {
+  position: fixed;
+  z-index: 10;
+  inset-block-start: var(--side-band);
+  inset-inline-start: 0;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  width: var(--side-rail);
+  padding-top: calc(var(--side-row) / 2 - var(--side-pad));
+}
+
+/* The button that closes the menu: at the end of the name's line, or under the mark. */
+@utility side-toggle {
+  position: fixed;
+  z-index: 11;
+  top: var(--side-pad);
+  left: calc(var(--side-rail) + var(--side-width) - var(--side-pad) - var(--side-row));
+  display: grid;
+  place-items: center;
+  width: var(--side-row);
+  height: var(--side-row);
+}
+
+/* The end of the narrow column of the agents. */
+@utility side-foot {
+  position: fixed;
+  z-index: 10;
+  bottom: var(--side-pad);
+  inset-inline-start: 0;
+  display: grid;
+  gap: 0.25rem;
+  justify-items: center;
+  width: var(--side-rail);
+}
+
+/* What opens beside the person, over the menu. */
+@utility side-user-menu {
+  position: fixed;
+  inset: auto auto 0.75rem calc(var(--side-rail) + var(--side-pad));
+  width: calc(var(--side-width) - 2 * var(--side-pad));
+  min-width: 14rem;
+}
+
+/* The mark while something is waited for: the same soft pulse of the agents. */
+@utility breathing {
+  animation: soft-pulse 2200ms ease-in-out infinite;
+}
+
+/* A switch: on, it is as light as a main button. */
+@utility switch {
+  position: relative;
+  flex: none;
+  width: 2.875rem;
+  height: 1.75rem;
+  border: 1.5px solid var(--color-field-edge);
+  border-radius: var(--radius-pill);
+  transition: background-color 160ms;
+
+  &::after {
+    position: absolute;
+    inset: 0.1875rem auto 0.1875rem 0.1875rem;
+    aspect-ratio: 1;
+    border-radius: inherit;
+    background: var(--color-muted);
+    content: '';
+    transition: translate 160ms var(--ease-out);
+  }
+
+  [aria-checked='true'] > & {
+    border-color: var(--color-accent);
+    background: var(--color-accent);
+
+    &::after {
+      background: var(--color-on-accent);
+      translate: 1.125rem 0;
+    }
+  }
+}
+
+/* The small page that shows a theme, in the colors of that theme. */
+@utility sample-day {
+  --sample-back: var(--color-day-back);
+  --sample-page: var(--color-day-page);
+  --sample-tile: var(--color-day-tile);
+  --sample-soft: var(--color-day-soft);
+  --sample-ink: var(--color-day-ink);
+}
+
+@utility sample-night {
+  --sample-back: var(--color-night-back);
+  --sample-page: var(--color-night-page);
+  --sample-tile: var(--color-night-tile);
+  --sample-soft: var(--color-night-soft);
+  --sample-ink: var(--color-night-ink);
+}
+
+@utility sample-half {
+  clip-path: polygon(68% 0, 100% 0, 100% 100%, 32% 100%);
+}
+
+/* A line of a table as wide as the page: each value falls under the three blocks above it. */
+@utility table-line {
+  display: grid;
+  gap: 0.25rem 0.75rem;
+
+  & > * {
+    min-width: 0;
+    padding-inline: 1.5rem;
+  }
+
+  @variant lg {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* A desk calendar: a sheet on its rings, with the next one showing under it. */
+@utility desk-calendar {
+  --calendar-paper: var(--tone-paper);
+
+  &::before {
+    position: absolute;
+    inset: 100% 0.75rem auto;
+    height: 0.4375rem;
+    border-radius: 0 0 var(--radius-box) var(--radius-box);
+    background: var(--tone-paper);
+    opacity: 0.6;
+    content: '';
+  }
+}
+
+@utility spiral-ring {
+  position: relative;
+  width: 0.5625rem;
+  height: 1.75rem;
+  border-radius: var(--radius-pill);
+  background: var(--tone-ring);
+  box-shadow: 0.125rem 0.1875rem 0.25rem rgb(0 0 0 / 0.35);
+
+  /* The hole the ring goes through. */
+  &::after {
+    position: absolute;
+    bottom: -0.1875rem;
+    left: 50%;
+    z-index: -1;
+    width: 0.9375rem;
+    height: 0.9375rem;
+    border-radius: inherit;
+    background: var(--tone-hole);
+    translate: -50% 0;
+    content: '';
+  }
+}
+
+/* The part of a legal page that was asked for in the index: its title says "here" once. */
+@utility legal-section {
+  &:target > h2 {
+    animation: say-here 1800ms ease-out;
+  }
+}
+
+@keyframes say-here {
+  0%,
+  45% {
+    color: var(--color-accent);
+  }
+}
+
+/* A leaf of the calendar of the refund: a ring at the top, and its light when its turn comes. */
+@utility day-leaf {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1 / 1.15;
+  border-radius: var(--radius-check);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: var(--text-lead);
+  font-variant-numeric: tabular-nums;
+  animation: light-leaf 420ms ease-out both;
+  animation-delay: calc(var(--turn, 0) * 160ms + 500ms);
+
+  @variant md {
+    border-radius: var(--radius-box);
+    font-size: var(--text-heading);
+    font-weight: 300;
   }
 
   &::before {
-    right: calc(100% - 0.5px);
+    position: absolute;
+    top: -0.3rem;
+    width: 0.25rem;
+    height: 0.7rem;
+    border-radius: var(--radius-pill);
+    background: linear-gradient(90deg, #8a8a8a, #f0f0f0, #8a8a8a);
+    content: '';
   }
 
-  &::after {
-    left: calc(100% - 0.5px);
-    scale: -1 1;
+  &:nth-child(2) {
+    --turn: 1;
   }
 
-  @variant lg {
-    height: 3.375rem;
-    padding-inline: 2.625rem;
+  &:nth-child(3) {
+    --turn: 2;
+  }
+
+  &:nth-child(4) {
+    --turn: 3;
+  }
+
+  &:nth-child(5) {
+    --turn: 4;
+  }
+
+  &:nth-child(6) {
+    --turn: 5;
+  }
+
+  &:nth-child(7) {
+    --turn: 6;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
   }
 }
 
-/* The colored tag that hangs from the bar, its upper corners flowing into it. */
-@utility flag {
-  --corner: 1.625rem;
-
-  position: absolute;
-  inset: 0 0 auto;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.625rem;
-  height: 3rem;
-  padding-inline: 1.25rem;
-  border-radius: 0 0 1.625rem 1.625rem;
-  background: var(--color-mint);
-  color: var(--color-on-mint);
-  white-space: nowrap;
-
-  /* It touches the edges of the page, so the ring goes inside, in the color of the text. */
-  &:focus-visible {
-    outline-color: currentcolor;
-    outline-offset: -0.375rem;
+@keyframes light-leaf {
+  from {
+    background: var(--color-raised);
+    color: var(--color-muted);
   }
+}
 
-  @variant lg {
-    inset: 0 auto auto 3.125rem;
-    height: 3.375rem;
-    padding-inline: 3.375rem;
-    border-radius: 0 0 2.125rem 2.125rem;
+/* Where the proof of a message comes out of. */
+@utility printer-slot {
+  position: relative;
+  z-index: 1;
+  height: 0.75rem;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(#050505, #2e2e2e);
+  box-shadow: inset 0 2px 3px #000000;
+}
 
-    &::before,
-    &::after {
-      content: '';
-      position: absolute;
-      top: 0;
-      width: var(--corner);
-      height: var(--corner);
-      background: radial-gradient(
-        circle at 0 100%,
-        transparent calc(var(--corner) - 0.5px),
-        var(--color-mint) var(--corner)
-      );
-    }
+/* The proof itself: paper with a torn edge, printed line by line. */
+@utility printed-slip {
+  mask: conic-gradient(
+      from -45deg at bottom,
+      transparent,
+      #000000 1deg 89deg,
+      transparent 90deg
+    )
+    50% / 0.875rem 100%;
+  animation: print-slip 1100ms steps(14) both;
 
-    &::before {
-      right: calc(100% - 0.5px);
-    }
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
 
-    &::after {
-      left: calc(100% - 0.5px);
-      scale: -1 1;
-    }
+@keyframes print-slip {
+  from {
+    translate: 0 -100%;
+  }
+}
+
+/* The line over a step of the skill. It fills in the orange of the brand as the scene reaches it. */
+@utility step-track {
+  display: block;
+  height: 2px;
+  margin-bottom: 1rem;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(var(--color-accent), var(--color-accent)) no-repeat left / 0 100%
+    var(--color-lift-chosen);
+
+  &[data-lit='true'] {
+    background-size: 100% 100%;
+    transition: background-size 800ms var(--ease-out);
   }
 }
 
 /*
- * A row of tabs over a stage. Below xl they are pills that scroll sideways; from there up the
- * chosen one grows down and joins the stage, with its corners rounded inwards.
+ * The scene of a skill. At rest everything is right; while it is broken the mistake shows in the
+ * orange of the brand, and then goes back to its place.
  */
-@utility tab-row {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  gap: 0.625rem;
-  overflow-x: auto;
-  scrollbar-width: none;
-  margin: -0.375rem -0.375rem 0.25rem;
-  padding: 0.375rem;
+@layer components {
+  .scene {
+    display: grid;
+    flex: 1;
+    place-items: center;
+    font-size: 1.0625rem;
 
-  @variant xl {
-    gap: 1.5rem;
-    overflow: visible;
+    & * {
+      transition:
+        translate 550ms var(--ease-out),
+        opacity 350ms,
+        color 350ms,
+        background-color 350ms,
+        height 500ms var(--ease-out),
+        margin 500ms var(--ease-out),
+        box-shadow 300ms,
+        outline-color 300ms;
+    }
+
+    & svg {
+      width: 1.625rem;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    & .scene-note {
+      display: block;
+      color: var(--color-muted);
+      font-size: var(--text-note);
+    }
+
+    & .scene-large {
+      font-size: 2.75rem;
+      font-weight: 300;
+      line-height: 1.1;
+      letter-spacing: -0.05em;
+    }
+
+    & .scene-swap {
+      display: grid;
+
+      & > * {
+        grid-area: 1 / 1;
+      }
+    }
+
+    & .scene-wrong {
+      color: var(--color-accent);
+      opacity: 0;
+    }
+
+    & .scene-row {
+      display: flex;
+      position: relative;
+      gap: 0.9rem;
+
+      & i {
+        width: 4rem;
+        height: 4rem;
+        border-radius: 1rem;
+        background: var(--color-lift-chosen);
+      }
+
+      & i:nth-child(2) {
+        background: var(--color-text);
+      }
+
+      &::after {
+        position: absolute;
+        inset: auto -1.25rem -1px;
+        height: 2px;
+        background: var(--color-accent);
+        opacity: 0;
+        content: '';
+        transition: opacity 300ms;
+      }
+    }
+
+    & .scene-menu {
+      display: grid;
+      gap: 0.85rem;
+      width: 9.5rem;
+
+      & span {
+        display: flex;
+        align-items: center;
+        gap: 0.8rem;
+        color: var(--color-muted);
+      }
+
+      & span::before {
+        width: 0.95rem;
+        height: 0.95rem;
+        border-radius: 0.3rem;
+        background: currentColor;
+        opacity: 0.55;
+        content: '';
+      }
+
+      & span:nth-child(2) {
+        color: var(--color-text);
+      }
+    }
+
+    & .scene-back {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    & .scene-chip > * {
+      padding: 0.6rem 1.15rem;
+      border-radius: var(--radius-pill);
+      font-weight: 500;
+      text-align: center;
+    }
+
+    & .scene-chip .scene-right {
+      background: var(--color-light);
+      color: var(--color-ink);
+    }
+
+    & .scene-chip .scene-wrong {
+      box-shadow: inset 0 0 0 1.5px var(--color-accent);
+    }
+
+    & .scene-actions {
+      display: grid;
+      width: 12.5rem;
+      padding: 0.5rem;
+      border-radius: 1rem;
+      background: var(--color-lift);
+
+      & span {
+        padding: 0.5rem 0.85rem;
+        border-radius: 0.6rem;
+      }
+
+      & span:first-child {
+        background: var(--color-lift-chosen);
+      }
+    }
+
+    & .scene-keys {
+      display: flex;
+      align-items: center;
+      gap: 1.75rem;
+
+      & kbd {
+        padding: 0.75rem 1rem;
+        border-radius: 0.7rem;
+        background: var(--color-lift-chosen);
+        color: var(--color-muted);
+        font: inherit;
+      }
+
+      & b {
+        padding: 0.75rem 1.5rem;
+        border-radius: var(--radius-pill);
+        outline: 2.5px solid var(--color-text);
+        outline-offset: 4px;
+        background: var(--color-light);
+        color: var(--color-ink);
+        font-weight: 500;
+      }
+    }
+
+    & .scene-field {
+      width: 100%;
+      max-width: 15.5rem;
+
+      & b {
+        display: block;
+        margin-top: 0.5rem;
+        padding: 0.8rem 1rem;
+        border-radius: 0.75rem;
+        background: var(--color-lift);
+        box-shadow: inset 0 0 0 1.5px var(--color-field-edge);
+        font-weight: 400;
+      }
+    }
+
+    & .scene-person {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      width: 100%;
+      max-width: 16.5rem;
+      overflow: hidden;
+
+      & .scene-swap {
+        grid-template-columns: minmax(0, 1fr);
+        min-width: 0;
+        flex: 1;
+        line-height: 1.35;
+      }
+
+      & i {
+        flex: none;
+        width: 3.25rem;
+        height: 3.25rem;
+        border-radius: var(--radius-pill);
+        background: var(--color-lift-chosen);
+      }
+
+      & .scene-wrong {
+        align-self: center;
+        white-space: nowrap;
+      }
+    }
+
+    & .scene-lines {
+      display: grid;
+      align-content: center;
+      width: 13rem;
+
+      & i {
+        height: 0.6rem;
+        margin-block: 0.3rem;
+        border-radius: var(--radius-pill);
+        background: var(--color-text);
+      }
+
+      & .scene-extra {
+        height: 0;
+        margin-block: 0;
+        background: var(--color-accent);
+        opacity: 0;
+      }
+    }
+
+    & .scene-times {
+      display: flex;
+      gap: 0.75rem;
+      font-size: 1.625rem;
+      font-weight: 300;
+      letter-spacing: -0.05em;
+    }
+
+    & .scene-types {
+      display: flex;
+      gap: 0.6em;
+      font-family: var(--font-mono);
+
+      & > :first-child {
+        color: var(--color-muted);
+      }
+    }
+  }
+
+  .scene[data-broken='true'] {
+    & .scene-swap > .scene-right {
+      opacity: 0;
+    }
+
+    & .scene-swap > .scene-wrong {
+      opacity: 1;
+    }
+
+    & .scene-faded * {
+      color: color-mix(in oklab, var(--color-muted) 32%, transparent);
+    }
+
+    & .scene-row::after {
+      opacity: 1;
+    }
+
+    & .scene-row i:nth-child(2) {
+      translate: 0 1.1rem;
+    }
+
+    & .scene-menu span:nth-child(2) {
+      color: var(--color-accent);
+      translate: 1.5rem;
+    }
+
+    & .scene-menu span:nth-child(4) {
+      color: var(--color-accent);
+      translate: -0.8rem;
+    }
+
+    & .scene-actions span:not(:first-child),
+    & .scene-field b {
+      box-shadow: inset 0 0 0 1.5px var(--color-accent);
+      color: transparent;
+    }
+
+    & .scene-keys b {
+      outline-color: transparent;
+    }
+
+    & .scene-lines .scene-extra {
+      height: 0.6rem;
+      margin-block: 0.3rem;
+      opacity: 1;
+    }
+  }
+}
+
+/* The menu itself: a sheet at the right edge on a phone, the rest of the column from lg on. */
+@utility side-menu {
+  --side-row: 2.75rem;
+
+  flex-direction: column;
+  gap: 1.5rem;
+
+  &:popover-open {
+    display: flex;
+  }
+
+  @variant max-lg {
+    inset: 0 0 0 auto;
+    width: min(19rem, 100% - 3.5rem);
+    height: 100dvh;
+    max-height: none;
+    padding: 1rem;
+    overflow-y: auto;
+    border: 0;
+    background: var(--color-panel);
+    color: inherit;
+
+    &::backdrop {
+      background: var(--color-scrim);
+    }
+  }
+
+  @variant lg {
+    --side-row: 2.25rem;
+
+    display: flex;
+    position: relative;
+    inset: auto;
+    flex: 1;
+    width: auto;
+    height: auto;
     margin: 0;
     padding: 0;
+    overflow: visible;
+    border: 0;
+    background: none;
+    color: inherit;
   }
 }
 
-@utility tab-notch {
-  --corner: 1.625rem;
+/* The menu closed: its column goes and the agents stay. Its rows keep their width and are clipped. */
+@layer utilities {
+  @media (min-width: 64rem) {
+    .side-menu,
+    .side-frame > a {
+      width: calc(var(--side-width) - 2 * var(--side-pad));
+    }
 
-  position: relative;
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
-  height: 3rem;
-  padding-inline: 1.125rem;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background: var(--color-card);
-  color: var(--color-text-muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-note);
-  font-weight: 500;
-  text-transform: uppercase;
-  white-space: nowrap;
+    .side-frame > a {
+      width: calc(var(--side-rail) + var(--side-width) - 3 * var(--side-pad) - var(--side-row));
+    }
 
-  /* The row scrolls on narrow screens and would cut a ring drawn outside. */
-  &:focus-visible {
-    outline-offset: -0.25rem;
-  }
+    .side-shell[data-menu='closed'] {
+      background: var(--tone-gap);
 
-  &:hover {
-    color: var(--color-text);
-  }
-
-  &:is([aria-selected='true'], [aria-pressed='true']) {
-    border-color: var(--color-border-strong);
-    background: var(--color-raised);
-    color: var(--color-text);
-  }
-
-  @variant xl {
-    flex: 1 1 0;
-    height: 5rem;
-    margin-bottom: 1.5625rem;
-    padding-inline: 0.5rem;
-    border-radius: var(--radius-card);
-
-    &:is([aria-selected='true'], [aria-pressed='true']) {
-      height: 6.625rem;
-      margin-bottom: -1px;
-      padding-bottom: 1.625rem;
-      border-color: var(--color-border);
-      border-bottom: 0;
-      border-radius: var(--radius-card) var(--radius-card) 0 0;
-      background: var(--color-card);
-
-      &::before,
-      &::after {
-        content: '';
-        position: absolute;
-        bottom: 0;
-        width: var(--corner);
-        height: var(--corner);
-        background: radial-gradient(
-          circle at 0 0,
-          transparent calc(var(--corner) - 1.5px),
-          var(--color-border) calc(var(--corner) - 1px) var(--corner),
-          var(--color-card) calc(var(--corner) + 0.5px)
+      & .side-frame {
+        background: linear-gradient(
+          to right,
+          var(--tone-rail) var(--side-rail),
+          var(--tone-gap) 0
         );
+        width: var(--side-rail);
       }
 
-      &::before {
-        right: 100%;
+      & .side-menu {
+        visibility: hidden;
       }
 
-      &::after {
-        left: 100%;
-        scale: -1 1;
+      & .side-beside {
+        margin-left: var(--side-rail);
       }
 
-      &:first-child::before,
-      &:last-child::after {
-        display: none;
+      & .side-toggle {
+        top: calc(var(--side-band) + var(--side-row) / 2 - var(--side-pad));
+        left: calc((var(--side-rail) - var(--side-row)) / 2);
+      }
+
+      & .side-rail {
+        padding-top: calc(2 * var(--side-row));
+      }
+    }
+
+    .side-shell[data-moving='true'] {
+      & .side-frame {
+        transition: width 200ms var(--ease-out);
+      }
+
+      & .side-beside {
+        transition: margin-left 200ms var(--ease-out);
+      }
+
+      & .side-toggle {
+        transition:
+          top 200ms var(--ease-out),
+          left 200ms var(--ease-out);
+      }
+
+      & .side-rail {
+        transition: padding-top 200ms var(--ease-out);
+      }
+
+      & .side-menu {
+        transition: visibility 200ms;
       }
     }
   }
 }
 
-/* The card under a row of tabs: square in the corner the chosen tab stands on. */
-@utility stage {
-  position: relative;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-card);
+/* One mark for the whole menu, which slides to the page that opened. */
+@layer components {
+  @supports (anchor-name: --here) {
+    @media (min-width: 64rem) {
+      .side-menu [aria-current='page'] {
+        anchor-name: --here;
+        background: none;
+      }
 
-  @variant xl {
-    .tab-row:has(> :first-child:is([aria-selected='true'], [aria-pressed='true'])) + & {
-      border-top-left-radius: 0;
-    }
+      .side-menu::before {
+        position: absolute;
+        position-anchor: --here;
+        z-index: -1;
+        top: anchor(top);
+        left: anchor(left);
+        width: anchor-size(width);
+        height: anchor-size(height);
+        border-radius: var(--radius-row);
+        background: var(--color-accent-tint);
+        content: '';
+      }
 
-    .tab-row:has(> :last-child:is([aria-selected='true'], [aria-pressed='true'])) + & {
-      border-top-right-radius: 0;
+      .side-menu {
+        isolation: isolate;
+      }
     }
   }
 }
 
-/* Color that shows as film grain: the mask keeps only the specks of the noise. */
-@utility grain {
-  mask: url('/grain.svg') 0 0 / 240px 240px repeat;
-  pointer-events: none;
+@utility side-row {
+  gap: var(--side-gap);
+  height: var(--side-row);
+  min-height: 0;
+  padding: 0 var(--side-inset);
+  border-radius: var(--radius-row);
+  outline-offset: -2px;
 }
 
-/* Mint that turns pink towards the floor, coming in from both sides of the page. */
-@utility glow {
-  background-image:
-    linear-gradient(transparent 55%, --alpha(var(--color-pink) / 75%)),
-    radial-gradient(
-      62% 75% at 50% 0,
-      transparent 72%,
-      --alpha(var(--color-mint) / 80%) 110%,
-      transparent 150%
-    );
-  mask-image: url('/grain.svg'), linear-gradient(transparent, black 30%);
-  mask-size:
-    240px 240px,
-    auto;
-  mask-composite: intersect;
-  pointer-events: none;
-}
-
-/* The lit rim of a dark sphere, in grain. */
-@utility halo {
-  border-radius: 50%;
-  background: radial-gradient(
-    closest-side,
-    --alpha(var(--color-primary) / 22%) 70%,
-    var(--color-primary) 82%,
-    --alpha(var(--color-primary) / 30%) 92%,
-    transparent
-  );
-}
-
-/* The lit edge of a planet seen from above it, in grain: a thin, bright halo. */
-@utility horizon {
-  border-radius: 50%;
-  background: radial-gradient(
-    closest-side,
-    --alpha(var(--color-primary) / 5%) 80%,
-    --alpha(var(--color-primary) / 22%) 89%,
-    --alpha(var(--color-primary) / 95%) 94.5%,
-    --alpha(var(--color-primary) / 28%) 97%,
-    transparent
-  );
-}
-
-/* Every button: a tall pill. */
+/* Every main button: a tall pill. */
 @utility button {
   display: inline-flex;
-  flex-shrink: 0;
   align-items: center;
   justify-content: center;
   gap: 0.625rem;
-  height: 3.125rem;
-  padding-inline: 1.375rem;
-  border: 1px solid transparent;
+  min-height: 3.25rem;
+  padding: 0.5rem 1.5rem;
   border-radius: var(--radius-pill);
-  font-size: var(--text-button);
-  font-weight: var(--text-button--font-weight);
-  line-height: var(--text-button--line-height);
-  white-space: nowrap;
-}
+  font-size: var(--text-body);
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+  transition-property: scale, background-color;
+  transition-duration: 140ms;
 
-/* The smaller button of the bar and of tight spots. */
-@utility button-small {
-  height: 2.375rem;
-  padding-inline: 1.0625rem;
-  font-size: var(--text-label);
-}
-
-/* The main button: light grey, white under the pointer. */
-@utility button-primary {
-  background-color: var(--color-button);
-  color: var(--color-on-primary);
-
-  &:hover {
-    background-color: var(--color-primary);
+  &:active {
+    scale: 0.98;
   }
 }
 
-@utility button-quiet {
-  border-color: var(--color-border-strong);
-  background-color: var(--color-raised);
-  color: var(--color-text-soft);
+/* The button of a row, a bar or a tight spot. */
+@utility button-small {
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.375rem 1rem;
+  font-size: var(--text-note);
+  font-weight: 500;
+}
+
+@utility button-light {
+  background: var(--color-light);
+  color: var(--color-ink);
 
   &:hover {
-    background-color: var(--color-border-strong);
-    color: var(--color-text);
+    background: var(--color-light-hover);
+  }
+}
+
+/* It leaves, disconnects or deletes: the words say it in red, and the button stays quiet. */
+@utility button-danger {
+  background: var(--color-raised);
+  color: var(--color-danger);
+
+  &:hover {
+    background: color-mix(in oklab, var(--color-danger) 14%, var(--color-raised));
+  }
+}
+
+@utility button-soft {
+  background: var(--color-selected);
+  color: var(--color-text);
+
+  &:hover {
+    background: var(--color-edge-strong);
+  }
+}
+
+@utility button-outline {
+  background: var(--color-raised);
+  color: var(--color-text);
+
+  &:hover {
+    background: var(--color-selected);
+  }
+}
+
+/* Only to buy or to install. */
+@utility button-buy {
+  background: var(--color-buy);
+  color: var(--color-on-buy);
+
+  &:hover {
+    background: var(--color-buy-hover);
+  }
+}
+
+/* The two buttons of the light bands and of the paper. */
+@utility button-ink {
+  background: var(--color-ink);
+  color: var(--color-light);
+
+  &:hover {
+    background: var(--color-ink-hover);
+  }
+}
+
+@utility button-outline-ink {
+  box-shadow: inset 0 0 0 1px var(--color-paper-field);
+  color: var(--color-ink);
+
+  &:hover {
+    background: var(--color-cream);
+  }
+}
+
+/* A link inside a sentence. */
+@utility text-link {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+
+  &:hover {
+    text-decoration-thickness: 2px;
+  }
+}
+
+/* What is still to be decided by the company, marked so nobody ships it by mistake. */
+@utility to-define {
+  border-bottom: 1px dashed currentcolor;
+}
+
+/* The code of an example, rendered from Markdown at build time: a light sheet under a dark bar. */
+@layer components {
+  .markdown {
+    display: flex;
+    flex-direction: column;
+    background: var(--color-cream);
+    color: var(--color-ink);
+    font-family: var(--font-mono);
+
+    & p {
+      display: flex;
+      flex: none;
+      align-items: center;
+      min-height: 2.625rem;
+      padding-inline: 1.125rem;
+      background: var(--color-ink);
+      color: var(--color-light);
+      font-size: var(--text-note);
+      font-weight: 500;
+
+      @variant md {
+        padding-inline: 1.5rem;
+      }
+    }
+
+    & pre {
+      flex: 1;
+      min-height: 0;
+      padding: 1.125rem;
+      overflow: auto;
+      font-size: var(--text-note);
+      line-height: 1.7;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+
+      @variant md {
+        padding: 1.75rem 1.5rem;
+        font-size: var(--text-body);
+        line-height: 1.8;
+        white-space: pre;
+      }
+    }
+
+    & pre:focus-visible {
+      outline-color: var(--color-buy);
+      outline-offset: -3px;
+    }
+  }
+}
+
+/* The skills menu hangs from the bar, over a veil that quiets the page behind it. */
+@utility skills-menu {
+  position: fixed;
+  inset: auto;
+  top: anchor(bottom);
+  /* As wide as the page column, so it lines up with everything under it. */
+  left: max(var(--spacing-gutter), calc(50% - var(--container-page) / 2));
+  width: min(var(--container-page), calc(100% - 2 * var(--spacing-gutter)));
+  /* The bar is 7rem tall on a phone, where its links take a second line. */
+  max-height: calc(100dvh - 8.5rem);
+  margin-top: 0.75rem;
+  overflow-y: auto;
+  transition: opacity 160ms var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  &::backdrop {
+    background: var(--color-scrim);
+  }
+}
+
+/* The mark in two halves that slide along their cut. Always in full color: the mark is never dimmed. */
+@utility fitting-logo {
+  & path {
+    transition: translate 620ms var(--ease-out);
+  }
+
+  & path:first-child {
+    translate: -74px 46px;
+  }
+
+  & path:last-child {
+    translate: 74px -46px;
+  }
+
+  &[data-first='true'] path:first-child,
+  &[data-second='true'] path:last-child {
+    translate: 0 0;
+  }
+}
+
+/* One digit giving way to another. */
+@utility rolling-digit {
+  position: relative;
+  display: inline-grid;
+  overflow: clip;
+  overflow-clip-margin: 0.02em;
+
+  & > * {
+    grid-area: 1 / 1;
+    font: inherit;
+    animation: 420ms var(--ease-out) both;
+  }
+
+  /* The old digit takes no room, so the amount keeps its own spacing. */
+  & > i {
+    position: absolute;
+    animation-name: digit-out;
+  }
+
+  & > b {
+    animation-name: digit-in;
+  }
+}
+
+@keyframes digit-out {
+  to {
+    opacity: 0;
+    translate: 0 -100%;
+  }
+}
+
+@keyframes digit-in {
+  from {
+    opacity: 0;
+    translate: 0 100%;
+  }
+}
+
+/* The logos fade in and out at the ends of their line. */
+@utility passing-logos {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000000 3rem calc(100% - 3rem),
+    transparent
+  );
+}
+
+/* A drawing dissolves into the page at its foot. */
+@utility fading-foot {
+  mask-image: linear-gradient(to bottom, #000000 62%, transparent);
+}
+
+/* Drawings on the light bands use the full steel blue. */
+@utility drawings-on-paper {
+  --color-spot: #3f6c94;
+  --color-spot-tint: color-mix(in oklab, #3f6c94 14%, transparent);
+}
+
+/* Each icon acts out what its skill solves, once, when the pointer reaches it. */
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    .group:hover > [data-act] svg,
+    .group:hover > span > [data-act] svg,
+    [data-act][data-playing='true'] svg {
+      animation: 650ms var(--ease-out) both;
+    }
+
+    .group:hover [data-act='contrast'] svg,
+    [data-act='contrast'][data-playing='true'] svg {
+      animation-name: act-fade;
+    }
+
+    .group:hover [data-act='align'] svg,
+    [data-act='align'][data-playing='true'] svg {
+      animation-name: act-straighten;
+    }
+
+    .group:hover [data-act='sidebar'] svg,
+    [data-act='sidebar'][data-playing='true'] svg {
+      animation-name: act-dock;
+    }
+
+    .group:hover [data-act='back'] svg,
+    [data-act='back'][data-playing='true'] svg {
+      animation-name: act-return;
+    }
+
+    .group:hover [data-act='check'] svg,
+    [data-act='check'][data-playing='true'] svg {
+      animation-name: act-complete;
+    }
+
+    .group:hover [data-act='keyboard'] svg,
+    [data-act='keyboard'][data-playing='true'] svg {
+      animation-name: act-press;
+    }
+
+    .group:hover [data-act='form'] svg,
+    [data-act='form'][data-playing='true'] svg {
+      animation-name: act-widen;
+    }
+
+    .group:hover [data-act='bolt'] svg,
+    [data-act='bolt'][data-playing='true'] svg {
+      animation-name: act-withstand;
+    }
+
+    .group:hover [data-act='list'] svg,
+    [data-act='list'][data-playing='true'] svg {
+      animation-name: act-scroll;
+    }
+
+    .group:hover :is([data-act='document'], [data-act='folder']) svg,
+    :is([data-act='document'], [data-act='folder'])[data-playing='true'] svg {
+      animation-name: act-shorten;
+    }
+
+    .group:hover [data-act='target'] svg,
+    [data-act='target'][data-playing='true'] svg {
+      animation-name: act-aim;
+    }
+
+    [data-act='star'][data-playing='true'] svg {
+      animation: act-twinkle 700ms var(--ease-out) both;
+    }
+
+    [data-act='bell'][data-playing='true'] svg {
+      transform-origin: 50% 10%;
+      animation: act-ring 900ms ease-in-out both;
+    }
+
+    .act-swap {
+      animation: act-swap 420ms var(--ease-out) both;
+    }
+
+    .act-deal {
+      animation: act-deal 600ms var(--ease-out) both;
+    }
+
+    /* The days light up one after the other, once. */
+    .blade-lit {
+      animation: blade-light 260ms ease-out backwards;
+    }
+
+    .group:hover [data-act='code'] svg,
+    [data-act='code'][data-playing='true'] svg {
+      animation-name: act-open;
+    }
+
+    /* Under the pointer, the mark and the agents breathe: the same soft pulse for all of them. */
+    .side-frame > a:hover > svg,
+    .side-rail a:is(:hover, :focus-visible) > :is(img, svg),
+    li:hover > [data-brand] {
+      animation: soft-pulse 1400ms ease-in-out infinite;
+    }
+
+    /* A request was copied: the agents show where to paste it. */
+    body:has(.just-copied) .side-rail img {
+      animation: act-call 700ms var(--ease-out);
+    }
+
+    body:has(.just-copied) .side-rail a:nth-child(2) img {
+      animation-delay: 90ms;
+    }
+  }
+}
+
+@keyframes soft-pulse {
+  50% {
+    scale: 1.1;
+  }
+}
+
+@keyframes act-fade {
+  30% {
+    opacity: 0.12;
+  }
+}
+
+@keyframes act-straighten {
+  25% {
+    rotate: -18deg;
+    translate: 0 12%;
+  }
+
+  65% {
+    rotate: 5deg;
+  }
+}
+
+@keyframes act-dock {
+  0% {
+    translate: -45%;
+    opacity: 0;
+  }
+
+  65% {
+    translate: 8%;
+    opacity: 1;
+  }
+}
+
+@keyframes act-return {
+  40% {
+    translate: -70%;
+    opacity: 0;
+  }
+
+  41% {
+    translate: 70%;
+    opacity: 0;
+  }
+}
+
+@keyframes act-complete {
+  0% {
+    scale: 0.3;
+    opacity: 0;
+  }
+
+  60% {
+    scale: 1.2;
+    opacity: 1;
+  }
+}
+
+@keyframes act-press {
+  20%,
+  60% {
+    translate: 0 14%;
+    scale: 0.94;
+  }
+
+  40% {
+    translate: 0;
+    scale: 1;
+  }
+}
+
+@keyframes act-widen {
+  0% {
+    scale: 0.45 1;
+  }
+
+  65% {
+    scale: 1.1 1;
+  }
+}
+
+@keyframes act-withstand {
+  15%,
+  55% {
+    translate: -10%;
+    rotate: -7deg;
+  }
+
+  35%,
+  75% {
+    translate: 10%;
+    rotate: 7deg;
+  }
+}
+
+@keyframes act-scroll {
+  0% {
+    translate: 0 70%;
+    opacity: 0;
+  }
+
+  45% {
+    translate: 0 -14%;
+    opacity: 1;
+  }
+}
+
+@keyframes act-shorten {
+  45% {
+    scale: 1 0.5;
+  }
+}
+
+@keyframes act-aim {
+  0% {
+    rotate: -120deg;
+    scale: 1.5;
+    opacity: 0.2;
+  }
+}
+
+@keyframes act-twinkle {
+  0% {
+    rotate: -144deg;
+    scale: 0.3;
+    opacity: 0;
+  }
+}
+
+@keyframes act-ring {
+  15%,
+  55% {
+    rotate: 16deg;
+  }
+
+  35%,
+  75% {
+    rotate: -13deg;
+  }
+}
+
+@keyframes act-swap {
+  0% {
+    rotate: -70deg;
+    scale: 0.4;
+    opacity: 0;
+  }
+}
+
+@keyframes act-deal {
+  0% {
+    translate: -40% 30%;
+    rotate: -24deg;
+    opacity: 0;
+  }
+}
+
+@keyframes blade-light {
+  0% {
+    background: var(--color-selected);
+  }
+}
+
+@keyframes act-open {
+  45% {
+    scale: 1.4 1;
+  }
+}
+
+@keyframes act-call {
+  30% {
+    translate: 0 -28%;
+    scale: 1.12;
+  }
+
+  60% {
+    translate: 0;
+    scale: 0.96;
   }
 }

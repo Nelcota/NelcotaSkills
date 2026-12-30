@@ -1,86 +1,65 @@
-import type { ReactNode } from 'react'
-import { useInView } from 'react-intersection-observer'
+import { useNavigate } from '@tanstack/react-router'
 
-import { FaqSection, InviteSection } from '#modules/install'
-import { formatSize } from '#shared/format'
-import { t } from '#shared/i18n'
+import { SitePage } from '#shared/layout'
 
-import { hasReached, skillTotals } from '../skill.service'
-import type { SkillDetail } from '../skill.types'
-import { InstallBar } from './install-bar'
-import { InstallSteps } from './install-steps'
-import { RelatedSkills } from './related-skills'
-import { Instructions, SkillDetails } from './skill-details'
-import { SkillHeader } from './skill-header'
+import type { SkillView } from '../skill.types'
+import { NextSkill } from './next-skill'
+import { SkillChanges } from './skill-changes'
+import { SkillExample } from './skill-example'
+import { SkillHero } from './skill-hero'
+import { SkillLessons } from './skill-lessons'
+import { SkillOffer } from './skill-offer'
 
 type SkillPageProps = {
-  skill: SkillDetail
-  /** The before and after section, when the skill has one. */
-  showcase?: ReactNode
+  skills: readonly SkillView[]
+  /** The technical name in the address. */
+  name: string
 }
 
-/**
- * Ordered by what a newcomer asks: what does it do, does it really work, how do I install it and
- * what do I get, what if I still have doubts, what else is there.
- */
-export const SkillPage = ({ skill, showcase }: SkillPageProps) => {
-  // Counted as on screen until the first report says otherwise, so the bar never flashes in.
-  const top = useInView({ initialInView: true })
-  const install = useInView({ initialInView: true })
-  const invite = useInView({ initialInView: true })
-  // The end of the content: past it the footer shows, and the bar would cover its text.
-  const end = useInView()
+/** A skill, in the order that convinces: the promise, the proof, how to use it, then the price. */
+export const SkillPage = ({ skills, name }: SkillPageProps) => {
+  const navigate = useNavigate()
 
-  const isBarVisible = !top.inView && !install.inView && !invite.inView && !hasReached(end)
+  const skill = skills.find((item) => item.name === name)
+
+  if (skill === undefined) return null
+
+  const open = (next: string) =>
+    navigate({ to: '/skills/$name', params: { name: next }, resetScroll: false })
 
   return (
-    <article>
-      <SkillHeader
-        skill={skill}
-        actionsRef={top.ref}
-      />
+    <SitePage
+      skills={skills}
+      isLit
+    >
+      <SkillHero skill={skill} />
 
-      {showcase}
-
-      <div
-        ref={install.ref}
-        className="pt-section"
-      >
-        <div className="tray mt-12 grid grid-cols-1 gap-x-6 lg:mt-section lg:grid-cols-2 lg:gap-y-6">
-          <InstallSteps
-            name={skill.name}
-            size={formatSize(skill.totalSize)}
-          />
-
-          <SkillDetails
+      <div className="grid gap-22 pt-16 pb-24 lg:gap-32 lg:pt-20 lg:pb-32">
+        <div>
+          <SkillExample
+            skills={skills}
             skill={skill}
-            hasShowcase={Boolean(showcase)}
+            onChange={(next) => void open(next)}
           />
 
-          <Instructions html={skill.html} />
+          <SkillChanges
+            key={skill.name}
+            skill={skill}
+          />
         </div>
+
+        <SkillLessons skill={skill} />
+
+        <SkillOffer
+          skill={skill}
+          skills={skills}
+        />
+
+        <NextSkill
+          skills={skills}
+          name={skill.name}
+        />
       </div>
-
-      <FaqSection />
-
-      <RelatedSkills skills={skill.related} />
-
-      <InviteSection
-        title={t('skill.inviteTitle')}
-        name={skill.name}
-        inviteRef={invite.ref}
-      />
-
-      <div
-        ref={end.ref}
-        aria-hidden="true"
-      />
-
-      <InstallBar
-        name={skill.name}
-        totals={skillTotals(skill)}
-        isVisible={isBarVisible}
-      />
-    </article>
+    </SitePage>
   )
 }

@@ -18,4 +18,26 @@ audit:
     before: 12
     after: 0
     label: desvios
+product:
+  order: 2
+  title: 'Nada torto'
+  line: 'Acha o que ficou fora da linha e corrige.'
+  use: 'Para o que parece torto, desalinhado ou fora do lugar.'
+  free: true
+  example: vitrine
+  labels: ['Antes', 'Depois da skill']
+  captions: ['3 itens fora da linha', 'Tudo na linha']
+  result: 'De 3 para 0 itens fora da linha'
+  changes:
+    - ['Preço do plano Criador', '9 px fora', 'Na linha']
+    - ['“Legenda automática”', '8 px fora', 'Na linha']
+    - ['Botão do plano Criador', '9 px abaixo', 'Na linha']
+  asks:
+    - 'Vê se tem algo torto nesta página'
+    - 'O botão está mais baixo que o campo'
+    - 'O cabeçalho não bate com as colunas'
+  does:
+    - ['Mede', 'o alinhamento da página no navegador.']
+    - ['Acha', 'o que ficou alguns pixels fora da linha.']
+    - ['Corrige', 'a regra de CSS que causou o desvio.']
 ---

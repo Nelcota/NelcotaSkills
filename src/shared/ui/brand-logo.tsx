@@ -10,6 +10,10 @@ export const BrandLogo = ({ logo, className = '' }: BrandLogoProps) => {
     <img
       src={logo}
       alt=""
+      data-brand={logo
+        .split('/')
+        .at(-1)
+        ?.replace(/\.\w+$/, '')}
       width={24}
       height={24}
       className={`shrink-0 object-contain ${className}`}

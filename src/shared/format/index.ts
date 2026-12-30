@@ -1,3 +1,3 @@
-export { formatSize } from './format-size'
+export { documentKind } from './document-kind'
 export { formatDay } from './format-day'
-export { shortName } from './short-name'
+export { formatMoney } from './format-money'
