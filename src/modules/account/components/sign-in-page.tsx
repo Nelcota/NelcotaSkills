@@ -5,6 +5,7 @@ import { backend, useSession } from '#shared/backend'
 import { checkPassword, focusTitle } from '#shared/form'
 import { t } from '#shared/i18n'
 import { BlockPage } from '#shared/layout'
+import { GoOnce } from '#shared/router'
 
 import { readReturnPath } from '../account.service'
 import type { LinkPurpose } from '../account.types'
@@ -61,11 +62,13 @@ const AskFromSignIn = ({ purpose, fields, onBack, onSent }: AskFromSignInProps) 
 /** Whoever is in goes to the page that asked, or to the skills. */
 const ToReturnPage = ({ returnTo }: SignInPageProps) => {
   return (
-    <Navigate
-      to="/minhas-skills"
-      href={readReturnPath(returnTo)}
-      replace
-    />
+    <GoOnce>
+      <Navigate
+        to="/minhas-skills"
+        href={readReturnPath(returnTo)}
+        replace
+      />
+    </GoOnce>
   )
 }
 

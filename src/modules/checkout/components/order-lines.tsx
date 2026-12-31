@@ -17,8 +17,8 @@ type LineProps = {
 
 const Line = ({ label, hint, amount, isDiscount = false }: LineProps) => {
   return (
-    <div className={`flex justify-between gap-4 ${isDiscount ? 'text-muted' : ''}`}>
-      <span>
+    <div className={`flex flex-wrap justify-between gap-x-4 ${isDiscount ? 'text-muted' : ''}`}>
+      <span className="min-w-0">
         {label}
 
         {hint !== undefined && <span className="block text-note text-muted">{hint}</span>}

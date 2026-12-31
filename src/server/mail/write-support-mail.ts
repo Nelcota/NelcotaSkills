@@ -12,7 +12,11 @@ const TOPICS = {
   other: 'inbox.topicOther',
 } as const satisfies Record<HelpTopic, string>
 
-type Help = { ticket: HelpTicket; message: string }
+type Help = {
+  ticket: HelpTicket
+  /** What was written, or null when the address may be of somebody else. */
+  message: string | null
+}
 
 export const writeHelpMail = ({ ticket, message }: Help): Mail => ({
   subject: t('inbox.helpTitle'),
@@ -26,7 +30,7 @@ export const writeHelpMail = ({ ticket, message }: Help): Mail => ({
         { label: t('inbox.answerBy'), value: formatDay(ticket.answerBy) },
       ],
     },
-    { type: 'bubble', text: message },
+    ...(message === null ? [] : [{ type: 'bubble', text: message } as const]),
     { type: 'note', text: t('inbox.helpNote') },
   ],
 })

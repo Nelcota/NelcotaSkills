@@ -20,8 +20,8 @@ type PaperRowProps = {
 
 const PaperRow = ({ link, note, children }: PaperRowProps) => {
   return (
-    <li className="flex min-h-16 items-center gap-2.5 lg:gap-5">
-      <div className="min-w-0 flex-1">
+    <li className="flex min-h-16 flex-wrap items-center gap-2.5 lg:gap-5">
+      <div className="min-w-0 flex-1 basis-24">
         {link}
         {note !== null && <span className="block text-note text-muted">{note}</span>}
       </div>
@@ -48,7 +48,7 @@ const LatestReceipts = ({ session }: Pick<PapersSectionProps, 'session'>) => {
           <Link
             to="/assinatura/recibo"
             search={{ numero: receipt.id }}
-            className="text-lead whitespace-nowrap hover:underline"
+            className="text-lead hover:underline sm:whitespace-nowrap"
           >
             {day}
           </Link>
@@ -83,7 +83,7 @@ export const PapersSection = ({ session, subscription }: PapersSectionProps) => 
           link={
             <Link
               to="/assinatura/contrato"
-              className="text-lead whitespace-nowrap hover:underline"
+              className="text-lead hover:underline sm:whitespace-nowrap"
             >
               {t('billing.contract')}
             </Link>

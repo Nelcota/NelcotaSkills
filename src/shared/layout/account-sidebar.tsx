@@ -62,8 +62,11 @@ const MenuGroup = ({ title, items, onChoose }: MenuGroupProps) => {
           to={to}
           search={search}
           // Filters are not another page. The page of a skill belongs to "Minhas skills", and to no other view of the list.
+          // The views share one prerendered page, which cannot know which one the address asks for: with
+          // includeHash the router lights none until React is there.
           activeOptions={{
             exact: true,
+            includeHash: to === '/minhas-skills',
             includeSearch: to === '/minhas-skills' && !(isSkillOpen && name === 'app.mySkills'),
           }}
           onClick={onChoose}

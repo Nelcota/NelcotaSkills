@@ -40,6 +40,11 @@ afterAll(async () => {
   if (hasDatabase) await sql.end()
 })
 
+/** The id of the computer on the screen of somebody. */
+const readShown = async (person: Awaited<ReturnType<typeof newPerson>>) => {
+  return (await findRequest(person)).value?.id ?? ''
+}
+
 const newPerson = async (id: string) => {
   await sql`insert into "user" (id, name, email, email_verified) values (${id}, '', ${`${id}@exemplo.com`}, true)`
   await sql`insert into customer (user_id) values (${id})`
@@ -61,7 +66,12 @@ onSite('a computer is only connected by who says yes, once, and gets one token',
   expect(await claimRequest(bia, code)).toEqual({ ok: false, error: 'expired-code' })
   expect(await collectToken(secret)).toEqual({ status: 'waiting' })
 
-  const answers = await Promise.all([allow(ana), allow(ana)])
+  const request = await readShown(ana)
+
+  // Only who the computer is waiting for can let it in.
+  expect(await allow(bia, request)).toEqual({ ok: false, error: 'unavailable' })
+
+  const answers = await Promise.all([allow(ana, request), allow(ana, request)])
 
   expect(answers.filter(({ ok }) => ok)).toHaveLength(1)
   expect(await listDevices('ana')).toHaveLength(1)
@@ -88,10 +98,16 @@ onSite('a computer that was refused hears of it', async () => {
   const { secret, code } = await startRequest(LAPTOP)
 
   await claimRequest(caio, code)
+
+  const request = await readShown(caio)
+
   await deny(caio)
 
   expect(await collectToken(secret)).toEqual({ status: 'denied' })
-  expect(await allow(caio)).toEqual({ ok: false, error: 'unavailable' })
+  expect(await allow(caio, request)).toEqual({
+    ok: false,
+    error: 'unavailable',
+  })
 })
 
 onSite('a message is written down before it has a number, and is never a tag', async () => {
@@ -99,7 +115,7 @@ onSite('a message is written down before it has a number, and is never a tag', a
     topic: 'billing',
     message: 'Quero <img src=x onerror=alert(1)>',
     email: 'ana@exemplo.com',
-    userId: null,
+    owner: null,
   })
 
   if (!sent.ok) throw new Error(sent.error)

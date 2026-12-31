@@ -71,7 +71,7 @@ export const confirmTwoSteps = async (visit: Visit, person: SignedIn, code: stri
   const { id } = person.user
   const key = `two-steps:${id}`
 
-  if (await isOverLimit(key, CODE_TRIES.max)) return failed('too-many')
+  if (!(await takeTurn(key, CODE_TRIES))) return failed('too-many')
 
   try {
     const answer = await api.verifyTOTP({
@@ -82,8 +82,6 @@ export const confirmTwoSteps = async (visit: Visit, person: SignedIn, code: stri
 
     keepCookies(visit, answer)
   } catch {
-    await takeTurn(key, CODE_TRIES)
-
     return failed((await isOverLimit(key, CODE_TRIES.max)) ? 'too-many' : 'wrong-code')
   }
 

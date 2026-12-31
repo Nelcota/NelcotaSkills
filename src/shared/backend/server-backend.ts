@@ -8,7 +8,7 @@ import { sendHelpMessage } from './session.operations'
 import * as settings from './settings.operations'
 
 const accountBackend: Backend['account'] = {
-  signUp: (data) => ask(() => account.signUp({ data })),
+  signUp: (email) => ask(() => account.signUp({ data: { email } })),
   confirmEmail: (data) => act(() => account.confirmEmail({ data })),
   sendCodeAgain: (email) => ask(() => account.sendCodeAgain({ data: { email } })),
   signIn: (data) => act(() => account.signIn({ data })),
@@ -68,7 +68,7 @@ const billingBackend: Backend['billing'] = {
 const deviceBackend: Backend['devices'] = {
   findRequest: () => ask(() => device.findRequest()),
   claimRequest: (code) => ask(() => device.claimRequest({ data: { code } })),
-  allow: () => act(() => device.allow()),
+  allow: (id) => act(() => device.allow({ data: { id } })),
   deny: () => ask(() => device.deny()),
   disconnect: (id) => act(() => device.disconnect({ data: { id } })),
   reconnect: (id) => act(() => device.reconnect({ data: { id } })),

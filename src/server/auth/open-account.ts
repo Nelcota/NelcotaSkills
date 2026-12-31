@@ -65,15 +65,14 @@ export const openAccount = async (visit: Visit, person: Person, code: string | u
 
   if (code === undefined) return 'needs-code'
 
-  if (await isOverLimit(key, TRIES.max)) return 'too-many'
+  // Counted before it is looked at, so that many codes at the same moment get no more tries.
+  if (!(await takeTurn(key, TRIES))) return 'too-many'
 
   if (await openWithCode(visit, person.id, code)) {
     await clearLimit(key)
 
     return null
   }
-
-  await takeTurn(key, TRIES)
 
   return (await isOverLimit(key, TRIES.max)) ? 'too-many' : 'wrong-code'
 }

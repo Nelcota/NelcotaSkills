@@ -16,15 +16,17 @@ const cardSchema = z.object({
   securityCode: z.string().max(4),
 })
 
-export const credentialsSchema = z.object({ email: emailSchema, password: passwordSchema })
-
 export const signInSchema = z.object({
   email: emailSchema,
   password: typedPasswordSchema,
   code: z.string().max(12).optional(),
 })
 
-export const codeSchema = z.object({ email: emailSchema, code: z.string().length(6) })
+export const confirmationSchema = z.object({
+  email: emailSchema,
+  code: z.string().length(6),
+  password: passwordSchema,
+})
 
 export const phoneCodeSchema = z.object({ code: z.string().length(6) })
 

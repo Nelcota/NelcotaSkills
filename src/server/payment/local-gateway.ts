@@ -16,6 +16,12 @@ const chargeOf = ({ cardToken, renewsOn }: Charge) => {
   return cardToken === FAILS_LATER && renewsOn !== null ? 'refused' : 'paid'
 }
 
+const statusOf = ({ createdAt, name }: Charge) => {
+  if (Date.now() - createdAt.getTime() < PIX_PAID_AFTER_MS) return 'waiting'
+
+  return name.toLowerCase().includes(REFUSED_NAME) ? 'refused' : 'paid'
+}
+
 /** Stands in for the company that charges, on a developer's computer. No money moves. */
 export const localGateway: Gateway = {
   keepCard: ({ number }) => {
@@ -29,12 +35,7 @@ export const localGateway: Gateway = {
   createPixCode: ({ id }) => {
     return Promise.resolve(`00020126580014br.gov.bcb.pix-SIMULACAO-NELCOTASKILLS-${id}`)
   },
-  readPix: ({ createdAt, name }) => {
-    if (Date.now() - createdAt.getTime() < PIX_PAID_AFTER_MS) return Promise.resolve('waiting')
-
-    const isRefused = name.toLowerCase().includes(REFUSED_NAME)
-
-    return Promise.resolve(isRefused ? 'refused' : 'paid')
-  },
+  readPix: (charge) => Promise.resolve(statusOf(charge)),
+  closePix: (charge) => Promise.resolve(statusOf(charge) === 'paid' ? 'paid' : 'closed'),
   refund: () => Promise.resolve(),
 }

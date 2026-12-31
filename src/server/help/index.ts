@@ -16,12 +16,12 @@ type Message = {
   topic: HelpTopic
   message: string
   email: string
-  /** Null for who is not signed in. */
-  userId: string | null
+  /** Who is signed in, or null. */
+  owner: { id: string; email: string } | null
 }
 
 /** The number only exists once the message is written down. */
-export const sendMessage = async ({ topic, message, email, userId }: Message) => {
+export const sendMessage = async ({ topic, message, email, owner }: Message) => {
   // Each message sends a copy to an address anybody can type: all of them together have a limit too.
   const turns = await Promise.all([
     takeTurn(`help:${email.toLowerCase()}`, MESSAGES),
@@ -41,7 +41,7 @@ export const sendMessage = async ({ topic, message, email, userId }: Message) =>
       topic,
       message,
       email,
-      userId,
+      userId: owner?.id ?? null,
       answerBy,
     })
     .returning({ id: tables.helpTicket.id })
@@ -50,7 +50,11 @@ export const sendMessage = async ({ topic, message, email, userId }: Message) =>
 
   const ticket: HelpTicket = { id: row.id, topic, email, answerBy }
 
-  await sendMail({ kind: 'help-received', to: email, mail: writeHelpMail({ ticket, message }) })
+  // Anybody can type an address that is not theirs: only the owner reads the message back.
+  const isOwn = owner?.email === email.toLowerCase()
+  const mail = writeHelpMail({ ticket, message: isOwn ? message : null })
+
+  await sendMail({ kind: 'help-received', to: email, mail })
 
   return done(ticket)
 }

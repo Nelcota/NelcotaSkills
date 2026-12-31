@@ -88,7 +88,7 @@ const enter = (store: DemoStore, account: Partial<Account> & { email: string }) 
 }
 
 /** Turns who signed up into an account. One confirmed already, by the link or the code, stays. */
-const confirm = (store: DemoStore, email: string) => {
+const confirm = (store: DemoStore, email: string, password: string) => {
   if (store.read().accounts[email] !== undefined) {
     enter(store, { email })
 
@@ -96,7 +96,6 @@ const confirm = (store: DemoStore, email: string) => {
   }
 
   store.update((state) => {
-    const password = state.pending?.password ?? null
     const session = newSession({ email })
 
     return {
@@ -111,7 +110,7 @@ const confirm = (store: DemoStore, email: string) => {
 const createSignUp = (
   store: DemoStore,
 ): Pick<AccountBackend, 'confirmEmail' | 'sendCodeAgain' | 'signUp'> => ({
-  signUp: async ({ email, password }) => {
+  signUp: async (email) => {
     const reached = await reach(email)
 
     if (!reached.ok) return reached
@@ -122,12 +121,12 @@ const createSignUp = (
       return failed('email-taken')
     }
 
-    store.update((state) => ({ ...state, pending: { email, password } }))
+    store.update((state) => ({ ...state, pending: { email } }))
     sendMail(store, { kind: 'confirm-account', to: email, secret: newCode() })
 
     return done(null)
   },
-  confirmEmail: async ({ email, code }) => {
+  confirmEmail: async ({ email, code, password }) => {
     const reached = await reach()
 
     if (!reached.ok) return reached
@@ -136,7 +135,7 @@ const createSignUp = (
 
     if (code === EXPIRED_CODE) return failed('expired-code')
 
-    confirm(store, email)
+    confirm(store, email, password)
 
     return done(null)
   },
@@ -227,20 +226,13 @@ const moveEmail = (store: DemoStore, from: string, to: string) => {
   sendMail(store, { kind: 'email-changed', to: from, reference: to })
 }
 
-/** Does what the link promises. The one for a new password waits for the password. */
+/** Does what the link promises. The ones for a new password or account wait for the password. */
 const followLink = (
   store: DemoStore,
   token: string,
   { mail, purpose }: { mail: DemoMail; purpose: EmailLinkPurpose },
 ) => {
-  if (purpose === 'new-password') return
-
-  // The message keeps showing its code, as a real one would.
-  if (purpose === 'confirm-account') {
-    confirm(store, mail.to)
-
-    return
-  }
+  if (purpose === 'new-password' || purpose === 'confirm-account') return
 
   if (purpose === 'sign-in') enter(store, { email: mail.to })
 
@@ -264,6 +256,14 @@ const createPasswords = (
     if (link === null) return failed('expired-link')
 
     const email = link.mail.to
+
+    // The message keeps showing its code, as a real one would.
+    if (link.purpose === 'confirm-account') {
+      confirm(store, email, password)
+
+      return done(null)
+    }
+
     // Saves whoever is signed in, so a password created from inside the account loses nothing.
     const { accounts } = remember(store.read())
     const account = accounts[email]

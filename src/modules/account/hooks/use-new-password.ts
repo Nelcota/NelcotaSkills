@@ -1,4 +1,3 @@
-import { useNavigate } from '@tanstack/react-router'
 import { type SyntheticEvent, useState } from 'react'
 
 import { backend, type SecondStepProblem, useAction } from '#shared/backend'
@@ -6,9 +5,13 @@ import { checkNewPassword, focusFirstError } from '#shared/form'
 import { t } from '#shared/i18n'
 import type { FieldProblem } from '#shared/ui'
 
-/** Saves the password the link of the e-mail allows, and enters. */
-export const useNewPassword = (token: string, onExpired: () => void) => {
-  const navigate = useNavigate()
+type NewPasswordSteps = {
+  onSaved: () => void
+  onExpired: () => void
+}
+
+/** Saves the password the link of the e-mail allows, which opens the account. */
+export const useNewPassword = (token: string, { onSaved, onExpired }: NewPasswordSteps) => {
   const [password, setPassword] = useState('')
   const [problem, setProblem] = useState<FieldProblem | null>(null)
   const { isBusy, error, run } = useAction<
@@ -16,13 +19,11 @@ export const useNewPassword = (token: string, onExpired: () => void) => {
   >()
   const [needsCode, setNeedsCode] = useState(false)
 
-  const enter = () => navigate({ to: '/minhas-skills', replace: true })
-
   /** The same password again, now with the second step. */
   const saveWithCode = async (code: string) => {
     const outcome = await backend.account.setPassword({ token, password, code })
 
-    if (outcome.ok) await enter()
+    if (outcome.ok) onSaved()
 
     return outcome
   }
@@ -31,7 +32,7 @@ export const useNewPassword = (token: string, onExpired: () => void) => {
     const outcome = await run(() => backend.account.setPassword({ token, password }))
 
     if (outcome.ok) {
-      await enter()
+      onSaved()
 
       return
     }

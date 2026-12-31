@@ -1,5 +1,6 @@
 export { codeParamSchema } from './code-param'
 export { createErrorPageRewrite } from './error-page-rewrite'
+export { GoOnce } from './go-once'
 export { INDEX_FILE_REWRITE } from './index-file-rewrite'
 export { Maintenance } from './maintenance'
 export { NotFound } from './not-found'

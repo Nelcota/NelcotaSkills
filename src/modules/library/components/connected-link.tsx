@@ -18,7 +18,7 @@ export const ConnectedLink = ({ devices }: ConnectedLinkProps) => {
   return (
     <Link
       to="/conectar"
-      className="button button-small font-normal button-outline lg:hidden"
+      className="button button-small max-w-full font-normal button-outline lg:hidden"
     >
       {assistants.map(({ logo }) => (
         <BrandLogo
@@ -28,7 +28,7 @@ export const ConnectedLink = ({ devices }: ConnectedLinkProps) => {
         />
       ))}
 
-      <span className="ml-1">{describeConnected(assistants)}</span>
+      <span className="ml-1 min-w-0">{describeConnected(assistants)}</span>
     </Link>
   )
 }

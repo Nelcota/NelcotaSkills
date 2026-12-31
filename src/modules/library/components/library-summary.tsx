@@ -120,7 +120,7 @@ const NextCharge = ({ session }: Pick<LibrarySummaryProps, 'session'>) => {
 /** What the person has at a glance. Each block leads to where it is looked after. */
 export const LibrarySummary = ({ session, skills }: LibrarySummaryProps) => {
   return (
-    <div className="grid grid-cols-2 gap-3 px-gutter pb-10 lg:grid-cols-3 lg:px-7">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(9.5rem,100%),1fr))] gap-3 px-gutter pb-10 lg:grid-cols-3 lg:px-7">
       <Link
         to="/minhas-skills"
         search={{ ver: 'favoritas' }}
@@ -152,7 +152,7 @@ export const LibrarySummary = ({ session, skills }: LibrarySummaryProps) => {
 
       <Link
         to="/assinatura"
-        className={`${TILE} max-lg:col-span-2`}
+        className={`${TILE} max-lg:col-span-full`}
       >
         <TileBody
           title={t('library.nextCharge')}

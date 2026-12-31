@@ -74,7 +74,7 @@ const Closing = ({ checkout }: { checkout: Checkout }) => {
     <>
       <div className="mt-3 grid gap-6 lg:hidden">
         <CouponBox
-          id="cupom-celular"
+          id="cupom-no-formulario"
           coupon={coupon}
           discount={quote.couponDiscount}
         />

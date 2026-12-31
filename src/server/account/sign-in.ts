@@ -22,10 +22,8 @@ type Credentials = {
 
 const keyOf = (email: string) => `sign-in:${email}`
 
-/** One more wrong try, and what to say about it. */
-const countWrong = async (key: string) => {
-  await takeTurn(key, TRIES)
-
+/** What to say of a wrong try, which was already counted. */
+const refuse = async (key: string) => {
   return failed((await isOverLimit(key, TRIES.max)) ? 'too-many' : 'wrong-credentials')
 }
 
@@ -39,8 +37,10 @@ const findConfirmed = async (email: string) => {
 export const signIn = async (visit: Visit, typed: Credentials) => {
   const email = cleanEmail(typed.email)
   const { password, code } = typed
+  const key = keyOf(email)
 
-  if (await isOverLimit(keyOf(email), TRIES.max)) return failed('too-many')
+  // Counted before it is looked at, so that many passwords at the same moment get no more tries.
+  if (!(await takeTurn(key, TRIES))) return failed('too-many')
 
   const person = await findConfirmed(email)
 
@@ -48,20 +48,20 @@ export const signIn = async (visit: Visit, typed: Credentials) => {
     // Takes as long as a real comparison, so the wait does not tell who has an account.
     await isPassword(null, password)
 
-    return countWrong(keyOf(email))
+    return refuse(key)
   }
+
+  if (person.passwordHash !== null && !(await isPassword(person.passwordHash, password))) {
+    return refuse(key)
+  }
+
+  await clearLimit(key)
 
   if (person.passwordHash === null) return failed('google-account')
 
-  if (!(await isPassword(person.passwordHash, password))) return countWrong(keyOf(email))
-
   const problem = await openAccount(visit, person, code)
 
-  if (problem !== null) return failed(problem)
-
-  await clearLimit(keyOf(email))
-
-  return done(null)
+  return problem === null ? done(null) : failed(problem)
 }
 
 export const signOut = async (visit: Visit) => {

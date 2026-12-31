@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useSession } from '#shared/backend'
 import { checkNewPassword, focusTitle } from '#shared/form'
 import { BlockPage, StepsNav } from '#shared/layout'
-import { usePlanSearch } from '#shared/router'
+import { GoOnce, usePlanSearch } from '#shared/router'
 
 import { useCredentials } from '../hooks/use-credentials'
 import { AccountCreated } from './account-created'
@@ -20,11 +20,13 @@ const ToPayment = () => {
   const planSearch = usePlanSearch()
 
   return (
-    <Navigate
-      to="/assinar"
-      search={planSearch}
-      replace
-    />
+    <GoOnce>
+      <Navigate
+        to="/assinar"
+        search={planSearch}
+        replace
+      />
+    </GoOnce>
   )
 }
 
@@ -58,7 +60,7 @@ export const SignUpPage = () => {
     ),
     confirm: (
       <ConfirmEmail
-        email={email}
+        credentials={fields.credentials}
         onExpired={() => goTo('expired')}
         onChangeEmail={() => goTo('form')}
       />

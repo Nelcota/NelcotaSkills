@@ -17,9 +17,9 @@ const Party = ({ label, name, children }: PartyProps) => {
     <section>
       <h2 className="mb-1.5 font-medium text-paper-muted">{label}</h2>
 
-      <p className="font-semibold wrap-anywhere">{name}</p>
+      <p className="font-semibold wrap-break-word">{name}</p>
 
-      <div className="wrap-anywhere text-paper-muted">{children}</div>
+      <div className="wrap-break-word text-paper-muted">{children}</div>
     </section>
   )
 }

@@ -1,9 +1,9 @@
 import { Navigate, useLocation } from '@tanstack/react-router'
-import { type ReactNode, useState } from 'react'
+import type { ReactNode } from 'react'
 
 import { type Session, readSettings, useIsReady, useSession } from '#shared/backend'
 import { t } from '#shared/i18n'
-import { useSessionProblem } from '#shared/router'
+import { GoOnce, useSessionProblem } from '#shared/router'
 import { useSaveTheme, useTone } from '#shared/theme'
 import { Spinner } from '#shared/ui'
 
@@ -30,20 +30,18 @@ const Waiting = () => {
   )
 }
 
-/**
- * Built once: Navigate goes again whenever its props change, and the address changes while it goes.
- */
 const SignInFirst = () => {
   const { href } = useLocation()
-  const [door] = useState(
-    <Navigate
-      to="/entrar"
-      search={{ voltar: href }}
-      replace
-    />,
-  )
 
-  return door
+  return (
+    <GoOnce>
+      <Navigate
+        to="/entrar"
+        search={{ voltar: href }}
+        replace
+      />
+    </GoOnce>
+  )
 }
 
 type RailProps = {

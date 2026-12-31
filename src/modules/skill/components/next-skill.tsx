@@ -23,7 +23,7 @@ export const NextSkill = ({ skills, name }: NextSkillProps) => {
     <Link
       to="/skills/$name"
       params={{ name: next.name }}
-      className="group page flex flex-col items-center gap-3 text-center"
+      className="group page flex flex-col items-center gap-3 text-center -outline-offset-2"
     >
       <span className="text-muted">{t('skill.nextSkill')}</span>
 

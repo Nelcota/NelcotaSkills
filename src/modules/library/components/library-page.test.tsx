@@ -10,10 +10,11 @@ import {
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 
-import { backend } from '#shared/backend'
+import { backend, useSession } from '#shared/backend'
 import { t } from '#shared/i18n'
 
 import type { LibrarySkill } from '../library.types'
+import { Favorites } from './favorites'
 import { LibraryPage } from './library-page'
 
 const buildSkill = (
@@ -46,6 +47,7 @@ const openLibrary = async (address: string) => {
   // A new person each time: the demo remembers the accounts until the page reloads.
   await backend.account.confirmEmail({
     email: `${crypto.randomUUID()}@exemplo.com`,
+    password: 'uma frase longa',
     code: '123456',
   })
 
@@ -104,4 +106,45 @@ test('without a subscription a paid skill shows how to open it instead of its re
   expect(screen.getByRole('link', { name: t('library.subscribe') }).getAttribute('href')).toBe(
     '/assinar',
   )
+})
+
+test('taking a favorite away leaves the focus on the next one, and undoing on the one back', async () => {
+  const user = userEvent.setup()
+
+  await backend.account.confirmEmail({
+    email: `${crypto.randomUUID()}@exemplo.com`,
+    password: 'uma frase longa',
+    code: '123456',
+  })
+
+  for (const { name } of SKILLS.slice(0, 2)) await backend.library.setFavorite(name, true)
+
+  const router = createRouter({
+    routeTree: createRootRoute({
+      component: () => (
+        <Favorites
+          skills={SKILLS.filter(({ name }) =>
+            (useSession()?.favoriteSkills ?? []).includes(name),
+          )}
+          lock={null}
+        />
+      ),
+    }),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  })
+
+  render(<RouterProvider router={router} />)
+
+  await user.click(await screen.findByRole('button', { name: /Texto legível/ }))
+
+  screen.getAllByRole('button', { name: t('library.unfavorite') })[0]?.focus()
+  await user.keyboard('{Enter}')
+  await waitFor(() => {
+    expect(document.activeElement?.textContent).toContain('Nada torto')
+  })
+
+  await user.click(screen.getByRole('button', { name: t('library.undo') }))
+  await waitFor(() => {
+    expect(document.activeElement?.getAttribute('aria-expanded')).toBe('false')
+  })
 })

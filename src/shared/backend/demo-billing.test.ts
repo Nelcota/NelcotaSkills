@@ -28,7 +28,13 @@ const settle = async <Value, Failure extends string>(
 const createCustomer = async () => {
   const store = createDemoStore()
 
-  await settle(createDemoAccount(store).confirmEmail({ email: EMAIL, code: '482913' }))
+  await settle(
+    createDemoAccount(store).confirmEmail({
+      email: EMAIL,
+      password: 'uma frase longa',
+      code: '482913',
+    }),
+  )
 
   return { store, billing: createDemoBilling(store) }
 }

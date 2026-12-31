@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 
 import { z } from '#contract'
 import { findSignedIn } from '#server/auth'
-import { runWaitingDays } from '#server/billing'
+import { runWaitingDays, settleOpenPix } from '#server/billing'
 import { moveClock, readToday } from '#server/clock'
 import { sendMessage } from '#server/help'
 import { done } from '#server/http'
@@ -22,6 +22,7 @@ export const loadSession = createServerFn({ method: 'POST' })
       if (person === null) return done(null)
 
       await runWaitingDays()
+      await settleOpenPix(person)
 
       return done(await readSession(person))
     }),
@@ -34,7 +35,7 @@ export const sendHelpMessage = createServerFn({ method: 'POST' })
     asVisitor('sendHelpMessage', async (visit) => {
       const person = await findSignedIn(visit)
 
-      return sendMessage({ ...data, userId: person?.user.id ?? null })
+      return sendMessage({ ...data, owner: person?.user ?? null })
     }),
   )
 

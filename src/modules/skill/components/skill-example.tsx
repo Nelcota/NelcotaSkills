@@ -58,7 +58,7 @@ const SideButtons = ({
       aria-label={t('skill.sides')}
       className="max-md:w-full"
     >
-      <div className="flex h-13 items-stretch gap-1 rounded-pill bg-lift p-1.5">
+      <div className="flex min-h-13 flex-wrap items-stretch gap-1 rounded-pill bg-lift p-1.5">
         <button
           type="button"
           aria-pressed={!isAfter}

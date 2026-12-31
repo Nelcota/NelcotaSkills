@@ -20,8 +20,8 @@ export const claimRequest = createServerFn({ method: 'POST' })
   )
 
 export const allow = createServerFn({ method: 'POST' })
-  .validator(z.void())
-  .handler(() => asPerson('allow', (person) => devices.allow(person)))
+  .validator(idSchema)
+  .handler(({ data }) => asPerson('allow', (person) => devices.allow(person, data.id)))
 
 export const deny = createServerFn({ method: 'POST' })
   .validator(z.void())

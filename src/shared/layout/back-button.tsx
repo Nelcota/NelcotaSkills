@@ -1,8 +1,10 @@
-import { Link, useCanGoBack, useRouter } from '@tanstack/react-router'
+import { useCanGoBack, useRouter } from '@tanstack/react-router'
 import type { MouseEvent } from 'react'
 
 import { t } from '#shared/i18n'
 import { Icon } from '#shared/ui'
+
+import { DoorLink } from './door-link'
 
 type BackButtonProps = {
   /** Where it leads who opened the address directly and has no page to go back to. */
@@ -42,13 +44,13 @@ export const BackButton = ({ to, className = '' }: BackButtonProps) => {
   }
 
   return (
-    <Link
+    <DoorLink
       to={to}
       onClick={goBack}
       className={`${LOOK} ${className}`}
     >
       <Label />
-    </Link>
+    </DoorLink>
   )
 }
 

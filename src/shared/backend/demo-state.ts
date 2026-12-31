@@ -140,7 +140,7 @@ const demoStateSchema = z.object({
     z.object({ password: z.string().nullable(), session: sessionSchema }),
   ),
   /** Who signed up and did not type the code yet. */
-  pending: z.object({ email: z.string(), password: z.string() }).nullable(),
+  pending: z.object({ email: z.string() }).nullable(),
   mails: z.array(mailSchema),
 })
 

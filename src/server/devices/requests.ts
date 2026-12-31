@@ -19,7 +19,8 @@ const newHalf = () => {
   return Array.from({ length: HALF }, () => LETTERS.charAt(randomInt(LETTERS.length))).join('')
 }
 
-export type NewRequest = DeviceRequest & Pick<typeof device.$inferInsert, 'assistants'>
+export type NewRequest = Omit<DeviceRequest, 'id'> &
+  Pick<typeof device.$inferInsert, 'assistants'>
 
 /** A computer that ran the command. It keeps the secret, and shows the code to the person. */
 export const startRequest = async (computer: NewRequest) => {
@@ -39,7 +40,7 @@ export const startRequest = async (computer: NewRequest) => {
   return { secret, code }
 }
 
-const isOpen = () => {
+export const isOpen = () => {
   return and(eq(deviceRequest.status, 'waiting'), gt(deviceRequest.expiresAt, sql`now()`))
 }
 
@@ -61,7 +62,7 @@ export const claimRequest = async ({ user }: SignedIn, typed: string) => {
   return claimed === undefined ? failed('expired-code') : done(null)
 }
 
-export const findWaiting = async (userId: string) => {
+const findWaiting = async (userId: string) => {
   const [row] = await openDatabase()
     .select()
     .from(deviceRequest)
@@ -77,9 +78,9 @@ export const findRequest = async ({ user }: SignedIn) => {
 
   if (waiting === null) return done(null)
 
-  const { name, system, kind } = waiting
+  const { id, name, system, kind } = waiting
 
-  return done<DeviceRequest>({ name, system, kind })
+  return done<DeviceRequest>({ id, name, system, kind })
 }
 
 export const deny = async ({ user }: SignedIn) => {

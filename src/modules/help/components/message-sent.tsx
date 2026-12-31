@@ -43,7 +43,7 @@ const Slip = ({ ticket }: SlipProps) => {
             >
               <dt className="shrink-0 text-paper-muted">{row.label}</dt>
 
-              <dd className="min-w-0 text-right font-medium wrap-anywhere tabular-nums">
+              <dd className="min-w-0 text-right font-medium wrap-break-word tabular-nums">
                 {row.value}
               </dd>
             </div>

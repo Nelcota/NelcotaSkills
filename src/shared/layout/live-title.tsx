@@ -11,13 +11,13 @@ type LiveTitleProps = {
 
 /** The title of a page, which may have something alive between two of its words. */
 export const LiveTitle = ({ title, object, after = 1, className = '' }: LiveTitleProps) => {
-  if (object === undefined) return <h1 className={className}>{title}</h1>
+  if (object === undefined) return <h1 className={`min-w-0 ${className}`}>{title}</h1>
 
   const words = title.split(' ')
   const end = words.slice(after).join(' ')
 
   return (
-    <h1 className={className}>
+    <h1 className={`min-w-0 ${className}`}>
       {words.slice(0, after).join(' ')}{' '}
       <span
         aria-hidden="true"

@@ -35,17 +35,17 @@ const PlanCard = ({ plan, isChosen }: { plan: Plan; isChosen: boolean }) => {
   return (
     <>
       <span className="flex min-h-7 items-center gap-3">
-        <b className="font-semibold">{t(title)}</b>
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+          <b className="font-semibold">{t(title)}</b>
 
-        {plan === 'yearly' && (
-          <span className="rounded-pill bg-light px-2.5 py-0.5 text-note font-medium text-ink">
-            {t('checkout.yearlySaving', { percent: yearlySavingPercent() })}
-          </span>
-        )}
-
-        <span className="ml-auto">
-          <CheckMark isChecked={isChosen} />
+          {plan === 'yearly' && (
+            <span className="rounded-pill bg-light px-2.5 py-0.5 text-note font-medium text-ink">
+              {t('checkout.yearlySaving', { percent: yearlySavingPercent() })}
+            </span>
+          )}
         </span>
+
+        <CheckMark isChecked={isChosen} />
       </span>
 
       <span className="flex flex-wrap items-baseline gap-x-2">

@@ -27,3 +27,17 @@ export const focusTitle = () => {
     window.scrollTo({ top: 0, behavior: 'instant' })
   })
 }
+
+/**
+ * What was pressed left the page with its item: the focus goes to the one that took its place, or
+ * to the last. A focus that is still somewhere stays there.
+ */
+export const focusNeighbor = (find: () => ArrayLike<HTMLElement>, index: number) => {
+  requestAnimationFrame(() => {
+    if (document.activeElement !== null && document.activeElement !== document.body) return
+
+    const items = Array.from(find())
+
+    ;(items[index] ?? items.at(-1))?.focus()
+  })
+}

@@ -5,10 +5,12 @@ import type { SignedIn } from '#server/auth'
 import { readToday } from '#server/clock'
 import { type Store, tables } from '#server/database'
 import { done, failed } from '#server/http'
-import { sendMail, writeCanceledMail, writeReceiptMail, writeRefundMail } from '#server/mail'
+import { sendMail, writeCanceledMail, writeRefundMail } from '#server/mail'
 import { openGateway } from '#server/payment'
 
 import { readDigits } from './checkout.ts'
+import { canOrder } from './order.ts'
+import { sendReceipt } from './pix.ts'
 import { type Method, renew } from './renew.ts'
 import {
   findSubscription,
@@ -89,13 +91,7 @@ const payFromNowOn = async ({ user }: SignedIn, method: Method) => {
 
   if (changed.isRefused) return failed('refused')
 
-  if (changed.receipt !== null) {
-    await sendMail({
-      kind: 'receipt',
-      to: user.email,
-      mail: writeReceiptMail(changed.receipt),
-    })
-  }
+  await sendReceipt(user.email, changed.receipt)
 
   return done(null)
 }
@@ -111,6 +107,8 @@ export const payWithPixFromNowOn = async (person: SignedIn) => {
 }
 
 export const payWithCardFromNowOn = async (person: SignedIn, card: CardData) => {
+  if (!(await canOrder(person.user.id))) return failed('unavailable')
+
   const cardToken = await openGateway().keepCard(card)
 
   if (cardToken === null) return failed('refused')

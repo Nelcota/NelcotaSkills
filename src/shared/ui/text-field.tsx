@@ -1,6 +1,7 @@
 import type { InputHTMLAttributes, ReactNode } from 'react'
 
 import { FieldError, type FieldProblem } from './field-error'
+import { useEarlyText } from './use-early-text'
 
 type NativeProps = Pick<
   InputHTMLAttributes<HTMLInputElement>,
@@ -54,6 +55,21 @@ const FieldNote = ({ id, error = null, hint }: FieldNoteProps) => {
   )
 }
 
+const FieldHead = ({ id, label, aside }: Pick<TextFieldProps, 'aside' | 'id' | 'label'>) => {
+  return (
+    <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
+      <label
+        htmlFor={id}
+        className="font-semibold"
+      >
+        {label}
+      </label>
+
+      {aside}
+    </div>
+  )
+}
+
 /** One labelled text field of the site, with its error under it. */
 export const TextField = ({
   id,
@@ -69,25 +85,23 @@ export const TextField = ({
   type = 'text',
   ...native
 }: TextFieldProps) => {
+  const field = useEarlyText<HTMLInputElement>(value, onChange)
+
   const isMarked = error !== null || isWrong
   const noteId = `${id}-note`
 
   return (
     <div>
-      <div className="mb-2 flex items-baseline justify-between gap-3">
-        <label
-          htmlFor={id}
-          className="font-semibold"
-        >
-          {label}
-        </label>
-
-        {aside}
-      </div>
+      <FieldHead
+        id={id}
+        label={label}
+        aside={aside}
+      />
 
       <div className="relative">
         <input
           {...native}
+          ref={field}
           id={id}
           name={id}
           type={type}

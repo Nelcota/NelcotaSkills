@@ -93,9 +93,9 @@ export const useConnect = (code: string | null) => {
   const isAnswering = allowing.isBusy || denying.isBusy
 
   const allow = async () => {
-    if (isAnswering) return
+    if (isAnswering || step.name !== 'authorize') return
 
-    const outcome = await allowing.run(backend.devices.allow)
+    const outcome = await allowing.run(() => backend.devices.allow(step.request.id))
 
     if (!outcome.ok) return
 

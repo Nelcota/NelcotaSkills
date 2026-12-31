@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { type Session, useIsReady, useSession } from '#shared/backend'
 import { t } from '#shared/i18n'
 import { AccountPage, BackButton, BlockPage, PageLight, StepsNav } from '#shared/layout'
-import { useSessionProblem } from '#shared/router'
+import { GoOnce, useSessionProblem } from '#shared/router'
 import { Spinner } from '#shared/ui'
 
 import { InsideAccount } from '../hooks/inside-account'
@@ -129,11 +129,13 @@ export const ConnectPage = () => {
 
   if (isReady && session === null) {
     return (
-      <Navigate
-        to="/entrar"
-        search={{ voltar: href }}
-        replace
-      />
+      <GoOnce>
+        <Navigate
+          to="/entrar"
+          search={{ voltar: href }}
+          replace
+        />
+      </GoOnce>
     )
   }
 
@@ -153,10 +155,12 @@ export const ConnectPage = () => {
 
   if (session.subscription === null || session.subscription.status === 'ended') {
     return (
-      <Navigate
-        to="/assinar"
-        replace
-      />
+      <GoOnce>
+        <Navigate
+          to="/assinar"
+          replace
+        />
+      </GoOnce>
     )
   }
 

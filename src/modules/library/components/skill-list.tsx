@@ -29,14 +29,14 @@ const SkillLink = ({ skill, isLocked, hasBadge }: SkillLinkProps) => {
       to="/minhas-skills"
       search={{ skill: skill.name }}
       onClick={() => void backend.library.markOpened([skill.name])}
-      className="group -mx-3 flex min-h-12 items-center gap-3.5 rounded-row px-3 text-lead whitespace-nowrap hover:bg-raised wide:gap-3 wide:text-body"
+      className="group -mx-3 flex min-h-12 items-center gap-3.5 rounded-row px-3 text-lead hover:bg-raised sm:whitespace-nowrap wide:gap-3 wide:text-body"
     >
       <ActingIcon
         icon={skill.icon}
         className="size-5 text-muted group-hover:text-text"
       />
 
-      <span className={isLocked ? 'text-muted' : ''}>{skill.title}</span>
+      <span className={`min-w-0 ${isLocked ? 'text-muted' : ''}`}>{skill.title}</span>
 
       {hasBadge && (
         <span className="size-2 rounded-pill bg-accent">

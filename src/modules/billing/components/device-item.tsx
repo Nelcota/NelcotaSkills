@@ -97,7 +97,7 @@ export const DeviceItem = ({ device }: DeviceItemProps) => {
             />
           </span>
 
-          {isConnected && <Assistants assistants={assistants} />}
+          <Assistants assistants={assistants} />
         </div>
       </div>
 

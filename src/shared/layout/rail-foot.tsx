@@ -1,9 +1,8 @@
-import { Link } from '@tanstack/react-router'
-
 import type { Account } from '#shared/backend'
 import { t } from '#shared/i18n'
 import { Icon } from '#shared/ui'
 
+import { DoorLink } from './door-link'
 import { RailTip } from './rail-tip'
 import { UserMenu } from './user-menu'
 
@@ -17,11 +16,13 @@ type RailFootProps = {
 /** The end of the narrow column: what is new and the person, at hand even with the menu closed. */
 export const RailFoot = ({ account }: RailFootProps) => {
   return (
-    <div className="side-foot max-lg:hidden print:hidden">
-      <Link
+    <nav
+      aria-label={t('app.railFoot')}
+      className="side-foot max-lg:hidden print:hidden"
+    >
+      <DoorLink
         to="/minhas-skills"
-        search={{ ver: 'novidades' }}
-        activeProps={{ 'aria-current': undefined }}
+        view="novidades"
         className={ITEM}
       >
         <Icon
@@ -30,9 +31,9 @@ export const RailFoot = ({ account }: RailFootProps) => {
         />
 
         <RailTip>{t('library.whatsNew')}</RailTip>
-      </Link>
+      </DoorLink>
 
       <UserMenu account={account} />
-    </div>
+    </nav>
   )
 }

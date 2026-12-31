@@ -36,8 +36,14 @@ const createDemo = () => {
   }
 
   const signUp = async () => {
-    await settle(account.signUp({ email: EMAIL, password: PASSWORD }))
-    await settle(account.confirmEmail({ email: EMAIL, code: secretOf('confirm-account') }))
+    await settle(account.signUp(EMAIL))
+    await settle(
+      account.confirmEmail({
+        email: EMAIL,
+        password: PASSWORD,
+        code: secretOf('confirm-account'),
+      }),
+    )
   }
 
   const subscribe = () => {
@@ -60,14 +66,20 @@ afterEach(() => {
 test('signing up sends a code, and the code opens the session', async () => {
   const { store, account, secretOf } = createDemo()
 
-  expect(await settle(account.signUp({ email: EMAIL, password: PASSWORD }))).toEqual({
+  expect(await settle(account.signUp(EMAIL))).toEqual({
     ok: true,
     value: null,
   })
   expect(store.read().session).toBeNull()
   expect(secretOf('confirm-account')).toMatch(/^\d{6}$/)
 
-  await settle(account.confirmEmail({ email: EMAIL, code: secretOf('confirm-account') }))
+  await settle(
+    account.confirmEmail({
+      email: EMAIL,
+      password: PASSWORD,
+      code: secretOf('confirm-account'),
+    }),
+  )
 
   expect(store.read().session?.account.email).toBe(EMAIL)
 })
@@ -75,7 +87,7 @@ test('signing up sends a code, and the code opens the session', async () => {
 test('the button of the message confirms too, and works once', async () => {
   const { store, account, secretOf } = createDemo()
 
-  await settle(account.signUp({ email: EMAIL, password: PASSWORD }))
+  await settle(account.signUp(EMAIL))
 
   const code = secretOf('confirm-account')
 
@@ -83,11 +95,15 @@ test('the button of the message confirms too, and works once', async () => {
     ok: true,
     value: { purpose: 'confirm-account', email: EMAIL },
   })
+  expect(store.read().session).toBeNull()
+
+  await settle(account.setPassword({ token: code, password: PASSWORD }))
+
   expect(store.read().session?.account.email).toBe(EMAIL)
   expect((await settle(account.openEmailLink({ token: code }))).ok).toBe(false)
 
   // The code typed afterwards, in the tab left open, keeps the password.
-  await settle(account.confirmEmail({ email: EMAIL, code }))
+  await settle(account.confirmEmail({ email: EMAIL, password: PASSWORD, code }))
   await account.signOut()
 
   expect((await settle(account.signIn({ email: EMAIL, password: PASSWORD }))).ok).toBe(true)
@@ -96,13 +112,17 @@ test('the button of the message confirms too, and works once', async () => {
 test('a wrong or expired code opens nothing', async () => {
   const { store, account } = createDemo()
 
-  await settle(account.signUp({ email: EMAIL, password: PASSWORD }))
+  await settle(account.signUp(EMAIL))
 
-  expect(await settle(account.confirmEmail({ email: EMAIL, code: '000000' }))).toEqual({
+  expect(
+    await settle(account.confirmEmail({ email: EMAIL, password: PASSWORD, code: '000000' })),
+  ).toEqual({
     ok: false,
     error: 'wrong-code',
   })
-  expect(await settle(account.confirmEmail({ email: EMAIL, code: '111111' }))).toEqual({
+  expect(
+    await settle(account.confirmEmail({ email: EMAIL, password: PASSWORD, code: '111111' })),
+  ).toEqual({
     ok: false,
     error: 'expired-code',
   })

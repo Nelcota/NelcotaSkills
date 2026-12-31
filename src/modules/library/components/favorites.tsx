@@ -1,6 +1,7 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 
 import { backend } from '#shared/backend'
+import { focusNeighbor } from '#shared/form'
 import { t } from '#shared/i18n'
 import { ActingIcon, Icon } from '#shared/ui'
 
@@ -97,10 +98,21 @@ const FavoriteBlock = ({ skill, lock, onRemove }: FavoriteProps) => {
 
 /** The skills the person keeps at hand. */
 export const Favorites = ({ skills, lock }: FavoritesProps) => {
+  const list = useRef<HTMLDivElement>(null)
   const [removed, setRemoved] = useState<LibrarySkill | null>(null)
+
+  /** The blocks of the skills; with none left, the button that takes the last one back. */
+  const findBlocks = () => {
+    const blocks = list.current?.querySelectorAll<HTMLElement>('[aria-expanded]') ?? []
+
+    return blocks.length > 0
+      ? blocks
+      : (list.current?.querySelectorAll<HTMLElement>('button') ?? [])
+  }
 
   const remove = async (skill: LibrarySkill) => {
     setRemoved(skill)
+    focusNeighbor(findBlocks, skills.indexOf(skill))
     await backend.library.setFavorite(skill.name, false)
   }
 
@@ -108,10 +120,15 @@ export const Favorites = ({ skills, lock }: FavoritesProps) => {
     if (removed !== null) await backend.library.setFavorite(removed.name, true)
 
     setRemoved(null)
+    // The one taken back is the last of the list.
+    focusNeighbor(findBlocks, skills.length)
   }
 
   return (
-    <div className="grid grid-flow-dense gap-3 px-gutter pb-12 md:grid-cols-2 lg:px-7 xl:grid-cols-3">
+    <div
+      ref={list}
+      className="grid grid-flow-dense gap-3 px-gutter pb-12 md:grid-cols-2 lg:px-7 xl:grid-cols-3"
+    >
       {removed !== null && (
         <RemovedNote
           title={removed.title}

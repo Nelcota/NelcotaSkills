@@ -29,7 +29,7 @@ const Doors = () => {
   }
 
   return (
-    <div className="flex items-center gap-5">
+    <div className="flex flex-wrap items-center justify-end gap-x-5">
       <Link
         to="/entrar"
         className={NAV_LINK}
@@ -50,12 +50,12 @@ const Doors = () => {
 /** The bar of the open pages. On a phone the links go to a second line. */
 export const SiteHeader = ({ skills }: SiteHeaderProps) => {
   return (
-    <header className="relative z-10 page grid grid-cols-[1fr_auto] items-center py-3 lg:grid-cols-[1fr_auto_1fr] lg:py-5 print:hidden">
+    <header className="relative z-10 page flex flex-wrap items-center justify-between py-3 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:py-5 print:hidden">
       <BrandLink />
 
       <nav
         aria-label={t('app.mainNavigation')}
-        className="flex justify-between gap-8 max-lg:order-last max-lg:col-span-2"
+        className="flex flex-wrap justify-between gap-x-8 max-lg:order-last max-lg:w-full"
       >
         <SkillsMenu
           skills={skills}
@@ -79,7 +79,7 @@ export const SiteHeader = ({ skills }: SiteHeaderProps) => {
         </Link>
       </nav>
 
-      <div className="justify-self-end">
+      <div className="ml-auto justify-self-end">
         <Doors />
       </div>
     </header>

@@ -21,7 +21,7 @@ export const CommandTabs = ({ onCopy }: CommandTabsProps) => {
       <div
         role="tablist"
         aria-label={t('connect.ways')}
-        className="flex gap-1 p-1.5"
+        className="flex flex-wrap gap-1 p-1.5"
       >
         {TABS.map((label, index) => (
           <button

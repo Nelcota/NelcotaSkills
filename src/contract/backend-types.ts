@@ -178,20 +178,20 @@ export type HelpTicket = {
   answerBy: string
 }
 
-export type DeviceRequest = Pick<Device, 'name' | 'system' | 'kind'>
+/** The id is of the request, not of the computer it may become. */
+export type DeviceRequest = Pick<Device, 'id' | 'name' | 'system' | 'kind'>
 
 /** The second step comes after the password and after a link alike. */
 export type SecondStepProblem = 'needs-code' | 'too-many' | 'wrong-code'
 
 /** Who the person is and how they get in. */
 export type AccountBackend = {
-  signUp: (data: {
-    email: string
-    password: string
-  }) => Promise<Outcome<null, 'email-taken' | 'google-account'>>
+  /** Only says the address: the password goes with the code, from who can read the message. */
+  signUp: (email: string) => Promise<Outcome<null, 'email-taken' | 'google-account'>>
   confirmEmail: (data: {
     email: string
     code: string
+    password: string
   }) => Promise<Outcome<null, 'expired-code' | 'wrong-code'>>
   sendCodeAgain: (email: string) => Promise<Outcome<null, 'too-many'>>
   /**
@@ -215,7 +215,10 @@ export type AccountBackend = {
     email: string
     purpose: 'new-password' | 'sign-in'
   }) => Promise<Outcome<null, 'too-many'>>
-  /** Opens the link of an e-mail and does what it says, except `new-password`: that waits for one. */
+  /**
+   * Opens the link of an e-mail and does what it says. `new-password` and `confirm-account` do
+   * nothing yet: they wait for `setPassword`.
+   */
   openEmailLink: (data: {
     token: string
     code?: string
@@ -289,7 +292,8 @@ export type DeviceBackend = {
   findRequest: () => Promise<Outcome<DeviceRequest | null>>
   /** Says that the computer showing this code is waiting for the person signed in here. */
   claimRequest: (code: string) => Promise<Outcome<null, 'expired-code'>>
-  allow: () => Promise<Outcome<Device>>
+  /** Lets in the computer that `findRequest` showed. */
+  allow: (requestId: string) => Promise<Outcome<Device>>
   deny: () => Promise<Outcome<null>>
   disconnect: (id: string) => Promise<Outcome<null>>
   reconnect: (id: string) => Promise<Outcome<null>>

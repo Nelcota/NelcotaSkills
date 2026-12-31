@@ -28,10 +28,10 @@ test('deleting the account asks for the right password, then says it is gone', a
     history: createMemoryHistory({ initialEntries: ['/'] }),
   })
 
-  await backend.account.signUp({ email: 'bia@exemplo.com', password: PASSWORD })
   // A new person each time: the demo remembers the accounts until the page reloads.
   await backend.account.confirmEmail({
     email: `${crypto.randomUUID()}@exemplo.com`,
+    password: PASSWORD,
     code: '123456',
   })
   render(<RouterProvider router={router} />)

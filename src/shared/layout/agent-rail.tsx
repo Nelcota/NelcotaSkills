@@ -1,9 +1,8 @@
-import { Link } from '@tanstack/react-router'
-
 import type { Device } from '#shared/backend'
 import { t } from '#shared/i18n'
 import { BrandLogo, connectedAssistants, Icon } from '#shared/ui'
 
+import { DoorLink } from './door-link'
 import { RailTip } from './rail-tip'
 
 const ITEM = 'group relative grid size-11 place-items-center rounded-row hover:bg-raised'
@@ -20,10 +19,9 @@ export const AgentRail = ({ devices }: AgentRailProps) => {
       className="side-rail max-lg:hidden print:hidden"
     >
       {connectedAssistants(devices).map(({ name, logo }) => (
-        <Link
+        <DoorLink
           key={logo}
           to="/assinatura"
-          activeProps={{ 'aria-current': undefined }}
           className={ITEM}
         >
           <BrandLogo
@@ -32,10 +30,10 @@ export const AgentRail = ({ devices }: AgentRailProps) => {
           />
 
           <RailTip>{t('library.connected', { names: name })}</RailTip>
-        </Link>
+        </DoorLink>
       ))}
 
-      <Link
+      <DoorLink
         to="/conectar"
         className={`${ITEM} text-muted hover:text-text`}
       >
@@ -45,7 +43,7 @@ export const AgentRail = ({ devices }: AgentRailProps) => {
         />
 
         <RailTip>{t('app.connectAgent')}</RailTip>
-      </Link>
+      </DoorLink>
     </nav>
   )
 }

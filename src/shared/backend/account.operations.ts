@@ -7,8 +7,7 @@ import { asPerson, asVisitor } from '#server/visits'
 
 import {
   addressSchema,
-  codeSchema,
-  credentialsSchema,
+  confirmationSchema,
   deletionSchema,
   linkRequestSchema,
   linkSchema,
@@ -20,11 +19,11 @@ import {
 /** The calls about who the person is and how they get in. */
 
 export const signUp = createServerFn({ method: 'POST' })
-  .validator(credentialsSchema)
-  .handler(({ data }) => asVisitor('signUp', () => account.signUp(data)))
+  .validator(addressSchema)
+  .handler(({ data }) => asVisitor('signUp', () => account.signUp(data.email)))
 
 export const confirmEmail = createServerFn({ method: 'POST' })
-  .validator(codeSchema)
+  .validator(confirmationSchema)
   .handler(({ data }) =>
     asVisitor('confirmEmail', (visit) => account.confirmEmail(visit, data)),
   )

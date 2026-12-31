@@ -68,7 +68,7 @@ export const PaperLines = ({ lines, total }: PaperLinesProps) => {
         </tbody>
       </table>
 
-      <p className="flex items-baseline justify-between gap-4 pt-5 pb-8 font-semibold">
+      <p className="flex flex-wrap items-baseline justify-between gap-x-4 pt-5 pb-8 font-semibold">
         {total.label}
         <strong className="text-task tabular-nums">{total.value}</strong>
       </p>

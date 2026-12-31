@@ -59,7 +59,7 @@ const Price = ({ skill }: SkillOfferProps) => {
         {t(skill.isFree ? 'skill.offerFree' : 'skill.offerPack')}
       </h2>
 
-      <p className="mt-6 text-page whitespace-nowrap">
+      <p className="mt-6 text-page">
         {skill.isFree ? t('ui.free') : formatMoney(PLAN_PRICES.monthly)}
 
         {!skill.isFree && (

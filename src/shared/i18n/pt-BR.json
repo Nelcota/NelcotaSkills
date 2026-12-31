@@ -7,7 +7,7 @@
     "shareImageAlt": "Estátua grega de costas, em tons de cinza, ao lado do título Skills para o seu assistente de IA",
     "skipToContent": "Pular para o conteúdo",
     "pageTitle": "{title} · NelcotaSkills",
-    "home": "NelcotaSkills, início",
+    "home": "Nelcota Skills, início",
     "mainNavigation": "Principal",
     "accountNavigation": "Sua conta",
     "footerNavigation": "Rodapé",
@@ -45,6 +45,7 @@
     "searchSkill": "Buscar skill",
     "settings": "Configurações",
     "userMenu": "Conta de {name}",
+    "railFoot": "Novidades e conta",
     "companyName": "Nelcota"
   },
   "ui": {
@@ -369,6 +370,8 @@
     "goToSignIn": "Entrar de outro jeito",
     "newPasswordHeading": "Crie uma senha nova",
     "newPasswordFor": "Para {email}",
+    "confirmPasswordFor": "Digite a senha para {email}.",
+    "confirmAccountUnavailable": "Não deu para confirmar agora",
     "newPassword": "Senha nova",
     "saveAndEnter": "Salvar e entrar",
     "saving": "Salvando",

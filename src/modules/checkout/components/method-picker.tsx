@@ -29,7 +29,7 @@ const MethodLine = ({ icon, title, hint, isChosen }: MethodLineProps) => {
         className="size-5.5 shrink-0 text-muted"
       />
 
-      <span className="mr-auto">
+      <span className="mr-auto min-w-0">
         <b className="block font-semibold">{title}</b>
 
         <span className="block text-note text-muted">{hint}</span>

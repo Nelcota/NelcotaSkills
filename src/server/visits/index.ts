@@ -17,7 +17,7 @@ export const asVisitor = async <Value, Failure extends string = never>(
   try {
     const outcome = await work(visit)
 
-    if (visit.cookies.length > 0) setResponseHeader('set-cookie', visit.cookies)
+    if (outcome.ok && visit.cookies.length > 0) setResponseHeader('set-cookie', visit.cookies)
 
     return outcome
   } catch (error) {

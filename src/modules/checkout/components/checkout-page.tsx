@@ -3,7 +3,7 @@ import { useState } from 'react'
 
 import { type Session, useIsReady, useSession } from '#shared/backend'
 import { t } from '#shared/i18n'
-import { usePlanSearch, useSessionProblem } from '#shared/router'
+import { GoOnce, usePlanSearch, useSessionProblem } from '#shared/router'
 import { Spinner } from '#shared/ui'
 
 import { isSubscribed } from '../checkout.service'
@@ -109,11 +109,13 @@ export const CheckoutPage = () => {
 
   if (isReady) {
     return (
-      <Navigate
-        to="/criar-conta"
-        search={planSearch}
-        replace
-      />
+      <GoOnce>
+        <Navigate
+          to="/criar-conta"
+          search={planSearch}
+          replace
+        />
+      </GoOnce>
     )
   }
 

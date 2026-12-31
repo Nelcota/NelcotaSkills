@@ -14,7 +14,9 @@ export const useSignUp = (fields: CredentialFields, onSent: () => void) => {
 
     const form = event.currentTarget
     const isReady = fields.check()
-    const outcome = isReady ? await run(() => backend.account.signUp(fields.credentials)) : null
+    const outcome = isReady
+      ? await run(() => backend.account.signUp(fields.credentials.email))
+      : null
 
     if (outcome?.ok === true) {
       onSent()

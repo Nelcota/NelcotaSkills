@@ -53,7 +53,7 @@ export const OrderSummary = ({ quote, coupon, isOpen }: OrderSummaryProps) => {
 export const TotalDisclosure = ({ quote }: { quote: Quote }) => {
   return (
     <details className="group mb-7 panel lg:hidden">
-      <summary className="flex cursor-pointer list-none items-center gap-2.5 px-5 py-4.5 [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2.5 px-5 py-4.5 [&::-webkit-details-marker]:hidden">
         {t('checkout.totalToday')}
 
         <b className="ml-auto text-task">

@@ -4,6 +4,7 @@ import { useState } from 'react'
 import type { Session } from '#shared/backend'
 import { t } from '#shared/i18n'
 import { AccountPage } from '#shared/layout'
+import { GoOnce } from '#shared/router'
 
 import { canAskRefund, readPlanState } from '../billing.service'
 import { useToday } from '../hooks/use-today'
@@ -13,10 +14,12 @@ import { TaskBlock } from './task-block'
 // One element for good: Navigate goes again whenever its props change, and a render while the
 // subscription loads would make new ones.
 const TO_BILLING = (
-  <Navigate
-    to="/assinatura"
-    replace
-  />
+  <GoOnce>
+    <Navigate
+      to="/assinatura"
+      replace
+    />
+  </GoOnce>
 )
 
 type CancelProps = {

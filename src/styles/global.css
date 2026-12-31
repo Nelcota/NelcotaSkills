@@ -45,6 +45,20 @@
     font-size: var(--text-body);
     line-height: var(--text-body--line-height);
     -webkit-font-smoothing: antialiased;
+    /* An address longer than its line goes on in the next one. */
+    overflow-wrap: break-word;
+  }
+
+  ::placeholder {
+    color: var(--color-muted);
+  }
+
+  /*
+   * A column is as wide as its box, not as the longest word in it: a long e-mail, or the text at
+   * 200%, never makes the page wider than the screen.
+   */
+  .grid:where(:not(.place-items-center)) {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   ::selection {
@@ -1160,6 +1174,12 @@
       & .side-rail {
         padding-top: calc(2 * var(--side-row));
       }
+    }
+
+    /* Only the mark is left of the link, so the ring of the keyboard goes around it whole. */
+    .side-shell[data-menu='closed']:not([data-moving='true']) .side-frame > a {
+      width: var(--side-rail);
+      overflow: clip;
     }
 
     .side-shell[data-moving='true'] {

@@ -54,10 +54,10 @@ export const CalendarHeader = ({
         type="button"
         aria-expanded={isChoosingMonth}
         aria-label={t('calendar.chooseMonth', {
-          month: month === null ? year : `${month} de ${year}`,
+          month: month === null ? year : `${month} ${year}`,
         })}
         onClick={onTitle}
-        className="-ml-2.5 flex min-h-11 items-center gap-2 rounded-row px-2.5 text-lead hover:bg-lift"
+        className="-ml-2.5 flex min-h-11 items-center gap-1 rounded-row pr-1 pl-2.5 text-lead whitespace-nowrap hover:bg-lift"
       >
         <span aria-live="polite">
           {month !== null && <span className="font-semibold">{`${month} `}</span>}

@@ -35,6 +35,7 @@ beforeEach(async () => {
   // A new person each time: the demo remembers the accounts until the page reloads.
   await backend.account.confirmEmail({
     email: `${crypto.randomUUID()}@exemplo.com`,
+    password: 'uma frase longa',
     code: '482913',
   })
 

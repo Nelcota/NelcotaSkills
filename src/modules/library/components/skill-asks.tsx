@@ -13,9 +13,9 @@ const Ask = ({ ask }: AskProps) => {
     <button
       type="button"
       onClick={() => void copy(ask)}
-      className="group flex min-h-15 w-full items-center justify-between gap-4 py-2.5 text-left"
+      className="group flex min-h-15 w-full items-center justify-between gap-4 py-2.5 text-left max-sm:flex-wrap max-sm:justify-end"
     >
-      {ask}
+      <span className="min-w-0 flex-1 basis-32">{ask}</span>
 
       <span
         aria-live="polite"

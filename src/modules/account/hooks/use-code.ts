@@ -6,15 +6,16 @@ import { t } from '#shared/i18n'
 import type { FieldProblem } from '#shared/ui'
 
 import { checkCode, cleanCode } from '../account.service'
+import type { Credentials } from '../account.types'
 
 /** The code of the e-mail: what was typed, what is wrong with it and the try. */
-export const useCode = (email: string, onExpired: () => void) => {
+export const useCode = (credentials: Credentials, onExpired: () => void) => {
   const [code, setCode] = useState('')
   const [problem, setProblem] = useState<FieldProblem | null>(null)
   const { isBusy, error, run } = useAction<'expired-code' | 'wrong-code'>()
 
   const ask = async () => {
-    const outcome = await run(() => backend.account.confirmEmail({ email, code }))
+    const outcome = await run(() => backend.account.confirmEmail({ ...credentials, code }))
 
     if (outcome.ok) return 'done'
 

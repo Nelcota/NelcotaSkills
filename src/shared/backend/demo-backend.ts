@@ -17,7 +17,9 @@ const claimRequest: DeviceBackend['claimRequest'] = () => reach()
 
 const createDevices = (store: DemoStore): DeviceBackend => {
   const nextRequest = () => {
-    return store.read().session?.devices.length === 0 ? LAPTOP : DESKTOP
+    const computer = store.read().session?.devices.length === 0 ? LAPTOP : DESKTOP
+
+    return { ...computer, id: crypto.randomUUID() }
   }
 
   const setConnected = async (id: string, isConnected: boolean) => {
@@ -49,7 +51,6 @@ const createDevices = (store: DemoStore): DeviceBackend => {
 
       const device: Device = {
         ...nextRequest(),
-        id: crypto.randomUUID(),
         isConnected: true,
         isInUse: true,
         assistants: ['claude', 'cursor'],

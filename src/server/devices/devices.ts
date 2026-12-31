@@ -4,11 +4,14 @@ import type { Device } from '#contract'
 import { hashToken, type SignedIn } from '#server/auth'
 import { openDatabase, tables } from '#server/database'
 import { done, failed } from '#server/http'
+import { takeTurn } from '#server/limits'
 import { sendMail, writeCommandMail } from '#server/mail'
 
-import { findWaiting } from './requests.ts'
+import { isOpen } from './requests.ts'
 
 const { device, deviceRequest } = tables
+
+const COMMANDS = { max: 5, minutes: 60 } as const
 
 type DeviceRow = typeof device.$inferSelect
 
@@ -30,22 +33,21 @@ export const listDevices = async (userId: string): Promise<Device[]> => {
   return rows.map((row) => toDevice(row, row.id === inUse?.id))
 }
 
-export const allow = async ({ user }: SignedIn) => {
-  const waiting = await findWaiting(user.id)
-
-  if (waiting === null) return failed('unavailable')
-
-  const { name, system, kind, assistants } = waiting
+/** Lets in the computer that was on the screen, and no other that asked meanwhile. */
+export const allow = async ({ user }: SignedIn, requestId: string) => {
+  const isAsked = and(eq(deviceRequest.id, requestId), eq(deviceRequest.userId, user.id))
 
   const row = await openDatabase().transaction(async (store) => {
     // Of two clicks at the same moment, only one finds it still waiting.
-    const taken = await store
+    const [taken] = await store
       .update(deviceRequest)
       .set({ status: 'allowed' })
-      .where(and(eq(deviceRequest.id, waiting.id), eq(deviceRequest.status, 'waiting')))
-      .returning({ id: deviceRequest.id })
+      .where(and(isAsked, isOpen()))
+      .returning()
 
-    if (taken.length === 0) return null
+    if (taken === undefined) return null
+
+    const { name, system, kind, assistants } = taken
 
     const [added] = await store
       .insert(device)
@@ -54,10 +56,7 @@ export const allow = async ({ user }: SignedIn) => {
 
     if (added === undefined) throw new Error('The computer was not written.')
 
-    await store
-      .update(deviceRequest)
-      .set({ deviceId: added.id })
-      .where(eq(deviceRequest.id, waiting.id))
+    await store.update(deviceRequest).set({ deviceId: added.id }).where(isAsked)
 
     return added
   })
@@ -79,6 +78,8 @@ export const disconnect = (person: SignedIn, id: string) => setConnected(person,
 export const reconnect = (person: SignedIn, id: string) => setConnected(person, id, true)
 
 export const sendCommandByEmail = async ({ user }: SignedIn) => {
+  if (!(await takeTurn(`command-mail:${user.id}`, COMMANDS))) return failed('unavailable')
+
   await sendMail({ kind: 'connect-command', to: user.email, mail: writeCommandMail() })
 
   return done(null)

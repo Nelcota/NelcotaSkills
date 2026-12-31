@@ -26,7 +26,7 @@ export const PasswordField = (props: PasswordFieldProps) => {
     <TextField
       {...props}
       type={isVisible ? 'text' : 'password'}
-      className="pr-32"
+      className="pr-[min(8rem,45%)]"
       trailing={
         <button
           type="button"

@@ -1,6 +1,9 @@
 export { checkCoupon } from './coupons.ts'
 export { runWaitingDays } from './days.ts'
-export { createPix, payWithCard, readPix } from './checkout.ts'
+export { payWithCard } from './checkout.ts'
+export { isPaying } from './order.ts'
+export { closeOpenPix, createPix, readPix, sendReceipt, settleOpenPix } from './pix.ts'
+export { withTurn } from './rows.ts'
 export {
   askRefund,
   changePlan,

@@ -24,7 +24,7 @@ const ThemeOption = ({ theme, name, isChosen, onChoose }: ThemeOptionProps) => {
   return (
     <label
       htmlFor={`theme-${theme}`}
-      className="grid cursor-pointer items-center gap-3 rounded-box well p-3 outline-info has-focus-visible:outline-3 max-sm:grid-cols-[6.5rem_1fr]"
+      className="grid cursor-pointer items-center gap-3 rounded-box well p-3 outline-info has-focus-visible:outline-3 max-sm:grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)]"
     >
       <input
         id={`theme-${theme}`}
@@ -38,7 +38,7 @@ const ThemeOption = ({ theme, name, isChosen, onChoose }: ThemeOptionProps) => {
 
       <ThemeSample theme={theme} />
 
-      <span className="flex items-center justify-between gap-2 px-1">
+      <span className="flex flex-wrap items-center justify-between gap-2 px-1">
         {t(name)}
         <CheckMark isChecked={isChosen} />
       </span>

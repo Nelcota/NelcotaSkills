@@ -175,8 +175,9 @@ bun.lock
 - `backend.ts` picks who answers. The site uses `serverBackend`; the tests and the mockup use `demoBackend`, which keeps its data in the browser (`VITE_BACKEND=demo`, set by `tools/testing/dom.ts`).
 - A call goes `server-backend.ts` → `*.operations.ts` (a `createServerFn` with its schema from `backend.schema.ts`) → `asVisitor` or `asPerson` (`src/server/visits`) → a function of `src/server`. `asPerson` answers `signed-out` for who is not signed in. An unexpected error is logged without what the person sent (`describeError`) and the screen hears `unavailable`.
 - **The browser never says a price, an owner or a date.** The server works them out, and every query of somebody's data filters by `user_id`.
-- What must happen once runs inside `withTurn` (one thing at a time for each person). A receipt never changes: a trigger in the database refuses it.
-- Every way in goes through `openAccount`, which asks for the second step. Tries are limited in `src/server/limits`.
+- What must happen once runs inside `withTurn` (one thing at a time for each person). A Pix that waits is ended or settled (`closeOpenPix`) before anything else is paid for. A receipt never changes: a trigger in the database refuses it.
+- Every way in goes through `openAccount`, which asks for the second step. A try is counted (`takeTurn`) **before** it is looked at, so many at the same moment get no more.
+- Whoever typed an address may not own it: a new account gets its password with the code or the link, never at sign up, and a message a stranger wrote is not repeated to the address they typed.
 - Only hashes of tokens are kept. The number of a card is never kept, and CPF only masked.
 - Days (charges, refunds, receipts) come from `readToday()`; links and codes expire by the real clock. `runWaitingDays()` does the work of each day once, when somebody opens the site.
 - The database changes only by a new numbered file in `src/server/database/migrations/`. One that ran is never edited. `tools/server/migrate.ts` runs them, and the tables in `schema.ts` follow them.
@@ -348,8 +349,11 @@ export const findShowcase = (skill: Skill) => {
 - Function components only, typed with `type <Component>Props`.
 - Early return in components too: with no data, return `null` or the empty state at the top.
 - No `useEffect` to derive state or fetch data. Derive during render; fetch in the `loader`.
+- A `<Navigate>` always goes inside `<GoOnce>` (`#shared/router`): alone, a page that reads the address redirects without end.
 - Reusable interaction logic becomes a hook in `hooks/`.
 - Accessibility is not optional: semantic HTML, `aria-*` where needed, everything keyboard-operable.
+- When a button leaves the page with its item, `focusNeighbor` (`#shared/form`) takes the focus to the next one.
+- The router marks every link to the open page as the current one, and `activeProps` cannot undo it: a shortcut to a page the menu lists is a `DoorLink` (`src/shared/layout`).
 
 ```tsx
 type SkillCardProps = {
@@ -410,6 +414,7 @@ The `quality` plugin rules have unit tests with Oxlint's `RuleTester` (`tools/qu
 
 - **Two moods.** The open pages, signing in and paying are bold: slanted blades of light, titles with a living object among the words, effects as the page scrolls. The customer's area is an app everybody knows how to use: rail, menu and one page, sober, easy to read.
 - **The page always moves with the scroll.** Nothing is pinned, and no light follows the cursor. An effect explains something or answers the person.
+- **Text at 200% and long names never widen the page.** A `.grid` has one column as wide as its box (`global.css`), rows wrap, and a fixed height is a `min-h`.
 - **One grid.** The `page` column (68rem) on the open pages; three columns in the customer's area, with every block closing on the same line. Few blocks: the main one is framed (`tile`, `tile-warm`), the rest sits on the page. No shadow around a panel on the dark, no black box inside a gray block.
 - **Color.** Graphite and white, and orange (`accent`) with one meaning: look here now, what is chosen, what is new. Green for what is paid, red only for what removes or ends. The logo and the main button (white) are never orange.
 - **No control that looks like the browser's**: calendar, choices and switches are ours, and work by keyboard.
@@ -496,6 +501,7 @@ Before considering a task done, run `bun run check` and `bun run build`. Both mu
 - On Dokploy: Build Type `Dockerfile`, Docker File `infra/Dockerfile`, context `.`, port `80`.
 - `infra/Caddyfile` with long, immutable caching for hashed files (`/assets/*`, `/showcase/*`), a day plus `stale-while-revalidate` for logos and icons in `public/`, revalidation for HTML and page data, and a custom 404 page.
 - **This image has no server yet, so the account and the payment do not work in it.** Before the site opens: a final stage that runs the server of the build with Bun beside the files, `DATABASE_URL`, `AUTH_SECRET` and `SITE_URL` in Dokploy, the migrations before each deploy, the company that charges, the one that delivers the e-mails and Google's key.
+- **Also before it opens**, none of it possible on one computer: limits by the address of the visitor too (today they are by account, so a stranger can lock the password of somebody for 15 minutes, and the limits of `connect` and `help` are shared by all); a purchase written before its charge is asked for, and the notices of the company read (`src/server/payment/gateway.ts`); and a clock that calls `runWaitingDays` every day, instead of waiting for somebody to open the site.
 
 ---
 

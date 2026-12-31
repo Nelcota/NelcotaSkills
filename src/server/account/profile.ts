@@ -3,11 +3,12 @@ import sharp from 'sharp'
 
 import type { Settings } from '#contract'
 import { findPassword, provePassword, type SignedIn } from '#server/auth'
+import { closeOpenPix, isPaying, sendReceipt, withTurn } from '#server/billing'
 import { authTables, openDatabase, tables } from '#server/database'
 import { done, failed } from '#server/http'
 import { sendMail, writeDeletedMail } from '#server/mail'
 
-const { customer, photo, subscription } = tables
+const { customer, photo } = tables
 
 const PHOTO_SIDE = 320
 const PHOTO_START = 'data:image/webp;base64,'
@@ -22,10 +23,11 @@ export const saveName = async ({ user }: SignedIn, name: string) => {
 const redraw = async (dataUrl: string) => {
   const bytes = Buffer.from(dataUrl.slice(PHOTO_START.length), 'base64')
 
-  return sharp(bytes, { limitInputPixels: 4_000_000 })
-    .resize(PHOTO_SIDE, PHOTO_SIDE)
-    .webp({ quality: 86 })
-    .toBuffer()
+  const picture = sharp(bytes, { limitInputPixels: 4_000_000 })
+
+  if ((await picture.metadata()).format !== 'webp') throw new Error('The photo is not a WebP.')
+
+  return picture.resize(PHOTO_SIDE, PHOTO_SIDE).webp({ quality: 86 }).toBuffer()
 }
 
 /** A new photo takes the place of the one before, with an address of its own. */
@@ -62,13 +64,19 @@ export const saveSettings = async ({ user }: SignedIn, change: Partial<Settings>
   return done(null)
 }
 
-const isPaying = async (userId: string) => {
-  const [row] = await openDatabase()
-    .select({ status: subscription.status })
-    .from(subscription)
-    .where(eq(subscription.userId, userId))
+/** Looks again inside the turn: a payment may have arrived while the password was typed. */
+const erase = async (userId: string) => {
+  return withTurn(userId, async (store) => {
+    const paid = await closeOpenPix(store, userId)
 
-  return row?.status === 'active' || row?.status === 'past-due'
+    if (await isPaying(userId, store)) {
+      return { isErased: false, receipt: paid?.receipt ?? null }
+    }
+
+    await store.delete(authTables.user).where(eq(authTables.user.id, userId))
+
+    return { isErased: true, receipt: null }
+  })
 }
 
 /**
@@ -79,11 +87,16 @@ export const deleteAccount = async ({ user }: SignedIn, password: string | null)
   const { id, email } = user
   const hasPassword = (await findPassword(id)) !== null
 
-  if (await isPaying(id)) return failed('active-subscription')
+  if (await isPaying(id, openDatabase())) return failed('active-subscription')
 
   if (hasPassword && !(await provePassword(id, password ?? ''))) return failed('wrong-password')
 
-  await openDatabase().delete(authTables.user).where(eq(authTables.user.id, id))
+  const { isErased, receipt } = await erase(id)
+
+  await sendReceipt(email, receipt)
+
+  if (!isErased) return failed('active-subscription')
+
   await sendMail({ kind: 'account-deleted', to: email, mail: writeDeletedMail() })
 
   return done(null)

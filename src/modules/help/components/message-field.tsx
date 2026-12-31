@@ -1,5 +1,5 @@
 import { t } from '#shared/i18n'
-import { FieldError, type FieldProblem } from '#shared/ui'
+import { FieldError, type FieldProblem, useEarlyText } from '#shared/ui'
 
 const ID = 'message'
 const ERROR_ID = 'message-error'
@@ -13,6 +13,8 @@ type MessageFieldProps = {
 
 /** The message itself, with what never to put in it. */
 export const MessageField = ({ value, onChange, error }: MessageFieldProps) => {
+  const field = useEarlyText<HTMLTextAreaElement>(value, onChange)
+
   const hasError = error !== null
   const edge = hasError ? 'border-error' : 'border-field-edge focus-visible:border-text'
 
@@ -26,6 +28,7 @@ export const MessageField = ({ value, onChange, error }: MessageFieldProps) => {
       </label>
 
       <textarea
+        ref={field}
         id={ID}
         name={ID}
         rows={6}

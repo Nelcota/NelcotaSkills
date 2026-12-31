@@ -49,14 +49,13 @@ afterAll(async () => {
 const newPerson = async (email: string) => {
   const browser = new TestBrowser()
 
-  await signUp({ email, password: PASSWORD })
+  await signUp(email)
 
   const { code } = await readLastMail(sql, 'confirm-account')
 
-  expect(await browser.visit((visit) => confirmEmail(visit, { email, code }))).toEqual({
-    ok: true,
-    value: null,
-  })
+  expect(
+    await browser.visit((visit) => confirmEmail(visit, { email, code, password: PASSWORD })),
+  ).toEqual({ ok: true, value: null })
 
   return browser
 }
@@ -67,13 +66,15 @@ onSite(
     const email = 'Ana@Exemplo.com'
     const browser = new TestBrowser()
 
-    expect(await signUp({ email, password: PASSWORD })).toEqual({ ok: true, value: null })
+    expect(await signUp(email)).toEqual({ ok: true, value: null })
 
     const early = await browser.visit((visit) => signIn(visit, { email, password: PASSWORD }))
 
     expect(early).toEqual({ ok: false, error: 'wrong-credentials' })
 
-    const wrong = await browser.visit((visit) => confirmEmail(visit, { email, code: '000000' }))
+    const wrong = await browser.visit((visit) =>
+      confirmEmail(visit, { email, code: '000000', password: PASSWORD }),
+    )
 
     expect(wrong).toEqual({ ok: false, error: 'wrong-code' })
 
@@ -81,18 +82,18 @@ onSite(
 
     expect(to).toBe('ana@exemplo.com')
 
-    await browser.visit((visit) => confirmEmail(visit, { email, code }))
+    await browser.visit((visit) => confirmEmail(visit, { email, code, password: PASSWORD }))
 
     expect((await browser.person()).user.email).toBe('ana@exemplo.com')
-    expect(await signUp({ email, password: PASSWORD })).toEqual({
+    expect(await signUp(email)).toEqual({
       ok: false,
       error: 'email-taken',
     })
   },
 )
 
-onSite('the button of the message confirms too, and only once', async () => {
-  await signUp({ email: 'bia@exemplo.com', password: PASSWORD })
+onSite('the button of the message confirms too, with a password, and only once', async () => {
+  await signUp('bia@exemplo.com')
 
   const { token } = await readLastMail(sql, 'confirm-account')
   const browser = new TestBrowser()
@@ -102,6 +103,10 @@ onSite('the button of the message confirms too, and only once', async () => {
     ok: true,
     value: { purpose: 'confirm-account', email: 'bia@exemplo.com' },
   })
+  expect(await browser.findPerson()).toBeNull()
+
+  await browser.visit((visit) => setPassword(visit, { token, password: PASSWORD }))
+
   expect(await browser.findPerson()).not.toBeNull()
   expect(await browser.visit((visit) => openEmailLink(visit, { token }))).toEqual({
     ok: false,
@@ -269,12 +274,12 @@ onSite('who only uses Google is told so, and codes are not sent without end', as
 
   const email = (await browser.person()).user.email
 
-  expect(await signUp({ email, password: PASSWORD })).toEqual({
+  expect(await signUp(email)).toEqual({
     ok: false,
     error: 'google-account',
   })
 
-  await signUp({ email: 'hugo@exemplo.com', password: PASSWORD })
+  await signUp('hugo@exemplo.com')
   await sendCodeAgain('hugo@exemplo.com')
   await sendCodeAgain('hugo@exemplo.com')
 

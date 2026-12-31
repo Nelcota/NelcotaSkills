@@ -20,7 +20,7 @@ export const SummaryTile = ({
 }: SummaryTileProps) => {
   return (
     <div className={`flex min-w-0 flex-col gap-5 p-6 ${className}`}>
-      <dt className="flex min-h-7 items-center justify-between gap-3 text-muted">
+      <dt className="flex min-h-7 items-center justify-between gap-x-3 gap-y-1 text-muted max-md:flex-wrap">
         {title}
         {aside}
       </dt>

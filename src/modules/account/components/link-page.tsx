@@ -6,6 +6,7 @@ import { t } from '#shared/i18n'
 import { BlockPage } from '#shared/layout'
 import { Sentence, Spinner } from '#shared/ui'
 
+import type { LinkAnswer } from '../account.types'
 import { useEmailLink } from '../hooks/use-email-link'
 import { AccountCreated } from './account-created'
 import { ExpiredLink } from './expired-link'
@@ -74,12 +75,40 @@ const EmailChanged = ({ email }: { email: string }) => {
   )
 }
 
+type Ending = 'created' | 'expired'
+
+type PasswordStepProps = LinkPageProps & {
+  answer: LinkAnswer
+  onEnd: (ending: Ending) => void
+}
+
+/** A new account says so when it is ready. A new password goes straight in. */
+const PasswordStep = ({ token, answer, onEnd }: PasswordStepProps) => {
+  const navigate = useNavigate()
+
+  const isNewAccount = answer.purpose === 'confirm-account'
+
+  const enter = () => void navigate({ to: '/minhas-skills', replace: true })
+
+  return (
+    <NewPassword
+      token={token}
+      email={answer.email}
+      isNewAccount={isNewAccount}
+      onSaved={isNewAccount ? () => onEnd('created') : enter}
+      onExpired={() => onEnd('expired')}
+    />
+  )
+}
+
 const Landing = ({ token }: LinkPageProps) => {
   const { answer, error, needsCode, retry, openWithCode } = useEmailLink(token)
   const navigate = useNavigate()
-  const [isExpired, setIsExpired] = useState(false)
+  const [ending, setEnding] = useState<Ending | null>(null)
 
-  if (isExpired || error === 'expired-link') return <ExpiredLink />
+  if (ending === 'created') return <AccountCreated />
+
+  if (ending === 'expired' || error === 'expired-link') return <ExpiredLink />
 
   if (answer === null && needsCode) {
     return (
@@ -99,16 +128,14 @@ const Landing = ({ token }: LinkPageProps) => {
     )
   }
 
-  if (answer.purpose === 'confirm-account') return <AccountCreated />
-
   if (answer.purpose === 'new-email') return <EmailChanged email={answer.email} />
 
   return (
-    <NewPassword
+    <PasswordStep
       token={token}
-      email={answer.email}
-      onExpired={() => {
-        setIsExpired(true)
+      answer={answer}
+      onEnd={(next) => {
+        setEnding(next)
         focusTitle()
       }}
     />

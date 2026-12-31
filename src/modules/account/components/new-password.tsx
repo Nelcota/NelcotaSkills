@@ -10,12 +10,36 @@ import { StepHeading } from './step-heading'
 type NewPasswordProps = {
   token: string
   email: string
+  /** The link confirms a new account: the password is the one of who reads its e-mail. */
+  isNewAccount: boolean
+  onSaved: () => void
   onExpired: () => void
 }
 
-/** What the link of "Esqueci a senha" opens: a new password, and the person is in. */
-export const NewPassword = ({ token, email, onExpired }: NewPasswordProps) => {
-  const form = useNewPassword(token, onExpired)
+const WORDS = {
+  account: {
+    heading: 'account.confirmHeading',
+    text: 'account.confirmPasswordFor',
+    field: 'account.password',
+    action: 'account.confirm',
+    unavailable: 'account.confirmAccountUnavailable',
+    autoComplete: 'current-password',
+  },
+  password: {
+    heading: 'account.newPasswordHeading',
+    text: 'account.newPasswordFor',
+    field: 'account.newPassword',
+    action: 'account.saveAndEnter',
+    unavailable: 'account.savePasswordUnavailable',
+    autoComplete: 'new-password',
+  },
+} as const
+
+/** What the links of a new account and of "Esqueci a senha" open: a password, and the person is in. */
+export const NewPassword = ({ token, email, isNewAccount, ...steps }: NewPasswordProps) => {
+  const form = useNewPassword(token, steps)
+
+  const words = WORDS[isNewAccount ? 'account' : 'password']
 
   const { password, problem, isBusy, error, change, submit } = form
 
@@ -34,17 +58,17 @@ export const NewPassword = ({ token, email, onExpired }: NewPasswordProps) => {
       onSubmit={(event) => void submit(event)}
       className="grid animate-enter gap-4.5"
     >
-      <StepHeading title={t('account.newPasswordHeading')}>
+      <StepHeading title={t(words.heading)}>
         <Sentence
-          text={t('account.newPasswordFor', { email })}
+          text={t(words.text, { email })}
           part={email}
         />
       </StepHeading>
 
       <PasswordField
         id="senha"
-        label={t('account.newPassword')}
-        autoComplete="new-password"
+        label={t(words.field)}
+        autoComplete={words.autoComplete}
         value={password}
         onChange={change}
         error={problem}
@@ -56,12 +80,12 @@ export const NewPassword = ({ token, email, onExpired }: NewPasswordProps) => {
         busyLabel={t('account.saving')}
         className="button w-full button-light"
       >
-        {t('account.saveAndEnter')}
+        {t(words.action)}
       </BusyButton>
 
       <FailureNotice
         error={error}
-        title={t('account.savePasswordUnavailable')}
+        title={t(words.unavailable)}
       />
     </form>
   )

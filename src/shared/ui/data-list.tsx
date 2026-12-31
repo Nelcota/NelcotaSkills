@@ -25,7 +25,7 @@ export const DataList = ({ rows, isPaper = false }: DataListProps) => {
         >
           <dt className={label}>{row.label}</dt>
 
-          <dd className="min-w-0 text-right font-medium wrap-anywhere tabular-nums">
+          <dd className="min-w-0 text-right font-medium wrap-break-word tabular-nums">
             {row.value}
           </dd>
         </div>
