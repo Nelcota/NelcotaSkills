@@ -23,10 +23,11 @@ const LINK_MAILS = {
   'new-email': 'new-email-link',
 } as const satisfies Record<EmailLinkPurpose, string>
 
+/** Six digits, from 200000 on: never one of the codes that stand for an error. */
 const newCode = () => {
   const [number = 0] = crypto.getRandomValues(new Uint16Array(1))
 
-  return String(100_000 + number)
+  return String(200_000 + number)
 }
 
 const newSession = (account: Partial<Account> & { email: string }): Session => ({
