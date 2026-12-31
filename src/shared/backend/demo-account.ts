@@ -24,9 +24,9 @@ const LINK_MAILS = {
 } as const satisfies Record<EmailLinkPurpose, string>
 
 const newCode = () => {
-  const [number = 0] = crypto.getRandomValues(new Uint32Array(1))
+  const [number = 0] = crypto.getRandomValues(new Uint16Array(1))
 
-  return String((number % 900_000) + 100_000)
+  return String(100_000 + number)
 }
 
 const newSession = (account: Partial<Account> & { email: string }): Session => ({
