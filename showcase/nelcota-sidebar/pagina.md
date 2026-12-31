@@ -4,6 +4,10 @@ tagline: Barra lateral alinhada
 category: Visual
 summary: Esta skill ensina o seu assistente de IA a montar ou refinar a barra lateral de um app — coluna única ou app rail com painel — com ícones, nomes, contadores, recolhimento e drawer mobile no lugar certo.
 icon: sidebar
+news:
+  date: 2026-12-29
+  title: 'nelcota-sidebar clica nos itens com lista'
+  text: Agora ela confere se cada item do menu com uma lista embaixo abre e fecha com o clique.
 product:
   order: 3
   title: 'Menu no lugar'

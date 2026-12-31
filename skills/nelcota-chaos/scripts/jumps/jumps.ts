@@ -4,7 +4,7 @@
 import type { Finding } from '../probe/group.ts'
 import { elementBox, round, widthOf } from '../probe/geometry.ts'
 import { describe } from '../probe/selector.ts'
-import { aimAt, aimedElement, listAims } from './aim.ts'
+import { aimAt, aimedElement, listAims, missedAim, watchClick } from './aim.ts'
 import { digitJumps, rememberDigits } from './digits.ts'
 import { fillForms, setField } from './fill.ts'
 import { digitFinding, judgeField, judgeHover, judgeLoad, judgePress, toFinding, type Jump, type Press } from './judge.ts'
@@ -57,6 +57,7 @@ const startPress = (name: string) => {
   if (el === null) return
 
   jumpState.pressed = { el, text: el.textContent.trim(), texts: new Set(), widths: [] }
+  watchClick(el)
   beforeLock()
   startWatch()
   readPressed()
@@ -125,6 +126,7 @@ export const jumpActions = {
   endPress,
   list: listAims,
   aim: aimAt,
+  missed: missedAim,
   clearField,
   blurField,
   fillForms,

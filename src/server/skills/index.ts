@@ -2,13 +2,11 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { loadCatalog, resolveSkillsRoot, type Skill } from '#core'
+import { isOnSite, loadCatalog, resolveSkillsRoot, type Skill } from '#core'
 import { canUsePaid, readBilling } from '#server/billing'
 import { readToday } from '#server/clock'
 
 const isFree = ({ page }: Skill) => page?.product?.isFree === true
-
-const isOnSale = ({ page }: Skill) => page !== null && page.product !== null
 
 /** The skills this person may use today: the free ones always, the paid ones while the plan works. */
 const listAllowed = async (userId: string) => {
@@ -19,7 +17,7 @@ const listAllowed = async (userId: string) => {
   ])
   const hasPaid = canUsePaid(subscription, today)
 
-  return skills.filter((skill) => isOnSale(skill) && (hasPaid || isFree(skill)))
+  return skills.filter((skill) => isOnSite(skill) && (hasPaid || isFree(skill)))
 }
 
 const readFilesNow = async ({ name, files }: Skill) => {

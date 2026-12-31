@@ -202,6 +202,8 @@ three. It also:
 - checks reduced motion, `aria-expanded`, focus after the click, a closed panel
   or faded collapsed controls left in the Tab order, sideways scroll and
   console errors;
+- clicks every row that has a list, twice: it must fold and come back, and a row
+  that also has a page must fold it once in that page;
 - reloads with the sidebar collapsed: the state must come back, with no frame
   of motion;
 - opens the page on a phone: no column remains inline, the drawer opens, holds
@@ -240,6 +242,8 @@ each extra state.
 - [ ] The rail top cell, the header and the main top bar share one midline.
 - [ ] `--sb-row` at `28px`, `32px` and `40px` keeps all of the above with no
       manual overrides.
+- [ ] Every row with children reacts to every click. One that also has a page
+      opens it, and once in that page folds its list (regions.md).
 - [ ] Focus rings and tooltips are never clipped.
 - [ ] A reload keeps the collapsed or closed state, with no frame of motion.
 - [ ] On a phone the sidebar is a drawer that traps focus, closes with Esc and

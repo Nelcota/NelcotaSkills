@@ -47,12 +47,14 @@ The site itself is in Brazilian Portuguese.
 | [nelcota-inkline](https://skills.nelcota.com/skills/nelcota-inkline)       | Finds what sits a few pixels off the line and fixes the CSS rule behind it.                                       |
 | [nelcota-contrast](https://skills.nelcota.com/skills/nelcota-contrast)     | Measures contrast in the painted pixels, text over photos included, and fixes the color that fails.               |
 | **Interaction**                                                            |                                                                                                                   |
+| [nelcota-clicks](skills/nelcota-clicks)                                    | Clicks everything that looks clickable and fixes the dead buttons, links and menus.                               |
 | [nelcota-focus](https://skills.nelcota.com/skills/nelcota-focus)           | Goes through the page with real key presses and fixes lost, hidden or trapped focus.                              |
 | [nelcota-forms](https://skills.nelcota.com/skills/nelcota-forms)           | Fills and submits a form the way people do, then fixes autofill, masks, errors and lost data.                     |
 | [nelcota-back](https://skills.nelcota.com/skills/nelcota-back)             | Checks what a screen forgets after Back, reload or a shared link: search, filters, page, scroll.                  |
 | [nelcota-complete](https://skills.nelcota.com/skills/nelcota-complete)     | Finds the actions a request never mentions (fix, delete, select all) and tries every button in a real browser.    |
 | **Edge cases**                                                             |                                                                                                                   |
-| [nelcota-chaos](https://skills.nelcota.com/skills/nelcota-chaos)           | Runs a page with huge names, empty lists, slow or broken networks and small screens, and fixes what breaks.       |
+| [nelcota-slow](skills/nelcota-slow)                                        | Uses a page on a weak signal and fixes endless loading, answers out of order and saves sent twice.                |
+| [nelcota-chaos](https://skills.nelcota.com/skills/nelcota-chaos)           | Runs a page with huge names, empty lists, a failing API and small screens, and fixes what breaks.                 |
 | [nelcota-lists](https://skills.nelcota.com/skills/nelcota-lists)           | Keeps a list fast with thousands of items without breaking search, totals or "select all".                        |
 | **Code**                                                                   |                                                                                                                   |
 | [nelcota-rigor](https://skills.nelcota.com/skills/nelcota-rigor)           | Reads your diff and lists every place the same value, name or mistake still is.                                   |

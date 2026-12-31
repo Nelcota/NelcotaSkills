@@ -22,6 +22,7 @@ import { CloseIcon } from '@solar-icons/react/linear/close'
 import { CodeIcon } from '@solar-icons/react/linear/code'
 import { ContrastIcon } from '@solar-icons/react/linear/contrast'
 import { CopyIcon } from '@solar-icons/react/linear/copy'
+import { CursorClickIcon } from '@solar-icons/react/linear/cursor-click'
 import { DangerCircleIcon } from '@solar-icons/react/linear/danger-circle'
 import { DocumentTextIcon } from '@solar-icons/react/linear/document-text'
 import { DownloadMinimalisticIcon } from '@solar-icons/react/linear/download-minimalistic'
@@ -59,6 +60,7 @@ import { TextFieldIcon } from '@solar-icons/react/linear/text-field'
 import { TransferHorizontalIcon } from '@solar-icons/react/linear/transfer-horizontal'
 import { UndoLeftRoundIcon } from '@solar-icons/react/linear/undo-left-round'
 import { UserRoundedIcon } from '@solar-icons/react/linear/user-rounded'
+import { WiFiOffIcon } from '@solar-icons/react/linear/wi-fi-off'
 
 import type { SkillIcon } from '#contract'
 
@@ -75,7 +77,9 @@ const SKILL_ICONS = {
   form: TextFieldIcon,
   keyboard: KeyboardIcon,
   list: ListIcon,
+  pointer: CursorClickIcon,
   sidebar: PanelLeftIcon,
+  signal: WiFiOffIcon,
   target: TargetIcon,
 } as const satisfies Record<SkillIcon, unknown>
 

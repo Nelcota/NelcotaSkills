@@ -39,6 +39,7 @@ today's audit and breaks at the next breakpoint, theme or content change.
 | A wrapper with extra padding (`.footer { padding-left: 2px }`) | Remove it, or use the same token as the sibling wrapper |
 | A shorthand with one side on another token (`padding: 10px var(--space-4) 10px var(--space-3)`) | Use the same token on both sides: `padding: 10px var(--space-4)` |
 | `align-items: flex-start` on a row of icon and text | `align-items: center` |
+| A row of tabs or filters pulled out by a negative margin, so the chosen one's fill starts before the fields | Remove the negative margin: the fill starts on the line and every label is indented by the same padding. Keep the margin only if no state draws a fill or border |
 | A label one pixel off center beside an icon, no CSS difference | `text-box: trim-both cap alphabetic` on the label, so its box is its cap height |
 | Icons of different widths in a column (`width: auto`) | A fixed frame on every icon (`inline-size: 1.25rem`), so the column follows the frame |
 | A trailing badge with its own margin | Remove the margin; the row's padding sets the edge |

@@ -2,11 +2,11 @@
 name: nelcota-chaos
 description: >-
   Use when a screen meets real people, data and networks, or is about to go
-  live: very long names, missing fields, no results, slow or broken internet,
-  API down, translation, small phones, zoom, double clicks, or things that
-  jump on load, hover or click (dados de verdade, internet ruim, tela branca,
-  nome gigante, tela que pula). Runs the page under each one in a real browser
-  and names what breaks.
+  live: very long names, missing fields, no results, API down, translation,
+  small phones, zoom, double clicks, or things that jump on load, hover or
+  click (dados de verdade, API fora do ar, tela branca, nome gigante, tela que
+  pula). Runs the page under each one in a real browser and names what breaks.
+  For a weak or slow connection use nelcota-slow.
 license: MIT
 ---
 
@@ -211,6 +211,8 @@ listed as `skipped` with the reason.
 - `empty`, `empty-fields`, `slow`, `error` and `offline` change only the
   page's fetch and XHR calls. Data rendered on the server cannot be emptied
   from the browser: those runs show `skipped`.
+- `slow` and `offline` measure the layout and the messages. Answers out of order,
+  a save sent twice, a request that never ends: use `nelcota-slow`.
 - `double-click` needs `clicks` in the config, the selectors of buttons that
   submit something.
 - `jumps` presses up to 8 kinds of button per viewport, never links or a

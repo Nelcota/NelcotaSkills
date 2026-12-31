@@ -8,6 +8,7 @@ import { BackDrawing, CheckDrawing, FormDrawing, KeyboardDrawing } from './inter
 import { Bar, Stroke } from './pieces'
 import { AlignDrawing, ContrastDrawing, SidebarDrawing } from './visual'
 
+// A skill with a new icon borrows a near drawing until it is on the site and has its own.
 const DRAWINGS: Record<SkillIcon, () => ReactElement> = {
   align: AlignDrawing,
   back: BackDrawing,
@@ -20,7 +21,9 @@ const DRAWINGS: Record<SkillIcon, () => ReactElement> = {
   form: FormDrawing,
   keyboard: KeyboardDrawing,
   list: ListDrawing,
+  pointer: CheckDrawing,
   sidebar: SidebarDrawing,
+  signal: BoltDrawing,
   target: TargetDrawing,
 }
 

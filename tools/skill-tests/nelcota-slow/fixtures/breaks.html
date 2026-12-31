@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Orders that only work at the desk</title>
+  <script src="/map.js"></script>
+  <input
+    id="search"
+    aria-label="Search"
+  />
+  <button id="refresh">Refresh</button>
+  <p id="notice">No orders found</p>
+  <ul id="list"></ul>
+  <section
+    id="details"
+    hidden
+  >
+    <h2 id="customer"></h2>
+    <p>Status: <b id="status"></b></p>
+    <button id="mark">Mark</button>
+    <ul id="notes"></ul>
+    <form id="form">
+      <input
+        id="note"
+        aria-label="Note"
+      />
+      <button id="save">Save note</button>
+    </form>
+  </section>
+  <script type="module">
+    const at = (id) => document.getElementById(id)
+    const json = (body) => ({
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    let order = null
+
+    const load = async () => {
+      at('list').replaceChildren()
+      at('notice').hidden = false
+      const rows = await (await fetch('/api/orders?q=' + at('search').value)).json()
+      at('list').innerHTML = rows
+        .map(
+          ({ id, customer }) =>
+            `<li data-id="${id}"><img src="/photos/${id}.svg" width="40" height="40" alt=""><button class="open">${customer}</button></li>`,
+        )
+        .join('')
+      at('notice').hidden = rows.length > 0
+    }
+
+    const draw = () => {
+      at('details').hidden = false
+      at('customer').textContent = order.customer
+      at('status').textContent = order.status
+      at('notes').innerHTML = order.notes.map(({ text }) => `<li>${text}</li>`).join('')
+    }
+
+    at('list').addEventListener('click', async (event) => {
+      const row = event.target.closest('li')
+      if (!row) return
+      order = await (await fetch('/api/orders/' + row.dataset.id)).json()
+      draw()
+    })
+    at('mark').addEventListener('click', () => {
+      order.status = order.status === 'done' ? 'open' : 'done'
+      draw()
+      fetch(`/api/orders/${order.id}/status`, {
+        method: 'PUT',
+        ...json({ status: order.status }),
+      })
+    })
+    at('form').addEventListener('submit', async (event) => {
+      event.preventDefault()
+      order = await (
+        await fetch(`/api/orders/${order.id}/notes`, {
+          method: 'POST',
+          ...json({ text: at('note').value }),
+        })
+      ).json()
+      at('note').value = ''
+      draw()
+    })
+    at('search').addEventListener('input', load)
+    at('refresh').addEventListener('click', load)
+    load()
+  </script>
+</html>

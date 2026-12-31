@@ -82,6 +82,16 @@ down), negative left (or up).
   what the eye reads: an inline box, or a one-line item of a flex or grid
   row narrower than the row. A label that opens with a bold word or a link
   starts at that word.
+- `label-x` of a fill: a one-line box with a fill, gradient, border or shadow
+  (its own, or a layer as large as it) whose first word or icon is on the line of a field,
+  card or panel while the box starts before it, whatever the distance. The
+  row's negative margin put the words on the line, and the chosen state
+  shows the fill. It needs three members on the line, the field or card
+  included. Not judged: the rows of a menu or list, a band wider than the
+  column on both sides, a highlight inside a sentence, a fill of the same
+  color as what is behind it, and a fill whose
+  nearest box above or below starts where the fill does. Only the start side
+  is checked.
 - `label-x` beside an avatar: initials or a step number in a box that keeps
   its width stand where an icon would, so the names after them are a column. A
   pill that hugs its text does not: what follows it is not one.

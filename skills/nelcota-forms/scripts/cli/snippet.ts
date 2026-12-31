@@ -24,6 +24,7 @@ const API = [
   'wasReplaced',
   'selectKey',
   'pointOf',
+  'missedBy',
   'fillRest',
   'setValue',
   'el: elementOf',

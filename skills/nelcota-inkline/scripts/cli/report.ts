@@ -142,8 +142,11 @@ const causeText = (cluster: Cluster) => {
   return `${cause.el} ${cause.prop}: ${computed}${cause.is} (peers ${cause.peers})${where === '' ? '' : ` ← ${where}`}${flags === '' ? '' : ` [${flags}]`}`
 }
 
+// With no cause, the hint already stands in its place.
+const adviceOf = (cluster: Cluster) => (cluster.cause === null || cluster.hint === null ? '' : `\n     ${cluster.hint}`)
+
 const clusterLine = (cluster: Cluster) =>
-  `  ${cluster.id} ${cluster.sev.padEnd(7)} ${cluster.axes.join(',').padEnd(18)} ${signed(cluster.delta).padStart(8)}  ${String(cluster.n)}/${String(cluster.of)}  fix: ${cluster.fix}\n     ${causeText(cluster)}${cluster.src === null ? '' : `\n     src: ${cluster.src}`}`
+  `  ${cluster.id} ${cluster.sev.padEnd(7)} ${cluster.axes.join(',').padEnd(18)} ${signed(cluster.delta).padStart(8)}  ${String(cluster.n)}/${String(cluster.of)}  fix: ${cluster.fix}\n     ${causeText(cluster)}${adviceOf(cluster)}${cluster.src === null ? '' : `\n     src: ${cluster.src}`}`
 
 const noteLines = (run: RunReport) => (run.notes ?? []).map((note) => `  note: ${note}`)
 

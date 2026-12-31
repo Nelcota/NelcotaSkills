@@ -18,7 +18,7 @@ const FIELDS = 'input:not([type="hidden"], [type="checkbox"], [type="radio"], [t
 const LAYERS = 'dialog, [role="dialog"], [role="alertdialog"], [popover]'
 // A GET that signs out is not stopped by the write guard.
 const LEAVES = /log ?out|sign ?out|sair|deslogar|encerrar sess/i
-const aimState: { targets: Map<string, Element> } = { targets: new Map() }
+const aimState: { targets: Map<string, Element>; isHit: boolean | null } = { targets: new Map(), isHit: null }
 
 const isUsable = (el: Element, skip: string) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && closestSafe(el, skip) === null && !el.matches(':disabled, [aria-disabled="true"], [readonly]')
 
@@ -79,6 +79,29 @@ export const listAims = (aim: Aim, ignore: readonly string[]) => {
 }
 
 export const aimedElement = (name: string) => aimState.targets.get(name) ?? null
+
+export const watchClick = (el: Element) => {
+  aimState.isHit = null
+
+  const note = (event: Event) => {
+    aimState.isHit = event.composedPath().includes(el)
+  }
+
+  globalThis.addEventListener('click', note, { capture: true, once: true })
+}
+
+// The click fell beside the element because the page moved it: a list that came back, a notice that arrived. One that
+// is still under the point was covered: pressing again would change nothing.
+export const missedAim = (name: string, x: number, y: number) => {
+  const el = aimedElement(name)
+
+  if (el === null || !el.isConnected || aimState.isHit !== false) return false
+
+
+  const box = elementBox(el)
+
+  return x < box.l || x > box.r || y < box.t || y > box.b
+}
 
 // Where to put the pointer; null when something covers it, such as a dialog the last press opened.
 export const aimAt = (name: string): Point | null => {

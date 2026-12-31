@@ -11,7 +11,9 @@ export const SKILL_ICONS = [
   'form',
   'keyboard',
   'list',
+  'pointer',
   'sidebar',
+  'signal',
   'target',
 ] as const
 

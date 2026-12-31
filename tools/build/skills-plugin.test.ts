@@ -1,18 +1,42 @@
 import { expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 
-import { readSkills } from '#core'
+import type { SkillProduct } from '#contract'
+import { readSkills, type Skill } from '#core'
 
 import { contentTypeOf, planPublicFiles, publicPathOf } from './skills-plugin'
 
 const fixtures = resolve('src/core/__fixtures__/valid/skills')
+
+const product: SkillProduct = {
+  order: 1,
+  title: 'E-mail curto',
+  line: 'Escreve menos.',
+  use: 'Para e-mails longos.',
+  isFree: true,
+  example: 'print',
+  labels: { before: 'Antes', after: 'Depois' },
+  captions: { before: 'Longo', after: 'Curto' },
+  result: 'De 40 para 6 palavras',
+  badge: null,
+  changes: [],
+  asks: [],
+  does: [],
+}
+
+/** Puts `email-writer` on the site: `plain-skill` stays without a page. */
+const withProduct = (skill: Skill): Skill => {
+  if (skill.page === null) return skill
+
+  return { ...skill, page: { ...skill.page, product } }
+}
 
 const plan = async () => {
   const result = await readSkills(fixtures)
 
   if (!result.ok) throw new Error(JSON.stringify(result.issues))
 
-  return planPublicFiles(result.value)
+  return planPublicFiles(result.value.map(withProduct))
 }
 
 test('publishes every showcase picture under a hashed name, plus the crawler files', async () => {
@@ -28,18 +52,19 @@ test('publishes every showcase picture under a hashed name, plus the crawler fil
   expect(paths.every((path) => !path.startsWith('/'))).toBe(true)
 })
 
-test('the sitemap lists the home page and every skill page', async () => {
+test('the sitemap lists only the skills that have a page', async () => {
   const sitemap = await (await plan()).get('sitemap.xml')?.()
 
   expect(String(sitemap)).toContain('/skills/email-writer</loc>')
-  expect(String(sitemap)).toContain('/skills/plain-skill</loc>')
+  expect(String(sitemap)).not.toContain('plain-skill')
 })
 
-test('llms.txt lists every skill page and its SKILL.md', async () => {
+test('llms.txt lists the skills that have a page, and their SKILL.md', async () => {
   const llms = String(await (await plan()).get('llms.txt')?.())
 
   expect(llms).toContain('(https://skills.nelcota.com/skills/email-writer)')
-  expect(llms).toContain('/skills/plain-skill/SKILL.md)')
+  expect(llms).toContain('/skills/email-writer/SKILL.md)')
+  expect(llms).not.toContain('plain-skill')
 })
 
 test('a scaled picture is encoded as WebP only when it is read', async () => {

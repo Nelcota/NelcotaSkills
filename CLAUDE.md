@@ -67,7 +67,7 @@ skills/                       ← content only; each folder is installed whole
     references/ …
     scripts/kit/              ← optional: copies of kit/, written by `bun run sync:kit`
 
-kit/                          ← scripts shared by several skills (CDP client, browser launcher, dialogs, Result), the single source
+kit/                          ← scripts shared by several skills (CDP client, browser launcher, aiming, dialogs, Result), the single source
 
 showcase/                     ← optional, read only by the site, never installed
   <skill-name>/

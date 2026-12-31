@@ -15,6 +15,7 @@ passes. The CLI also works standalone in a terminal or in CI.
 --sb-row 1.75rem: open ✓  loaded behavior ✓  close .sidebar ✓ (33% at 17ms)  closed ✓  closed behavior ✓  reopen .sidebar ✓ (34% at 17ms)  reopened behavior ✓
 --sb-row 2rem:    open ✓  loaded behavior ✓  close .sidebar ✓ (34% at 17ms)  closed ✓  closed behavior ✓  reopen .sidebar ✓ (33% at 17ms)  reopened behavior ✓
 --sb-row 2.5rem:  open ✓  loaded behavior ✓  close .sidebar ✓ (35% at 17ms)  closed ✓  closed behavior ✓  reopen .sidebar ✓ (33% at 17ms)  reopened behavior ✓
+rows with a list ✓ (3 fold on a click, "Reports" opens its page first)
 reduced motion ✓
 reload ✓
 shortcut ✓
@@ -71,7 +72,7 @@ browser error.
 
 `examples/app.html` is a complete, zero-dependency reference sidebar built from
 the skill's tokens and recipes: collapse to icon rail, pre-paint persistence,
-`Ctrl+B` / `⌘B` shortcut, nested items, counts with collapsed badge dots,
+`Ctrl+B` / `⌘B` shortcut, nested items, a row with both a list and a page, counts with collapsed badge dots,
 reduced motion, RTL support and a modal mobile drawer with 44px touch targets.
 
 ```sh

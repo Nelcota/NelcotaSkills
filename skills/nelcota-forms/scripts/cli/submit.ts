@@ -13,6 +13,11 @@ import { probeCall, readActive, readCollected, readNewTexts, readPoint, readSeen
 
 // The guard holds a request 700 ms; then the page needs a moment to show what it does with the answer.
 const AFTER_SUBMIT = 1600
+// A slow computer, or a page with much to do, shows its answer later: nothing is called silent before this.
+const PATIENCE = 3000
+const LOOK_AGAIN = 200
+// The page may move the button under the pointer: a person would aim again.
+const PRESSES = 3
 // A person's double click, or an impatient second press.
 const SECOND_PRESS = 120
 
@@ -33,11 +38,17 @@ const pressSubmit = async (page: Page, form: Form) => {
   if (form.submit === null) return false
 
 
-  const point = await readPoint(page, form.submit)
+  for (let press = 0; press < PRESSES; press += 1) {
+    const point = await readPoint(page, form.submit)
 
-  if (point === null) return false
+    if (point === null) return press > 0
 
-  await page.click(point)
+    await page.click(point)
+
+    const missed = await probeCall(page, 'missedBy', form.submit, point.x, point.y).catch(() => false)
+
+    if (missed !== true) return true
+  }
 
   return true
 }
@@ -73,6 +84,29 @@ const readOutcome = async (context: Context, form: Form, fields: Field[]): Promi
   return outcomeOf(context, form, fields).catch((error: unknown) => `${form.sel}: the page changed under the check (${firstLine(error)}) and it was not finished`)
 }
 
+const hasAnswer = async ({ page }: Context, form: Form, keys: number[]) => {
+  const seen = await readSeen(page)
+
+  if (seen.invalids.length > 0 || seen.navigations > 0) return true
+
+  if ((await readNewTexts(page, form.key, keys)).length > 0) return true
+
+
+  return (await readStates(page, keys)).some((state) => state.invalid)
+}
+
+const waitForAnswer = async (context: Context, form: Form, fields: Field[]) => {
+  const keys = fields.map((field) => field.key)
+
+  await context.page.wait(AFTER_SUBMIT)
+
+  for (let waited = 0; waited < PATIENCE; waited += LOOK_AGAIN) {
+    if (leftPage(context) || (await hasAnswer(context, form, keys).catch(() => true))) return
+
+    await context.page.wait(LOOK_AGAIN)
+  }
+}
+
 export const checkEmpty = async (context: Context, index: number): Promise<Checked> => {
   const loaded = await loadForm(context, index)
 
@@ -88,7 +122,7 @@ export const checkEmpty = async (context: Context, index: number): Promise<Check
 
   if (!(await pressSubmit(context.page, form)) && typed !== null) await context.page.enter()
 
-  await context.page.wait(AFTER_SUBMIT)
+  await waitForAnswer(context, form, fields)
 
   const outcome = await readOutcome(context, form, fields)
 
@@ -175,7 +209,7 @@ export const checkServerError = async (context: Context, index: number): Promise
 
   const noEnter = await sendTwice(context, form, firstTyped(fields))
 
-  await context.page.wait(AFTER_SUBMIT)
+  await waitForAnswer(context, form, fields)
 
   const outcome = await readOutcome(context, form, fields)
 

@@ -7,6 +7,7 @@ import type { Plugin, ViteDevServer } from 'vite'
 import { SHOWCASE_PUBLIC_DIR, skillPath } from '#contract'
 import {
   formatIssues,
+  isOnSite,
   listShowcaseAssets,
   readSkills,
   resolveSkillsRoot,
@@ -53,11 +54,12 @@ export const planPublicFiles = (skills: readonly Skill[]): Map<string, PublicFil
     files.set(asset.path, () => readAsset(asset))
   }
 
-  const pages = [...OPEN_PAGES, ...skills.map((skill) => skillPath(skill.name))]
+  const shown = skills.filter(isOnSite)
+  const pages = [...OPEN_PAGES, ...shown.map((skill) => skillPath(skill.name))]
 
   files.set('sitemap.xml', () => Promise.resolve(buildSitemap(pages)))
   files.set('robots.txt', () => Promise.resolve(buildRobots()))
-  files.set('llms.txt', () => Promise.resolve(buildLlmsTxt(skills)))
+  files.set('llms.txt', () => Promise.resolve(buildLlmsTxt(shown)))
 
   return files
 }
