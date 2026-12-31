@@ -38,6 +38,13 @@ export const buildPageHead = ({ path, title, description }: PageHeadInput) => {
   }
 }
 
+/** A page of the customer's area: only its owner opens it, so search engines leave it out. */
+export const buildAccountHead = (title: string) => {
+  return {
+    meta: [{ title: t('app.pageTitle', { title }) }, { name: 'robots', content: 'noindex' }],
+  }
+}
+
 /** Error pages answer at any address, so search engines should not keep them. */
 export const buildErrorHead = (title: string) => {
   return {

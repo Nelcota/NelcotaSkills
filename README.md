@@ -47,13 +47,13 @@ The site itself is in Brazilian Portuguese.
 | [nelcota-inkline](https://skills.nelcota.com/skills/nelcota-inkline)       | Finds what sits a few pixels off the line and fixes the CSS rule behind it.                                       |
 | [nelcota-contrast](https://skills.nelcota.com/skills/nelcota-contrast)     | Measures contrast in the painted pixels, text over photos included, and fixes the color that fails.               |
 | **Interaction**                                                            |                                                                                                                   |
-| [nelcota-clicks](https://skills.nelcota.com/skills/nelcota-clicks)         | Clicks everything that looks clickable and fixes the dead buttons, links and menus.                               |
+| [nelcota-clicks](skills/nelcota-clicks)                                    | Clicks everything that looks clickable and fixes the dead buttons, links and menus.                               |
 | [nelcota-focus](https://skills.nelcota.com/skills/nelcota-focus)           | Goes through the page with real key presses and fixes lost, hidden or trapped focus.                              |
 | [nelcota-forms](https://skills.nelcota.com/skills/nelcota-forms)           | Fills and submits a form the way people do, then fixes autofill, masks, errors and lost data.                     |
 | [nelcota-back](https://skills.nelcota.com/skills/nelcota-back)             | Checks what a screen forgets after Back, reload or a shared link: search, filters, page, scroll.                  |
 | [nelcota-complete](https://skills.nelcota.com/skills/nelcota-complete)     | Finds the actions a request never mentions (fix, delete, select all) and tries every button in a real browser.    |
 | **Edge cases**                                                             |                                                                                                                   |
-| [nelcota-slow](https://skills.nelcota.com/skills/nelcota-slow)             | Uses a page on a weak signal and fixes endless loading, answers out of order and saves sent twice.                |
+| [nelcota-slow](skills/nelcota-slow)                                        | Uses a page on a weak signal and fixes endless loading, answers out of order and saves sent twice.                |
 | [nelcota-chaos](https://skills.nelcota.com/skills/nelcota-chaos)           | Runs a page with huge names, empty lists, a failing API and small screens, and fixes what breaks.                 |
 | [nelcota-lists](https://skills.nelcota.com/skills/nelcota-lists)           | Keeps a list fast with thousands of items without breaking search, totals or "select all".                        |
 | **Code**                                                                   |                                                                                                                   |
@@ -96,7 +96,7 @@ The lines come from the `nelcota-inkline` audit: green is aligned, red is off th
 
 ```sh
 bun install
-bun run dev        # http://localhost:3000
+bun run dev        # http://localhost:3000; it needs Docker running, for the database
 ```
 
 To see the site with the test skills instead of the ones in `skills/`:
@@ -107,15 +107,15 @@ SKILLS_DIR=src/core/__fixtures__/valid/skills bun run dev
 
 ### Commands
 
-| Command                   | What it does                                                                |
-| ------------------------- | --------------------------------------------------------------------------- |
-| `bun run dev`             | Starts the dev server; an edit in `skills/` or `showcase/` reloads the page |
-| `bun run build`           | Builds the site in `dist/client`, showcase images included                  |
-| `bun run preview`         | Serves the build the way Caddy would, at `http://localhost:4173`            |
-| `bun run check`           | The same checks CI runs, one after the other                                |
-| `bun run fmt`             | Formats, fixes lint and sorts Tailwind classes                              |
-| `bun run validate:skills` | Validates `skills/` and `showcase/`                                         |
-| `bun run sync:kit`        | Copies the shared scripts in `kit/` into the skills that use them           |
+| Command                   | What it does                                                                                 |
+| ------------------------- | -------------------------------------------------------------------------------------------- |
+| `bun run dev`             | Starts the database and the dev server; an edit in `skills/` or `showcase/` reloads the page |
+| `bun run build`           | Builds the site in `dist/client`, showcase images included                                   |
+| `bun run preview`         | Serves the build with its server and database, at `http://localhost:4173`                    |
+| `bun run check`           | The same checks CI runs, one after the other                                                 |
+| `bun run fmt`             | Formats, fixes lint and sorts Tailwind classes                                               |
+| `bun run validate:skills` | Validates `skills/` and `showcase/`                                                          |
+| `bun run sync:kit`        | Copies the shared scripts in `kit/` into the skills that use them                            |
 
 <details>
 <summary>What <code>bun run check</code> covers</summary>
@@ -196,7 +196,7 @@ The site is in Portuguese, so write these texts in Portuguese too.
 
 `category` is optional and becomes a filter in the catalog. Reuse one that exists (`Casos extremos`, `Código`, `Interação`, `Visual`) when it fits. `icon` is one of the names in `SKILL_ICONS` ([`src/contract/page.ts`](src/contract/page.ts)).
 
-For the home page, a skill may also have `finding`, `featured`, `audit`, `highlight` and `news`: see [`nelcota-contrast`](showcase/nelcota-contrast/pagina.md). Their numbers must come from a real run.
+For the home page, a skill may also have `featured`, `audit`, `highlight` and `news`: see [`nelcota-contrast`](showcase/nelcota-contrast/pagina.md). Their numbers must come from a real run.
 
 **3. (Optional) Add before-and-after examples** in `showcase/<name>/`, each in its own folder with a `showcase.md`:
 

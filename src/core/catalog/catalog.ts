@@ -7,6 +7,9 @@ export type Catalog = {
   find: (name: string) => Skill | null
 }
 
+/** Without a `product` block in its pagina.md a skill can be installed, but has no page to show. */
+export const isOnSite = ({ page }: Skill) => page !== null && page.product !== null
+
 export const createCatalog = (skills: readonly Skill[]): Catalog => {
   const byName = new Map(skills.map((skill) => [skill.name, skill]))
 

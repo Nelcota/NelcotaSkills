@@ -1,0 +1,81 @@
+diff --git a/column-builder.d.ts b/column-builder.d.ts
+index 07dfef92d0c098601abb8292847460e278863bd8..38d27cc9d75792413680f42dc8d1dc5c9e855049 100644
+--- a/column-builder.d.ts
++++ b/column-builder.d.ts	
+@@ -1,11 +1,12 @@
+ import { entityKind } from "./entity.js";
+ import type { Column } from "./column.js";
+-import type { GelColumn, GelExtraConfigColumn } from "./gel-core/index.js";
+-import type { MySqlColumn } from "./mysql-core/index.js";
++type GelColumn<_A = unknown, _B = unknown, _C = unknown> = never;
++type GelExtraConfigColumn = never;
++type MySqlColumn<_A = unknown, _B = unknown, _C = unknown> = never;
+ import type { ExtraConfigColumn, PgColumn, PgSequenceOptions } from "./pg-core/index.js";
+-import type { SingleStoreColumn } from "./singlestore-core/index.js";
++type SingleStoreColumn<_A = unknown, _B = unknown, _C = unknown> = never;
+ import type { SQL } from "./sql/sql.js";
+-import type { SQLiteColumn } from "./sqlite-core/index.js";
++type SQLiteColumn<_A = unknown, _B = unknown, _C = unknown> = never;
+ import type { Assume, Simplify } from "./utils.js";
+ export type ColumnDataType = 'string' | 'number' | 'boolean' | 'array' | 'json' | 'date' | 'bigint' | 'custom' | 'buffer' | 'dateDuration' | 'duration' | 'relDuration' | 'localTime' | 'localDate' | 'localDateTime';
+ export type Dialect = 'pg' | 'mysql' | 'sqlite' | 'singlestore' | 'common' | 'gel';
+diff --git a/pg-core/policies.d.ts b/pg-core/policies.d.ts
+index 9f4339c6bcd2850330e98c059e59db2fa60f73dc..2d5ecb092b6288d29a0e2209d8b9aa182a6c537f 100644
+--- a/pg-core/policies.d.ts
++++ b/pg-core/policies.d.ts	
+@@ -4,11 +4,11 @@ import type { PgRole } from "./roles.js";
+ import type { PgTable } from "./table.js";
+ export type PgPolicyToOption = 'public' | 'current_role' | 'current_user' | 'session_user' | (string & {}) | PgPolicyToOption[] | PgRole;
+ export interface PgPolicyConfig {
+-    as?: 'permissive' | 'restrictive';
+-    for?: 'all' | 'select' | 'insert' | 'update' | 'delete';
+-    to?: PgPolicyToOption;
+-    using?: SQL;
+-    withCheck?: SQL;
++    as?: 'permissive' | 'restrictive' | undefined;
++    for?: 'all' | 'select' | 'insert' | 'update' | 'delete' | undefined;
++    to?: PgPolicyToOption | undefined;
++    using?: SQL | undefined;
++    withCheck?: SQL | undefined;
+ }
+ export declare class PgPolicy implements PgPolicyConfig {
+     readonly name: string;
+diff --git a/pg-core/query-builders/query.d.ts b/pg-core/query-builders/query.d.ts
+index 94e995bb97bdd824abb0e3384f5a68f0ce3aeb6a..550bd68e91d7dc35c08db83d80fb8ac64d3973bf 100644
+--- a/pg-core/query-builders/query.d.ts
++++ b/pg-core/query-builders/query.d.ts	
+@@ -20,7 +20,7 @@ export declare class RelationalQueryBuilder<TSchema extends TablesRelationalConf
+     findMany<TConfig extends DBQueryConfig<'many', true, TSchema, TFields>>(config?: KnownKeysOnly<TConfig, DBQueryConfig<'many', true, TSchema, TFields>>): PgRelationalQuery<BuildQueryResult<TSchema, TFields, TConfig>[]>;
+     findFirst<TSelection extends Omit<DBQueryConfig<'many', true, TSchema, TFields>, 'limit'>>(config?: KnownKeysOnly<TSelection, Omit<DBQueryConfig<'many', true, TSchema, TFields>, 'limit'>>): PgRelationalQuery<BuildQueryResult<TSchema, TFields, TSelection> | undefined>;
+ }
+-export declare class PgRelationalQuery<TResult> extends QueryPromise<TResult> implements RunnableQuery<TResult, 'pg'>, SQLWrapper {
++export declare class PgRelationalQuery<TResult> extends QueryPromise<TResult> implements RunnableQuery<TResult, 'pg'> {
+     private fullSchema;
+     private schema;
+     private tableNamesMap;
+diff --git a/pg-core/roles.d.ts b/pg-core/roles.d.ts
+index 443d397a775cfc70ef6b41e9763a223d2055611f..1fc1c20d076570c1f755cf694bca65d630c1c355 100644
+--- a/pg-core/roles.d.ts
++++ b/pg-core/roles.d.ts	
+@@ -4,7 +4,7 @@ export interface PgRoleConfig {
+     createRole?: boolean;
+     inherit?: boolean;
+ }
+-export declare class PgRole implements PgRoleConfig {
++export declare class PgRole {
+     readonly name: string;
+     static readonly [entityKind]: string;
+     constructor(name: string, config?: PgRoleConfig);
+diff --git a/postgres-js/session.d.ts b/postgres-js/session.d.ts
+index 96d7004824aa9cd2839fa732ffd3c992d02be6da..d1190d92bb8d81746911a55fb3032413504f55b9 100644
+--- a/postgres-js/session.d.ts
++++ b/postgres-js/session.d.ts	
+@@ -53,7 +53,7 @@ export declare class PostgresJsTransaction<TFullSchema extends Record<string, un
+     static readonly [entityKind]: string;
+     constructor(dialect: PgDialect, 
+     /** @internal */
+-    session: PostgresJsSession<TransactionSql, TFullSchema, TSchema>, schema: RelationalSchemaConfig<TSchema> | undefined, nestedIndex?: number);
++    session: PostgresJsSession<any, TFullSchema, TSchema>, schema: RelationalSchemaConfig<TSchema> | undefined, nestedIndex?: number);
+     transaction<T>(transaction: (tx: PostgresJsTransaction<TFullSchema, TSchema>) => Promise<T>): Promise<T>;
+ }
+ export interface PostgresJsQueryResultHKT extends PgQueryResultHKT {

@@ -1,1 +1,1 @@
-export { useReducedMotion } from './use-reduced-motion'
+export { useArrival } from './use-arrival'

@@ -1,11 +1,13 @@
-import { Link, useRouter } from '@tanstack/react-router'
+import { useRouter } from '@tanstack/react-router'
+import { useState } from 'react'
 
 import { t } from '#shared/i18n'
-import { Icon } from '#shared/ui'
+import { useOnline } from '#shared/ui'
 
+import { ContactLink } from './contact-link'
 import { ERROR_PAGES } from './error-page-rewrite'
 import { ErrorScreen } from './error-screen'
-import { sectionLink } from './section-link'
+import { Offline } from './offline'
 
 const reloadPage = () => {
   window.location.reload()
@@ -22,28 +24,19 @@ export const ServerError = ({ onRetry = reloadPage }: ServerErrorProps) => {
     <ErrorScreen
       id={ERROR_PAGES.serverError.id}
       code={t('errors.serverErrorCode')}
+      label={t('errors.code', { code: t('errors.serverErrorCode') })}
       title={t('errors.serverError')}
       hint={t('errors.serverErrorHint')}
     >
       <button
         type="button"
         onClick={onRetry}
-        className="button press button-primary"
+        className="button button-light"
       >
-        {t('errors.retry')}
+        {t('ui.retry')}
       </button>
 
-      <Link
-        {...sectionLink('skills')}
-        className="button press button-quiet"
-      >
-        {t('errors.backHome')}
-
-        <Icon
-          name="external"
-          className="size-4"
-        />
-      </Link>
+      <ContactLink />
     </ErrorScreen>
   )
 }
@@ -54,9 +47,21 @@ export const ServerError = ({ onRetry = reloadPage }: ServerErrorProps) => {
  */
 export const RouteError = () => {
   const router = useRouter()
+  const isOnline = useOnline()
+  // What broke the page does not change when the connection comes back.
+  const [wasOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine)
 
   const retry = () => {
     router.invalidate().catch(reloadPage)
+  }
+
+  if (wasOffline) {
+    return (
+      <Offline
+        isBack={isOnline}
+        onRetry={retry}
+      />
+    )
   }
 
   return <ServerError onRetry={retry} />

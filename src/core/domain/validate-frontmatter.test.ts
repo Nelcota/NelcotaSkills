@@ -1,10 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import {
-  pageFrontmatterSchema,
-  showcaseFrontmatterSchema,
-  skillFrontmatterSchema,
-} from './skill.schema'
+import { showcaseFrontmatterSchema, skillFrontmatterSchema } from './skill.schema'
 import { validateFrontmatter } from './validate-frontmatter'
 
 const skill = (header: string) => {
@@ -69,24 +65,4 @@ test('a showcase needs a title and the prompt that was run', () => {
     ok: false,
     issues: [{ path: 'showcase.md', message: 'prompt is required' }],
   })
-})
-
-test('a finding needs a scene the site can draw and sides short enough for the dock', () => {
-  const page = (finding: string) =>
-    validateFrontmatter(
-      'pagina.md',
-      `---\nheadline: H\nsummary: S\nfinding: ${finding}\n---\n`,
-      pageFrontmatterSchema,
-    )
-
-  expect(page('{ scene: align, item: I, before: miss, after: 0 miss }').ok).toBe(true)
-
-  const broken = page('{ scene: nope, item: I, before: a side with too many words, after: ok }')
-
-  if (broken.ok) throw new Error('should have failed')
-
-  const [scene, before] = broken.issues.map((issue) => issue.message)
-
-  expect(scene).toStartWith('finding.scene must be one of align')
-  expect(before).toBe('finding.before must have at most 20 characters')
 })

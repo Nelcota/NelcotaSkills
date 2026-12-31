@@ -1,0 +1,23 @@
+# The database of `bun run dev`. Production has its own, managed by Dokploy.
+name: nelcota-skills
+
+services:
+  database:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: nelcota
+      # Only this computer reaches it: the port is open on 127.0.0.1 alone.
+      POSTGRES_PASSWORD: nelcota
+      POSTGRES_DB: nelcota_skills
+    ports:
+      - 127.0.0.1:5463:5432
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      test: [CMD, pg_isready, -U, nelcota, -d, nelcota_skills]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+volumes:
+  database:

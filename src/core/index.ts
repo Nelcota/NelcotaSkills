@@ -1,4 +1,4 @@
-export { formatIssues } from './catalog/catalog.ts'
+export { formatIssues, isOnSite } from './catalog/catalog.ts'
 export { loadCatalog } from './catalog/load-catalog.ts'
 export type { SkillIssue } from './domain/result'
 export type { ShowcaseSide, Skill } from './domain/skill.types'

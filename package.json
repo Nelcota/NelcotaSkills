@@ -12,13 +12,14 @@
     "#core": "./src/core/index.ts",
     "#modules/*": "./src/modules/*/index.ts",
     "#kit/*": "./kit/*",
+    "#server/*": "./src/server/*/index.ts",
     "#shared/*": "./src/shared/*/index.ts",
     "#skills/*": "./skills/*"
   },
   "scripts": {
-    "dev": "bun --bun vite dev",
+    "dev": "bun tools/server/local.ts",
     "build": "bun --bun vite build && bun tools/build/postbuild.ts",
-    "preview": "bun tools/testing/serve-static.ts",
+    "preview": "bun tools/server/local.ts --built --port 4173",
     "lint": "oxlint",
     "lint:fix": "bun run lint --fix",
     "fmt": "oxfmt --write && bun run lint:fix && oxfmt --write",
@@ -33,7 +34,8 @@
     "check:files": "bun run check:structure && bun run fmt:check",
     "check:code": "bun run check:react && bun run typecheck && bun run test:rules && bun run validate:skills",
     "validate:skills": "bun tools/skills/validate-skills.ts && intent maintainer validate skills --check && node tools/skills/smoke-node.ts",
-    "sync:kit": "bun tools/skills/sync-kit.ts"
+    "sync:kit": "bun tools/skills/sync-kit.ts",
+    "local:connect": "bun tools/server/connect.ts"
   },
   "dependencies": {
     "@fontsource-variable/geist": "6.0.0",
@@ -44,10 +46,12 @@
     "@tanstack/react-router": "1.172.1",
     "@tanstack/react-start": "1.170.3",
     "@tanstack/start-static-server-functions": "1.167.47",
+    "better-auth": "^1.7.32",
+    "drizzle-orm": "^0.45.4",
     "image-size": "2.4.0",
+    "postgres": "^4.4.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-intersection-observer": "11.0.1",
     "sharp": "0.35.6",
     "zod": "4.6.7"
   },
@@ -85,7 +89,9 @@
   "packageManager": "bun@1.5.0",
   "patchedDependencies": {
     "@tanstack/start-plugin-core@1.173.3": "patches/@tanstack%2Fstart-plugin-core@1.173.3.patch",
-    "@solar-icons/react@2.8.0": "patches/@solar-icons%2Freact@2.8.0.patch"
+    "@solar-icons/react@2.8.0": "patches/@solar-icons%2Freact@2.8.0.patch",
+    "drizzle-orm@0.45.4": "patches/drizzle-orm@0.45.4.patch",
+    "@better-auth/core@1.7.32": "patches/@better-auth%2Fcore@1.7.32.patch"
   },
   "trustedDependencies": []
 }

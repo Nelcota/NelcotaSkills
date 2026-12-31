@@ -5,7 +5,6 @@ import {
   MAX_SKILL_NAME_LENGTH,
   SKILL_ICONS,
   SKILL_NAME_PATTERN,
-  SKILL_SCENES,
 } from '#contract'
 
 const MAX_DESCRIPTION_LENGTH = 1024
@@ -15,9 +14,6 @@ const MAX_SHORT_DESCRIPTION_LENGTH = 64
 
 /** The menu shows the tagline beside the name, on one line. */
 const MAX_TAGLINE_LENGTH = 32
-
-/** The dock shows each side of a finding in a small tag, on one line. */
-const MAX_FINDING_LENGTH = 20
 
 const HEX_COLOR = /^#[\dA-Fa-f]{6}$/
 
@@ -105,26 +101,61 @@ const highlightSchema = z
     'highlight.sticker is required by the sticker art',
   )
 
-const findingSide = (field: string) =>
-  requiredText(field).max(
-    MAX_FINDING_LENGTH,
-    `${field} must have at most ${MAX_FINDING_LENGTH} characters`,
-  )
-
-const findingSchema = z.object({
-  scene: z.enum(SKILL_SCENES, {
-    error: `finding.scene must be one of ${SKILL_SCENES.join(', ')}`,
-  }),
-  item: requiredText('finding.item'),
-  before: findingSide('finding.before'),
-  after: findingSide('finding.after'),
-})
-
 const newsSchema = z.object({
   date: z.iso.date({ error: 'news.date must be a day such as 2026-12-24' }),
   title: requiredText('news.title'),
   text: requiredText('news.text'),
 })
+
+const PAIR_ERROR = 'needs two texts, before and after'
+
+const pairSchema = (field: string) => {
+  return z
+    .tuple([requiredText(`${field} before`), requiredText(`${field} after`)], {
+      error: `${field} ${PAIR_ERROR}`,
+    })
+    .transform(([before, after]) => ({ before, after }))
+}
+
+/** `- [Textos de apoio, '1,9:1', Legível]` */
+const changeSchema = z
+  .tuple(
+    [
+      requiredText('product.changes item'),
+      requiredText('product.changes before'),
+      requiredText('product.changes after'),
+    ],
+    { error: 'product.changes needs three texts per row' },
+  )
+  .transform(([item, before, after]) => ({ item, before, after }))
+
+/** `- [Mede, 'o contraste de cada texto.']` */
+const stepSchema = z
+  .tuple([requiredText('product.does verb'), requiredText('product.does text')], {
+    error: 'product.does needs a verb and a text per row',
+  })
+  .transform(([verb, text]) => ({ verb, text }))
+
+const productSchema = z
+  .object({
+    order: z.int({ error: 'product.order must be a whole number' }).positive(),
+    title: requiredText('product.title'),
+    line: requiredText('product.line'),
+    use: requiredText('product.use'),
+    free: z.boolean({ error: 'product.free must be true or false' }),
+    example: requiredText('product.example'),
+    labels: pairSchema('product.labels'),
+    captions: pairSchema('product.captions'),
+    result: requiredText('product.result'),
+    badge: z
+      .enum(['new', 'updated'], { error: 'product.badge must be new or updated' })
+      .nullable()
+      .default(null),
+    changes: z.array(changeSchema).min(1, 'product.changes needs at least one row'),
+    asks: z.array(requiredText('product.asks')).min(1, 'product.asks needs at least one text'),
+    does: z.array(stepSchema).min(1, 'product.does needs at least one row'),
+  })
+  .transform(({ free, ...product }) => ({ ...product, isFree: free }))
 
 export const pageFrontmatterSchema = z.object({
   headline: requiredText('headline'),
@@ -139,10 +170,10 @@ export const pageFrontmatterSchema = z.object({
     .nullable()
     .default(null),
   featured: z.boolean({ error: 'featured must be true or false' }).default(false),
-  finding: findingSchema.nullable().default(null),
   audit: auditSchema.nullable().default(null),
   highlight: highlightSchema.nullable().default(null),
   news: newsSchema.nullable().default(null),
+  product: productSchema.nullable().default(null),
 })
 
 /**

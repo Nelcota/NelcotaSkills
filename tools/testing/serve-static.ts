@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 
-// Serves the prerendered build like infra/Caddyfile: files, folder indexes and the 404 and 500 pages.
+// Serves the build as production would: the pages made ahead like infra/Caddyfile (files, folder
+// indexes and the 404 and 500 pages), and the calls of the screens by the server of the build.
 const DIST = resolve(import.meta.dir, '..', '..', 'dist')
 const ROOT = join(DIST, 'client')
 const HOST = '127.0.0.1'
@@ -41,6 +42,26 @@ const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
   'Cross-Origin-Opener-Policy': 'same-origin',
   'Cross-Origin-Resource-Policy': 'same-origin',
+}
+
+/** What the server of the build answers. Everything else is a file. */
+const SERVER_PATHS = ['/_serverFn/', '/api/', '/correio/', '/foto/'] as const
+
+type SiteServer = { fetch: (request: Request) => Promise<Response> | Response }
+
+const isSiteServer = (value: unknown): value is SiteServer => {
+  return typeof value === 'object' && value !== null && 'fetch' in value
+}
+
+/** Null for a build tried without a database, as the tests of this file do. */
+const loadSiteServer = async (): Promise<SiteServer | null> => {
+  if (process.env['DATABASE_URL'] === undefined) return null
+
+  const built: unknown = await import(join(DIST, 'server', 'server.js'))
+
+  if (typeof built !== 'object' || built === null || !('default' in built)) return null
+
+  return isSiteServer(built.default) ? built.default : null
 }
 
 const ALLOWED_METHODS = new Set(['GET', 'HEAD'])
@@ -83,6 +104,34 @@ const responseHeaders = (pathname: string): Record<string, string> => {
   return headers
 }
 
+/** The copies the build compressed, the best first, as `precompressed` in infra/Caddyfile. */
+const COPIES = [
+  { encoding: 'br', ending: '.br' },
+  { encoding: 'zstd', ending: '.zst' },
+  { encoding: 'gzip', ending: '.gz' },
+] as const
+
+/** The file, or the smallest copy of it that the browser reads. */
+const answerFile = async (file: Bun.BunFile, request: Request, init: ResponseInit) => {
+  const accepted = request.headers.get('accept-encoding') ?? ''
+
+  for (const { encoding, ending } of COPIES) {
+    const copy = Bun.file(`${file.name ?? ''}${ending}`)
+
+    if (!accepted.includes(encoding) || !(await copy.exists())) continue
+
+    const headers = new Headers(init.headers)
+
+    headers.set('Content-Type', file.type)
+    headers.set('Content-Encoding', encoding)
+    headers.set('Vary', 'Accept-Encoding')
+
+    return new Response(copy, { ...init, headers })
+  }
+
+  return new Response(file, init)
+}
+
 const findFile = async (pathname: string) => {
   const resolved = resolveStaticPath(ROOT, pathname)
 
@@ -102,6 +151,8 @@ const findFile = async (pathname: string) => {
 }
 
 if (import.meta.main) {
+  const site = await loadSiteServer()
+
   const server = Bun.serve({
     hostname: HOST,
     port: PORT,
@@ -113,14 +164,21 @@ if (import.meta.main) {
       })
     },
     async fetch(request) {
+      const { pathname } = new URL(request.url)
+
+      if (site !== null && SERVER_PATHS.some((path) => pathname.startsWith(path))) {
+        return site.fetch(request)
+      }
+
       if (!ALLOWED_METHODS.has(request.method)) {
         return new Response(null, { status: 405, headers: SECURITY_HEADERS })
       }
 
-      const { pathname } = new URL(request.url)
       const file = await findFile(pathname)
 
-      if (file !== null) return new Response(file, { headers: responseHeaders(pathname) })
+      if (file !== null) {
+        return answerFile(file, request, { headers: responseHeaders(pathname) })
+      }
 
       return new Response(Bun.file(join(ROOT, '404', 'index.html')), {
         status: 404,

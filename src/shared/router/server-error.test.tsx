@@ -28,13 +28,13 @@ afterEach(() => {
   cleanup()
 })
 
-test('names the failure and offers a way back to the catalog', async () => {
+test('names the failure and offers a way to ask for help', async () => {
   const heading = await renderServerError()
 
   expect(heading.textContent).toBe(t('errors.serverError'))
-  expect(screen.getByText('500')).toBeDefined()
-  expect(screen.getByRole('link', { name: t('errors.backHome') }).getAttribute('href')).toBe(
-    '/#skills',
+  expect(screen.getByText(t('errors.code', { code: '500' }))).toBeDefined()
+  expect(screen.getByRole('link', { name: t('app.contact') }).getAttribute('href')).toBe(
+    '/ajuda',
   )
 })
 
@@ -43,7 +43,7 @@ test('reloads the page when asked to try again', async () => {
 
   await renderServerError()
 
-  fireEvent.click(screen.getByRole('button', { name: t('errors.retry') }))
+  fireEvent.click(screen.getByRole('button', { name: t('ui.retry') }))
 
   expect(reload).toHaveBeenCalledTimes(1)
 
@@ -76,7 +76,7 @@ test('inside the router, trying again loads the page again in place', async () =
 
   render(<RouterProvider router={router} />)
 
-  fireEvent.click(await screen.findByRole('button', { name: t('errors.retry') }))
+  fireEvent.click(await screen.findByRole('button', { name: t('ui.retry') }))
 
   expect(await screen.findByText('loaded')).toBeDefined()
   expect(reload).not.toHaveBeenCalled()

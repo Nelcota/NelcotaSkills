@@ -1,10 +1,10 @@
 import type {
   MediaSize,
   SkillAudit,
-  SkillFinding,
   SkillHighlight,
   SkillIcon,
   SkillNews,
+  SkillProduct,
 } from '#contract'
 
 export type SkillFile = {
@@ -51,11 +51,11 @@ export type SkillPage = {
   icon: SkillIcon | null
   /** The skill the site offers when it needs just one, such as in the footer. */
   isFeatured: boolean
-  /** What the dock of the home page acts out, or null. */
-  finding: SkillFinding | null
   audit: SkillAudit | null
   highlight: SkillHighlight | null
   news: SkillNews | null
+  /** The skill as the site sells it, or null when it is not on sale nor offered for free. */
+  product: SkillProduct | null
 }
 
 export type Skill = {

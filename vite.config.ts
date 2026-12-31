@@ -7,7 +7,10 @@ import { defineConfig } from 'vite'
 import { skillsPlugin } from './tools/build/skills-plugin.ts'
 
 // Crawled links to files, such as showcase images, are assets and stay as built.
-const isPage = (path: string) => !path.includes('#') && !/\.[a-z0-9]+$/i.test(path)
+// Addresses for programs answer when asked, so there is nothing to build.
+const isPage = (path: string) => {
+  return !path.includes('#') && !path.startsWith('/api/') && !/\.[a-z0-9]+$/i.test(path)
+}
 
 // Every page is rendered at build time. Crawling the links from the catalog reaches each
 // /skills/<name> page, so a new skill folder needs no route list.

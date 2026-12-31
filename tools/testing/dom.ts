@@ -4,6 +4,9 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator'
 // happy-dom would replace with one that never reports a refused connection.
 const runtimeWebSocket = globalThis.WebSocket
 
+// The screens are tried without a server: the demo answers them (src/shared/backend).
+process.env['VITE_BACKEND'] ??= 'demo'
+
 // Component tests render into a simulated document. The other tests ignore it.
 GlobalRegistrator.register({ url: 'http://localhost:3000/' })
 

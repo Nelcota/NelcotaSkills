@@ -1,114 +1,109 @@
-import { formatSize } from '#shared/format'
-import { t } from '#shared/i18n'
+import { type MediaSize, publicUrl, type PublishedFile, type SkillChange } from '#contract'
+import { ASSISTANTS } from '#shared/ui'
 
-import type { FolderEntry, RelatedSkill, SkillDetail, SkillFileEntry } from './skill.types'
+import type { ExampleSide, SkillLink, SkillView } from './skill.types'
 
-/** The cards at the end of the page, in one row. */
-const MAX_RELATED = 3
+export type SourceSide =
+  | { kind: 'markdown'; text: string }
+  | { kind: 'image'; size: MediaSize | null; files: readonly PublishedFile[] }
 
-type SkillLike = {
-  name: string
-  description: string
-  files: readonly SkillFileEntry[]
-  page: Pick<SkillDetail, 'headline' | 'summary' | 'icon' | 'audit'> | null
+// Browsers without srcset support, and the first paint before sizes resolve, get this width.
+const FALLBACK_WIDTH = 1280
+
+/** The widest file up to the fallback width, or the first one when all are wider or unscaled. */
+const pickFallback = (files: readonly PublishedFile[]) => {
+  const fitting = files.filter((file) => file.width !== null && file.width <= FALLBACK_WIDTH)
+
+  return fitting.at(-1) ?? files[0]
 }
 
-type NeighborLike = {
-  name: string
-  description: string
-  page: { headline: string; category: string | null; icon: SkillDetail['icon'] } | null
+/** The scaled files as a srcset; null when there is nothing to choose between. */
+const toSrcSet = (files: readonly PublishedFile[]) => {
+  const candidates = files.flatMap((file) =>
+    file.width === null ? [] : [`${publicUrl(file.path)} ${file.width}w`],
+  )
+
+  if (candidates.length < 2) return null
+
+  return candidates.join(', ')
 }
 
-/** The other skills of the same category. A skill without one is related to none. */
-export const findRelated = (skills: readonly NeighborLike[], name: string): RelatedSkill[] => {
-  const category = skills.find((skill) => skill.name === name)?.page?.category ?? null
+export const toExampleSide = (
+  side: SourceSide,
+  renderMarkdown: (text: string) => string,
+): ExampleSide => {
+  if (side.kind === 'markdown') return { kind: 'code', html: renderMarkdown(side.text) }
 
-  if (category === null) return []
-
-  return skills
-    .filter((skill) => skill.name !== name && skill.page?.category === category)
-    .slice(0, MAX_RELATED)
-    .map(({ name: other, description, page }) => ({
-      name: other,
-      icon: page?.icon ?? null,
-      headline: page?.headline ?? description,
-    }))
-}
-
-/** SKILL.md first, then the remaining files in the path order the skill reader already sorted. */
-const orderFiles = (files: readonly SkillFileEntry[]): SkillFileEntry[] => {
-  const main = files.filter((file) => file.path === 'SKILL.md')
-  const rest = files.filter((file) => file.path !== 'SKILL.md')
-
-  return [...main, ...rest]
-}
-
-const sizeOf = (files: readonly SkillFileEntry[]) => {
-  return files.reduce((total, file) => total + file.size, 0)
-}
-
-/** What a skill without showcase/pagina.md says about itself. */
-const NO_PAGE = { headline: null, summary: null, icon: null, audit: null } as const
-
-/** The folder at a glance: files at its root one by one, folders as one line each. */
-export const listFolder = (files: readonly SkillFileEntry[]): FolderEntry[] => {
-  const rootOf = (path: string) => path.replace(/\/.*$/, '/')
-
-  const roots = new Set(orderFiles(files).map((file) => rootOf(file.path)))
-
-  return [...roots].map((root) => {
-    const inside = files.filter((file) => rootOf(file.path) === root)
-
-    return {
-      path: root,
-      size: sizeOf(inside),
-      count: root.endsWith('/') ? inside.length : null,
-    }
-  })
-}
-
-export const toDetail = (
-  skill: SkillLike,
-  html: string,
-  related: RelatedSkill[],
-): SkillDetail => {
-  const { headline, summary, icon, audit } = skill.page ?? NO_PAGE
-  const files = skill.files.map(({ path, size }) => ({ path, size }))
+  const file = pickFallback(side.files)
 
   return {
-    name: skill.name,
-    description: skill.description,
-    headline,
-    summary,
-    icon,
-    audit,
-    related,
-    html,
-    files,
-    totalSize: sizeOf(files),
+    kind: 'image',
+    src: file === undefined ? '' : publicUrl(file.path),
+    srcSet: toSrcSet(side.files),
+    size: side.size,
   }
 }
 
-/** How many files and how big, as shown under every install command. */
-export const skillTotals = (skill: SkillDetail) => {
-  const size = formatSize(skill.totalSize)
+export const toSkillLink = ({
+  name,
+  title,
+  line,
+  icon,
+  category,
+  isFree,
+}: SkillView): SkillLink => ({
+  icon,
+  category,
+  name,
+  title,
+  line,
+  isFree,
+})
 
-  if (skill.files.length === 1) return t('skill.totalOne', { size })
+/** The skills on both sides of one, going around at the ends. */
+export const findNeighbors = <Item extends { name: string }>(
+  skills: readonly Item[],
+  name: string,
+) => {
+  const index = skills.findIndex((skill) => skill.name === name)
 
-  return t('skill.total', { count: skill.files.length, size })
+  if (index === -1) return null
+
+  const previous = skills.at(index - 1)
+  const next = skills[(index + 1) % skills.length]
+
+  if (previous === undefined || next === undefined) return null
+
+  return { index, previous, next }
 }
 
-/** What a visibility watcher reports about a marker on the page. */
-type MarkerView = {
-  inView: boolean
-  entry?: { boundingClientRect: { top: number } } | undefined
+/** 1 when the change goes forward and -1 when it goes back. The ends of the list are neighbors. */
+export const slideDirection = (from: number, to: number, count: number): -1 | 1 => {
+  if ((from + 1) % count === to) return 1
+
+  if ((to + 1) % count === from) return -1
+
+  return to > from ? 1 : -1
 }
 
-/** True once a marker is on screen or scrolled past it, above the top of the screen. */
-export const hasReached = (marker: MarkerView) => {
-  if (marker.inView) return true
+// A table this long opens with a few rows and a button for the others.
+const MAX_CHANGES = 5
+const FIRST_CHANGES = 4
 
-  if (marker.entry === undefined) return false
+/** The changes to show at first, and how many are left for the button. */
+export const foldChanges = (changes: readonly SkillChange[], isOpen: boolean) => {
+  if (changes.length <= MAX_CHANGES) return { rows: changes, hiddenCount: 0 }
 
-  return marker.entry.boundingClientRect.top < 0
+  const hiddenCount = changes.length - FIRST_CHANGES
+
+  return { rows: isOpen ? changes : changes.slice(0, FIRST_CHANGES), hiddenCount }
 }
+
+/** The assistants every skill works with. */
+export const WORKS_WITH = [
+  ASSISTANTS.claude,
+  ASSISTANTS.codex,
+  ASSISTANTS.gemini,
+  ASSISTANTS.cursor,
+  { ...ASSISTANTS.copilot, name: 'GitHub Copilot' },
+] as const

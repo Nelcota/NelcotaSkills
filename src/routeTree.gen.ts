@@ -10,13 +10,47 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as R401RouteImport } from './routes/401'
 import { Route as R404RouteImport } from './routes/404'
 import { Route as R500RouteImport } from './routes/500'
+import { Route as R503RouteImport } from './routes/503'
+import { Route as AjudaRouteImport } from './routes/ajuda'
+import { Route as AssinarRouteImport } from './routes/assinar'
+import { Route as CaixaDeEntradaRouteImport } from './routes/caixa-de-entrada'
+import { Route as ConectarRouteImport } from './routes/conectar'
+import { Route as ConfiguracoesRouteImport } from './routes/configuracoes'
+import { Route as CriarContaRouteImport } from './routes/criar-conta'
+import { Route as EntrarRouteImport } from './routes/entrar'
+import { Route as GratisRouteImport } from './routes/gratis'
+import { Route as LinkRouteImport } from './routes/link'
+import { Route as MinhasSkillsRouteImport } from './routes/minhas-skills'
+import { Route as PrivacidadeRouteImport } from './routes/privacidade'
+import { Route as ReembolsoRouteImport } from './routes/reembolso'
+import { Route as SemInternetRouteImport } from './routes/sem-internet'
+import { Route as SeusDadosRouteImport } from './routes/seus-dados'
+import { Route as TermosRouteImport } from './routes/termos'
+import { Route as AssinaturaIndexRouteImport } from './routes/assinatura.index'
+import { Route as AssinaturaCancelarRouteImport } from './routes/assinatura.cancelar'
+import { Route as AssinaturaContratoRouteImport } from './routes/assinatura.contrato'
+import { Route as AssinaturaEmailRouteImport } from './routes/assinatura.email'
+import { Route as AssinaturaReciboRouteImport } from './routes/assinatura.recibo'
+import { Route as AssinaturaRecibosRouteImport } from './routes/assinatura.recibos'
+import { Route as CorreioIdRouteImport } from './routes/correio.$id'
+import { Route as FotoIdRouteImport } from './routes/foto.$id'
 import { Route as SkillsNameRouteImport } from './routes/skills.$name'
+import { Route as ApiConectarEsperarRouteImport } from './routes/api.conectar.esperar'
+import { Route as ApiConectarPedirRouteImport } from './routes/api.conectar.pedir'
+import { Route as ApiSkillsIndexRouteImport } from './routes/api.skills.index'
+import { Route as ApiSkillsNameRouteImport } from './routes/api.skills.$name'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const R401Route = R401RouteImport.update({
+  id: '/401',
+  path: '/401',
   getParentRoute: () => rootRouteImport,
 } as any)
 const R404Route = R404RouteImport.update({
@@ -29,44 +63,400 @@ const R500Route = R500RouteImport.update({
   path: '/500',
   getParentRoute: () => rootRouteImport,
 } as any)
+const R503Route = R503RouteImport.update({
+  id: '/503',
+  path: '/503',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AjudaRoute = AjudaRouteImport.update({
+  id: '/ajuda',
+  path: '/ajuda',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AssinarRoute = AssinarRouteImport.update({
+  id: '/assinar',
+  path: '/assinar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CaixaDeEntradaRoute = CaixaDeEntradaRouteImport.update({
+  id: '/caixa-de-entrada',
+  path: '/caixa-de-entrada',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConectarRoute = ConectarRouteImport.update({
+  id: '/conectar',
+  path: '/conectar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConfiguracoesRoute = ConfiguracoesRouteImport.update({
+  id: '/configuracoes',
+  path: '/configuracoes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CriarContaRoute = CriarContaRouteImport.update({
+  id: '/criar-conta',
+  path: '/criar-conta',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EntrarRoute = EntrarRouteImport.update({
+  id: '/entrar',
+  path: '/entrar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GratisRoute = GratisRouteImport.update({
+  id: '/gratis',
+  path: '/gratis',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LinkRoute = LinkRouteImport.update({
+  id: '/link',
+  path: '/link',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MinhasSkillsRoute = MinhasSkillsRouteImport.update({
+  id: '/minhas-skills',
+  path: '/minhas-skills',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacidadeRoute = PrivacidadeRouteImport.update({
+  id: '/privacidade',
+  path: '/privacidade',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReembolsoRoute = ReembolsoRouteImport.update({
+  id: '/reembolso',
+  path: '/reembolso',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SemInternetRoute = SemInternetRouteImport.update({
+  id: '/sem-internet',
+  path: '/sem-internet',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SeusDadosRoute = SeusDadosRouteImport.update({
+  id: '/seus-dados',
+  path: '/seus-dados',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermosRoute = TermosRouteImport.update({
+  id: '/termos',
+  path: '/termos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AssinaturaIndexRoute = AssinaturaIndexRouteImport.update({
+  id: '/assinatura/',
+  path: '/assinatura/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AssinaturaCancelarRoute = AssinaturaCancelarRouteImport.update({
+  id: '/assinatura/cancelar',
+  path: '/assinatura/cancelar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AssinaturaContratoRoute = AssinaturaContratoRouteImport.update({
+  id: '/assinatura/contrato',
+  path: '/assinatura/contrato',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AssinaturaEmailRoute = AssinaturaEmailRouteImport.update({
+  id: '/assinatura/email',
+  path: '/assinatura/email',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AssinaturaReciboRoute = AssinaturaReciboRouteImport.update({
+  id: '/assinatura/recibo',
+  path: '/assinatura/recibo',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AssinaturaRecibosRoute = AssinaturaRecibosRouteImport.update({
+  id: '/assinatura/recibos',
+  path: '/assinatura/recibos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CorreioIdRoute = CorreioIdRouteImport.update({
+  id: '/correio/$id',
+  path: '/correio/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FotoIdRoute = FotoIdRouteImport.update({
+  id: '/foto/$id',
+  path: '/foto/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SkillsNameRoute = SkillsNameRouteImport.update({
   id: '/skills/$name',
   path: '/skills/$name',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiConectarEsperarRoute = ApiConectarEsperarRouteImport.update({
+  id: '/api/conectar/esperar',
+  path: '/api/conectar/esperar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiConectarPedirRoute = ApiConectarPedirRouteImport.update({
+  id: '/api/conectar/pedir',
+  path: '/api/conectar/pedir',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSkillsIndexRoute = ApiSkillsIndexRouteImport.update({
+  id: '/api/skills/',
+  path: '/api/skills/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSkillsNameRoute = ApiSkillsNameRouteImport.update({
+  id: '/api/skills/$name',
+  path: '/api/skills/$name',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/401': typeof R401Route
   '/404': typeof R404Route
   '/500': typeof R500Route
+  '/503': typeof R503Route
+  '/ajuda': typeof AjudaRoute
+  '/assinar': typeof AssinarRoute
+  '/caixa-de-entrada': typeof CaixaDeEntradaRoute
+  '/conectar': typeof ConectarRoute
+  '/configuracoes': typeof ConfiguracoesRoute
+  '/criar-conta': typeof CriarContaRoute
+  '/entrar': typeof EntrarRoute
+  '/gratis': typeof GratisRoute
+  '/link': typeof LinkRoute
+  '/minhas-skills': typeof MinhasSkillsRoute
+  '/privacidade': typeof PrivacidadeRoute
+  '/reembolso': typeof ReembolsoRoute
+  '/sem-internet': typeof SemInternetRoute
+  '/seus-dados': typeof SeusDadosRoute
+  '/termos': typeof TermosRoute
+  '/assinatura/cancelar': typeof AssinaturaCancelarRoute
+  '/assinatura/contrato': typeof AssinaturaContratoRoute
+  '/assinatura/email': typeof AssinaturaEmailRoute
+  '/assinatura/recibo': typeof AssinaturaReciboRoute
+  '/assinatura/recibos': typeof AssinaturaRecibosRoute
+  '/correio/$id': typeof CorreioIdRoute
+  '/foto/$id': typeof FotoIdRoute
   '/skills/$name': typeof SkillsNameRoute
+  '/assinatura/': typeof AssinaturaIndexRoute
+  '/api/conectar/esperar': typeof ApiConectarEsperarRoute
+  '/api/conectar/pedir': typeof ApiConectarPedirRoute
+  '/api/skills/$name': typeof ApiSkillsNameRoute
+  '/api/skills/': typeof ApiSkillsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/401': typeof R401Route
   '/404': typeof R404Route
   '/500': typeof R500Route
+  '/503': typeof R503Route
+  '/ajuda': typeof AjudaRoute
+  '/assinar': typeof AssinarRoute
+  '/caixa-de-entrada': typeof CaixaDeEntradaRoute
+  '/conectar': typeof ConectarRoute
+  '/configuracoes': typeof ConfiguracoesRoute
+  '/criar-conta': typeof CriarContaRoute
+  '/entrar': typeof EntrarRoute
+  '/gratis': typeof GratisRoute
+  '/link': typeof LinkRoute
+  '/minhas-skills': typeof MinhasSkillsRoute
+  '/privacidade': typeof PrivacidadeRoute
+  '/reembolso': typeof ReembolsoRoute
+  '/sem-internet': typeof SemInternetRoute
+  '/seus-dados': typeof SeusDadosRoute
+  '/termos': typeof TermosRoute
+  '/assinatura/cancelar': typeof AssinaturaCancelarRoute
+  '/assinatura/contrato': typeof AssinaturaContratoRoute
+  '/assinatura/email': typeof AssinaturaEmailRoute
+  '/assinatura/recibo': typeof AssinaturaReciboRoute
+  '/assinatura/recibos': typeof AssinaturaRecibosRoute
+  '/correio/$id': typeof CorreioIdRoute
+  '/foto/$id': typeof FotoIdRoute
   '/skills/$name': typeof SkillsNameRoute
+  '/assinatura': typeof AssinaturaIndexRoute
+  '/api/conectar/esperar': typeof ApiConectarEsperarRoute
+  '/api/conectar/pedir': typeof ApiConectarPedirRoute
+  '/api/skills/$name': typeof ApiSkillsNameRoute
+  '/api/skills': typeof ApiSkillsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/401': typeof R401Route
   '/404': typeof R404Route
   '/500': typeof R500Route
+  '/503': typeof R503Route
+  '/ajuda': typeof AjudaRoute
+  '/assinar': typeof AssinarRoute
+  '/caixa-de-entrada': typeof CaixaDeEntradaRoute
+  '/conectar': typeof ConectarRoute
+  '/configuracoes': typeof ConfiguracoesRoute
+  '/criar-conta': typeof CriarContaRoute
+  '/entrar': typeof EntrarRoute
+  '/gratis': typeof GratisRoute
+  '/link': typeof LinkRoute
+  '/minhas-skills': typeof MinhasSkillsRoute
+  '/privacidade': typeof PrivacidadeRoute
+  '/reembolso': typeof ReembolsoRoute
+  '/sem-internet': typeof SemInternetRoute
+  '/seus-dados': typeof SeusDadosRoute
+  '/termos': typeof TermosRoute
+  '/assinatura/cancelar': typeof AssinaturaCancelarRoute
+  '/assinatura/contrato': typeof AssinaturaContratoRoute
+  '/assinatura/email': typeof AssinaturaEmailRoute
+  '/assinatura/recibo': typeof AssinaturaReciboRoute
+  '/assinatura/recibos': typeof AssinaturaRecibosRoute
+  '/correio/$id': typeof CorreioIdRoute
+  '/foto/$id': typeof FotoIdRoute
   '/skills/$name': typeof SkillsNameRoute
+  '/assinatura/': typeof AssinaturaIndexRoute
+  '/api/conectar/esperar': typeof ApiConectarEsperarRoute
+  '/api/conectar/pedir': typeof ApiConectarPedirRoute
+  '/api/skills/$name': typeof ApiSkillsNameRoute
+  '/api/skills/': typeof ApiSkillsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/404' | '/500' | '/skills/$name'
+  fullPaths:
+    | '/'
+    | '/401'
+    | '/404'
+    | '/500'
+    | '/503'
+    | '/ajuda'
+    | '/assinar'
+    | '/caixa-de-entrada'
+    | '/conectar'
+    | '/configuracoes'
+    | '/criar-conta'
+    | '/entrar'
+    | '/gratis'
+    | '/link'
+    | '/minhas-skills'
+    | '/privacidade'
+    | '/reembolso'
+    | '/sem-internet'
+    | '/seus-dados'
+    | '/termos'
+    | '/assinatura/cancelar'
+    | '/assinatura/contrato'
+    | '/assinatura/email'
+    | '/assinatura/recibo'
+    | '/assinatura/recibos'
+    | '/correio/$id'
+    | '/foto/$id'
+    | '/skills/$name'
+    | '/assinatura/'
+    | '/api/conectar/esperar'
+    | '/api/conectar/pedir'
+    | '/api/skills/$name'
+    | '/api/skills/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/404' | '/500' | '/skills/$name'
-  id: '__root__' | '/' | '/404' | '/500' | '/skills/$name'
+  to:
+    | '/'
+    | '/401'
+    | '/404'
+    | '/500'
+    | '/503'
+    | '/ajuda'
+    | '/assinar'
+    | '/caixa-de-entrada'
+    | '/conectar'
+    | '/configuracoes'
+    | '/criar-conta'
+    | '/entrar'
+    | '/gratis'
+    | '/link'
+    | '/minhas-skills'
+    | '/privacidade'
+    | '/reembolso'
+    | '/sem-internet'
+    | '/seus-dados'
+    | '/termos'
+    | '/assinatura/cancelar'
+    | '/assinatura/contrato'
+    | '/assinatura/email'
+    | '/assinatura/recibo'
+    | '/assinatura/recibos'
+    | '/correio/$id'
+    | '/foto/$id'
+    | '/skills/$name'
+    | '/assinatura'
+    | '/api/conectar/esperar'
+    | '/api/conectar/pedir'
+    | '/api/skills/$name'
+    | '/api/skills'
+  id:
+    | '__root__'
+    | '/'
+    | '/401'
+    | '/404'
+    | '/500'
+    | '/503'
+    | '/ajuda'
+    | '/assinar'
+    | '/caixa-de-entrada'
+    | '/conectar'
+    | '/configuracoes'
+    | '/criar-conta'
+    | '/entrar'
+    | '/gratis'
+    | '/link'
+    | '/minhas-skills'
+    | '/privacidade'
+    | '/reembolso'
+    | '/sem-internet'
+    | '/seus-dados'
+    | '/termos'
+    | '/assinatura/cancelar'
+    | '/assinatura/contrato'
+    | '/assinatura/email'
+    | '/assinatura/recibo'
+    | '/assinatura/recibos'
+    | '/correio/$id'
+    | '/foto/$id'
+    | '/skills/$name'
+    | '/assinatura/'
+    | '/api/conectar/esperar'
+    | '/api/conectar/pedir'
+    | '/api/skills/$name'
+    | '/api/skills/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  R401Route: typeof R401Route
   R404Route: typeof R404Route
   R500Route: typeof R500Route
+  R503Route: typeof R503Route
+  AjudaRoute: typeof AjudaRoute
+  AssinarRoute: typeof AssinarRoute
+  CaixaDeEntradaRoute: typeof CaixaDeEntradaRoute
+  ConectarRoute: typeof ConectarRoute
+  ConfiguracoesRoute: typeof ConfiguracoesRoute
+  CriarContaRoute: typeof CriarContaRoute
+  EntrarRoute: typeof EntrarRoute
+  GratisRoute: typeof GratisRoute
+  LinkRoute: typeof LinkRoute
+  MinhasSkillsRoute: typeof MinhasSkillsRoute
+  PrivacidadeRoute: typeof PrivacidadeRoute
+  ReembolsoRoute: typeof ReembolsoRoute
+  SemInternetRoute: typeof SemInternetRoute
+  SeusDadosRoute: typeof SeusDadosRoute
+  TermosRoute: typeof TermosRoute
+  AssinaturaCancelarRoute: typeof AssinaturaCancelarRoute
+  AssinaturaContratoRoute: typeof AssinaturaContratoRoute
+  AssinaturaEmailRoute: typeof AssinaturaEmailRoute
+  AssinaturaReciboRoute: typeof AssinaturaReciboRoute
+  AssinaturaRecibosRoute: typeof AssinaturaRecibosRoute
+  CorreioIdRoute: typeof CorreioIdRoute
+  FotoIdRoute: typeof FotoIdRoute
   SkillsNameRoute: typeof SkillsNameRoute
+  AssinaturaIndexRoute: typeof AssinaturaIndexRoute
+  ApiConectarEsperarRoute: typeof ApiConectarEsperarRoute
+  ApiConectarPedirRoute: typeof ApiConectarPedirRoute
+  ApiSkillsNameRoute: typeof ApiSkillsNameRoute
+  ApiSkillsIndexRoute: typeof ApiSkillsIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -76,6 +466,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/401': {
+      id: '/401'
+      path: '/401'
+      fullPath: '/401'
+      preLoaderRoute: typeof R401RouteImport
       parentRoute: typeof rootRouteImport
     }
     '/404': {
@@ -92,6 +489,174 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof R500RouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/503': {
+      id: '/503'
+      path: '/503'
+      fullPath: '/503'
+      preLoaderRoute: typeof R503RouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ajuda': {
+      id: '/ajuda'
+      path: '/ajuda'
+      fullPath: '/ajuda'
+      preLoaderRoute: typeof AjudaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/assinar': {
+      id: '/assinar'
+      path: '/assinar'
+      fullPath: '/assinar'
+      preLoaderRoute: typeof AssinarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/caixa-de-entrada': {
+      id: '/caixa-de-entrada'
+      path: '/caixa-de-entrada'
+      fullPath: '/caixa-de-entrada'
+      preLoaderRoute: typeof CaixaDeEntradaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/conectar': {
+      id: '/conectar'
+      path: '/conectar'
+      fullPath: '/conectar'
+      preLoaderRoute: typeof ConectarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/configuracoes': {
+      id: '/configuracoes'
+      path: '/configuracoes'
+      fullPath: '/configuracoes'
+      preLoaderRoute: typeof ConfiguracoesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/criar-conta': {
+      id: '/criar-conta'
+      path: '/criar-conta'
+      fullPath: '/criar-conta'
+      preLoaderRoute: typeof CriarContaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/entrar': {
+      id: '/entrar'
+      path: '/entrar'
+      fullPath: '/entrar'
+      preLoaderRoute: typeof EntrarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/gratis': {
+      id: '/gratis'
+      path: '/gratis'
+      fullPath: '/gratis'
+      preLoaderRoute: typeof GratisRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/link': {
+      id: '/link'
+      path: '/link'
+      fullPath: '/link'
+      preLoaderRoute: typeof LinkRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/minhas-skills': {
+      id: '/minhas-skills'
+      path: '/minhas-skills'
+      fullPath: '/minhas-skills'
+      preLoaderRoute: typeof MinhasSkillsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacidade': {
+      id: '/privacidade'
+      path: '/privacidade'
+      fullPath: '/privacidade'
+      preLoaderRoute: typeof PrivacidadeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reembolso': {
+      id: '/reembolso'
+      path: '/reembolso'
+      fullPath: '/reembolso'
+      preLoaderRoute: typeof ReembolsoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sem-internet': {
+      id: '/sem-internet'
+      path: '/sem-internet'
+      fullPath: '/sem-internet'
+      preLoaderRoute: typeof SemInternetRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/seus-dados': {
+      id: '/seus-dados'
+      path: '/seus-dados'
+      fullPath: '/seus-dados'
+      preLoaderRoute: typeof SeusDadosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/termos': {
+      id: '/termos'
+      path: '/termos'
+      fullPath: '/termos'
+      preLoaderRoute: typeof TermosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/assinatura/': {
+      id: '/assinatura/'
+      path: '/assinatura'
+      fullPath: '/assinatura/'
+      preLoaderRoute: typeof AssinaturaIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/assinatura/cancelar': {
+      id: '/assinatura/cancelar'
+      path: '/assinatura/cancelar'
+      fullPath: '/assinatura/cancelar'
+      preLoaderRoute: typeof AssinaturaCancelarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/assinatura/contrato': {
+      id: '/assinatura/contrato'
+      path: '/assinatura/contrato'
+      fullPath: '/assinatura/contrato'
+      preLoaderRoute: typeof AssinaturaContratoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/assinatura/email': {
+      id: '/assinatura/email'
+      path: '/assinatura/email'
+      fullPath: '/assinatura/email'
+      preLoaderRoute: typeof AssinaturaEmailRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/assinatura/recibo': {
+      id: '/assinatura/recibo'
+      path: '/assinatura/recibo'
+      fullPath: '/assinatura/recibo'
+      preLoaderRoute: typeof AssinaturaReciboRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/assinatura/recibos': {
+      id: '/assinatura/recibos'
+      path: '/assinatura/recibos'
+      fullPath: '/assinatura/recibos'
+      preLoaderRoute: typeof AssinaturaRecibosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/correio/$id': {
+      id: '/correio/$id'
+      path: '/correio/$id'
+      fullPath: '/correio/$id'
+      preLoaderRoute: typeof CorreioIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/foto/$id': {
+      id: '/foto/$id'
+      path: '/foto/$id'
+      fullPath: '/foto/$id'
+      preLoaderRoute: typeof FotoIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/skills/$name': {
       id: '/skills/$name'
       path: '/skills/$name'
@@ -99,14 +664,71 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SkillsNameRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/conectar/esperar': {
+      id: '/api/conectar/esperar'
+      path: '/api/conectar/esperar'
+      fullPath: '/api/conectar/esperar'
+      preLoaderRoute: typeof ApiConectarEsperarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/conectar/pedir': {
+      id: '/api/conectar/pedir'
+      path: '/api/conectar/pedir'
+      fullPath: '/api/conectar/pedir'
+      preLoaderRoute: typeof ApiConectarPedirRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/skills/': {
+      id: '/api/skills/'
+      path: '/api/skills'
+      fullPath: '/api/skills/'
+      preLoaderRoute: typeof ApiSkillsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/skills/$name': {
+      id: '/api/skills/$name'
+      path: '/api/skills/$name'
+      fullPath: '/api/skills/$name'
+      preLoaderRoute: typeof ApiSkillsNameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  R401Route: R401Route,
   R404Route: R404Route,
   R500Route: R500Route,
+  R503Route: R503Route,
+  AjudaRoute: AjudaRoute,
+  AssinarRoute: AssinarRoute,
+  CaixaDeEntradaRoute: CaixaDeEntradaRoute,
+  ConectarRoute: ConectarRoute,
+  ConfiguracoesRoute: ConfiguracoesRoute,
+  CriarContaRoute: CriarContaRoute,
+  EntrarRoute: EntrarRoute,
+  GratisRoute: GratisRoute,
+  LinkRoute: LinkRoute,
+  MinhasSkillsRoute: MinhasSkillsRoute,
+  PrivacidadeRoute: PrivacidadeRoute,
+  ReembolsoRoute: ReembolsoRoute,
+  SemInternetRoute: SemInternetRoute,
+  SeusDadosRoute: SeusDadosRoute,
+  TermosRoute: TermosRoute,
+  AssinaturaCancelarRoute: AssinaturaCancelarRoute,
+  AssinaturaContratoRoute: AssinaturaContratoRoute,
+  AssinaturaEmailRoute: AssinaturaEmailRoute,
+  AssinaturaReciboRoute: AssinaturaReciboRoute,
+  AssinaturaRecibosRoute: AssinaturaRecibosRoute,
+  CorreioIdRoute: CorreioIdRoute,
+  FotoIdRoute: FotoIdRoute,
   SkillsNameRoute: SkillsNameRoute,
+  AssinaturaIndexRoute: AssinaturaIndexRoute,
+  ApiConectarEsperarRoute: ApiConectarEsperarRoute,
+  ApiConectarPedirRoute: ApiConectarPedirRoute,
+  ApiSkillsNameRoute: ApiSkillsNameRoute,
+  ApiSkillsIndexRoute: ApiSkillsIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

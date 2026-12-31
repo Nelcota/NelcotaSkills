@@ -1,36 +1,29 @@
-import type { SkillAudit, SkillIcon } from '#contract'
+import type { MediaSize, SkillIcon, SkillNews, SkillProduct } from '#contract'
 
-export type SkillFileEntry = {
-  path: string
-  size: number
-}
+/** One side of a before and after: a picture, or code already rendered to HTML. */
+export type ExampleSide =
+  | {
+      kind: 'image'
+      src: string
+      /** The same picture at several widths, for the browser to pick from; null with only one. */
+      srcSet: string | null
+      size: MediaSize | null
+    }
+  | { kind: 'code'; html: string }
 
-/** A line of the folder listing: a file at its root, or a whole folder with what it holds. */
-export type FolderEntry = SkillFileEntry & {
-  /** How many files are inside, or null for a file. */
-  count: number | null
-}
-
-/** Another skill of the same category. */
-export type RelatedSkill = {
+/** Everything the site shows about a skill, resolved at build time. */
+export type SkillView = Omit<SkillProduct, 'example'> & {
+  /** The technical name: its folder, its address and its install command. */
   name: string
   icon: SkillIcon | null
-  headline: string
+  category: string | null
+  news: SkillNews | null
+  before: ExampleSide
+  after: ExampleSide
 }
 
-/** Everything the skill page shows, resolved at build time. */
-export type SkillDetail = {
-  name: string
-  description: string
-  /** Plain-language title and line for the top of the page, when the skill has them. */
-  headline: string | null
-  summary: string | null
-  icon: SkillIcon | null
-  /** What a real run of the skill found and fixed, when its page tells. */
-  audit: SkillAudit | null
-  related: RelatedSkill[]
-  /** SKILL.md body rendered to HTML. */
-  html: string
-  files: SkillFileEntry[]
-  totalSize: number
-}
+/** What the menu of every page needs. */
+export type SkillLink = Pick<
+  SkillView,
+  'category' | 'icon' | 'isFree' | 'line' | 'name' | 'title'
+>

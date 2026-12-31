@@ -1,43 +1,39 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 
 import { skillPath } from '#contract'
-import { getShowcases, ShowcaseSection } from '#modules/showcase'
-import { getSkill, SkillPage } from '#modules/skill'
+import { getSkills, SkillPage } from '#modules/skill'
 import { t } from '#shared/i18n'
 import { buildPageHead } from '#shared/seo'
 
-const SkillRoute = () => {
-  const { skill, showcases } = Route.useLoaderData()
-
-  const hasShowcase = showcases.length > 0
+const Page = () => {
+  const { name } = Route.useParams()
 
   return (
     <SkillPage
-      skill={skill}
-      showcase={hasShowcase && <ShowcaseSection showcases={showcases} />}
+      skills={Route.useLoaderData()}
+      name={name}
     />
   )
 }
 
 export const Route = createFileRoute('/skills/$name')({
   loader: async ({ params }) => {
-    const data = { name: params.name }
-    const [skill, showcases] = await Promise.all([getSkill({ data }), getShowcases({ data })])
+    const skills = await getSkills()
 
-    if (skill === null) throw notFound()
+    if (!skills.some((skill) => skill.name === params.name)) throw notFound()
 
-    return { skill, showcases }
+    return skills
   },
-  head: ({ loaderData }) => {
-    if (loaderData === undefined) return {}
+  head: ({ loaderData, params }) => {
+    const skill = loaderData?.find(({ name }) => name === params.name)
 
-    const { skill } = loaderData
+    if (skill === undefined) return {}
 
     return buildPageHead({
       path: skillPath(skill.name),
-      title: t('skill.pageTitle', { name: skill.name }),
-      description: skill.summary ?? skill.description,
+      title: t('app.pageTitle', { title: skill.title }),
+      description: skill.line,
     })
   },
-  component: SkillRoute,
+  component: Page,
 })

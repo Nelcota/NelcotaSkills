@@ -22,12 +22,29 @@ const runtimeRestrictions = [
   { group: ['#modules/*/**'], message: 'Import another module only through its index.ts.' },
 ]
 
+const serverOnly = {
+  group: ['#server/*'],
+  message: 'Only an operations file or a route with an address for programs asks the server.',
+}
+
 // Only a server function file (*.operations.ts) imports a private server module: the Start
 // compiler drops that import from the browser build, and its import protection fails the
 // build if a private module still reaches the browser (importProtection in vite.config.ts).
 const browserRestrictions = [
   ...runtimeRestrictions,
   { group: ['**/server/**', '**/*.server', '**/*.server.*'], importNamePattern: '.*' },
+  serverOnly,
+]
+
+// The server knows nothing of screens. From shared it takes only the texts and how they are shown.
+const serverRestrictions = [
+  'react',
+  'react-dom',
+  'react/**',
+  '@tanstack/react-router',
+  '@tanstack/react-router/**',
+  '#modules/*',
+  '#shared/!(format|i18n)',
 ]
 
 // The core is plain TypeScript: no React, router or Start. TanStack Markdown and Highlight are
@@ -44,6 +61,7 @@ const coreRestrictions = [
   '@tanstack/start-*/**',
   '#modules/*',
   '#shared/*',
+  '#server/*',
 ]
 
 // The contract holds the rules the core and the browser share: pure TypeScript and zod only.
@@ -204,6 +222,7 @@ export default defineConfig({
       files: ['src/**/*.{ts,tsx}'],
       excludeFiles: [
         'src/core/**',
+        'src/server/**',
         'src/**/server/**',
         '**/*.server.ts',
         '**/*.test.ts',
@@ -221,6 +240,19 @@ export default defineConfig({
       },
     },
     {
+      // These routes are addresses for programs: their handlers never reach the browser.
+      files: ['src/routes/{api,correio,foto}.*.ts'],
+      rules: {
+        'no-restricted-imports': ['error', { patterns: runtimeRestrictions }],
+      },
+    },
+    {
+      files: ['src/server/**/*.ts'],
+      rules: {
+        'no-restricted-imports': ['error', { patterns: serverRestrictions }],
+      },
+    },
+    {
       files: ['src/core/**/*.ts'],
       rules: {
         'no-restricted-imports': ['error', { patterns: coreRestrictions }],
@@ -235,7 +267,7 @@ export default defineConfig({
     },
     {
       files: ['src/shared/**/*.{ts,tsx}'],
-      excludeFiles: ['**/*.test.ts', '**/*.test.tsx'],
+      excludeFiles: ['**/*.test.ts', '**/*.test.tsx', '**/*.operations.ts'],
       rules: {
         'no-restricted-imports': [
           'error',

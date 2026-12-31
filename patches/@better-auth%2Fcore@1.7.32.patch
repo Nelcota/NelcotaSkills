@@ -1,0 +1,13 @@
+diff --git a/dist/types/init-options.d.mts b/dist/types/init-options.d.mts
+index dbd062fe15786fba29b7b71bb02955608d3072b3..2cd0828f02b071d759c9e75a1421b63ee1454b4a 100644
+--- a/dist/types/init-options.d.mts
++++ b/dist/types/init-options.d.mts	
+@@ -14,7 +14,7 @@ import { D1Database } from "./database.mjs";
+ import { Awaitable, LiteralString, LiteralUnion } from "./helper.mjs";
+ import { BetterAuthPlugin } from "./plugin.mjs";
+ import { CookieOptions } from "better-call";
+-import { Database } from "bun:sqlite";
++type Database = never;
+ import { DatabaseSync } from "node:sqlite";
+ import { Dialect, Kysely, MysqlPool, PostgresPool, SqliteDatabase } from "kysely";
+ type KyselyDatabaseType = "postgres" | "mysql" | "sqlite" | "mssql";
