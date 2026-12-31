@@ -15,7 +15,7 @@ import {
 test('gives a page its preview tags and a canonical address on the site domain', () => {
   const head = buildPageHead({
     path: skillPath('nelcota-sidebar'),
-    title: 'nelcota-sidebar · NelcotaSkills',
+    title: 'nelcota-sidebar · Nelcota Skills',
     description: 'Sidebar recolhível.',
   })
 
@@ -28,7 +28,7 @@ test('gives a page its preview tags and a canonical address on the site domain',
   })
   expect(head.meta).toContainEqual({
     property: 'og:title',
-    content: 'nelcota-sidebar · NelcotaSkills',
+    content: 'nelcota-sidebar · Nelcota Skills',
   })
   expect(head.meta).toContainEqual({ name: 'description', content: 'Sidebar recolhível.' })
 })
@@ -99,16 +99,16 @@ test('llms.txt says when no skill is published', () => {
 
 test('titles the document after a failed route and keeps it out of search results', () => {
   expect(buildDocumentTitle([{ status: 'success' }])).toEqual([
-    { title: 'NelcotaSkills · Skills para assistentes de IA' },
+    { title: 'Nelcota Skills · Skills para assistentes de IA' },
   ])
   expect(buildDocumentTitle([{ status: 'success' }, { status: 'notFound' }])).toContainEqual({
-    title: 'Página não encontrada · NelcotaSkills',
+    title: 'Página não encontrada · Nelcota Skills',
   })
   expect(buildDocumentTitle([{ status: 'success', _notFound: true }])).toContainEqual({
     name: 'robots',
     content: 'noindex',
   })
   expect(buildDocumentTitle([{ status: 'success' }, { status: 'error' }])).toContainEqual({
-    title: 'Não foi possível acessar · NelcotaSkills',
+    title: 'Não foi possível acessar · Nelcota Skills',
   })
 })

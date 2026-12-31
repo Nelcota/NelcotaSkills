@@ -5,7 +5,7 @@ import type { SignedIn } from '#server/auth'
 import { readToday } from '#server/clock'
 import { type Store, tables } from '#server/database'
 import { done, failed } from '#server/http'
-import { sendMail, writeCanceledMail, writeRefundMail } from '#server/mail'
+import { sendMail, writeCanceledMail, writeEndedMail, writeRefundMail } from '#server/mail'
 import { openGateway } from '#server/payment'
 
 import { readDigits } from './checkout.ts'
@@ -125,7 +125,11 @@ export const stopRenewal = async ({ user }: SignedIn) => {
 
   if (canceled === null) return failed('unavailable')
 
-  const mail = writeCanceledMail(toSubscription(canceled))
+  // Canceled with a charge late: the days paid are over, so there is no date to promise.
+  const mail =
+    canceled.usableUntil < (await readToday())
+      ? writeEndedMail()
+      : writeCanceledMail(toSubscription(canceled))
 
   await sendMail({ kind: 'subscription-canceled', to: user.email, mail })
 

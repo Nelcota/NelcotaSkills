@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 
 import { z } from '#contract'
 import { findSignedIn } from '#server/auth'
-import { runWaitingDays, settleOpenPix } from '#server/billing'
+import { runWaitingDays, settleOpenPix, startWaitingDays } from '#server/billing'
 import { moveClock, readToday } from '#server/clock'
 import { sendMessage } from '#server/help'
 import { done } from '#server/http'
@@ -12,7 +12,7 @@ import { asVisitor } from '#server/visits'
 
 import { daysSchema, messageSchema } from './backend.schema'
 
-/** Who is signed in, or null, with the charges of the day already taken care of. */
+/** Who is signed in, or null, and the moment the charges of a new day begin. */
 export const loadSession = createServerFn({ method: 'POST' })
   .validator(z.void())
   .handler(() =>
@@ -21,7 +21,7 @@ export const loadSession = createServerFn({ method: 'POST' })
 
       if (person === null) return done(null)
 
-      await runWaitingDays()
+      startWaitingDays()
       await settleOpenPix(person)
 
       return done(await readSession(person))

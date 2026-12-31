@@ -12,7 +12,8 @@ const { user } = authTables
 
 export type Method = Pick<SubscriptionRow, 'cardDigits' | 'cardToken' | 'method'>
 
-const priceOf = ({ plan, nextPlan, price }: SubscriptionRow) => {
+/** What the next charge costs: the price of who already pays it, or the one of the plan asked for. */
+export const nextPriceOf = ({ plan, nextPlan, price }: SubscriptionRow) => {
   return nextPlan === null || nextPlan === plan ? price : PLAN_PRICES[nextPlan]
 }
 
@@ -48,7 +49,7 @@ const openPurchase = async (
       userId,
       renewsOn,
       plan: plan.nextPlan ?? plan.plan,
-      total: priceOf(plan),
+      total: nextPriceOf(plan),
       ...(await findPayer(store, userId)),
       ...columns,
     })

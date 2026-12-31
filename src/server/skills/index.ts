@@ -22,12 +22,28 @@ const listAllowed = async (userId: string) => {
   return skills.filter((skill) => isOnSale(skill) && (hasPaid || isFree(skill)))
 }
 
-const readFiles = async ({ name, files }: Skill) => {
+const readFilesNow = async ({ name, files }: Skill) => {
   const folder = join(resolveSkillsRoot(process.env), name)
 
   return Promise.all(
     files.map(async ({ path }) => ({ path, bytes: await readFile(join(folder, path)) })),
   )
+}
+
+/** The files of the site never change while it runs, and every computer asks for them many times. */
+const kept = new Map<string, ReturnType<typeof readFilesNow>>()
+
+const readFiles = (skill: Skill) => {
+  // On a developer's computer an edit has to show up without a restart, as in the catalog.
+  if (process.env['NODE_ENV'] !== 'production') return readFilesNow(skill)
+
+  const reading = kept.get(skill.name) ?? readFilesNow(skill)
+
+  kept.set(skill.name, reading)
+  // A read that failed is not an answer to keep.
+  reading.catch(() => kept.delete(skill.name))
+
+  return reading
 }
 
 /** Changes when any file of the skill does, so a computer only downloads what is new. */

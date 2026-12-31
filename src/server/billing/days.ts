@@ -1,6 +1,7 @@
 import { and, eq, inArray, lte, sql } from 'drizzle-orm'
 
 import { addDays, readSettings, type Settings } from '#contract'
+import { cleanUp } from '#server/cleanup'
 import { readToday } from '#server/clock'
 import { authTables, openDatabase, type Store, tables } from '#server/database'
 import { describeError } from '#server/http'
@@ -12,7 +13,7 @@ import {
   writeRenewalMail,
 } from '#server/mail'
 
-import { renew } from './renew.ts'
+import { nextPriceOf, renew } from './renew.ts'
 import { findSubscription, type SubscriptionRow, toSubscription, withTurn } from './rows.ts'
 
 const { billingDay, customer, subscription } = tables
@@ -47,7 +48,7 @@ const remind = async (store: Store, { plan, email, settings, day }: Case) => {
 
   await update(store, userId, { remindedFor: nextChargeOn })
 
-  const mail = writeRenewalMail(toSubscription(plan))
+  const mail = writeRenewalMail(toSubscription(plan), nextPriceOf(plan))
 
   return () => sendMail({ kind: 'renewal-notice', to: email, mail })
 }
@@ -63,11 +64,11 @@ const charge = async (store: Store, { plan, email, day }: Case): Promise<Letter 
   if (plan.status === 'past-due') return null
 
   const graceUntil = addDays(day, GRACE_DAYS)
-  const { price, method } = toSubscription(plan)
+  const { method } = toSubscription(plan)
 
   await update(store, plan.userId, { status: 'past-due', graceUntil })
 
-  const mail = writeFailedMail({ graceUntil, price, method })
+  const mail = writeFailedMail({ graceUntil, price: nextPriceOf(plan), method })
 
   return () => sendMail({ kind: 'payment-failed', to: email, mail })
 }
@@ -186,5 +187,13 @@ export const runWaitingDays = async () => {
     if (turn?.isMine !== true) return
 
     await runUntil(store, (await findLastDay(store)) ?? addDays(today, -1), today)
+    await cleanUp()
+  })
+}
+
+/** The same, without making who opened the site wait for the charges of everybody. */
+export const startWaitingDays = () => {
+  runWaitingDays().catch((error: unknown) => {
+    console.error(`the work of the day failed\n  ${describeError(error)}`)
   })
 }

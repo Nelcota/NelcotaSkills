@@ -32,7 +32,8 @@ export const sendMessage = async ({ topic, message, email, owner }: Message) => 
 
   const today = await readToday()
   const answerBy = addDays(today, ANSWER_DAYS)
-  const number = sql`lpad(nextval('ticket_number')::text, ${NUMBER_LENGTH}, '0')`
+  // Not lpad: past four digits it would cut the number, and give one that already exists.
+  const number = sql`to_char(nextval('ticket_number'), ${`FM${'9'.repeat(12)}${'0'.repeat(NUMBER_LENGTH)}`})`
 
   const [row] = await openDatabase()
     .insert(tables.helpTicket)

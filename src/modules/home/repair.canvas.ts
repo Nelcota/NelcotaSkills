@@ -15,14 +15,13 @@ export type RepairSources = {
   narrow: { wrong: string; right: string }
 }
 
+/** As a file, not as an <img>: from a file the browser makes the picture out of the main thread. */
 const load = async (src: string) => {
-  const image = new Image()
+  const response = await fetch(src)
 
-  image.decoding = 'async'
-  image.src = src
-  await image.decode()
+  if (!response.ok) throw new Error(`${src} answered ${String(response.status)}`)
 
-  return image
+  return response.blob()
 }
 
 /**
@@ -41,7 +40,19 @@ export class Repair {
   readonly #sight = new IntersectionObserver((entries) => this.#see(entries), {
     threshold: [0, IN_VIEW],
   })
-  #images: { wrong: HTMLImageElement; right: HTMLImageElement } | null = null
+  /** The pictures weigh as much as the rest of the page: they come when the person gets close. */
+  readonly #approach = new IntersectionObserver(
+    (entries) => {
+      if (entries.at(-1)?.isIntersecting !== true) return
+
+      this.#approach.disconnect()
+      this.#isClose = true
+      this.#reload()
+    },
+    { rootMargin: '100% 0px' },
+  )
+  #isClose = false
+  #images: { wrong: Blob; right: Blob } | null = null
   #pair: Pair | null = null
   #startedAt = 0
   #timer: ReturnType<typeof setTimeout> | undefined
@@ -59,7 +70,7 @@ export class Repair {
     this.#isStill = options.isStill
     this.#narrow.addEventListener('change', this.#reload)
     this.#sight.observe(canvas)
-    this.#reload()
+    this.#approach.observe(canvas)
   }
 
   again() {
@@ -72,9 +83,13 @@ export class Repair {
     this.#narrow.removeEventListener('change', this.#reload)
     this.#sizes.disconnect()
     this.#sight.disconnect()
+    this.#approach.disconnect()
+    this.#forget()
   }
 
   readonly #reload = () => {
+    if (!this.#isClose) return
+
     this.#load().catch(() => undefined)
   }
 
@@ -85,9 +100,16 @@ export class Repair {
     if (images === null) return
 
     this.#images = { wrong: images[0], right: images[1] }
-    this.#pair = null
+    this.#forget()
+    // Observing says the size at once, and that is what draws the first time.
     this.#sizes.observe(this.#canvas)
-    await this.#fit()
+  }
+
+  /** The pixels of a picture wait for this: they are not of the page's own memory. */
+  #forget() {
+    this.#pair?.wrong.close()
+    this.#pair?.right.close()
+    this.#pair = null
   }
 
   /** The pictures are made in the size of the screen ahead of time, out of the way of the scroll. */
@@ -104,6 +126,8 @@ export class Repair {
       createImageBitmap(this.#images.right, size),
     ])
     const isFirst = this.#pair === null
+
+    this.#forget()
 
     this.#pair = { wrong, right }
     this.#canvas.width = width

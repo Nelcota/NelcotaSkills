@@ -25,7 +25,7 @@ export type {
   Theme,
 } from '#contract'
 export { addDays, addPeriod, toDay } from '#contract'
-export { demoInbox } from './demo-backend'
+export { demo } from './demo-backend'
 export type { DemoMail } from './demo-state'
 export { discountOf, PLAN_PRICES, YEARLY_PRICE_PER_MONTH, YEARLY_SAVINGS } from '#contract'
 export { readSettings } from '#contract'

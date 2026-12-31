@@ -37,7 +37,7 @@ export const MessageField = ({ value, onChange, error }: MessageFieldProps) => {
         aria-invalid={hasError}
         aria-describedby={hasError ? `${ERROR_ID} ${HINT_ID}` : HINT_ID}
         onChange={(event) => onChange(event.target.value)}
-        className={`block min-h-40 w-full resize-y rounded-box border well px-4 py-3.5 text-body text-text outline-none placeholder:text-muted focus-visible:ring-1 focus-visible:ring-current ${edge}`}
+        className={`block min-h-40 w-full resize-y rounded-box border well px-4 py-3.5 text-body text-text outline-hidden placeholder:text-muted focus-visible:ring-1 focus-visible:ring-current ${edge}`}
       />
 
       {hasError && (

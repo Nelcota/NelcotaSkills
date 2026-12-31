@@ -36,6 +36,7 @@ export const BuyerSection = ({ email, buyer }: BuyerSectionProps) => {
           label={t('checkout.document')}
           inputMode="numeric"
           autoComplete="off"
+          autoCapitalize="characters"
           placeholder={t('checkout.documentPlaceholder')}
           value={fields.document}
           onChange={change('document')}

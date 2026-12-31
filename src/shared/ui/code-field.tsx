@@ -85,7 +85,7 @@ export const CodeField = ({
           aria-invalid={error !== null}
           aria-describedby={error === null ? undefined : noteId}
           onChange={(event) => onChange(event.target.value)}
-          className="absolute inset-0 size-full cursor-text rounded-box text-transparent caret-transparent outline-none selection:bg-transparent"
+          className="absolute inset-0 size-full cursor-text rounded-box text-transparent caret-transparent outline-hidden selection:bg-transparent"
         />
       </div>
 

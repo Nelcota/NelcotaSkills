@@ -6,7 +6,12 @@ import { takeTurn } from '#server/limits'
 import { answerJson } from './answers.ts'
 
 const computerSchema = z.object({
-  name: z.string().trim().min(1).max(80),
+  // Shown to the person before they let the computer in, so it has to draw something.
+  name: z
+    .string()
+    .trim()
+    .regex(/[^\s\p{C}]/u)
+    .max(80),
   system: z.string().trim().min(1).max(40),
   kind: z.enum(['laptop', 'desktop']),
   assistants: z.array(z.enum(['claude', 'codex', 'gemini', 'cursor', 'copilot'])).max(5),

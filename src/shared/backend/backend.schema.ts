@@ -1,4 +1,4 @@
-import { skillParamsSchema, z } from '#contract'
+import { readDocument, skillParamsSchema, z } from '#contract'
 
 // What the server accepts. A call that does not fit is refused before anything runs.
 
@@ -9,6 +9,11 @@ const passwordSchema = z.string().min(8).max(128)
 /** A password that already exists: only its size is checked, so old ones keep working. */
 const typedPasswordSchema = z.string().min(1).max(128)
 const tokenSchema = z.string().min(1).max(200)
+/** Spaces and characters that draw nothing are not a name. */
+const wordsSchema = z
+  .string()
+  .trim()
+  .regex(/[^\s\p{C}]/u)
 const planSchema = z.enum(['monthly', 'yearly'])
 const cardSchema = z.object({
   number: z.string().min(12).max(30),
@@ -53,7 +58,7 @@ export const identitySchema = z.object({ password: typedPasswordSchema })
 
 export const deletionSchema = z.object({ password: typedPasswordSchema.nullable() })
 
-export const nameSchema = z.object({ name: z.string().trim().min(1).max(120) })
+export const nameSchema = z.object({ name: wordsSchema.max(120) })
 
 export const photoSchema = z.object({
   photo: z.string().startsWith('data:image/webp;base64,').max(MAX_PHOTO).nullable(),
@@ -77,8 +82,11 @@ export const couponSchema = z.object({ code: z.string().min(1).max(40), plan: pl
 
 export const orderSchema = z.object({
   plan: planSchema,
-  name: z.string().trim().min(1).max(120),
-  document: z.string().min(11).max(18),
+  name: wordsSchema.max(120),
+  document: z
+    .string()
+    .max(18)
+    .refine((text) => readDocument(text) === 'valid'),
   couponCode: z.string().max(40).nullable(),
 })
 
@@ -101,7 +109,7 @@ export const favoriteSchema = z.object({
 
 export const messageSchema = z.object({
   topic: z.enum(['billing', 'access', 'skill', 'refund', 'other']),
-  message: z.string().trim().min(1).max(5000),
+  message: wordsSchema.max(5000),
   email: emailSchema,
 })
 

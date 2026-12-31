@@ -104,6 +104,34 @@ const responseHeaders = (pathname: string): Record<string, string> => {
   return headers
 }
 
+/** The copies the build compressed, the best first, as `precompressed` in infra/Caddyfile. */
+const COPIES = [
+  { encoding: 'br', ending: '.br' },
+  { encoding: 'zstd', ending: '.zst' },
+  { encoding: 'gzip', ending: '.gz' },
+] as const
+
+/** The file, or the smallest copy of it that the browser reads. */
+const answerFile = async (file: Bun.BunFile, request: Request, init: ResponseInit) => {
+  const accepted = request.headers.get('accept-encoding') ?? ''
+
+  for (const { encoding, ending } of COPIES) {
+    const copy = Bun.file(`${file.name ?? ''}${ending}`)
+
+    if (!accepted.includes(encoding) || !(await copy.exists())) continue
+
+    const headers = new Headers(init.headers)
+
+    headers.set('Content-Type', file.type)
+    headers.set('Content-Encoding', encoding)
+    headers.set('Vary', 'Accept-Encoding')
+
+    return new Response(copy, { ...init, headers })
+  }
+
+  return new Response(file, init)
+}
+
 const findFile = async (pathname: string) => {
   const resolved = resolveStaticPath(ROOT, pathname)
 
@@ -148,7 +176,9 @@ if (import.meta.main) {
 
       const file = await findFile(pathname)
 
-      if (file !== null) return new Response(file, { headers: responseHeaders(pathname) })
+      if (file !== null) {
+        return answerFile(file, request, { headers: responseHeaders(pathname) })
+      }
 
       return new Response(Bun.file(join(ROOT, '404', 'index.html')), {
         status: 404,

@@ -10,7 +10,7 @@ import {
 import { cleanup, render, screen } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 
-import { backend, demoInbox } from '#shared/backend'
+import { backend, demo } from '#shared/backend'
 
 import { LinkPage } from './link-page'
 
@@ -47,7 +47,7 @@ test('the link of a new account asks for the password, and only then opens it', 
   await backend.account.signOut()
   await backend.account.signUp(email)
 
-  renderLink(demoInbox.read()[0]?.secret ?? '')
+  renderLink(demo.inbox.read()[0]?.secret ?? '')
 
   const password = await screen.findByLabelText('Senha', undefined, answer)
 

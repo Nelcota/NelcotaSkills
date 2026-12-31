@@ -33,6 +33,7 @@ export type {
   Theme,
 } from './backend-types.ts'
 export { addDays, addPeriod, toDay } from './calendar.ts'
+export { hideDocument, maskDocument, readDocument } from './document.ts'
 export { discountOf, PLAN_PRICES, YEARLY_PRICE_PER_MONTH, YEARLY_SAVINGS } from './prices.ts'
 export { readSettings } from './settings.ts'
 export { installCommand, skillSourceUrl } from './install.ts'

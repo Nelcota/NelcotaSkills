@@ -44,7 +44,7 @@ export const CouponField = ({ id, coupon, onApply }: CouponFieldProps) => {
             event.preventDefault()
             onApply()
           }}
-          className={`min-h-13 w-full min-w-0 rounded-box border well px-4 text-body outline-none placeholder:text-muted focus-visible:ring-1 focus-visible:ring-current ${edge}`}
+          className={`min-h-13 w-full min-w-0 rounded-box border well px-4 text-body outline-hidden placeholder:text-muted focus-visible:ring-1 focus-visible:ring-current ${edge}`}
         />
 
         <BusyButton

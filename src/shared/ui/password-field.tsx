@@ -24,6 +24,7 @@ export const PasswordField = (props: PasswordFieldProps) => {
 
   return (
     <TextField
+      enterKeyHint="go"
       {...props}
       type={isVisible ? 'text' : 'password'}
       className="pr-[min(8rem,45%)]"

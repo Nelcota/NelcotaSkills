@@ -2,7 +2,6 @@ import {
   addDays,
   type PaymentMethod,
   type Plan,
-  PLAN_PRICES,
   type Receipt,
   type Subscription,
 } from '#contract'
@@ -82,7 +81,7 @@ export const writeRefundMail = (receipt: Receipt): Mail => {
   }
 }
 
-export const writeRenewalMail = (subscription: Subscription): Mail => {
+export const writeRenewalMail = (subscription: Subscription, price: number): Mail => {
   const { nextChargeOn, usableUntil, method } = subscription
   const plan = subscription.nextPlan ?? subscription.plan
   const title = t('inbox.renewalTitle', { day: formatDay(nextChargeOn, 'month') })
@@ -94,7 +93,7 @@ export const writeRenewalMail = (subscription: Subscription): Mail => {
       {
         type: 'day',
         day: nextChargeOn,
-        title: formatMoney(PLAN_PRICES[plan]),
+        title: formatMoney(price),
         text: methodName(method),
       },
       {

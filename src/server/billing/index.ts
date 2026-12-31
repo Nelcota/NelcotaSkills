@@ -1,5 +1,5 @@
 export { checkCoupon } from './coupons.ts'
-export { runWaitingDays } from './days.ts'
+export { runWaitingDays, startWaitingDays } from './days.ts'
 export { payWithCard } from './checkout.ts'
 export { isPaying } from './order.ts'
 export { closeOpenPix, createPix, readPix, sendReceipt, settleOpenPix } from './pix.ts'

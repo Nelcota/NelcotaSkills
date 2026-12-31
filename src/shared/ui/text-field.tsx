@@ -5,7 +5,13 @@ import { useEarlyText } from './use-early-text'
 
 type NativeProps = Pick<
   InputHTMLAttributes<HTMLInputElement>,
-  'autoComplete' | 'inputMode' | 'maxLength' | 'placeholder' | 'type'
+  | 'autoCapitalize'
+  | 'autoComplete'
+  | 'enterKeyHint'
+  | 'inputMode'
+  | 'maxLength'
+  | 'placeholder'
+  | 'type'
 >
 
 type TextFieldProps = NativeProps & {
@@ -109,7 +115,7 @@ export const TextField = ({
           aria-invalid={isMarked}
           aria-describedby={error === null && hint === undefined ? undefined : noteId}
           onChange={(event) => onChange(event.target.value)}
-          className={`min-h-13 w-full rounded-box border well px-4 text-body text-text outline-none placeholder:text-muted focus-visible:ring-1 focus-visible:ring-current ${edgeOf(isMarked)} ${className}`}
+          className={`min-h-13 w-full rounded-box border well px-4 text-body text-text outline-hidden placeholder:text-muted focus-visible:ring-1 focus-visible:ring-current ${edgeOf(isMarked)} ${className}`}
         />
 
         {trailing}

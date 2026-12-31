@@ -74,4 +74,6 @@ await run(site, {
   SITE_URL: `http://localhost:${values.port}`,
   IS_LOCAL: 'true',
   PORT: values.port,
+  // The built site reads its skills once, as in production.
+  ...(values.built ? { NODE_ENV: 'production' } : {}),
 })

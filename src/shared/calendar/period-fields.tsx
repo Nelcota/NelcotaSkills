@@ -51,7 +51,7 @@ const DayField = ({ label, day, onChoose }: DayFieldProps) => {
         onFocus={(event) => event.target.select()}
         onBlur={() => setDraft(null)}
         onChange={(event) => change(event.target.value)}
-        className={`min-h-12 w-full rounded-box border bg-lift px-3.5 tabular-nums outline-none focus-visible:ring-1 focus-visible:ring-current ${isWrong ? 'border-error' : 'border-field-edge focus-visible:border-accent'}`}
+        className={`min-h-12 w-full rounded-box border bg-lift px-3.5 tabular-nums outline-hidden focus-visible:ring-1 focus-visible:ring-current ${isWrong ? 'border-error' : 'border-field-edge focus-visible:border-accent'}`}
       />
 
       {isWrong && (

@@ -53,6 +53,61 @@
     color: var(--color-muted);
   }
 
+  /* Firefox has no ::-webkit-scrollbar. Chrome would drop the pill above if it read these. */
+  @supports not selector(::-webkit-scrollbar) {
+    :root {
+      scrollbar-color: var(--color-edge-strong) var(--color-bg);
+    }
+  }
+
+  /* What the browser fills in keeps the colors of the field, instead of a light blue box. */
+  :is(input, textarea):autofill {
+    -webkit-text-fill-color: var(--color-text);
+    caret-color: var(--color-text);
+    transition: background-color 0s 9999s;
+  }
+
+  /* Edge draws a second eye beside the "Mostrar" of the password. */
+  ::-ms-reveal {
+    display: none;
+  }
+
+  /* The cross of a search field: ours, in the color of its text. */
+  ::-webkit-search-cancel-button {
+    appearance: none;
+    width: 1rem;
+    height: 1rem;
+    background:
+      linear-gradient(45deg, transparent 46%, currentcolor 46% 54%, transparent 54%),
+      linear-gradient(-45deg, transparent 46%, currentcolor 46% 54%, transparent 54%);
+    cursor: pointer;
+  }
+
+  /* Tapping twice presses twice: it does not zoom the page or select the words of the button. */
+  :is(a, button, summary, label, input, textarea) {
+    touch-action: manipulation;
+  }
+
+  :is(button, summary) {
+    user-select: none;
+  }
+
+  /* With the menu of a phone open, the page behind it stays where it was. */
+  @media (width < 64rem) {
+    :root:has([popover].side-menu:popover-open) {
+      overflow: hidden;
+    }
+  }
+
+  /* High contrast paints every background the same: what is chosen needs an edge of its own. */
+  @media (forced-colors: active) {
+    :is([aria-pressed='true'], [aria-selected='true'], [aria-current='page']),
+    label:has(:checked) {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+  }
+
   /*
    * A column is as wide as its box, not as the longest word in it: a long e-mail, or the text at
    * 200%, never makes the page wider than the screen.
@@ -1107,6 +1162,7 @@
     max-height: none;
     padding: 1rem;
     overflow-y: auto;
+    overscroll-behavior: contain;
     border: 0;
     background: var(--color-panel);
     color: inherit;
@@ -1421,6 +1477,7 @@
   max-height: calc(100dvh - 8.5rem);
   margin-top: 0.75rem;
   overflow-y: auto;
+  overscroll-behavior: contain;
   transition: opacity 160ms var(--ease-out);
 
   @starting-style {

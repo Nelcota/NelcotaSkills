@@ -120,22 +120,30 @@ const createDemoHelp = (store: DemoStore): HelpBackend => ({
   },
 })
 
-const store = createDemoStore()
+const openDemo = () => {
+  const store = createDemoStore()
 
-/** The messages the demo "sent", for the inbox page that stands in for the person's e-mail. */
-export const demoInbox = {
-  read: () => store.read().mails,
-  subscribe: store.subscribe,
+  const backend: Backend = {
+    account: createDemoAccount(store),
+    billing: createDemoBilling(store),
+    devices: createDevices(store),
+    library: createLibrary(store),
+    help: createDemoHelp(store),
+    readSession: () => store.read().session,
+    readState: () => 'ready',
+    refresh: () => Promise.resolve(),
+    subscribe: store.subscribe,
+  }
+
+  return {
+    backend,
+    /** The messages the demo "sent", for the inbox page that stands in for the person's e-mail. */
+    inbox: {
+      read: () => store.read().mails,
+      subscribe: store.subscribe,
+    },
+  }
 }
 
-export const demoBackend: Backend = {
-  account: createDemoAccount(store),
-  billing: createDemoBilling(store),
-  devices: createDevices(store),
-  library: createLibrary(store),
-  help: createDemoHelp(store),
-  readSession: () => store.read().session,
-  readState: () => 'ready',
-  refresh: () => Promise.resolve(),
-  subscribe: store.subscribe,
-}
+/** Marked as pure so that the build of the site, where nobody asks for it, leaves it all out. */
+export const demo = /* @__PURE__ */ openDemo()

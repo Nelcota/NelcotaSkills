@@ -55,6 +55,7 @@ export const SkillSearch = ({ onDone }: SkillSearchProps) => {
         <input
           ref={ref}
           type="search"
+          enterKeyHint="search"
           defaultValue={query}
           onChange={(event) => void find(event)}
           aria-label={t('app.searchSkill')}

@@ -10,7 +10,7 @@ import type {
   Session,
   Subscription,
 } from '#contract'
-import { addDays, addPeriod, discountOf, PLAN_PRICES } from '#contract'
+import { addDays, addPeriod, discountOf, hideDocument, PLAN_PRICES } from '#contract'
 
 import { done, failed, reach, sendMail, today, updateSession } from './demo-kit'
 import type { DemoStore } from './demo-state'
@@ -31,15 +31,6 @@ const COUPONS: Record<string, Coupon & { yearlyOnly?: boolean; isExpired?: boole
 }
 
 const digitsOf = (text: string) => text.replaceAll(/\D/g, '')
-
-/** Keeps the middle of a CPF or CNPJ, as the receipts print it. */
-const maskDocument = (document: string) => {
-  const digits = digitsOf(document)
-
-  if (digits.length === 11) return `***.${digits.slice(3, 6)}.${digits.slice(6, 9)}-**`
-
-  return `**.${digits.slice(2, 5)}.${digits.slice(5, 8)}/****-**`
-}
 
 const cardOf = ({ number }: CardData): PaymentMethod => ({
   kind: 'card',
@@ -98,7 +89,7 @@ const pay = (store: DemoStore, order: Order, method: PaymentMethod) => {
     account: {
       ...current.account,
       name: order.name,
-      document: maskDocument(order.document),
+      document: hideDocument(order.document),
     },
     subscription: startSubscription(order.plan, method),
     receipts: [receipt, ...current.receipts],

@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test'
 
-import { listNews, searchSkills } from './library.service'
+import { ASSISTANTS } from '#shared/ui'
+
+import { describeConnected, listNews, searchSkills } from './library.service'
 import type { LibrarySkill } from './library.types'
 
 const buildSkill = (name: string, rest: Partial<LibrarySkill>): LibrarySkill => ({
@@ -39,4 +41,14 @@ test('a search ignores accents and capitals and needs every word', () => {
 
 test('the news come the latest first, without the skills that did not change', () => {
   expect(names(listNews(SKILLS))).toEqual(['tres', 'dois'])
+})
+
+test.each([
+  [1, 'Claude conectado'],
+  [2, 'Claude e Codex conectados'],
+  [3, '3 assistentes conectados'],
+])('%d connected is said as "%s"', (count, text) => {
+  const all = Object.values(ASSISTANTS)
+
+  expect(describeConnected(all.slice(0, count))).toBe(text)
 })

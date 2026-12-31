@@ -10,8 +10,15 @@ const list = new Intl.ListFormat('pt-BR')
 
 type Assistants = ReturnType<typeof connectedAssistants>
 
-/** Such as "Claude e Cursor conectados". */
+/** More names than this take three lines of a phone, and their logos are right beside. */
+const MAX_NAMES = 2
+
+/** Such as "Claude e Cursor conectados", or "5 assistentes conectados". */
 export const describeConnected = (assistants: Assistants) => {
+  if (assistants.length > MAX_NAMES) {
+    return t('library.connectedCount', { count: assistants.length })
+  }
+
   const names = list.format(assistants.map(({ name }) => name))
 
   return t(assistants.length === 1 ? 'library.connected' : 'library.connectedMany', { names })
